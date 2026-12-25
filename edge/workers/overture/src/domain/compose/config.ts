@@ -1,8 +1,7 @@
-// PAGES (OVT-0010, D-384): the times a composed page is built under, as
-// deploy config. Pure. One JSON value with exactly these members, all
-// positive whole numbers. Left out, the home page needs no Motif and asks
-// for none; malformed is the same, and the shell logs it, because a typo in
-// a time must not take the home page down.
+// The times a composed page is built under (OVT-0010, D-384, D-452),
+// and PAGES, the switch that turns composed pages on. Pure. The times guard
+// nothing, so they are constants here and not deploy config; the limit on
+// page reads is Cadence's, and stays private (D-442).
 
 /** The longest refresh deadline: `waitUntil` ends 30 seconds after the response, and the Copy must still be written. */
 export const MAX_REFRESH_DEADLINE_MS = 25_000;
@@ -16,45 +15,29 @@ export interface PagesConfig {
   readonly sourceDeadlineMs: number;
   /** How long a refresh after the response may take: longer than a page's read, so a slow Motif can still fill a Copy. */
   readonly refreshDeadlineMs: number;
+  /** How long a saved copy shows without a read: the longest a change in Fugue takes to show. */
   readonly copyFreshSecs: number;
+  /** How old a saved copy may be when its Motif fails. */
   readonly copyStaleSecs: number;
   /** How long a key rests after a failed read, and what Retry-After says. */
   readonly retrySecs: number;
 }
 
-export type PagesResult = { readonly kind: "absent" } | { readonly kind: "malformed" } | { readonly kind: "ok"; readonly pages: PagesConfig };
+/** The times of every composed page, in every environment. */
+export const PAGE_TIMES: PagesConfig = Object.freeze({
+  pageDeadlineMs: 3_000,
+  readDeadlineMs: 2_500,
+  sourceDeadlineMs: 1_250,
+  refreshDeadlineMs: 10_000,
+  copyFreshSecs: 60,
+  copyStaleSecs: 86_400,
+  retrySecs: 30,
+});
 
-const MEMBERS = ["copy_fresh_secs", "copy_stale_secs", "page_deadline_ms", "read_deadline_ms", "refresh_deadline_ms", "retry_secs", "source_deadline_ms"] as const;
+export type PagesSwitch = "on" | "off" | "malformed";
 
-export function parsePages(v: unknown): PagesResult {
-  if (v === undefined || v === "") return { kind: "absent" };
-  const m = numbers(v);
-  if (m === null || m.read_deadline_ms >= m.page_deadline_ms || 2 * m.source_deadline_ms > m.read_deadline_ms || m.copy_stale_secs <= m.copy_fresh_secs || m.refresh_deadline_ms <= m.read_deadline_ms || m.refresh_deadline_ms > MAX_REFRESH_DEADLINE_MS) return { kind: "malformed" };
-  return {
-    kind: "ok",
-    pages: {
-      pageDeadlineMs: m.page_deadline_ms,
-      readDeadlineMs: m.read_deadline_ms,
-      sourceDeadlineMs: m.source_deadline_ms,
-      refreshDeadlineMs: m.refresh_deadline_ms,
-      copyFreshSecs: m.copy_fresh_secs,
-      copyStaleSecs: m.copy_stale_secs,
-      retrySecs: m.retry_secs,
-    },
-  };
-}
-
-function numbers(v: unknown): Record<(typeof MEMBERS)[number], number> | null {
-  if (typeof v !== "string") return null;
-  let o: unknown;
-  try {
-    o = JSON.parse(v);
-  } catch {
-    return null;
-  }
-  if (typeof o !== "object" || o === null || Array.isArray(o)) return null;
-  const keys = Object.keys(o).sort();
-  if (keys.length !== MEMBERS.length || !MEMBERS.every((k, i) => k === keys[i])) return null;
-  if (!Object.values(o).every((n) => Number.isSafeInteger(n) && n > 0)) return null;
-  return o as Record<(typeof MEMBERS)[number], number>;
+/** PAGES read: only `on` turns composed pages on. Left out, empty or `off`, the home page needs no Motif and asks for none; anything else is off too, and the shell logs it. */
+export function pagesSwitch(v: unknown): PagesSwitch {
+  if (v === "on") return "on";
+  return v === undefined || v === "" || v === "off" ? "off" : "malformed";
 }

@@ -1476,6 +1476,16 @@ test = "edge/workers/overture/test/compose/absence.test.ts"
 name = "then its HTML, twin and page facts are the same, byte for byte, as without them (seeded)"
 
 [[B25]]
+guard = "the home page's reads have a count no other address can use up"
+test = "edge/workers/cadence/test/page_read_security.test.ts"
+name = "given the count of every other page is used up, then the home page's Panels are still read, on a count of their own"
+
+[[B25]]
+guard = "no deploy without the pages' own limit"
+test = "development/scripts/tests/environments/unit/page-limit.test.mjs"
+name = "security: given no page limit or a bad shape, the deploy refuses naming the variable, never echoing the value, though the Grant limit is there"
+
+[[B25]]
 guard = "a Copy never shows where it mustn't"
 rust = "crates/counterpoint/tests/panels_outcome_properties.rs"
 name = "the_outcome_never_serves_a_copy_it_must_not"

@@ -8,7 +8,6 @@ import { siteverifyWith } from "../../src/shell/chat/siteverify.ts";
 import { handle } from "../../src/shell/handler.ts";
 import { REAL_SHAPED_SECRET, REAL_SHAPED_SITEKEY, TEST_SECRET, TEST_SITEKEY, chatVar } from "../fixtures/chat.ts";
 import { LOCAL_MCP_URL, PRODUCTION_MCP_URL, STAGING_MCP_URL } from "../fixtures/site.ts";
-import { pagesVar } from "../fixtures/cadence.ts";
 import { SAMPLE_HOME } from "../fixtures/fugue-page.ts";
 import { OWNED_PATHS, namedIn, unroutedRows } from "../fixtures/owned.ts";
 import { envWith, get } from "../helpers.ts";
@@ -37,7 +36,7 @@ const withAPage = {
   },
 };
 /** Every switch that opens a page, on. A page behind a new switch needs it here, or the control below fails. */
-const SWITCHES = { PAGES: pagesVar() };
+const SWITCHES = { PAGES: "on" };
 /** The switches production's config names, each on whatever its sample value is: the deploy fills the real one, so an empty sample must not hide a page. */
 const DECLARED = Object.fromEntries(Object.entries(SWITCHES).filter(([k]) => Object.hasOwn(workerEnv, k)));
 

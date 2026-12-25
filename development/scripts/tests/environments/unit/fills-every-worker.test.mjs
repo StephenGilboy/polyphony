@@ -49,6 +49,7 @@ const factsFor = (env, components) => ({
   ownerDisplayName: "Robin Fixture",
   overtureSite: JSON.stringify(SITE),
   overtureChat: OVERTURE_CHAT,
+  repoCounts: () => ({ ok: true, counts: { "pull-requests": 1234, "rust-tests": 56, decisions: 7 } }),
   overtureTurnstileSitekey: env === "production" ? OVERTURE_SITEKEY : undefined,
   turnstileSitekey: env === "production" ? ["0x4AAAAAAA", "FixtureSite", "key01"].join("") : undefined,
   liveComponents: JSON.stringify(liveComponentsFor(components)),

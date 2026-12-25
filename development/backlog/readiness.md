@@ -50,7 +50,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 9 | PLAT-0022 Plans check proportion and empty states, and a release lists every follow-up tied to it | PLAT-0003, PLAT-0011, PLAT-0013, PLAT-0016, PLAT-0017, PLAT-0018, PLAT-0019, PLAT-0020 and PLAT-0021 merged | yes |
 | 9 | PLAT-0023 A change to release files or runbooks runs the script suites that read them, not every suite | PLAT-0010, PLAT-0016, PLAT-0017, PLAT-0018, PLAT-0019 and PLAT-0022 merged | no |
 | 10 | PLAT-0021 Production's config is resolved and checked, changing nothing, before any production release | INFRA-0003, INFRA-0004, CAD-0005, PLAT-0011, PLAT-0018 and PLAT-0019 merged | yes |
-| 10 | PLAT-0025 Private settings are environment secrets, and the deploy prints names only | INFRA-0003, INFRA-0004, PLAT-0020, PLAT-0021, PLAT-0022, PLAT-0023, FUG-0011 and OVT-0007 merged | no |
+| 10 | PLAT-0025 Private settings are environment secrets, and the deploy prints names only | INFRA-0003, INFRA-0004, PLAT-0020, PLAT-0021, PLAT-0022, PLAT-0023, FUG-0011 and OVT-0007 merged | yes |
 | unplaced | ACC-0002 Live regions, forms and ARIA snapshots in the testkit, with a virtual screen reader | ACC-0001 merged | yes |
 | unplaced | ACC-0003 Real screen readers on hosted runners - VoiceOver and NVDA, nightly and on page changes | ACC-0002 and INFRA-0004 merged | yes |
 | unplaced | ACC-0004 Live sweeps - the testkit against staging before promotion, and production daily | ACC-0003, OPS-0003 and OVT-0001 merged | no |
@@ -84,7 +84,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | CTR-0008 Contract for Motif views - UI resources, _meta.ui and their checks | CTR-0004, CTR-0005 and CTR-0007 merged | yes |
 | unplaced | CTR-0009 Panel rules - the closed list of Panel kinds, planning a page for a Viewer, and each Panel's outcome | CTR-0007 merged | yes |
 | unplaced | CTR-0010 Counterpoint's input-required ToolResult - form elicitation requests and their checks | CTR-0004 merged | yes |
-| unplaced | CTR-0011 Signed claims are for one call - its Tool, its arguments and only the Scope it needs | CTR-0010, CAD-0012 and CAD-0013 merged | no |
+| unplaced | CTR-0011 Signed claims are for one call - its Tool, its arguments and only the Scope it needs | CTR-0010, CAD-0012 and CAD-0013 merged | yes |
 | unplaced | FER-0003 Sign-in - Turnstile, email, a single-use Sign-in link and the consent screen | FER-0004, ACC-0001, ACC-0002, OVT-0001 and INFRA-0007 merged | yes |
 | unplaced | FER-0005 Grants page - see and revoke your own Grants; the Owner sees all | FER-0003, ACC-0002 and FER-0007 merged | yes |
 | unplaced | FER-0006 Security review of Fermata and Cadence's token path, and an attack pass on staging | FER-0007, FER-0008, FER-0009, FER-0010, CAD-0003, CAD-0004 and OPS-0003 merged | yes |

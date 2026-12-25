@@ -5,7 +5,7 @@
 // built from Host or X-Forwarded-Host.
 import { logger } from "@polyphony/logging";
 import { linkPlaces } from "../domain/chat/places.ts";
-import { type PagesConfig, parsePages } from "../domain/compose/config.ts";
+import { PAGE_TIMES, type PagesConfig, pagesSwitch } from "../domain/compose/config.ts";
 import type { PageName } from "../domain/compose/source.ts";
 import { parseNumbers } from "../domain/compose/numbers.ts";
 import { panelKinds } from "../domain/compose/panels/index.ts";
@@ -55,12 +55,12 @@ function configOf(env: Env): Configured {
   const parsed = parseSiteConfig(env);
   if (!parsed.ok) logFor(env).problem("unconfigured", { reason: `config:${parsed.keys.join(":")}` });
   // PAGES switches composed pages on (OVT-0010); a bad one leaves them off, and says so once.
-  const pages = parsePages(env["PAGES"]);
-  if (parsed.ok && pages.kind === "malformed") logFor(env).problem("unconfigured", { reason: "config:PAGES" });
+  const pages = pagesSwitch(env["PAGES"]);
+  if (parsed.ok && pages === "malformed") logFor(env).problem("unconfigured", { reason: "config:PAGES" });
   // Only a composed page shows the numbers (OVT-0011); without them their Panel is absent.
   const numbers = parseNumbers(env["SITE_NUMBERS"]);
   if (parsed.ok && numbers.kind === "malformed") logFor(env).problem("unconfigured", { reason: "config:SITE_NUMBERS" });
-  const configured = { site: parsed, pages: pages.kind === "ok" ? pages.pages : null, numbers: numbers.kind === "ok" ? numbers.numbers : [] };
+  const configured = { site: parsed, pages: pages === "on" ? PAGE_TIMES : null, numbers: numbers.kind === "ok" ? numbers.numbers : [] };
   configs.set(env, configured);
   return configured;
 }

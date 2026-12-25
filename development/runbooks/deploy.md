@@ -209,6 +209,8 @@ The bootstrap makes `POLYPHONY_CLAIMS_SEED` once (32 random bytes, never shown) 
 
 Overture's site config is the variable `POLYPHONY_OVERTURE_SITE` in `staging` and `production` (FU-480, D-104): one JSON object, your words, set in the bootstrap config's `variables.<env>` and written by the next bootstrap run: `{"description":"...","examples":["...", ...],"jurisdiction":"...","contact":"https://...","links":[{"label":"...","href":"https://..."}],"hsts":"on"}`. `links` and `hsts` may be left out (no links; HSTS on, D-262). The site's name, the Owner's display name and the licence come from the identity config as before. The job refuses to start without it, or with a value Overture would refuse (`refusing to run: POLYPHONY_OVERTURE_SITE: Overture refuses <member>`), whenever it deploys Overture; the guard writes each member into Overture's vars. Without it Overture answers 503 on every page but the page shell's assets (FU-740).
 
+Overture's composed pages have no variable (OVT-0011, D-452): `PAGES` is `on` in both environments in Overture's `wrangler.jsonc`, and their times are constants in its code. The deploy fills `SITE_NUMBERS`, the three counts `site.numbers` shows, from the commit it deploys; there is nothing to set. `home-page.md` has the first home Page and how to publish it.
+
 A bump of `@cloudflare/workers-oauth-provider` is its own reviewed change: its PR reads the library's CHANGELOG for upgrade notes, and one that asks for an atomic cutover (as 1.4.2's did from 1.4.1 or earlier) deploys Fermata in one step, never as a gradual rollout.
 
 ## Repertoire on staging (REP-0007)

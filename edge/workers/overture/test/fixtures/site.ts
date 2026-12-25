@@ -53,10 +53,16 @@ export const PRODUCTION_MCP_URL = "https://example.net/mcp";
 
 export type Env = "local" | "staging" | "production";
 
-/** What the Workers pool binds per project; local keeps wrangler.jsonc's own sample vars. */
+/** Made-up counts, as the deploy fills them (OVT-0011). */
+const SAMPLE_NUMBERS = JSON.stringify({ "pull-requests": 12, "rust-tests": 345, decisions: 67 });
+
+/**
+ * What the Workers pool binds per project; local keeps wrangler.jsonc's own sample vars.
+ * PAGES is off here: a composed page needs Cadence, whose stand-in is in the local project (test/compose/).
+ */
 export function overtureBindings(env: Env): Record<string, string> {
   if (env === "local") return {};
-  return siteVars(env === "staging" ? STAGING_MCP_URL : PRODUCTION_MCP_URL);
+  return { ...siteVars(env === "staging" ? STAGING_MCP_URL : PRODUCTION_MCP_URL), PAGES: "", SITE_NUMBERS: SAMPLE_NUMBERS };
 }
 
 /** A parsed sample config, for domain tests. */

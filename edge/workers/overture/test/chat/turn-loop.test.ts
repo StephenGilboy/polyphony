@@ -225,6 +225,21 @@ describe("security: given the cap inside the loop (security 22)", () => {
     expect(lineCounts.reduce((a, b) => a + b, 0)).toBe(counted.tokens);
   });
 
+  it("then a usage figure of 0 is counted, and logged, as if there were none", async () => {
+    const count = async (usage: number | null) => {
+      const now = freshDay();
+      const env = envWith({ AI: answeringAi("ok", usage) });
+      const { lines } = await captured(async () => {
+        await events(await turn(env, now));
+        await settled();
+      });
+      return { counted: await guardOf(env).usedOn("glm-flash", capDay(now)), logged: logged(lines).filter((l) => l["outcome"] === "chat_model").map((l) => l["count"]) };
+    };
+    const none = await count(null);
+    expect(none.counted.tokens).toBeGreaterThan(0);
+    expect(await count(0)).toEqual(none);
+  });
+
   it("then usage past the reservation is counted in full and logged as a problem", async () => {
     const env = envWith({ AI: scriptedAi([{ ...call("tonic_profile"), usage: 100 }, { text: "ok", usage: 9_000_000 }]) });
     const now = freshDay();

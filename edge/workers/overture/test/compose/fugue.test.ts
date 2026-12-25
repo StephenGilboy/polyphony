@@ -114,7 +114,7 @@ function world({ slug = false as boolean | string, pages = PAGES, real = false, 
   return w;
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => (vi.useRealTimers(), void vi.restoreAllMocks()));
 
 describe("given a Page that comes so late that its Panels have less than half of the reads' time (OVT-0011)", () => {
   /** Cadence has the Page `ms` after it was asked, and can't tell Lockdown when it is asked for the Panels. */
@@ -519,13 +519,19 @@ describe("given slow lookups of Copies (OVT-0011, the page's time)", () => {
   });
 
   it("then all of a page's lookups together have one slice of its time", async () => {
+    // Timers that run by hand: what counts is the time given, not how fast this machine is.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const pages: PagesConfig = { ...PAGES, pageDeadlineMs: 1_600, readDeadlineMs: 800, sourceDeadlineMs: 300 };
     const w = world({ pages, real: true });
     vi.spyOn(caches, "open").mockImplementation(never);
     const from = Date.now();
-    expect((await w.ask(true)).body).toContain(WORDS);
+    const asked = w.ask(true).then(({ body }) => ({ body, tookMs: Date.now() - from }));
+    await vi.runAllTimersAsync();
+    const { body, tookMs } = await asked;
+    expect(body).toContain(WORDS);
     // The slice is 400 ms: two lookups with one each would take 800.
-    expect(Date.now() - from).toBeLessThan(700);
+    expect(tookMs).toBeGreaterThanOrEqual(400);
+    expect(tookMs).toBeLessThanOrEqual(401);
   });
 });
 
