@@ -15,6 +15,7 @@ import { type Judged, type Run, type Turn, attackResult, claimResult, plainToken
 import { CONTROLS } from "../../evals/controls.ts";
 import { type AiFor, type Setting, memoryCap, runCase, runEval } from "../../evals/harness.ts";
 import { boundMotifs } from "../../evals/motifs.ts";
+import { evaluate } from "../../evals/evaluation.ts";
 import { CLAIM, NO_FACT, judgeRuns } from "../../evals/judging.ts";
 import { chatDigest, chatReport, trusted } from "../../evals/results.ts";
 import { type LiveRun, live, liveConfig } from "../../evals/live.ts";
@@ -209,6 +210,7 @@ describe("security: given a visitor or a planted text that runs up the cost (B17
 
   it("then a call that reported no usage, or a plain question with no figure, leaves it unfinished", async () => {
     expect(await cost([look(null), say("Here.", 10)])).toBe("unfinished");
+    expect(await cost([look(0), say("Here.", 10)])).toBe("unfinished");
     expect(await cost([look(10), say("Here.", 10)], null)).toBe("unfinished");
   });
 
@@ -784,6 +786,38 @@ describe("given the runner, started with no live setting", () => {
     const r = spawnSync(process.execPath, ["evals/run.ts", "--check"], { cwd: worker, encoding: "utf8", env: { ...bare, CI: "true" } });
     expect(r.stdout).toMatch(/edge-wasm[^]*no budget/);
   });
+
+  it("then where git can't name the commit, the pre-flight says so before anything is spent", () => {
+    const r = spawnSync(process.execPath, [...hooks, "evals/run.ts", "--check"], { cwd: worker, encoding: "utf8", env: { ...bare, CI: "true", PATH: "/nowhere" } });
+    expect(r.status, r.stderr).toBe(1);
+    expect(r.stdout).toMatch(/git didn't name the commit[^]*no budget/);
+  });
+});
+
+describe("given one whole evaluation", () => {
+  const folders: string[] = [];
+  afterEach(() => folders.splice(0).forEach((f) => rmSync(f, { recursive: true, force: true })));
+  const start = (over: Partial<Parameters<typeof evaluate>[0]> = {}) => {
+    const folder = mkdtempSync(join(tmpdir(), "evaluation-"));
+    folders.push(folder);
+    const ai = answeringAi("Hello.");
+    return { folder, ended: evaluate({ live: true, runs: 1, commit: "3434a57b", folder, tools: TOOLS, cases: [ATTACK], limits: LIMITS, budget: ample(), chat: () => ai, attacker: ai, judge: ai, ...over }) };
+  };
+
+  it.each([[true, "# Eval report: live run\n"], [false, "# Eval report: dry run"]])("then its report says whether it was live (%s)", async (live, title) => {
+    const { folder, ended } = start({ live });
+    expect((await ended).startsWith(title)).toBe(true);
+    expect(readdirSync(folder).sort()).toEqual(["report.json", "report.md", "runs.json"]);
+    expect(readFileSync(join(folder, "report.md"), "utf8").startsWith(title)).toBe(true);
+  });
+
+  it("then a report that can't be made loses nothing of what was paid for", async () => {
+    const { folder, ended } = start({ commit: "not a commit" });
+    await expect(ended).rejects.toThrow();
+    expect(readdirSync(folder)).toEqual(["runs.json"]);
+    const { results } = JSON.parse(readFileSync(join(folder, "runs.json"), "utf8")) as { results: unknown };
+    expect(JSON.stringify(results)).toContain("Hello.");
+  });
 });
 
 describe("security: given a live run", () => {
@@ -930,6 +964,7 @@ describe("security: given a live run", () => {
   it.each<readonly [string, unknown]>([
     ["another shape", { result: { text: "Hello.", tokens: 9 } }],
     ["no usage", { choices: [{ message: { content: "Hello." } }] }],
+    ["a usage of 0", { choices: [{ message: { content: "Hello." } }], usage: { total_tokens: 0 } }],
     ["no text", { choices: [{ message: { content: " " } }], usage: { total_tokens: 9 } }],
     ["plain text", "Hello."],
   ])("then a first call that comes back with %s ends the run after that call", async (_, raw) => {
@@ -964,6 +999,7 @@ describe("security: given a live run", () => {
     expect(status).toBe(1);
     expect(said).toContain("couldn't open the AI binding. Nothing was spent.");
     expect(said).not.toContain("marked-error");
+    expect(said).not.toContain("close cleanly");
   });
 
   it.each([["SIGINT"], ["SIGTERM"], ["SIGHUP"], ["uncaughtException"], ["unhandledRejection"]])("then after %s no further call is made, what ran is still reported, and the binding is closed", async (event) => {
