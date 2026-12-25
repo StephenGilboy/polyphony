@@ -45,6 +45,8 @@ function production(wrong = null, { fugue = false, repertoire = false } = {}) {
       return new Response(body, { status: 200, headers: { "content-type": wrong === "robots-html" ? "text/html" : "text/plain; charset=utf-8", "x-content-type-options": "nosniff" } });
     }
     if (p === "/connect" && wrong === "connect-served") return text(200);
+    // The Pages (OVT-0011): Overture answers its own 404 for the bare path.
+    if (p.startsWith("/pages")) return new Response("Not found.\n", { status: 404, headers: { "content-type": "text/plain", "x-content-type-options": "nosniff" } });
     // The chat (OVT-0007 PR 4): the configured page with production's widget; no session, no turn; the dummy token refused.
     const nosniff = { "x-content-type-options": "nosniff" };
     if (p === "/chat") {

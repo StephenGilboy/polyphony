@@ -53,7 +53,13 @@ function world() {
       const call = (m: "get" | "put" | "delete") => (...args: unknown[]) => (w.calls.push(m), over[m]?.() ?? (KV[m] as (...a: unknown[]) => Promise<unknown>).apply(KV, args));
       w.kv = { get: call("get"), put: call("put"), delete: call("delete") };
     },
-    readSource: () => Promise.resolve(bytes(w.answer ?? { lockdown: "off", state: w.state, key: "k", ...w.source })),
+    /** The copy keys of each source read: with any, Cadence reads nothing and says so. */
+    spared: [] as (readonly string[])[],
+    readSource: (_kind?: string, _args?: string, _deadlineMs?: number, spared: readonly string[] = []) => {
+      w.spared.push(spared);
+      const source = spared.length ? { read: { type: "not_read" }, code: "fresh_copy" } : w.source;
+      return Promise.resolve(bytes(w.answer ?? { lockdown: "off", state: w.state, key: "k", ...source }));
+    },
     /** How often Panels were asked for. */
     pages: 0,
     readPage: (text: string) => {
@@ -97,6 +103,7 @@ describe("given a data centre with no Copy of the home Page (OVT-0011)", () => {
     await w.ask();
     await keep(600);
     expect((await w.ask()).body).toContain(KEPT);
+    expect(w.spared.map((keys) => keys.length)).toEqual([0, 1]);
   });
 
   it("then Fugue's own answer shows instead whenever there is one", async () => {
@@ -119,6 +126,7 @@ describe("given a data centre with no Copy of the home Page (OVT-0011)", () => {
   it.each<[string, () => Promise<unknown>]>([
     ["hangs", never],
     ["fails", () => Promise.reject(new Error("down"))],
+    ["throws at once", () => { throw new Error("down"); }],
   ])("then a KV that %s costs only its Copy, and no more than half the reads' time", async (_, get) => {
     const w = world();
     w.counted({ get });

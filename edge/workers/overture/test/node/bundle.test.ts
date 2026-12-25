@@ -23,7 +23,7 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 const ROUTES = {
   staging: ["/connect*", "/chat*", "/pages*", "/", "/index.md", "/llms.txt", "/.well-known/ai-catalog.json", "/privacy", "/privacy.md", "/terms", "/terms.md", "/robots.txt", "/*"],
   // CAD-0005, D-369: production serves the home page, the legal pages, the page shell's assets and (OVT-0007) the chat.
-  production: ["/connect/assets*", "/chat*", "/", "/index.md", "/privacy", "/privacy.md", "/terms", "/terms.md", "/robots.txt", "/*"],
+  production: ["/connect/assets*", "/chat*", "/pages*", "/", "/index.md", "/privacy", "/privacy.md", "/terms", "/terms.md", "/robots.txt", "/*"],
 };
 const ASSETS = { directory: "./public", binding: "ASSETS", run_worker_first: true, html_handling: "none", not_found_handling: "none" };
 
@@ -104,6 +104,8 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
         LICENCE_HOLDER: "{{licence-holder}}",
         SHOWCASE: "{{showcase}}",
         CHAT: "{{overture-chat}}",
+        PAGES: "on",
+        SITE_NUMBERS: "{{site-numbers}}",
         ...(env === "staging" ? { CHAT_TURNSTILE_SECRET: TEST_SECRET } : {}),
       });
     }
