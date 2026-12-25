@@ -50,7 +50,7 @@ The Owner's agents have a private desk to keep working notes across projects and
 ## Notes
 Owner-only first version (2026-12-20): REP-0005 and REP-0007 come first, so Repertoire is already on staging and production with the Owner's curation and an empty library when this story starts. Its Worker changes deploy with the pipeline like any other.
 
-REP-0008's plan (2026-12-23): all the Owner's projects share one Grant, new every week, so what was kept per Grant is kept per Owner (D-420). Client names need FU-824's story, before this one or with it. The cap on open Proposals in total still counts imports and agents' Proposals together, so either can fill it: the plan says whether that stays.
+REP-0008's plan (2026-12-23): all the Owner's projects share one Grant, new every week, so what was kept per Grant is kept per Owner (D-420). Client names need FU-824's story, before this one or with it. The cap on open Proposals in total counts imports and agents' Proposals together; the lower cap for agents (D-451, below) keeps them from filling it.
 
 REP-0006's plan (2026-12-23): a Sketch is text nobody approves, and one project's agents read what another's wrote, so the Shelf Tools wait in production for a measured reader as `repertoire.propose` does (D-432). They have separate settings so that a small story can open Shelves alone.
 
