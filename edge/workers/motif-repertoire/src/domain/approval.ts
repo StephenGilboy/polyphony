@@ -7,6 +7,7 @@
 // the core's form into the Contract's form shape, and map outcomes to fixed
 // words.
 import type { AnyToolResult, CounterpointError, FormField, FormRequest } from "@polyphony/counterpoint";
+import type { BindingError, ConfirmedSiteWire } from "@polyphony/repertoire";
 import { type ToolOutcome, okAnswer, outcome } from "./tools.ts";
 
 /** The input key of the Approval form in the input-required result. */
@@ -54,8 +55,8 @@ export function inputRequired(key: string, form: FormRequest, handle: string): A
   return { kind: "input_required", requests: { [key]: form }, request_state: handle };
 }
 
-/** One Evidence site's box in an Approval form. */
-export type FormSite = { readonly site: string; readonly field: string };
+/** One Evidence site's box in an Approval form: `kind` is what the box said of the site, and all that a tick in it confirms. */
+export type FormSite = ConfirmedSiteWire & { readonly field: string };
 
 /** One Proposal of an Approval form as the core described it: its reference, the SHA-256 of its stored bytes, and its field names. */
 export type FormItem = {
@@ -90,7 +91,7 @@ function isOptionalString(v: unknown): boolean {
 
 function isSite(v: unknown): v is FormSite {
   const s = (v ?? {}) as Record<string, unknown>;
-  return isString(s.site) && isString(s.field);
+  return isString(s.site) && isString(s.field) && (s.kind === "new" || s.kind === "not_public");
 }
 
 function isItem(v: unknown): v is FormItem {
@@ -180,6 +181,11 @@ export type PublishedItem = { readonly reference: string; readonly id: string; r
 export type SkippedItem =
   | { readonly reference: string; readonly reason: SkipReason }
   | { readonly reference: string; readonly reason: "use_known_label"; readonly known: string };
+
+/** Why publish refused a Proposal after the Worker's own checks: a site without its own tick (D-451, the core's rule alone), or anything else. */
+export function publishRefused(error: BindingError): SkipReason {
+  return error.type === "Refused" && error.detail.problems.some((p) => p.rule === "site_unconfirmed") ? "site_unconfirmed" : "refused";
+}
 
 /** repertoire.approve after the Owner's answer, or with no form when a Source label needs the known spelling first: the Lessons published and the Proposals skipped, each with its reason. */
 export function approvedAnswer(published: readonly PublishedItem[], skipped: readonly SkippedItem[]): ToolOutcome {

@@ -13,10 +13,10 @@
       "type": "boolean"
     },
     "sites": {
-      "description": "The sites whose own boxes were ticked, by the names the form gave\nthem, at most `MAX_EVIDENCE`.",
+      "description": "The sites whose own boxes were ticked, at most `MAX_EVIDENCE`.",
       "type": "array",
       "items": {
-        "type": "string"
+        "$ref": "#/$defs/ConfirmedSiteWire"
       }
     },
     "source": {
@@ -30,5 +30,41 @@
     "security",
     "source",
     "sites"
-  ]
+  ],
+  "$defs": {
+    "ConfirmedSiteWire": {
+      "description": "One site whose own box the Owner ticked.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "What its box said of it, as the form's item gave it.",
+          "$ref": "#/$defs/SiteKind"
+        },
+        "site": {
+          "description": "Its name, as the form's item gave it.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "site",
+        "kind"
+      ]
+    },
+    "SiteKind": {
+      "description": "Why a site needs the Owner's own box, which is also what a tick in that\nbox says yes to.",
+      "oneOf": [
+        {
+          "description": "It is not known.",
+          "type": "string",
+          "const": "new"
+        },
+        {
+          "description": "It is known, but nothing public shows it.",
+          "type": "string",
+          "const": "not_public"
+        }
+      ]
+    }
+  }
 }

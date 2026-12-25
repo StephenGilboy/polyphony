@@ -12,7 +12,7 @@
 use std::collections::BTreeSet;
 
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::audience::Audience;
 use crate::config::{Host, RepertoireConfig};
@@ -97,6 +97,36 @@ pub(crate) fn linked_sites(evidence: &[Evidence]) -> impl Iterator<Item = (usize
     })
 }
 
+/// Why a site needs the Owner's own box, which is also what a tick in that
+/// box says yes to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SiteKind {
+    /// It is not known.
+    New,
+    /// It is known, but nothing public shows it.
+    NotPublic,
+}
+
+/// A site with the kind of box it needs, or had when the Owner ticked it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SiteCheck {
+    /// The site.
+    pub site: Site,
+    /// The kind of box.
+    pub kind: SiteKind,
+}
+
+impl SiteCheck {
+    /// Whether a tick in this box is enough for what `needed` asks. The box
+    /// for a new site says more than the other, so it covers both; the other
+    /// never said that the site is new, or what it is close to.
+    pub fn covers(&self, needed: &Self) -> bool {
+        self.site == needed.site
+            && (self.kind == SiteKind::New || needed.kind == SiteKind::NotPublic)
+    }
+}
+
 /// The sites of `text` that the Owner must confirm by name before it is
 /// published under `audience`, each once, in the order of its links: one that
 /// is not known, and for any Audience but the Owner's one that neither a
@@ -106,14 +136,22 @@ pub fn site_checks(
     text: &ApprovedText,
     audience: Audience,
     in_use: SitesInUse<'_>,
-) -> Vec<Site> {
+) -> Vec<SiteCheck> {
+    let known = known_sites(config, in_use.all);
     let public = known_sites(config, in_use.public);
     let mut seen = BTreeSet::new();
     linked_sites(&text.evidence)
         .map(|(_, site)| site)
-        .filter(|s| !public.contains(s))
-        .filter(|s| audience != Audience::Owner || !in_use.all.contains(s))
-        .filter(|s| seen.insert(s.clone()))
+        .filter(|s| !public.contains(s) && seen.insert(s.clone()))
+        .map(|site| SiteCheck {
+            kind: if known.contains(&site) {
+                SiteKind::NotPublic
+            } else {
+                SiteKind::New
+            },
+            site,
+        })
+        .filter(|c| audience != Audience::Owner || c.kind == SiteKind::New)
         .collect()
 }
 

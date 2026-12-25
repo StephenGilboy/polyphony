@@ -102,7 +102,10 @@ pub use reading::{
     search_words, split_closest, viewer_for,
 };
 pub use shareable::{shareable_link, shareable_net};
-pub use sites::{NewSite, Site, SitesInUse, close_sites, known_sites, new_sites, site_checks};
+pub use sites::{
+    NewSite, Site, SiteCheck, SiteKind, SitesInUse, close_sites, known_sites, new_sites,
+    site_checks,
+};
 pub use sketch::{Sketch, SketchDraft, SketchText, check_sketch, sketch_expired};
 pub use stored::{StoredProposal, read_sketch, read_stored_proposal};
 pub use synthetic::{Environment, Synthetic, deployable};

@@ -12,13 +12,6 @@
       "description": "The core's `security_change` over this call's config and Records.\n`publish` recomputes it and refuses a set flag without the tick.",
       "type": "boolean"
     },
-    "sites": {
-      "description": "The Evidence sites the Owner must confirm by name under the chosen\nAudience (D-451). `publish` works them out again too.",
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/Site"
-      }
-    },
     "source": {
       "description": "What the Source label needs under the chosen Audience. `publish`\nworks it out again from the labels given then.",
       "$ref": "#/$defs/SourceCheck"
@@ -32,8 +25,7 @@
     "text",
     "hash",
     "security_change",
-    "source",
-    "sites"
+    "source"
   ],
   "$defs": {
     "ApprovedText": {
@@ -207,10 +199,6 @@
       "maxLength": 64,
       "minLength": 64,
       "pattern": "^[0-9a-f]{64}$"
-    },
-    "Site": {
-      "description": "The site an Evidence link goes to: its host, with one leading `www.`\ndropped when what is left still has a dot. A subdomain is a site of its\nown, since on a shared host each one is another person's.",
-      "type": "string"
     },
     "SourceCheck": {
       "description": "What publishing a Lesson with this Source label needs (D-450).",

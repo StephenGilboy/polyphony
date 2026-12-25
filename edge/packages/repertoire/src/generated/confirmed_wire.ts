@@ -14,12 +14,24 @@ export interface ConfirmedWire {
    */
   security: boolean;
   /**
-   * The sites whose own boxes were ticked, by the names the form gave
-   * them, at most `MAX_EVIDENCE`.
+   * The sites whose own boxes were ticked, at most `MAX_EVIDENCE`.
    */
-  sites: string[];
+  sites: ConfirmedSiteWire[];
   /**
    * Whether the Source label's box was ticked.
    */
   source: boolean;
+}
+/**
+ * One site whose own box the Owner ticked.
+ */
+export interface ConfirmedSiteWire {
+  /**
+   * What its box said of it, as the form's item gave it.
+   */
+  kind: "new" | "not_public";
+  /**
+   * Its name, as the form's item gave it.
+   */
+  site: string;
 }

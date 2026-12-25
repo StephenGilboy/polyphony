@@ -13,11 +13,11 @@ use repertoire_core::limits::MAX_STORED_PROPOSAL_BYTES;
 use repertoire_core::{
     ApprovalForm, ApprovedText, Audience, AudienceChange, DeclineReason, Environment, FlagInput,
     FormRefusal, LabelCheck, LabelsInUse, LessonId, ProposalRef, Record, RepertoireError, Rule,
-    Site, SitesInUse, SourceLabel, StoredProposal, ThemesInUse, WidenForm, WithdrawalReason,
+    SitesInUse, SourceLabel, StoredProposal, ThemesInUse, WidenForm, WithdrawalReason,
     approval_form as core_approval_form, audience_change as core_audience_change, deployable,
     duplicate_words as core_duplicate_words, framed_proposal as core_framed_proposal, label_check,
     publish as core_publish, read_record, read_stored_proposal, rewiden as core_rewiden,
-    security_change, site_checks, widen_form, withdraw as core_withdraw,
+    security_change, widen_form, withdraw as core_withdraw,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -44,9 +44,6 @@ pub struct Approval {
     /// What the Source label needs under the chosen Audience. `publish`
     /// works it out again from the labels given then.
     pub source: SourceCheck,
-    /// The Evidence sites the Owner must confirm by name under the chosen
-    /// Audience (D-451). `publish` works them out again too.
-    pub sites: Vec<Site>,
 }
 
 /// What publishing a Lesson with this Source label needs (D-450).
@@ -147,13 +144,11 @@ pub(crate) fn approval(
     let (text, hash) = stored.proposal().approval(chosen);
     let flag = security_change(&text, &config, &refs);
     let source = label_check(&config, &text.source_label, chosen, in_use.labels()).into();
-    let sites = site_checks(&config, &text, chosen, in_use.sites());
     Ok(Approval {
         text,
         hash,
         security_change: flag,
         source,
-        sites,
     })
 }
 

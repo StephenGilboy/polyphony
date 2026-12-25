@@ -96,7 +96,7 @@ const HASH_BYTES: usize = 64;
 const CONFIRMED_BYTES: usize = r#"{"hash": "", "security": false, "source": false, "sites": []}"#
     .len()
     + HASH_BYTES
-    + MAX_EVIDENCE * (MAX_HOST_BYTES + 4);
+    + MAX_EVIDENCE * (r#"{"site": "", "kind": "not_public"}, "#.len() + MAX_HOST_BYTES);
 
 /// The longest Withdrawal reason, `duplicate`.
 const REASON_BYTES: usize = "duplicate".len();

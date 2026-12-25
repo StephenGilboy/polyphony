@@ -38,7 +38,7 @@ use crate::ids::{LessonId, ProposalRef};
 use crate::labels::{LabelsInUse, close_labels, known_labels, shown_publicly};
 use crate::lesson::{ApprovedText, Evidence, Record};
 use crate::limits::{MAX_FORM_DESCRIPTION_CHARS, MAX_FORM_PROPOSALS, MAX_FORM_TITLE_CHARS};
-use crate::sites::{Site, SitesInUse, known_sites, linked_sites, new_sites};
+use crate::sites::{Site, SiteKind, SitesInUse, known_sites, linked_sites, new_sites};
 use crate::stored::StoredProposal;
 use crate::themes::{NewTheme, ThemesInUse, known_themes, new_themes};
 
@@ -726,7 +726,7 @@ pub struct FormItem {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
     /// Each site with a box of its own, new or on no public Lesson (D-451).
-    /// The retry confirms the ones ticked by the names kept here.
+    /// The retry confirms the ones ticked by the names and kinds kept here.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sites: Vec<FormSite>,
 }
@@ -738,6 +738,8 @@ pub struct FormSite {
     pub site: Site,
     /// The box's name, `site_1` to `site_5`.
     pub field: String,
+    /// What the box said of the site, which is all a tick in it confirms.
+    pub kind: SiteKind,
 }
 
 /// The form the Owner answers to approve a Proposal: the exact text in
@@ -885,6 +887,10 @@ pub fn approval_form(
         boxed.push(FormSite {
             site: marked.site.clone(),
             field,
+            kind: match marked.mark {
+                SiteMark::New(_) => SiteKind::New,
+                SiteMark::NotPublic => SiteKind::NotPublic,
+            },
         });
     }
     if let Some(name) = &security {

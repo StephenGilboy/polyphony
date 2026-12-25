@@ -39,6 +39,7 @@ import {
   formRequest,
   inputRequired,
   notWidenedAnswer,
+  publishRefused,
   sameReferences,
   storedRefs,
 } from "../domain/approval.ts";
@@ -179,7 +180,8 @@ async function askApproval(ctx: ToolContext, references: readonly string[], audi
  * why not. Re-read now, its bytes must hash (the core's) to what the form
  * showed; the security and Source ticks are the Owner's own from the form,
  * and one the form had no box for is never ticked for them. A site is
- * confirmed by the name its box had, so one the form didn't name never is.
+ * confirmed by the name and kind its box had, and whether that is enough now is
+ * publish's to say (D-451).
  * The labels and sites in use are read again too, so one that became new or
  * known while the form was open is judged as it is now.
  */
@@ -198,16 +200,15 @@ async function approveOne(ctx: ToolContext, item: FormItem, values: Readonly<Rec
   if (!again.ok || again.value.items[0]?.stored_sha256 !== item.stored_sha256) return "changed";
   const approved = approval(ctx.config, stored, audience, linked.records, labels, ctx.environment);
   if (!approved.ok) return failure(approved.error);
-  const { source, sites } = approved.value;
+  const { source } = approved.value;
   if (source.check === "same_as") return { known: source.known };
   const security = ticked(item.security);
   const sourceTicked = ticked(item.source);
-  const confirmed = (item.sites ?? []).filter((s) => ticked(s.field)).map((s) => s.site);
+  const confirmed = (item.sites ?? []).filter((s) => ticked(s.field)).map(({ site, kind }) => ({ site, kind }));
   if (approved.value.security_change && !security) return "security_unconfirmed";
   if (source.check === "confirm" && !sourceTicked) return "source_unconfirmed";
-  if (!sites.every((s) => confirmed.includes(s))) return "site_unconfirmed";
   const lesson = publish(ctx.config, stored, audience, { hash: approved.value.hash, security, source: sourceTicked, sites: confirmed }, linked.records, labels, contextFor(ctx));
-  if (!lesson.ok) return "refused";
+  if (!lesson.ok) return publishRefused(lesson.error);
   const row = indexRow(lesson.value.stored_record, ctx.environment);
   if (!row.ok) return failure(row.error);
   if (row.value.id !== lesson.value.id) return outcome(INTERNAL, "id_changed");

@@ -29,7 +29,7 @@ use crate::limits::{
     MAX_THEMES, MIN_THEMES,
 };
 use crate::shareable::{Terms, shareable_link, shareable_text};
-use crate::sites::{Site, SitesInUse, site_checks};
+use crate::sites::{SiteCheck, SitesInUse, site_checks};
 use crate::synthetic::Synthetic;
 use crate::text::{AppliesWhen, Described, ReviewNote, Title, WhatHappened, WhatWeLearned};
 use crate::theme_nets::name_nets;
@@ -475,8 +475,9 @@ pub struct FlagInput<'a> {
     /// The sites published Lessons link to.
     pub sites: SitesInUse<'a>,
     /// The sites whose own boxes the Owner ticked, by the names those boxes
-    /// gave. It must hold each one [`site_checks`] answers.
-    pub sites_confirmed: &'a [Site],
+    /// gave, each with the kind its box was. Each one [`site_checks`] answers
+    /// must be covered ([`SiteCheck::covers`]).
+    pub sites_confirmed: &'a [SiteCheck],
 }
 
 /// Publishes `proposal` with the `audience` the Owner chose, if
@@ -489,8 +490,9 @@ pub struct FlagInput<'a> {
 /// goes for the Source label ([`label_check`]): without its box where one is
 /// needed it is `source_unconfirmed`, and another spelling of a known label
 /// is `use_known_label` whatever was ticked. Each site [`site_checks`] answers
-/// must be among those confirmed, by name, or it is `site_unconfirmed`: a site
-/// that became new after the form was shown was never named in it.
+/// must be among those confirmed, by name and in a box of a kind that covers
+/// it, or it is `site_unconfirmed`: a site that became new after the form was
+/// shown was never named as new in it.
 pub fn publish(
     proposal: &Proposal,
     audience: Audience,
@@ -512,7 +514,7 @@ pub fn publish(
         LabelCheck::Confirm if !flags.source_confirmed => return Err(Rule::SourceUnconfirmed),
         LabelCheck::Confirm | LabelCheck::Known => {}
     }
-    let confirmed = |s: &Site| flags.sites_confirmed.contains(s);
+    let confirmed = |needed: &SiteCheck| flags.sites_confirmed.iter().any(|c| c.covers(needed));
     if !site_checks(flags.config, &text, audience, flags.sites)
         .iter()
         .all(confirmed)

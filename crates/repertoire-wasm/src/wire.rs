@@ -6,8 +6,8 @@ use std::collections::BTreeSet;
 use counterpoint::{OwnerSubject, Sha256Digest, Subject, ToolName};
 use repertoire_core::limits::{MAX_EVIDENCE, MAX_USED_LABELS, MAX_USED_SITES, MAX_USED_THEMES};
 use repertoire_core::{
-    Date, Environment, GroupId, LabelsInUse, LessonId, NetInput, Site, SitesInUse, SourceLabel,
-    Theme, Viewer, viewer_for,
+    Date, Environment, GroupId, LabelsInUse, LessonId, NetInput, Site, SiteCheck, SiteKind,
+    SitesInUse, SourceLabel, Theme, Viewer, viewer_for,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -209,6 +209,16 @@ pub struct LabelsWire {
     pub public_sites: Vec<String>,
 }
 
+/// One site whose own box the Owner ticked.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ConfirmedSiteWire {
+    /// Its name, as the form's item gave it.
+    pub site: String,
+    /// What its box said of it, as the form's item gave it.
+    pub kind: SiteKind,
+}
+
 /// What the Owner confirmed in the form: the hash of the text they saw, and
 /// their own answers to its extra boxes, `false` for one it didn't have.
 #[derive(Deserialize, JsonSchema)]
@@ -220,9 +230,8 @@ pub struct ConfirmedWire {
     pub security: bool,
     /// Whether the Source label's box was ticked.
     pub source: bool,
-    /// The sites whose own boxes were ticked, by the names the form gave
-    /// them, at most `MAX_EVIDENCE`.
-    pub sites: Vec<String>,
+    /// The sites whose own boxes were ticked, at most `MAX_EVIDENCE`.
+    pub sites: Vec<ConfirmedSiteWire>,
 }
 
 /// `text` as a wire object of type `T`; any other shape is `InvalidWire`
@@ -337,7 +346,7 @@ pub(crate) struct Confirmed {
     pub(crate) hash: Sha256Digest,
     pub(crate) security: bool,
     pub(crate) source: bool,
-    pub(crate) sites: Vec<Site>,
+    pub(crate) sites: Vec<SiteCheck>,
 }
 
 /// A [`ConfirmedWire`]; a hash or a site off its spelling, or more sites than
@@ -345,7 +354,13 @@ pub(crate) struct Confirmed {
 pub(crate) fn confirmed(text: &str) -> Result<Confirmed, BindingError> {
     let invalid = || invalid_wire("confirmed");
     let wire: ConfirmedWire = wire_object(text, "confirmed")?;
-    if wire.sites.len() > MAX_EVIDENCE {
+    // serde also reads a struct from an array; each site is an object.
+    let objects = serde_json::from_str::<serde_json::Value>(text).is_ok_and(|v| {
+        v["sites"]
+            .as_array()
+            .is_some_and(|l| l.iter().all(serde_json::Value::is_object))
+    });
+    if !objects || wire.sites.len() > MAX_EVIDENCE {
         return Err(invalid());
     }
     Ok(Confirmed {
@@ -355,7 +370,12 @@ pub(crate) fn confirmed(text: &str) -> Result<Confirmed, BindingError> {
         sites: wire
             .sites
             .iter()
-            .map(|s| Site::check(s).map_err(|_| invalid()))
+            .map(|s| {
+                Ok(SiteCheck {
+                    site: Site::check(&s.site).map_err(|_| invalid())?,
+                    kind: s.kind,
+                })
+            })
             .collect::<Result<_, _>>()?,
     })
 }
