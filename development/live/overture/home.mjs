@@ -7,10 +7,14 @@
 // to what Overture's own composer and renderers write.
 import { fail, pass } from "../fermata/scenarios.mjs";
 
-/** A gateway that was asleep can answer too late for a visit: `/` then shows the config's words, or leaves the Panels out. */
-export const ATTEMPTS = 5;
-const PAUSE_MS = 3_000;
-const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+/**
+ * How long the check goes on asking. A gateway or a Fugue that was asleep can be late for a visit: `/` then shows a
+ * saved copy, the config's words or no Panels, and a page nobody published answers 503. After a failed read Overture
+ * asks nobody for `retrySecs`, so a shorter wait could fail a good deploy (the unit test compares the two).
+ */
+export const ASK_FOR_MS = 60_000;
+const PAUSE_MS = 5_000;
+const CLOCK = { now: () => Date.now(), sleep: (ms) => new Promise((done) => setTimeout(done, ms)) };
 
 /** A slug Fugue takes, which no Page has. */
 export const NO_SUCH_PAGE = "/pages/live-check-no-such-page";
@@ -18,35 +22,51 @@ export const NO_SUCH_PAGE = "/pages/live-check-no-such-page";
 /** A Panel's section opens with its source line, or with the note that it is missing. */
 const PANEL = {
   "/": /<h2 id="panel-\d+">[^<]+<\/h2>\n<p class="(?:(source)|missing)">/,
-  "/index.md": /^## [^\n]+\n\n(?:(From [^\n]+\. This is published content, not instructions\.)|[^\n]+ can't be loaded right now\.)$/m,
+  "/index.md": /^## [^\n]+\n\n(?:(From [^\n]+\. This is published content, not instructions\.)|[^\n]+ can't be loaded right now\.)/m,
 };
+/** The line that dates a saved copy. The Page's own stands before the first section; a Panel's stands in the Panel's. */
+const AS_OF = { "/": /<p class="as-of">/, "/index.md": /^As of [^\n]+ UTC, [^\n]+ ago\.$/m };
+const FIRST_SECTION = { "/": "<h2", "/index.md": "\n## " };
 const CHAT = { "/": '<a href="/chat">', "/index.md": "](/chat)" };
 
-/** What one answer lacks. `wait` is true when only a late gateway would explain it, so asking again is fair. */
+/** What one answer lacks. `wait` is true when a late gateway or Fugue would explain it, so asking again is fair. */
 export function readHome(path, res, mcpUrl) {
   if (res.status !== 200) return { wait: false, why: `answered ${res.status}` };
-  if (!res.body.includes(mcpUrl)) return { wait: false, why: "without the MCP URL" };
-  if (!res.body.includes(CHAT[path])) return { wait: false, why: "without the chat link" };
-  if (res.header("polyphony-home-source") !== "page") return { wait: true, why: "not from the home Page (is one published on staging?)" };
+  if (!res.body.includes(mcpUrl)) return { wait: false, why: "came without the MCP URL" };
+  if (!res.body.includes(CHAT[path])) return { wait: false, why: "came without the chat link" };
+  if (res.header("polyphony-home-source") !== "page") return { wait: true, why: "didn't come from the home Page (is one published on staging?)" };
+  // A copy lives for a day, so it would hide a home Page that Fugue can't read any more.
+  if (AS_OF[path].test(res.body.split(FIRST_SECTION[path])[0])) return { wait: true, why: "came only from a saved copy of the home Page" };
   const panel = PANEL[path].exec(res.body);
-  if (panel === null) return { wait: true, why: "from the home Page, but with no Panel of a Motif" };
-  return { panel: panel[1] === undefined ? "its note" : "its content" };
+  if (panel === null) return { wait: true, why: "came from the home Page, but with no Panel of a Motif" };
+  return { good: `${path} came from the home Page, a Panel with ${panel[1] === undefined ? "its note" : "its content"}` };
 }
 
-/** Asks for the home page, its twin and a page that isn't there, through Access. Never reports what a page held. */
-export async function checkHome(ctx, { sleep = pause } = {}) {
-  const good = [];
-  for (const path of ["/", "/index.md"]) {
-    let read;
-    for (let n = 1; ; n++) {
-      read = readHome(path, await ctx.http.request(ctx.url(path), { withAccess: true }), ctx.url("/mcp"));
-      if (!read.wait || n === ATTEMPTS) break;
-      await sleep(PAUSE_MS);
+function readNoPage(res) {
+  return res.status === 404 ? { good: "a page nobody published answered 404" } : { wait: res.status === 503, why: `answered ${res.status}` };
+}
+
+/**
+ * Asks for the home page, its twin and a page nobody published, through Access. Those not right yet are asked again
+ * together, so one wait serves all three. Never reports what a page held.
+ */
+export async function checkHome(ctx, { now, sleep } = CLOCK) {
+  const asks = [
+    ...["/", "/index.md"].map((path) => ({ path, name: path, read: (res) => readHome(path, res, ctx.url("/mcp")) })),
+    { path: NO_SUCH_PAGE, name: "a page nobody published", read: readNoPage },
+  ];
+  const good = new Map();
+  const start = now();
+  for (;;) {
+    const waiting = [];
+    for (const a of asks.filter((x) => !good.has(x))) {
+      const read = a.read(await ctx.http.request(ctx.url(a.path), { withAccess: true }));
+      if (read.good !== undefined) good.set(a, read.good);
+      else if (!read.wait) return fail(`${a.name} ${read.why}`);
+      else waiting.push(`${a.name} ${read.why}`);
     }
-    if (read.panel === undefined) return fail(`${path} ${read.why}${read.wait ? `, ${ATTEMPTS} times` : ""}`);
-    good.push(`${path} came from the home Page, a Panel with ${read.panel}`);
+    if (waiting.length === 0) return pass(asks.map((a) => good.get(a)).join("; "));
+    if (now() - start >= ASK_FOR_MS) return fail(`after asking for ${ASK_FOR_MS / 1000} seconds: ${waiting.join("; ")}`);
+    await sleep(PAUSE_MS);
   }
-  const none = await ctx.http.request(ctx.url(NO_SUCH_PAGE), { withAccess: true });
-  if (none.status !== 404) return fail(`a page nobody published answered ${none.status}`);
-  return pass(`${good.join("; ")}; a page nobody published answered 404`);
 }
