@@ -63,6 +63,7 @@ Make every Post a page people can share and search engines can find, with feeds 
 - 2026-12-22 (OVT-0010, closes FU-352): the Markdown twins are written by Overture, from the same checked model as the HTML. Fugue sends no Markdown for them, and `textMarkdown` isn't used. This story gives a Post's title in `fugue.latest` its link.
 - 2026-12-23 (the plan): answering on the page moved to FUG-0016, the switch that keeps a Post off the lists to FUG-0017, zone crawler blocking to FU-932.
 - 2026-12-23: Stephen's picks on the board: dated rows, one column, live https links with the host shown, feeds with a summary and a link. Listing published Posts by default is our reading of his answer about Pages, for him to confirm at the merge (D-438).
+- 2026-12-25 (OVT-0016's plan): the head tags go through OVT-0016's `headOf`, so this story's PR 1 waits for OVT-0016's PR 1. The pictures are OVT-0016's, and its PR 3 waits for this story's PR 1. It isn't in `depends_on`, because each story waits for one PR of the other.
 
 ## Out of scope
 Answering, tallies, featured Responses and `/notes` (FUG-0016). A listing of all Posts (FU-931). The chat's send card form for Responses.
