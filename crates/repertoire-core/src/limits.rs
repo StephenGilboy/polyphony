@@ -61,6 +61,11 @@ pub const MAX_USED_LABELS: usize = 512;
 /// The most close labels, and the most other Proposals, named beside a new
 /// Source label (D-450).
 pub const MAX_CLOSE_LABELS: usize = 3;
+/// The most Evidence sites in use one call takes (D-451), as
+/// [`MAX_USED_THEMES`]. Past it a rarely used site reads as new.
+pub const MAX_USED_SITES: usize = 512;
+/// The most close sites named beside a new Evidence site (D-451).
+pub const MAX_CLOSE_SITES: usize = 3;
 /// The longest title of a form's field, Counterpoint's own cap (CTR-0010).
 pub const MAX_FORM_TITLE_CHARS: usize = 80;
 /// The longest description of a form's field, Counterpoint's own cap.

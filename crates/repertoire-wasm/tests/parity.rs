@@ -22,7 +22,7 @@ mod parity {
 
     /// Nothing in use, as an `InUseWire`.
     #[allow(dead_code)]
-    const IN_USE: &str = r#"{"themes":[],"labels":[]}"#;
+    const IN_USE: &str = r#"{"themes":[],"labels":[],"sites":[]}"#;
 
     /// Nothing in use, as a `LabelsWire`.
     #[allow(dead_code)]
@@ -207,6 +207,14 @@ mod parity {
     /// The stored `PROPOSAL` with another Source label.
     fn with_label(label: &str) -> String {
         stored_proposal(PROPOSAL).replace("Example project", label)
+    }
+
+    /// The stored `PROPOSAL` with this Evidence link, as from when the config
+    /// named its host.
+    fn with_link(link: &str) -> String {
+        const NAMED: &str = "https://github.com/a";
+        let one = format!(r#""evidence":[{{"link":"{NAMED}"}}]"#);
+        stored_proposal(&PROPOSAL.replace(r#""evidence":[]"#, &one)).replace(NAMED, link)
     }
 
     fn widen_hash() -> String {
@@ -947,7 +955,7 @@ mod parity {
                     t(with_themes(r#"["testing","flaky-gates"]"#)),
                     t("[]"),
                     t("[]"),
-                    t(r#"{"themes":["gate"],"labels":[]}"#),
+                    t(r#"{"themes":["gate"],"labels":[],"sites":[]}"#),
                     t(json!([[
                         ProposalRef::from_random(2).to_string(),
                         ["gates"],
@@ -964,7 +972,7 @@ mod parity {
                     t(CONFIG),
                     t(with_themes(r#"["flaky-gates"]"#)),
                     t("[]"),
-                    t(r#"{"themes":["gate"],"labels":[]}"#),
+                    t(r#"{"themes":["gate"],"labels":[],"sites":[]}"#),
                     t("local"),
                 ],
             ),
@@ -975,7 +983,7 @@ mod parity {
                     t(CONFIG),
                     t(json!([with_themes(r#"["flaky-gates","gate"]"#)]).to_string()),
                     t("[]"),
-                    t(r#"{"themes":["gate"],"labels":[]}"#),
+                    t(r#"{"themes":["gate"],"labels":[],"sites":[]}"#),
                     t(IN_USE),
                     t("local"),
                 ],
@@ -1193,7 +1201,7 @@ mod parity {
                     t(with_label("Harbor map")),
                     t("[]"),
                     t("[]"),
-                    t(r#"{"themes":[],"labels":["Harbour map"]}"#),
+                    t(r#"{"themes":[],"labels":["Harbour map"],"sites":[]}"#),
                     t(json!([[
                         ProposalRef::from_random(2).to_string(),
                         ["testing"],
@@ -1210,7 +1218,29 @@ mod parity {
                     t(CONFIG),
                     t(with_label("Harbor map")),
                     t("[]"),
-                    t(r#"{"themes":[],"labels":["Harbour map"]}"#),
+                    t(r#"{"themes":[],"labels":["Harbour map"],"sites":[]}"#),
+                    t("local"),
+                ],
+            ),
+            (
+                "a proposal with a new evidence site, framed",
+                "framed_proposal",
+                vec![
+                    t(CONFIG),
+                    t(with_link("https://www.githib.com/a?b#c")),
+                    t("[]"),
+                    t(r#"{"themes":[],"labels":[],"sites":["docs.example.net"]}"#),
+                    t("local"),
+                ],
+            ),
+            (
+                "a proposal with an evidence site in use, framed",
+                "framed_proposal",
+                vec![
+                    t(CONFIG),
+                    t(with_link("https://www.githib.com/a?b#c")),
+                    t("[]"),
+                    t(r#"{"themes":[],"labels":[],"sites":["githib.com"]}"#),
                     t("local"),
                 ],
             ),
@@ -1221,7 +1251,7 @@ mod parity {
                     t(CONFIG),
                     t(json!([with_label("Harbor map")]).to_string()),
                     t("[]"),
-                    t(r#"{"themes":[],"labels":["Harbour map"]}"#),
+                    t(r#"{"themes":[],"labels":["Harbour map"],"sites":[]}"#),
                     t(IN_USE),
                     t("local"),
                 ],
@@ -1233,7 +1263,7 @@ mod parity {
                     t(CONFIG),
                     t(json!([with_label("Harbor map")]).to_string()),
                     t("[]"),
-                    t(r#"{"themes":[],"labels":["Harbor map"]}"#),
+                    t(r#"{"themes":[],"labels":["Harbor map"],"sites":[]}"#),
                     t(IN_USE),
                     t("local"),
                 ],

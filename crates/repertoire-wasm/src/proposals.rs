@@ -246,9 +246,9 @@ pub(crate) fn proposal_summary(
     if found.len() > MAX_LIKELY_DUPLICATES {
         return Err(too_large("duplicates"));
     }
-    let (themes, labels) = in_use(used, "used")?;
-    let known = known_themes(&config, &themes);
-    let known_labels = known_labels(&config, &labels);
+    let used = in_use(used, "used")?;
+    let known = known_themes(&config, &used.themes);
+    let known_labels = known_labels(&config, &used.labels);
     let others = beside(others)?;
     let labels: Vec<(ProposalRef, &SourceLabel)> = others.iter().map(|(r, _, l)| (*r, l)).collect();
     let others: Vec<(ProposalRef, &[Theme])> =

@@ -63,7 +63,7 @@ describe("staging's seed", () => {
     await writeSeed();
     const once = await rows();
     const gone = repertoire.withdraw(first.record, "mistaken", samples.today, "staging");
-    const narrowed = repertoire.audienceChange(TEST_CONFIG, later.record, "owner", { themes: [], labels: [] }, "staging");
+    const narrowed = repertoire.audienceChange(TEST_CONFIG, later.record, "owner", { themes: [], labels: [], sites: [] }, "staging");
     if (!gone.ok || !narrowed.ok || !("stored_record" in narrowed.value)) throw new Error("the binding refused");
     await put(gone.value.stored_record);
     await put(narrowed.value.stored_record as string);

@@ -350,10 +350,17 @@ pub(crate) fn framed_proposal(
     let config = read_config(config, env)?;
     let stored = stored_proposal(stored, env)?;
     let records = records(stored_records, env)?;
-    let (themes, labels) = in_use(used, "used")?;
+    let used = in_use(used, "used")?;
     let refs: Vec<&Record> = records.iter().collect();
     Ok(FramedProposal {
-        text: core_framed_proposal(&config, &stored, &refs, &themes, &labels),
+        text: core_framed_proposal(
+            &config,
+            &stored,
+            &refs,
+            &used.themes,
+            &used.labels,
+            &used.sites,
+        ),
     })
 }
 
@@ -397,15 +404,15 @@ pub(crate) fn approval_form(
         |b| read_stored_proposal(b).ok().map(|p| (p.reference(), p)),
     )?;
     let records = records(stored_records, env)?;
-    let (used_themes, used_labels) = in_use(used, "used")?;
-    let (public_themes, public_labels) = in_use(public, "public")?;
+    let used = in_use(used, "used")?;
+    let public = in_use(public, "public")?;
     let themes = ThemesInUse {
-        all: &used_themes,
-        public: &public_themes,
+        all: &used.themes,
+        public: &public.themes,
     };
     let labels = LabelsInUse {
-        all: &used_labels,
-        public: &public_labels,
+        all: &used.labels,
+        public: &public.labels,
     };
     let refs: Vec<&Record> = records.iter().collect();
     let list: Vec<&StoredProposal> = proposals.iter().collect();
@@ -448,9 +455,9 @@ pub(crate) fn audience_change(
     let config = read_config(config, env)?;
     let record = stored_record(record, "record", env)?;
     let chosen = audience(chosen)?;
-    let (themes, labels) = in_use(public, "public")?;
-    if let Some(form) =
-        widen_form(&config, &record, chosen, &themes, &labels).map_err(audience_refusal)?
+    let public = in_use(public, "public")?;
+    if let Some(form) = widen_form(&config, &record, chosen, &public.themes, &public.labels)
+        .map_err(audience_refusal)?
     {
         return Ok(AudienceChangeAnswer::Widens { form });
     }
