@@ -157,7 +157,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | REP-0014 Themes grow from published Lessons | REP-0005 and REP-0007 merged | no |
 | unplaced | REP-0019 The Shelf Tools open on production | REP-0004 and REP-0006 merged | no |
 | unplaced | REP-0020 Source labels grow from published Lessons | REP-0005, REP-0007 and REP-0014 merged | yes |
-| unplaced | REP-0021 Evidence sites grow from published Lessons | REP-0020 merged | no |
+| unplaced | REP-0021 Evidence sites grow from published Lessons | REP-0020 merged | yes |
 | unplaced | TON-0001 Profile document - schema, validation, sources and section answers | MOT-0001 merged | yes |
 | unplaced | TON-0002 Tonic Worker - verified Tool calls over the current signed Profile version | TON-0001, CTR-0003 and MOT-0001 merged | yes |
 | unplaced | TON-0003 Publish command - validated, signed, idempotent; promote, roll back and withdraw | TON-0002, INFRA-0002, INFRA-0003 and INFRA-0004 merged | yes |
