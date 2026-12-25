@@ -39,6 +39,7 @@ const facts = (over = {}) => ({
   licenceHolder: "Robin Fixture",
   storage: { d1: {}, kv: { overture: KV } },
   overtureChat: raw(),
+  repoCounts: () => ({ ok: true, counts: { "pull-requests": 1234, "rust-tests": 56, decisions: 7 } }),
   overtureTurnstileSitekey: SITEKEY,
   ...over,
 });

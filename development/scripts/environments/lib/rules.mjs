@@ -49,7 +49,7 @@ import {
 import { RECIPIENTS, VERIFYING_KEYS, parseRecipients, parseVerifyingKeys } from "../../backup/lib/recovery-keys.mjs";
 import { tonicFrameProblem } from "./tonic.mjs";
 import { FUGUE_CONFIG_PLACEHOLDER, readFugueConfig } from "./fugue.mjs";
-import { OVERTURE_CHAT_LIMIT_PLACEHOLDERS, OVERTURE_CHAT_PLACEHOLDER, OVERTURE_SITE_PLACEHOLDERS, overtureChatVar, overtureSiteValue, readOvertureChat, readOvertureSite } from "./overture.mjs";
+import { OVERTURE_CHAT_LIMIT_PLACEHOLDERS, OVERTURE_CHAT_PLACEHOLDER, OVERTURE_SITE_PLACEHOLDERS, SITE_NUMBERS_PLACEHOLDER, overtureChatVar, overtureSiteValue, readOvertureChat, readOvertureSite, siteNumbers } from "./overture.mjs";
 
 // Cadence's MCP server name per environment (CAD-0005, D-367), which fills {{mcp-server-name}}; its check lives with the deploy config's other readers.
 export { MCP_SERVER_NAME_VAR, mcpServerNameProblem };
@@ -231,6 +231,9 @@ export const VAR_PLACEHOLDERS = {
   "{{hsts}}": ["staging", "production"],
   // The Owner's "Built here" section on the Home page (FU-753), from the same variable; empty when left out.
   "{{showcase}}": ["staging", "production"],
+  // The three numbers Overture's composed pages show (OVT-0011), counted from
+  // the deployed commit.
+  "{{site-numbers}}": ["staging", "production"],
   // Overture's public chat (OVT-0007): POLYPHONY_OVERTURE_CHAT's session
   // length, limits and caps, with the environment's Turnstile sitekey:
   // production's widget (the overture_turnstile_sitekey output), staging's
@@ -268,6 +271,7 @@ export const PUBLIC_PLACEHOLDERS = Object.freeze([
   "{{licence-holder}}",
   "{{fermata-turnstile-sitekey}}",
   "{{owner-display-name}}",
+  SITE_NUMBERS_PLACEHOLDER,
   ...OVERTURE_SITE_PLACEHOLDERS,
 ]);
 
@@ -1190,6 +1194,10 @@ function fillVar(env, k, v, hosts, facts) {
     const site = readOvertureSite(facts?.overtureSite, facts?.repoCounts);
     if (!site.ok) return { ok: false, reason: `vars.${k}: ${v}: ${site.reason}` };
     return { ok: true, value: overtureSiteValue(site.vars, v) };
+  }
+  if (v === SITE_NUMBERS_PLACEHOLDER) {
+    const r = siteNumbers(facts?.repoCounts);
+    return r.ok ? { ok: true, value: r.value } : { ok: false, reason: `vars.${k}: ${v}: ${r.reason}` };
   }
   if (v === OVERTURE_CHAT_PLACEHOLDER) {
     const chat = readOvertureChat(facts?.overtureChat);

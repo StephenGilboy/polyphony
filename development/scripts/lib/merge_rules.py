@@ -97,19 +97,18 @@ FIX_ALLOWED = (
 # check fails while any of them is open to a fix PR.
 FIX_ALLOWED_EXCEPT = (
     "*/.gitattributes",  # says how git checks files out and merges them
+    "*/node_modules",  # these three say which file an import by name loads
+    "*/node_modules/*",
+    "*/package.json",
     "edge/packages/*testkit/*",
-    "edge/packages/tonic/src/domain/fold.ts",
-    "edge/packages/tonic/src/domain/frame.ts",
-    "edge/packages/tonic/src/domain/link.ts",
-    "edge/packages/tonic/src/domain/net.ts",
-    "edge/packages/tonic/src/domain/profile.ts",
-    "edge/packages/tonic/src/domain/text.ts",
+    "edge/packages/tonic/src/*",
     "edge/workers/cadence/src/domain/auth/metadata.ts",
     "edge/workers/cadence/src/domain/limits.ts",
     "edge/workers/overture/src/domain/chat/config.ts",
     "edge/workers/overture/src/domain/chat/limits.ts",
     "edge/workers/overture/src/domain/chat/models.ts",
     "edge/workers/overture/src/domain/chat/turnstile.ts",
+    "edge/workers/overture/src/domain/compose/numbers.ts",
     "edge/workers/overture/src/domain/config.ts",
     "edge/workers/overture/src/domain/legal/facts.ts",
     # The deploy reads POLYPHONY_FUGUE_CONFIG with Fugue's own loader
@@ -130,6 +129,16 @@ FIX_ALLOWED_EXCEPT = (
     # The staging job writes the seed with the Worker's own statement list
     # (development/live/repertoire/staging-seed/seed.mjs; REP-0007 PR 2).
     "edge/workers/motif-repertoire/src/domain/record-sql.ts",
+    # The daily check of the backups reads each component's own declaration
+    # (backup/lib/copies.mjs; OPS-0005). Tonic's is above.
+    "edge/packages/backup/src/*",
+    "edge/workers/backup/src/*",
+    "edge/workers/*/src/shell/backup.ts",
+    "edge/workers/fermata/src/domain/safety_log/entry.ts",
+    "edge/workers/motif-fugue/src/domain/storage-keys.ts",
+    # Tonic imports Counterpoint's types, and the walk follows types too.
+    "edge/packages/counterpoint/src/*",
+    "crates/counterpoint-wasm/src/*",
     # The bootstrap builds and runs subject-id with the Subject pepper on
     # Stephen's machine; counterpoint is compiled into it (a path dependency).
     "crates/subject-id/src/*",

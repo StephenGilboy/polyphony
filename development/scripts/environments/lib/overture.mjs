@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 
 const overtureConfig = await import("../../../../edge/workers/overture/src/domain/config.ts").catch(() => null);
 const overtureChat = await import("../../../../edge/workers/overture/src/domain/chat/config.ts").catch(() => null);
+const overtureNumbers = await import("../../../../edge/workers/overture/src/domain/compose/numbers.ts").catch(() => null);
 const overtureLimits = await import("../../../../edge/workers/overture/src/domain/chat/limits.ts").catch(() => null);
 
 const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
@@ -158,6 +159,19 @@ export function overtureSiteProblem(raw, counts = repoCounts) {
 export function overtureSiteValue(vars, placeholder) {
   const member = Object.values(OVERTURE_SITE_MEMBERS).find((m) => m.placeholder === placeholder);
   return member === undefined ? undefined : vars[member.key];
+}
+
+// OVT-0011: the three numbers site.numbers shows on a composed page. No
+// variable to set: the deploy counts them from the commit it deploys.
+export const SITE_NUMBERS_PLACEHOLDER = "{{site-numbers}}";
+
+/** Overture's SITE_NUMBERS var, from the repository's counts: { ok, value } or { ok: false, reason }. */
+export function siteNumbers(counts = repoCounts) {
+  const read = counts();
+  if (!read.ok) return { ok: false, reason: read.reason };
+  const value = JSON.stringify(read.counts);
+  if (overtureNumbers?.parseNumbers(value).kind !== "ok") return { ok: false, reason: "Overture refuses the repository's counts (each must be above 0)" };
+  return { ok: true, value };
 }
 
 // OVT-0007: the public chat's deploy config. POLYPHONY_OVERTURE_CHAT is one
