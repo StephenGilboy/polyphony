@@ -312,6 +312,9 @@ export async function askForSignInLink(ctx, clientId, takeOptions = {}) {
     return { ok: true, link, cookie, origin, verifier };
 }
 
+/** An approval from the page a Visitor sees, which asks nothing about agents (FER-0017). */
+const APPROVE = "page=plain&decision=approve";
+
 async function signInFlow(ctx) {
     const clientId = await clientFor(ctx);
     if (clientId === null) return fail("the live check's client could not register");
@@ -320,7 +323,8 @@ async function signInFlow(ctx) {
     const { link, cookie, origin, verifier } = asked;
     const opened = await ctx.http.request(link, { headers: { cookie }, withAccess: true });
     if (opened.status !== 200 || !opened.body.includes('value="approve"')) return fail(`the link opened ${opened.status}, not the consent screen`);
-    const approved = await ctx.http.request(link, { method: "POST", headers: { cookie, origin, "content-type": "application/x-www-form-urlencoded" }, body: "decision=approve", withAccess: true });
+    if (opened.body.includes('name="agents"')) return fail("the consent screen asked a Visitor the Owner's question about agents");
+    const approved = await ctx.http.request(link, { method: "POST", headers: { cookie, origin, "content-type": "application/x-www-form-urlencoded" }, body: APPROVE, withAccess: true });
     const location = approved.header("location");
     let code = null;
     try {
@@ -359,7 +363,7 @@ const signInReplay = {
     const signed = await signInOnce(ctx);
     if (!signed.ok) return fail(signed.detail);
     const { link, cookie, origin } = signed;
-    const again = await ctx.http.request(link, { method: "POST", headers: { cookie, origin, "content-type": "application/x-www-form-urlencoded" }, body: "decision=approve", withAccess: true });
+    const again = await ctx.http.request(link, { method: "POST", headers: { cookie, origin, "content-type": "application/x-www-form-urlencoded" }, body: APPROVE, withAccess: true });
     if (again.status !== 410 || again.header("location") !== null) return fail(`approving the used link again answered ${again.status}`);
     return pass("signed in through the form, the mail and consent; the code exchanged for a token; the used link answered 410");
   }),

@@ -6,7 +6,6 @@
 // Subject's Grants and writes `expired` where the record proves it; sign-out
 // ends the session. Revoke is PR 3b's.
 import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
-import { testSignIn } from "@polyphony/testkit/fermata/sign-in";
 import { describe, expect, it } from "vitest";
 import { GRANTS_COOKIE, grantsSessionHashInput } from "../../src/domain/grants_view/grants_view.ts";
 import { CSP, TURNSTILE_CSP } from "../../src/domain/pages/headers.ts";
@@ -20,7 +19,7 @@ import { insertGrantsSession, insertSignInLinkRequest } from "../../src/shell/st
 import { LIFETIMES, TEST_TURNSTILE_TOKEN } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { type KvLike, VISITOR_EMAIL, db, fermataFor, registered, rows } from "./harness.ts";
+import { type KvLike, VISITOR_EMAIL, db, fermataFor, registered, rows, signInAs } from "./harness.ts";
 
 freshStorePerTest();
 
@@ -296,7 +295,7 @@ describe("security: given two people's Grants", () => {
   it("then a session lists only its own Subject's", async () => {
     const { f } = setup();
     const mine = await grantFor(f);
-    const other = fermataFor({ grants: grantsPage({ verify: async () => true, now: realNow, random }), signIn: testSignIn("someone@example.test") });
+    const other = fermataFor({ grants: grantsPage({ verify: async () => true, now: realNow, random }), signIn: signInAs("someone@example.test") });
     const theirs = await grantFor(other);
     expect(theirs.subjectId).not.toBe(mine.subjectId);
     const page = await (await get(f, "/oauth/grants", await sessionAt(f, theirs.subjectId, realNow()))).text();
@@ -462,7 +461,7 @@ describe("security: given a revoke that isn't this Subject's own active Grant (s
   it("then an unknown id, another Subject's Grant, an already-ended Grant and a form without its confirmation all answer the same and revoke nothing", async () => {
     const { f } = setup();
     const mine = await signedInWithGrant(f);
-    const other = fermataFor({ grants: grantsPage({ verify: async () => true, now: realNow, random }), signIn: testSignIn("someone@example.test") });
+    const other = fermataFor({ grants: grantsPage({ verify: async () => true, now: realNow, random }), signIn: signInAs("someone@example.test") });
     const theirs = await signedInWithGrant(other);
     const ended = await signedInWithGrant(f);
     expect(await writeEnd(fermataLog("staging"), db, ended.grantId, "expired")).toBe(true);
@@ -482,7 +481,7 @@ describe("security: given a revoke that isn't this Subject's own active Grant (s
   it("then a page link naming another Subject's revoked Grant, or a made-up id, names no client", async () => {
     const { f } = setup();
     const mine = await signedInWithGrant(f);
-    const other = fermataFor({ grants: grantsPage({ verify: async () => true, now: realNow, random }), signIn: testSignIn("someone@example.test") });
+    const other = fermataFor({ grants: grantsPage({ verify: async () => true, now: realNow, random }), signIn: signInAs("someone@example.test") });
     const theirs = await signedInWithGrant(other);
     expect((await revoke(other, `grant=${theirs.grantId}&confirm=yes`, { cookie: theirs.cookie })).status).toBe(303);
     for (const q of [`revoked=${theirs.grantId}`, "revoked=made-up", `revoked=${mine.grantId}`, "revoked=%3Cb%3E"]) {

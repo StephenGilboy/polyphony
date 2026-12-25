@@ -2,12 +2,11 @@
 // granted before anyone approves, and can deny. In the Workers runtime
 // against real local D1 and KV, through the app with the testkit's seam.
 import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
-import { testSignIn } from "@polyphony/testkit/fermata/sign-in";
 import { describe, expect, it } from "vitest";
 import type { Preview, SignIn } from "../../src/shell/oauth/sign_in/index.ts";
 import { identityOf } from "../fixtures/config.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { VISITOR_EMAIL, fermataFor, registered, rows } from "./harness.ts";
+import { VISITOR_EMAIL, fermataFor, registered, rows, signInAs } from "./harness.ts";
 
 freshStorePerTest();
 
@@ -54,7 +53,7 @@ describe("given a usable Sign-in, when the consent screen asks what would be gra
     const clientId = await registered(f);
     const { challenge } = await pkce();
     await f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge, scope: "fugue:write" });
-    expect(owner.seen).toEqual([{ kind: "Held", scopes: ["fugue:write"] }]);
+    expect(owner.seen).toEqual([{ kind: "Held", scopes: ["fugue:write"], offer: expect.any(Object) }]);
     const visitor = previewOnly(VISITOR_EMAIL);
     const g = fermataFor({ signIn: visitor });
     const other = await registered(g);
@@ -65,7 +64,7 @@ describe("given a usable Sign-in, when the consent screen asks what would be gra
 
 describe("given the consent screen, when the person denies", () => {
   it("then the client is told access was denied, with its state and the issuer, and no Subject, Grant or Audit entry exists", async () => {
-    const f = fermataFor({ signIn: testSignIn(VISITOR_EMAIL, "deny") });
+    const f = fermataFor({ signIn: signInAs(VISITOR_EMAIL, "deny") });
     const clientId = await registered(f);
     const { challenge } = await pkce();
     const r = await f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge, scope: "echo:read" });

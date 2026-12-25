@@ -72,6 +72,21 @@ test = "edge/workers/fermata/test/pages/pages.test.ts"
 name = "then a Client label, a host, a Scope or a typed email can't add markup"
 
 [[B1]]
+guard = "a connection for the Owner's agents holds only the agents' Scopes, whatever the form or the app sends"
+test = "edge/workers/fermata/test/oauth/agents_question.test.ts"
+name = "with Scopes of its own added, then only the answer counts"
+
+[[B1]]
+guard = "an app gets nothing until the Owner says whether agents will use it"
+test = "edge/workers/fermata/test/oauth/agents_question.test.ts"
+name = "then the page comes back with an error that names the question, and the same link works once answered"
+
+[[B1]]
+guard = "a failed read of the authenticator never hides the question about agents"
+test = "edge/workers/fermata/test/oauth/agents_question.test.ts"
+name = "then opening and answering say to try again, and never hide the question"
+
+[[B1]]
 guard = "forged codes write no end entry"
 test = "edge/workers/fermata/test/oauth/security.test.ts"
 name = "given forged codes and tokens naming a live Grant, when the library refuses them, then nothing is written or revoked"

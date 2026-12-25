@@ -13,6 +13,9 @@ paths:
   - edge/packages/counterpoint/**
   - edge/workers/fermata/src/**
   - edge/workers/fermata/test/**
+  - edge/workers/overture/public/connect/assets/overture.css
+  - edge/packages/site-shell/asset-manifest.json
+  - edge/packages/site-shell/README.md
   - development/live/attack/**
   - development/live/fermata/**
   - development/scripts/tests/live/**

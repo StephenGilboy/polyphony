@@ -73,6 +73,35 @@
       - time: 14 January 2027 at 08:00 UTC
     - term: Last used
     - definition: Never
+  - article "Agents Client":
+    - heading "Agents Client" [level=2]
+    - term: Status
+    - definition: Active
+    - term: Can use
+    - definition:
+      - list:
+        - listitem:
+          - code: repertoire:propose
+        - listitem:
+          - code: repertoire:read
+        - listitem:
+          - code: repertoire:shelf
+      - paragraph: "For your agents: can't publish"
+    - term: Connected
+    - definition:
+      - time: 14 January 2027 at 08:00 UTC
+    - term: Expires
+    - definition:
+      - time: 16 January 2027 at 08:00 UTC
+    - term: Last used
+    - definition:
+      - time: 15 January 2027 at 07:59 UTC
+    - form "Revoke Agents Client":
+      - group "Revoke Agents Client":
+        - text: Revoke Agents Client
+        - checkbox "Yes, revoke Agents Client (required)" [required]
+        - text: Yes, revoke Agents Client (required)
+      - button "Revoke"
   - article "Old Client":
     - heading "Old Client" [level=2]
     - term: Status

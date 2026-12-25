@@ -58,6 +58,8 @@ export type GrantRow = {
   readonly grantId: string;
   readonly client: string;
   readonly scopes: readonly string[];
+  /** The Scopes are exactly the agents' (FER-0017). The shell says so: this module and the pages load without Counterpoint. */
+  readonly forAgents?: boolean;
   readonly grantedAt: number;
   /** The Grant's own expiry; null when no record is in hand. */
   readonly expiresAt: number | null;

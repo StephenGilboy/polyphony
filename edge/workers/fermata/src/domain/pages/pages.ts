@@ -4,7 +4,9 @@
 // .panel, .field and .error-summary. No inline script or style. Forms are
 // native and labelled (D-123): an error shows a summary that takes focus
 // and names the field, and nothing typed is lost.
+import type { AgentsOffer } from "../oauth/agents_offer.ts";
 import type { ClientIdentity } from "../oauth/client_identity.ts";
+import { CODE_FOLLOWS, type ConsentProblem, agentsQuestion, problemSummary } from "./agents_question.ts";
 import { DEVICE_NOTE_ID, deviceNote, sourceLine } from "./client_lines.ts";
 import { html, oauthPath, safeHref } from "./escape.ts";
 import { TURNSTILE_ACTION, TURNSTILE_FIELD, TURNSTILE_GRANTS_ACTION } from "../sign_in/turnstile.ts";
@@ -59,6 +61,10 @@ export interface ConsentPage extends Shell {
   readonly action: string;
   /** FER-0007: the Scopes include a Private one, so a code from the Owner's authenticator follows Approve. */
   readonly ownerCode?: boolean;
+  /** FER-0017: the Owner is asked whether agents will use the app; `scopes` is then what the wide answer gives. */
+  readonly question?: AgentsOffer;
+  /** Why the page came back after an approval that did nothing. */
+  readonly problem?: ConsentProblem;
 }
 
 /** A link that can't be used: the words say why, and the form starts again where it can. */
@@ -172,23 +178,36 @@ export function renderCheckInbox(m: Shell & { readonly linkLifetime: number }): 
 
 export function renderConsent(m: ConsentPage): string {
   const action = oauthPath(m.action) ?? "/oauth/link";
+  const ownerCode = m.ownerCode === true;
   const scopes = m.scopes.map((s) => `<li><code>${html(s)}</code></li>`).join("\n");
-  return page(
-    m,
-    "Approve access",
-    `<section class="panel" aria-labelledby="client">
-<h2 id="client">${html(m.clientLabel)}</h2>
-${sourceLine(m.identity.source)}
-<p>If you approve, you go back to <strong>${html(m.redirectHost)}</strong>, and this app can use:</p>
+  const host = `<strong>${html(m.redirectHost)}</strong>`;
+  const beforeButtons = `${deviceNote(m.identity, "consent")}<p>Didn't start this? Choose Deny. Nothing is granted.</p>`;
+  // The form says which page it came from, so an answer counts only for the page that asked (FER-0017).
+  const form = (from: "question" | "plain") => `<form method="post" action="${html(action)}">
+<input type="hidden" name="page" value="${from}">`;
+  const body =
+    m.question === undefined
+      ? `<p>If you approve, you go back to ${host}, and this app can use:</p>
 <ul>
 ${scopes}
 </ul>
-${m.ownerCode === true ? "<p>This is private access. After you approve, you'll be asked for a code from your authenticator app.</p>\n" : ""}${deviceNote(m.identity, "consent")}<p>Didn't start this? Choose Deny. Nothing is granted.</p>
-<form method="post" action="${html(action)}">
+${ownerCode ? CODE_FOLLOWS : ""}${beforeButtons}
+${form("plain")}`
+      : `<p>If you approve, you go back to ${host}.</p>
+${form("question")}
+${agentsQuestion(m.question, m.scopes, ownerCode, m.problem)}${beforeButtons}`;
+  return page(
+    m,
+    m.problem === undefined ? "Approve access" : "Error: Approve access",
+    `${problemSummary(m.problem, m.question !== undefined)}<section class="panel" aria-labelledby="client">
+<h2 id="client">${html(m.clientLabel)}</h2>
+${sourceLine(m.identity.source)}
+${body}
 <button class="button" type="submit" name="decision" value="approve"${m.identity.returnsToDevice ? ` aria-describedby="${DEVICE_NOTE_ID}"` : ""}>Approve</button>
 <button class="button" type="submit" name="decision" value="deny">Deny</button>
 </form>
 </section>`,
+    "Approve access",
   );
 }
 

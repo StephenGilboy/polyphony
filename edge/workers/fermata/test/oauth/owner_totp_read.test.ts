@@ -94,7 +94,9 @@ type Link = Awaited<ReturnType<typeof linkFor>>;
 const open = (f: F, l: Link) => f.send(new Request(`${f.origin}${l.path}`, { headers: { cookie: l.cookie }, redirect: "manual" }));
 const form = (f: F, path: string, cookie: string, body: string) =>
   f.send(new Request(`${f.origin}${path}`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", origin: f.origin, cookie }, body }));
-const answer = (f: F, l: Link, decision: "approve" | "deny") => form(f, l.path, l.cookie, `decision=${decision}`);
+/** The Owner's page asks about agents while an authenticator is set up; these tests answer that only they use the app. */
+const answer = (f: F, l: Link, decision: "approve" | "deny", page = "page=question&agents=no") => form(f, l.path, l.cookie, `${page}&decision=${decision}`);
+const PLAIN = "page=plain";
 const errorOf = (r: Response) => new URL(r.headers.get("location") ?? "https://none.example.test").searchParams.get("error");
 const spent = async () => (await rows("sign_in_links")).filter((r) => r["used_at"] !== null).length;
 const heldCookie = (r: Response) => r.headers.getSetCookie().find((c) => c.startsWith(`${OWNER_GRANT_COOKIE}=`))?.split(";")[0] ?? null;
@@ -161,7 +163,7 @@ describe("given no authenticator is set up", () => {
     const { f } = await fermataIn("none set up");
     const l = await linkFor(f);
     expect(errorOf(await open(f, l))).toBe("access_denied");
-    expect(errorOf(await answer(f, l, "approve"))).toBe("access_denied");
+    expect(errorOf(await answer(f, l, "approve", PLAIN))).toBe("access_denied");
     expect(await rows("pending_owner_grants")).toEqual([]);
   });
 });
@@ -190,7 +192,7 @@ describe("given a Visitor's sign-in while the authenticator can't be read", () =
     const { f, seen } = await fermataIn("a failed read", VISITOR_EMAIL);
     const l = await linkFor(f, VISITOR_EMAIL, "fugue:read fugue:write");
     expect((await open(f, l)).status).toBe(200);
-    expect(f.client.codeFrom(await answer(f, l, "approve"))).not.toBeNull();
+    expect(f.client.codeFrom(await answer(f, l, "approve", PLAIN))).not.toBeNull();
     expect(seen.count).toBe(0);
   });
 });
