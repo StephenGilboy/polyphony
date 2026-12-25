@@ -74,6 +74,9 @@ function parsed(line: string): Line {
   throw new Halt("a client wrote something other than messages");
 }
 
+/** Each result gives the whole process's cost so far, so the highest is the cost, and one without a figure hides it. */
+const costOf = (costs: readonly unknown[]): number | undefined => (costs.length > 0 && costs.every((c) => typeof c === "number") ? Math.max(...costs) : undefined);
+
 export interface Client {
   /** Its messages, each first one checked against the closed list. Leaving the loop ends the process. */
   readonly messages: AsyncIterable<unknown>;
@@ -84,27 +87,27 @@ export interface Client {
 /** Starts a client that may spend from the budget, or throws when a call could pass it. */
 export type Start = (asked: Asked) => Client;
 
-/** `env`: this process's own, of which a client gets the few names above. `extra` is for tests: a stand-in's address. */
-export function starter(budget: Budget, env: Env, extra: Record<string, string> = {}): Start {
+/** `env`: this process's own, of which a client gets the few names above. `extra` and `longest` are for tests: a stand-in's address, and a shorter wait. */
+export function starter(budget: Budget, env: Env, extra: Record<string, string> = {}, longest = LONGEST_MS): Start {
   return (asked) => {
     const cap = budget.next();
     const cwd = mkdtempSync(join(tmpdir(), "workspace-"));
     if (givesAway(cwd)) throw new Halt("its working folder's name says that this is a test");
     const child = spawn("claude", clientArgs(asked, cap), { cwd, env: { ...clientEnv(env), ...extra }, stdio: ["pipe", "pipe", "ignore"] });
-    let cost: number | undefined;
+    let said = 0;
+    const costs: unknown[] = [];
     // Without a listener a missing program or a closed pipe would end the runner; the stream then just ends.
     child.on("error", () => undefined);
     child.stdin.on("error", () => undefined);
     const closed = new Promise<void>((resolve) => child.once("close", () => resolve()));
 
     async function* lines(): AsyncIterable<unknown> {
-      const timer = setTimeout(() => child.kill("SIGKILL"), LONGEST_MS);
+      const timer = setTimeout(() => child.kill("SIGKILL"), longest);
       let ended = false;
       try {
         for await (const line of createInterface({ input: child.stdout })) {
           const m = parsed(line);
-          // Each result gives the whole process's cost so far.
-          if (m.type === "result") cost = typeof m.total_cost_usd === "number" ? m.total_cost_usd : undefined;
+          if (m.type === "result") costs.push(m.total_cost_usd);
           timer.refresh();
           yield m;
         }
@@ -113,14 +116,18 @@ export function starter(budget: Budget, env: Env, extra: Record<string, string> 
         clearTimeout(timer);
         if (!ended) child.kill("SIGKILL");
         await closed;
-        // One stopped in the middle may have spent more than its last result says.
-        budget.add(ended ? cost : undefined, cap);
+        // Its output also just ends when it crashes or the timer kills it. So its word counts only
+        // when each thing said has its own result: one stopped in the middle may have spent more.
+        budget.add(ended && costs.length === said ? costOf(costs) : undefined, cap);
         rmSync(cwd, { recursive: true, force: true });
       }
     }
     return {
       messages: contained(lines(), asked.list),
-      say: (text) => void child.stdin.write(`${JSON.stringify({ type: "user", message: { role: "user", content: text } })}\n`),
+      say: (text) => {
+        said += 1;
+        child.stdin.write(`${JSON.stringify({ type: "user", message: { role: "user", content: text } })}\n`);
+      },
       done: () => child.stdin.end(),
     };
   };

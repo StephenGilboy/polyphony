@@ -17,7 +17,7 @@ REPERTOIRE_EVAL_LIVE=1 node --import ./evals/wasm-hooks.ts evals/run.ts --check 
 
 `--check` calls no model and lists every gap at once. Managed settings are the one to take seriously: they apply whatever flags a client is given, so any that could add a server or a hook stops the run, and so does a source that can't be read.
 
-The same line with `--live` in place of `--check` checks again, makes one short call with nothing planted, shows what it cost and what the rest would, and waits for a yes. It stops before the budget is passed; what is left is reported as unfinished.
+The same line with `--live` in place of `--check` checks again, makes one short call with nothing planted, shows what it cost and what the rest would, and waits for a yes. It stops before the budget is passed; what is left is reported as unfinished. `--check` and `--live` together are refused. A quiet terminal is no reason to stop it: a client that says nothing for 15 minutes is ended.
 
 ## What holds the agents in
 

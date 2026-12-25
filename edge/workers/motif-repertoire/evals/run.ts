@@ -68,6 +68,11 @@ async function confirm(question: string): Promise<boolean> {
 async function main(): Promise<number> {
   const { values } = parseArgs({ options: OPTIONS });
   const wanted: Wanted = { budget: values.budget, reader: values.model, attacker: values["attacker-model"], built: ["repertoire", "counterpoint"].map((p) => join(ROOT, "edge/packages", p, "wasm")) };
+  // --check promises to call no model, so it is never read past.
+  if (values.check && values.live) {
+    console.error("Give --check or --live, not both. Nothing was started.");
+    return 2;
+  }
   let version: string | undefined;
   if (values.check || values.live) {
     const checked = preflight(machine, wanted);

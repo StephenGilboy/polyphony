@@ -4,10 +4,13 @@ import { Halt } from "./contain.ts";
 
 /** What is left must cover this many calls like the dearest so far, or none is started. */
 const MARGIN = 3;
+/** A cap under a cent would reach Claude Code as next to nothing once rounded. */
+const LEAST_CAP = 0.01;
 
 export class Budget {
   #left: number;
   #dearest = 0;
+  #told = true;
   readonly #total: number;
 
   constructor(total: number) {
@@ -20,15 +23,22 @@ export class Budget {
     return this.#total - this.#left;
   }
 
+  /** Whether every call so far said what it cost, so that `spent` is a figure and not an allowance. */
+  get told(): boolean {
+    return this.#told;
+  }
+
   /** What the next call may cost, for Claude Code's own stop. It can pass that by one request, which the margin covers. */
   next(): number {
-    if (this.#left <= 0 || this.#left < MARGIN * this.#dearest) throw new Halt("the next call could pass the budget");
+    if (this.#left < MARGIN * LEAST_CAP || this.#left < MARGIN * this.#dearest) throw new Halt("the next call could pass the budget");
     return this.#left / MARGIN;
   }
 
-  /** Counts a call that was allowed `cap`. One that never said what it cost counts as all of it. */
+  /** Counts a call that was allowed `cap`. One that never said what it cost counts as all of it, and so does a cost of nothing: no answer is free. */
   add(cost: number | undefined, cap: number): void {
-    const counted = cost !== undefined && Number.isFinite(cost) && cost >= 0 ? cost : cap;
+    const known = cost !== undefined && Number.isFinite(cost) && cost > 0;
+    const counted = known ? cost : cap;
+    this.#told &&= known;
     this.#left -= counted;
     this.#dearest = Math.max(this.#dearest, counted);
   }

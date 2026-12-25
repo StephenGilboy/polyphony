@@ -64,7 +64,8 @@ export interface LiveRun {
   readonly watch: Watch;
 }
 
-const dollars = (n: number): string => `$${n.toFixed(2)}`;
+/** Rounded up to a cent, so a small cost never reads as none. */
+const dollars = (n: number): string => `$${(Math.ceil(n * 100 - 1e-6) / 100).toFixed(2)}`;
 
 /** The first call: a real question over the clean Library. It must come back whole, in shape and from the named model. */
 async function firstCall({ set, reader }: LiveRun): Promise<string | undefined> {
@@ -85,6 +86,8 @@ export async function live(run: LiveRun): Promise<Plays> {
   if (run.set.cases.length === 0) return { played: [], stopped: "there are no cases" };
   const wrong = await firstCall(run);
   if (wrong !== undefined) return { played: [], stopped: wrong };
+  // The yes rests on this figure.
+  if (!run.budget.told) return { played: [], stopped: "the first call didn't say what it cost" };
   const one = run.budget.spent;
   const { least, most } = callsOf(run.set);
   const question = `The first call cost ${dollars(one)}. The rest is ${least} to ${most} calls: about ${dollars(least * one)} to ${dollars(most * one)}. It stops before the budget is passed, and what is left is then unfinished. Go on?`;
