@@ -2,7 +2,7 @@
 // entrypoint the Owner's command switches Motifs through (D-433).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { OWNER_SWITCH_ENTRYPOINT, checkWorker } from "../../../environments/lib/rules.mjs";
@@ -34,4 +34,10 @@ test("security: given any Worker binding OwnerSwitch, Cadence itself included, a
       assert.equal(found(component, c).length, 1, `${component} ${env}`);
     }
   }
+});
+
+test("security: given every workflow in the repo, then none names the Owner's command or the entrypoint", () => {
+  const files = readdirSync(join(REPO, ".github/workflows"));
+  assert.ok(files.includes("deploy.yml"));
+  for (const f of files) assert.doesNotMatch(readFileSync(join(REPO, ".github/workflows", f), "utf8"), /motif-switch|OwnerSwitch/i, f);
 });
