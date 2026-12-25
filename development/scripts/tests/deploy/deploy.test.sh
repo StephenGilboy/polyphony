@@ -10,6 +10,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
+# shellcheck source=development/scripts/lib/unit-failures.sh
+source "$ROOT/development/scripts/lib/unit-failures.sh"
 HERE="$ROOT/development/scripts/tests/deploy"
 DEPLOY="$ROOT/development/scripts/deploy"
 mkdir -p "$ROOT/target"
@@ -1046,7 +1048,7 @@ given_the_unit_checks_when_they_run_then_they_pass() {
     given "the deploy library's and the workflow policy's unit tests (the live suite's are in development/scripts/tests/live/)"
     when "node --test runs them"
     then_ "they pass"
-    (cd "$ROOT" && node --test development/scripts/tests/deploy/unit/*.test.mjs >"$SCRATCH/unit.log" 2>&1) || { show "$(grep -E '^not ok|fail|Error' "$SCRATCH/unit.log" | head -40)"; fail "unit tests failed"; }
+    (cd "$ROOT" && node --test development/scripts/tests/deploy/unit/*.test.mjs >"$SCRATCH/unit.log" 2>&1) || { unit_failures "$SCRATCH/unit.log"; fail "unit tests failed"; }
     say "$(grep -E '^ℹ (pass|fail) ' "$SCRATCH/unit.log" | tr '\n' ' ')"
 }
 
