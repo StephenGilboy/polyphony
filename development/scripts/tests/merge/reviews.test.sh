@@ -612,6 +612,31 @@ security_given_two_spellings_of_white_space_when_a_label_is_judged_then_they_are
     done
 }
 
+security_given_an_approve_moved_after_a_round_that_reads_like_a_landed_one_when_it_is_judged_then_it_is_refused() {
+    local own="### Round 1: CHANGES (mid tier, 2026-12-08)" approve="### Round 2 (PR 3): APPROVE (mid tier, 2026-12-08)"
+    finished_world moved_after_twin PR3
+    g checkout -q main
+    replace_in "$NOTES_REL" "### Round 1 (PR 2): APPROVE" "### Round 1: CHANGES (mid tier, 2026-12-07)
+#### Not checked
+- nothing
+
+### Round 2 (PR 2): APPROVE"
+    commit_all "docs(TST-0001): PR 2 took two rounds"
+    g push -q origin main 2>/dev/null
+    g checkout -q -
+    g merge -q --no-edit main
+    late_verdict "$approve" ""
+    late_verdict "$own" ""
+    replace_last "$NOTES_REL" "$approve" "### SWAP"
+    replace_last "$NOTES_REL" "$own" "$approve"
+    replace_last "$NOTES_REL" "### SWAP" "$own"
+    commit_all "docs(TST-0001): notes"
+    given "an APPROVE moved after the branch's own CHANGES that reads like a landed one"
+    dry
+    then_ "main's doesn't stand in for it"
+    expect_refused 'came before another round'
+}
+
 security_given_a_chain_branch_cut_before_its_plan_merged_when_it_is_judged_then_it_must_merge_main() {
     new_world cut_early
     start_branch
@@ -1607,6 +1632,7 @@ scenarios=(
     security_given_a_label_with_no_space_when_it_is_judged_then_it_reads_as_the_same_label
     security_given_a_changes_round_under_another_label_when_an_older_number_approves_then_it_is_refused
     given_a_landed_prs_changes_round_when_the_next_pr_starts_at_round_1_then_only_the_branchs_own_rounds_count
+    security_given_an_approve_moved_after_a_round_that_reads_like_a_landed_one_when_it_is_judged_then_it_is_refused
     security_given_a_label_with_a_number_the_script_cant_read_when_it_is_judged_then_it_is_refused
     security_given_two_spellings_of_white_space_when_a_label_is_judged_then_they_are_one_label
     security_given_a_merge_commit_that_cannot_be_read_when_a_pr_is_judged_then_it_is_refused
