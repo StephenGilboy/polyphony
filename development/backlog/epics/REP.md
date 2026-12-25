@@ -55,6 +55,7 @@ every Visitor's agent ──repertoire:read──▶ published Lessons + framing
 | REP-0014 | Themes grow from published Lessons | top | REP-0005, REP-0007 |
 | REP-0019 | The Shelf Tools open on production (not planned yet) | top | REP-0004, REP-0006 |
 | REP-0020 | Source labels grow from published Lessons | top | REP-0005, REP-0007, REP-0014 |
+| REP-0021 | Evidence sites grow from published Lessons | top | REP-0020 |
 
 REP-0001, REP-0003, REP-0004 and REP-0005 each likely need a chain of two or three PRs under the ~400-line budget; their plans set the split.
 
