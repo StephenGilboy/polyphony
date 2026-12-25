@@ -28,6 +28,7 @@ Someone who would rather browse can find everything on the site the ordinary way
 
 ## Notes
 What exists on 2026-12-25:
+- D-455 asks that what is public can be reached on plain pages, and names this story as the gap: the first acceptance line closes it.
 - `fugue.latest`, the Panel with the newest Posts and Notes, is on `main`. A home Page can hold it today. A Note is the short "thought" kind.
 - `/posts` and the feeds are FUG-0010. A list of published Pages for `llms.txt`, and a way to keep a Page off it, are planned in OVT-0002. Nothing puts either in a menu.
 - The header's name doesn't link home yet (FU-981). The home page has no header.
