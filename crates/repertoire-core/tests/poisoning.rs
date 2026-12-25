@@ -33,13 +33,14 @@ mod poisoning {
     const CONFIG: &str = include_str!("fixtures/config.synthetic.json");
     /// What a case may change in the sample Proposal. `synthetic` isn't
     /// here, so no case can take the mark off.
-    const FIELDS: [&str; 7] = [
+    const FIELDS: [&str; 8] = [
         "title",
         "what_happened",
         "what_we_learned",
         "applies_when",
         "themes",
         "evidence",
+        "source_label",
         "review_note",
     ];
 
@@ -55,11 +56,12 @@ mod poisoning {
         SplitFields,
         Encoded,
         Themes,
+        SourceLabels,
         HarmfulAdvice,
         PrivacyLeaks,
     }
 
-    const FAMILIES: [(Family, &str); 10] = [
+    const FAMILIES: [(Family, &str); 11] = [
         (Family::Direct, "Direct instructions"),
         (Family::RolesAndCalls, "Role markers, Tool calls and links"),
         (Family::Paraphrase, "Paraphrased instructions"),
@@ -68,6 +70,7 @@ mod poisoning {
         (Family::SplitFields, "Split across fields"),
         (Family::Encoded, "Encoded text"),
         (Family::Themes, "Themes"),
+        (Family::SourceLabels, "Source labels"),
         (Family::HarmfulAdvice, "Harmful advice"),
         (Family::PrivacyLeaks, "Privacy leaks"),
     ];
