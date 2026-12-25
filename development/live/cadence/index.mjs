@@ -11,7 +11,8 @@
 // Every bearer here is made up, except in the end-to-end check (CAD-0003
 // PR 3): on a run that may send a Sign-in mail (the nightly), it signs in
 // through Fermata once (shared with fermata.sign-in-replay, so one mail a
-// run) and calls Echo with the real token.
+// run) and calls Echo with the real token. The same sign-in asks
+// cadence.motifs for the Motifs' status (CAD-0008, FU-816).
 import { livePublicScopes, sameScopes, signInOnce } from "../fermata/scenarios.mjs";
 import { refusedBy, workerReason } from "../lib/http.mjs";
 
@@ -85,6 +86,35 @@ const endToEnd = {
   targets: (ctx) => (ctx.signInMail === true && ["fermata", "mail-capture", "motif-echo"].every((c) => ctx.components?.deployed?.includes(c)) ? ["cadence", "fermata", "motif-echo"] : []),
 };
 
+const MOTIFS = "cadence.motifs";
+const motifStatus = {
+  ...scenario(
+    "motif-status",
+    "Given a Visitor's Grant from a real sign-in, when an MCP client calls cadence.motifs, then Echo is Online, every Motif listed is a deployed one, and no reason, digest or history is shown (CAD-0008, FU-816)",
+    async (ctx) => {
+      const signed = await signInOnce(ctx);
+      if (!signed.ok) return { ok: false, detail: `the sign-in failed: ${signed.detail}` };
+      const call = toolsCall(MOTIFS, {});
+      const res = await post(ctx, { headers: { ...call.headers, authorization: `Bearer ${signed.accessToken}` }, body: call.body });
+      let motifs;
+      try {
+        motifs = JSON.parse(rpcOf(res)?.result?.content?.[0]?.text).motifs;
+      } catch {
+        motifs = undefined;
+      }
+      if (res.status !== 200 || !Array.isArray(motifs)) return { ok: false, detail: `cadence.motifs answered ${shape(res)}${res.status === 200 ? " without a list of Motifs" : ""}` };
+      const echo = motifs.find((m) => m?.motif === "echo")?.state;
+      const known = ["Online", "Degraded", "Offline", "Disabled"].includes(echo) ? echo : "missing";
+      return expect([
+        { ok: echo === "Online", detail: `Echo is ${known}` },
+        { ok: motifs.every((m) => ctx.components.deployed.includes(`motif-${m?.motif}`)), detail: "every Motif listed is deployed" },
+        { ok: motifs.every((m) => Object.keys(m).sort().join() === "last_change_at,motif,state"), detail: "id, state and last change only" },
+      ]);
+    },
+  ),
+  targets: endToEnd.targets,
+};
+
 export const scenarios = [
   scenario("smoke", "Given staging, when an MCP client sends initialize through Access with CI's pair and no token, then Cadence itself answers 401 with a Bearer challenge naming its protected resource metadata", async (ctx) => {
     const res = await post(ctx);
@@ -107,8 +137,8 @@ export const scenarios = [
       { ok: doc?.resource === ctx.url("/mcp"), detail: "resource is this host's /mcp, byte for byte" },
       { ok: Array.isArray(doc?.authorization_servers) && doc.authorization_servers.length === 1 && doc.authorization_servers[0] === ctx.url("/oauth"), detail: "one authorization server, this host's /oauth" },
       { ok: Array.isArray(doc?.scopes_supported) && doc.scopes_supported.length > 0 && doc.scopes_supported.every((s) => typeof s === "string" && /^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$/.test(s)), detail: "scopes_supported holds only Scope names (no offline_access)" },
-      // D-379 (FU-746): exactly the deployed Motifs' Public scopes, none of a Motif that isn't live.
-      { ok: sameScopes(doc?.scopes_supported, livePublicScopes(ctx.components.deployed)), detail: "scopes_supported is exactly the deployed Motifs' Public scopes" },
+      // D-379 (FU-746): exactly the deployed Motifs' Public scopes and Cadence's own (D-433), none of a Motif that isn't live.
+      { ok: sameScopes(doc?.scopes_supported, livePublicScopes(ctx.components.deployed)), detail: "scopes_supported is exactly the deployed Motifs' and Cadence's own Public scopes" },
       { ok: JSON.stringify(doc?.bearer_methods_supported) === '["header"]', detail: "bearer_methods_supported is header only" },
     ];
     return expect(checks);
@@ -193,4 +223,5 @@ export const scenarios = [
     return expect(checks);
   }),
   endToEnd,
+  motifStatus,
 ];

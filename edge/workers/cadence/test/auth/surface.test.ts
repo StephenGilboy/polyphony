@@ -64,18 +64,18 @@ describe("given an MCP client with nothing but the MCP URL", () => {
     expect(doc.scopes_supported.every((s) => scopes().includes(s))).toBe(true);
   });
 
-  it("security: given Tonic alone bound, then the metadata and the 401 offer tonic:read only, never antiphon:send or fugue:respond (D-379)", async () => {
+  it("security: given Tonic alone bound, then the metadata and the 401 offer tonic:read and Cadence's own cadence:read only, never antiphon:send or fugue:respond (D-379, D-433)", async () => {
     const h = await harness(freshEnv({}, { MOTIF_ECHO: undefined, MOTIF_FUGUE: undefined, MOTIF_REPERTOIRE: undefined }));
     const doc = (await (await h.fetch(new Request(`https://polyphony.test${META_PATH}`, { headers: { "cf-access-jwt-assertion": await assertion() } }))).json()) as { scopes_supported: string[] };
-    expect(doc.scopes_supported).toEqual(["tonic:read"]);
-    expect((await postNoToken(h)).headers.get("www-authenticate")).toBe(`Bearer resource_metadata="${META_URL}", scope="tonic:read"`);
+    expect(doc.scopes_supported).toEqual(["cadence:read", "tonic:read"]);
+    expect((await postNoToken(h)).headers.get("www-authenticate")).toBe(`Bearer resource_metadata="${META_URL}", scope="cadence:read tonic:read"`);
   });
 
   it("given a Motif newly bound, then its Public Scopes are offered, and a binding Counterpoint can't name adds none (D-379)", async () => {
     const h = await harness(freshEnv({ MOTIF_FUGUE: "TEST_RECORDING_ECHO", MOTIF_Bad: "TEST_RECORDING_ECHO" }));
     const doc = (await (await h.fetch(new Request(`https://polyphony.test${META_PATH}`, { headers: { "cf-access-jwt-assertion": await assertion() } }))).json()) as { scopes_supported: string[] };
     expect(doc.scopes_supported).toEqual(scopes(["echo", "fugue", "repertoire", "tonic"]));
-    expect(doc.scopes_supported).toEqual(["echo:read", "fugue:read", "fugue:respond", "repertoire:join", "repertoire:read", "tonic:read"]);
+    expect(doc.scopes_supported).toEqual(["cadence:read", "echo:read", "fugue:read", "fugue:respond", "repertoire:join", "repertoire:read", "tonic:read"]);
   });
 
   it("HEAD gets the metadata's headers with no body; any other method but OPTIONS gets 405", async () => {

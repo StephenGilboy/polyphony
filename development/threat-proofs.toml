@@ -129,6 +129,11 @@ guard = "no client header reaches a Motif"
 test = "edge/workers/cadence/test/security.test.ts"
 name = "forwards no client header: the Motif is called with (signed claims, Tool, arguments), the client's capabilities and two empty retry slots (CAD-0012), and nothing else"
 
+[[B2]]
+guard = "cadence.motifs leaves a private Motif out, and shows a Visitor no reason, digest or history"
+test = "edge/workers/cadence/test/own_tools.test.ts"
+name = "given a Visitor, whatever arguments they send, then a private Motif is absent, as one that doesn't exist is, and nothing sent comes back"
+
 # ---- B4 Fermata ↔ Cadence
 
 [[B4]]
