@@ -34,6 +34,7 @@ acceptance:
   - "Given a version Fermata no longer lists for going back (D-456), then its files are deleted; the newest one the Owner approved with a code that ran is always listed"
 security:
   - "Given a file at GitHub with other bytes than the approved Release file says, then it isn't kept, the version doesn't start and the one before carries on"
+  - "Given an approved Release file that lists more than the working limit for the Motif's code, for one table file or for all its files together, then the version is refused from the listed sizes before any file is fetched, the one before carries on, and Segue records that it is too large"
   - "Given a release that is larger than allowed, slow or endless, then the fetch stops at its limit"
   - "Given an answer that redirects, then the rules of FER-0020 hold: one redirect, only to GitHub's own file host, never with the token"
   - "Given a pause, a removal or Lockdown while files are fetched, then the version doesn't start"
@@ -56,6 +57,9 @@ bring_into_line(wanted: from Fermata, have: from Segue) -> steps      pure; run 
 
 ## Notes
 - Comparing what is wanted with what is there, and closing the gap, makes every step safe to repeat and needs no order of events.
+- **The line about listed sizes came after the epic's review** (2026-12-26, from the review of KIT-0001's PR 3, #688). The Release file's own rules are only an outer bound: 256 files of 64 MiB, so 16 GiB in all. A sandbox has 128 MB of memory for everything, a Worker must start within a second, and D1 takes a statement of 100 KB at most (Cloudflare's limits, as that review read them on 2026-12-26). The approval in epics/KIT.md doesn't cover this line; this story's own plan and plan review do, before it is built.
+- **For that plan.** It sets the three working limits, each from a trial in a real sandbox and not from the platform's largest figure. It says how the Owner and the author hear of them early: at best the look-up page and `motif check` refuse by the same rule, so that nobody approves a version that can never run. That needs a pure function in Counterpoint, and those paths. FER-0024's list of states needs one for "too large". A tighter limit never makes an approved Release unreadable.
+- **Tests for it.** Each of the three limits exactly at its size and one byte over; many small files whose total is over; sizes whose sum would overflow; with a stand-in GitHub that counts requests, none is made for a refused version. A file that turns out larger than its listed size stops at the listed size.
 - Fermata keeps reading only the Release file (D-415). Segue reads the other files, and never a version Fermata didn't name.
 - The token is the one of FER-0020, given to both Workers by the deploy. One Owner step, not two.
 
