@@ -18,17 +18,21 @@ export type SpinePart = "site.mcp_url" | "site.chat";
 
 const t = (text: string): Inline => ({ kind: "text", text });
 
-const PAUSED: Block = { kind: "paragraph", inline: [t("Paused by the owner. The MCP URL and the chat are paused too, so neither answers right now.")] };
+const PAUSED: Block = { kind: "paragraph", inline: [t("Paused by the owner. Connecting an app and the chat are paused too, so neither answers right now.")] };
+
+/** For someone who may never have heard of MCP: named here once, with what it is (D-455). */
+const FIRST: Block = { kind: "paragraph", inline: [t("Ask from an app you already use, such as Claude. It connects through MCP, a standard way for AI apps to use other services.")] };
 
 function mcpUrl(url: string, connectPage: boolean): Block[] {
   return [
+    FIRST,
     { kind: "mcp-url", url },
     {
       kind: "steps",
       items: [
-        [t("Open your agent's MCP settings. Some agents call them connectors.")],
-        [t("Add a remote MCP server with the URL above.")],
-        [t("Sign in with your email when your agent asks. There is no password.")],
+        [t("Open your app's connector settings. Some apps call them MCP settings.")],
+        [t("Add a custom connector with the address above.")],
+        [t("Sign in with your email when your app asks. There is no password.")],
       ],
     },
     ...(connectPage ? [{ kind: "paragraph", inline: [t("More help is on "), { kind: "page", label: "the connection page", path: "/connect" }, t(".")] } as const] : []),
@@ -38,23 +42,22 @@ function mcpUrl(url: string, connectPage: boolean): Block[] {
 const CHAT: Block = {
   kind: "paragraph",
   role: "chat-offer",
-  inline: [t("No agent? "), { kind: "page", label: "Ask in the chat", path: "/chat" }, t(": the same questions in your browser, with nothing to install.")],
+  inline: [t("No AI app? "), { kind: "page", label: "Ask in the chat", path: "/chat" }, t(": the same questions in your browser, with nothing to install.")],
 };
 
-/** The section a Page gets where it places a part of the Spine. */
-export function placedPart(part: SpinePart, url: string, flags: SpineFlags): Section {
+const connect = (place: "main" | "panel", blocks: readonly Block[]): Section => ({ id: "connect", level: 2, heading: "Connect your AI app", place, blocks });
+
+/** The section a Page gets where it places a part of the Spine. The chat's line goes with the MCP URL unless the Page placed the chat too (D-455). */
+export function placedPart(part: SpinePart, url: string, flags: SpineFlags, placed: ReadonlySet<SpinePart>): Section {
   return part === "site.mcp_url"
-    ? { id: "connect", level: 2, heading: "Connect your agent", place: "main", blocks: mcpUrl(url, flags.connectPage) }
+    ? connect("main", [...mcpUrl(url, flags.connectPage), ...(placed.has("site.chat") ? [] : [CHAT])])
     : { id: "chat-offer", level: 2, heading: "Ask in the chat", place: "main", blocks: [CHAT] };
 }
 
-/** The connect section, without the parts the Page placed; null when it placed both. */
+/** The connect panel, without the chat's line if the Page placed the chat; null when the Page placed the MCP URL. */
 export function connectSection(url: string, flags: SpineFlags, paused: boolean, placed: ReadonlySet<SpinePart>): Section | null {
-  const withUrl = !placed.has("site.mcp_url");
-  const withChat = !placed.has("site.chat");
-  if (!withUrl && !withChat) return null;
-  const blocks = [...(paused ? [PAUSED] : []), ...(withUrl ? mcpUrl(url, flags.connectPage) : []), ...(withChat ? [CHAT] : [])];
-  return withUrl ? { id: "connect", level: 2, heading: "Connect your agent", place: "panel", blocks } : { id: "chat-offer", level: 2, heading: "Ask in the chat", place: "panel", blocks };
+  if (placed.has("site.mcp_url")) return null;
+  return connect("panel", [...(paused ? [PAUSED] : []), ...mcpUrl(url, flags.connectPage), ...(placed.has("site.chat") ? [] : [CHAT])]);
 }
 
 /** The Owner's links beside the home page's intro, from the site config: there whatever its words come from (D-383). */

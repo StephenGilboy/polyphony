@@ -3,17 +3,18 @@
 - main:
   - heading "A fresh page" [level=1]
   - paragraph: A page made of parts, each from its own service.
-  - region "Connect your agent":
-    - heading "Connect your agent" [level=2]
+  - region "Connect your AI app":
+    - heading "Connect your AI app" [level=2]
+    - paragraph: Ask from an app you already use, such as Claude. It connects through MCP, a standard way for AI apps to use other services.
     - code: https://example.com/mcp
-    - button "Copy the MCP URL"
+    - button "Copy the address"
     - status
     - list:
-      - listitem: Open your agent's MCP settings. Some agents call them connectors.
-      - listitem: Add a remote MCP server with the URL above.
-      - listitem: Sign in with your email when your agent asks. There is no password.
+      - listitem: Open your app's connector settings. Some apps call them MCP settings.
+      - listitem: Add a custom connector with the address above.
+      - listitem: Sign in with your email when your app asks. There is no password.
     - paragraph:
-      - text: No agent?
+      - text: No AI app?
       - link "Ask in the chat":
         - /url: /chat
       - text: ": the same questions in your browser, with nothing to install."

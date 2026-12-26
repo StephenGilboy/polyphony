@@ -29,9 +29,9 @@ describe("given SITE_NUMBERS", () => {
     expect(parsed).toEqual({
       kind: "ok",
       numbers: [
-        { value: "12", label: "pull requests merged" },
-        { value: "1,234", label: "Rust tests on the rules" },
-        { value: "56", label: "decisions, each with its reason" },
+        { value: "12", label: "changes merged" },
+        { value: "1,234", label: "automatic tests on the core rules" },
+        { value: "56", label: "decisions written down, with reasons" },
       ],
     });
   });
@@ -63,7 +63,7 @@ describe("given a Page with site.numbers", () => {
     expect(s.view.sections.map((x) => `${x.id} ${x.place}`)).toEqual(["intro main", "connect panel", "page-1 showcase", "page-2 main", "about-site footer"]);
     expect(s.html).toContain('<section class="showcase" aria-labelledby="page-1">\n<h2 id="page-1">Built here</h2>\n<p>Words.</p>\n<ul class="facts">\n<li><span class="fact-value">12</span>');
     expect(s.html).toContain("</ul>\n<p>More.</p>\n</section>");
-    expect(s.md).toContain("Words.\n\n- **12** pull requests merged\n- **1,234** Rust tests on the rules\n- **56** decisions, each with its reason\n\nMore.");
+    expect(s.md).toContain("Words.\n\n- **12** changes merged\n- **1,234** automatic tests on the core rules\n- **56** decisions written down, with reasons\n\nMore.");
     expect(await checkMarkup(s.html)).toEqual([]);
   });
 
@@ -85,7 +85,7 @@ describe("given a Page with site.numbers", () => {
   it("then beside a list, the twin keeps the two apart", () => {
     const s = show([textItem(h(2, "A"), ul("before")), FACTS, textItem(ul("after"))]);
     expect(s.md).toContain("- before\n\n* **12**");
-    expect(s.md).toContain("reason\n\n- after");
+    expect(s.md).toContain("reasons\n\n- after");
   });
 
   it("then with no numbers it is the same bytes as a Page without it", () => {

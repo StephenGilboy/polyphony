@@ -16,10 +16,10 @@
       status.textContent = "";
       clipboard.writeText(url.textContent ?? "").then(
         () => {
-          status.textContent = "Copied the MCP URL.";
+          status.textContent = "Copied the address.";
         },
         () => {
-          status.textContent = "Couldn't copy. Select the URL and copy it by hand.";
+          status.textContent = "Couldn't copy. Select the address and copy it by hand.";
         },
       );
     });

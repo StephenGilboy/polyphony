@@ -3,11 +3,15 @@
 // their labels are fixed here, so neither can go stale in a Page's text.
 import type { ShowcaseFact } from "../config.ts";
 
-/** Each count, named as the deploy names it (`repoCounts`), and what the page says it counts, in order. */
+/**
+ * Each count, named as the deploy names it (`repoCounts`), and what the page says it counts, in order. In everyday
+ * words (D-455), which are shorter than what is counted: merged pull requests, the tests of the Rust crates that hold
+ * the rules, and the numbered decisions.
+ */
 const LABELS = {
-  "pull-requests": "pull requests merged",
-  "rust-tests": "Rust tests on the rules",
-  decisions: "decisions, each with its reason",
+  "pull-requests": "changes merged",
+  "rust-tests": "automatic tests on the core rules",
+  decisions: "decisions written down, with reasons",
 } as const;
 
 /** `none` where the deploy counted nothing, such as on a local run; `malformed` shows the same, and is worth a log line. */

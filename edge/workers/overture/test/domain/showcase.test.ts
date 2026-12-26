@@ -63,7 +63,7 @@ describe("given a visitor opens / and a showcase is configured", () => {
   const md = renderMarkdown(page(SAMPLE_SHOWCASE));
 
   it("then the showcase sits after the intro and the connect panel and before the questions", () => {
-    expect(htmlHeadings(html)).toEqual(["Example Site", "Connect your agent", "Built here: Example Project", "Then ask", "About this site"]);
+    expect(htmlHeadings(html)).toEqual(["Example Site", "Connect your AI app", "Built here: Example Project", "Then ask", "About this site"]);
     expect(html.indexOf('<section class="showcase"')).toBeGreaterThan(html.indexOf('class="panel"'));
     expect(html.indexOf('<section class="showcase"')).toBeGreaterThan(html.indexOf("</div>", html.indexOf('<div class="hero">')));
   });
@@ -102,7 +102,7 @@ describe("given no showcase is configured", () => {
   it("then the Home page has no showcase section", () => {
     const html = renderHtml(page(null));
     expect(html).not.toContain('class="showcase"');
-    expect(htmlHeadings(html)).toEqual(["Example Site", "Connect your agent", "Then ask", "About this site"]);
+    expect(htmlHeadings(html)).toEqual(["Example Site", "Connect your AI app", "Then ask", "About this site"]);
   });
 });
 

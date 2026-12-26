@@ -137,7 +137,7 @@ export function composePage(input: PageInput): ComposedPage {
   const head: PageHead = shown(input.head.origin) ? input.head : { origin: "config", title: input.siteName, heading: input.siteName, blocks: [] };
 
   // The last step, over what shows: a Panel left out has no part here to leave a trace of.
-  const { intro, sections } = cut(numbered(parts, input));
+  const { intro, sections } = cut(numbered(parts, input, placed));
   const first: Section = {
     id: "intro",
     level: 1,
@@ -248,14 +248,14 @@ function panel(input: PageInput, answer: Planned, item: Extract<PlanItem, { type
 }
 
 /** The page's middle, ready to cut: Panels that show something are numbered 1 to n, so no id or landmark skips where one was left out. */
-function numbered(parts: readonly Part[], input: PageInput): Piece[] {
+function numbered(parts: readonly Part[], input: PageInput, placed: ReadonlySet<SpinePart>): Piece[] {
   let n = 0;
   return parts.map((p): Piece => {
     switch (p.part) {
       case "own":
         return p.piece;
       case "spine":
-        return { section: placedPart(p.kind, input.mcpUrl, input.flags) };
+        return { section: placedPart(p.kind, input.mcpUrl, input.flags, placed) };
       case "panel":
         return { section: { id: `panel-${++n}`, level: 2, heading: p.heading, place: "main", blocks: p.blocks } };
     }

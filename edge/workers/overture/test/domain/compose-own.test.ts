@@ -7,10 +7,11 @@ import { describe, expect, it } from "vitest";
 import { linkPlaces } from "../../src/domain/chat/places.ts";
 import { readPageText } from "../../src/domain/compose/own.ts";
 import { type PageInput, composePage } from "../../src/domain/compose/page.ts";
+import { framed } from "../../src/domain/compose/source.ts";
 import type { PageView } from "../../src/domain/home.ts";
 import { renderPage } from "../../src/domain/render-html.ts";
 import { renderMarkdownPage } from "../../src/domain/render-markdown.ts";
-import { type PanelSpec, pageInput, planned } from "../fixtures/compose.ts";
+import { NOW, type PanelSpec, pageInput, planned } from "../fixtures/compose.ts";
 import { type PageItem, SAMPLE_HOME, codeItem, codeSpan, h, linkTo, ol, p, pageAnswer, panelItem, quoteItem, text, textItem, ul } from "../fixtures/fugue-page.ts";
 import { SAMPLE_LINKS, sampleConfig } from "../fixtures/site.ts";
 import { hostileStrings } from "./generate.ts";
@@ -38,7 +39,7 @@ function show(items: readonly PageItem[], over: Partial<PageInput> = {}) {
 const outline = (v: PageView) => v.sections.map((s) => (s.continues === true ? "+" : `${s.id}: ${s.heading}`));
 const ids = (page: string) => [...page.matchAll(/ id="([^"]*)"/g)].map((m) => m[1]);
 /** Only the page's own text, between the h1 and the connect panel, in the twin. */
-const intro = (md: string) => md.slice(md.indexOf("\n\n") + 2, md.indexOf("\n\n## Connect your agent"));
+const intro = (md: string) => md.slice(md.indexOf("\n\n") + 2, md.indexOf("\n\n## Connect your AI app"));
 
 describe("given a Page's answer", () => {
   it("then it is read as its title, its Blocks for the page plan, and one run of text for each Block that isn't a Panel", () => {
@@ -74,7 +75,7 @@ describe("given a Page's answer", () => {
 describe("given a Page's text", () => {
   it("then what is before the first heading is the intro, and each heading at level 2 starts a section", async () => {
     const s = show([textItem(p("Who I am."), p("And more."), h(2, "First"), p("a"), h(3, "Deeper"), p("b")), codeItem("c = 1", "python"), textItem(h(2, "Second"), p("d"))]);
-    expect(outline(s.view)).toEqual(["intro: Example Site", "connect: Connect your agent", "page-1: First", "page-2: Second", "about-site: About this site"]);
+    expect(outline(s.view)).toEqual(["intro: Example Site", "connect: Connect your AI app", "page-1: First", "page-2: Second", "about-site: About this site"]);
     expect(s.html).toContain('<h1>Example Site</h1>\n<p class="lead">Who I am.</p>\n<p>And more.</p>');
     expect(s.html).toContain('<section aria-labelledby="page-1">\n<h2 id="page-1">First</h2>\n<p>a</p>\n<h3>Deeper</h3>\n<p>b</p>\n<pre');
     expect(s.md).toContain("## First\n\na\n\n### Deeper\n\nb\n\n```python\nc = 1\n```\n\n## Second\n\nd\n\n## About this site");
@@ -236,15 +237,45 @@ describe("given an ordered list of short plain items", () => {
   });
 });
 
+describe("given a Page's title on / (OVT-0017)", () => {
+  const { answer: _a, copies: _c, outcomeOf: _o, now: _n, ...frame } = pageInput({});
+  const titled = (title: string) => framed(frame, { type: "page", text: read(pageAnswer([textItem(p("Words."))], { title })), madeAt: null }, NOW).head;
+
+  it("then it is the browser's title, with the site's name after it, once when they are the same", () => {
+    expect(titled("Welcome").title).toBe("Welcome - Example Site");
+    expect(titled("Example Site").title).toBe("Example Site");
+    expect(titled(" Example\nSite ").title).toBe("Example Site");
+  });
+
+  it("then the site's name stays the h1", () => {
+    expect(titled("Welcome").heading).toBe("Example Site");
+  });
+
+  it("security: then a hostile title is text, and nothing of it shows when nobody can say that Lockdown is off", () => {
+    for (const s of hostileStrings(100, 11).filter((x) => x.trim() !== "")) {
+      const page = readPageText(pageAnswer([textItem(p("Words."))], { title: s }), PLACES);
+      if (page === null) continue;
+      const input = { ...pageInput({}), ...framed(frame, { type: "page", text: page, madeAt: null }, NOW) };
+      const html = (answer: PageInput["answer"]) => {
+        const c = composePage({ ...input, answer });
+        if (c.page === "not_found") throw new Error("not found");
+        return /<title>([^]*)<\/title>/.exec(renderPage(c.view))?.[1];
+      };
+      expect(html(plan(page.blocks))).not.toMatch(/[<>"]/);
+      for (const type of ["paused", "unknown"] as const) expect(html({ type })).toBe("Example Site");
+    }
+  });
+});
+
 describe("security: given a Page that imitates the site's own parts", () => {
-  const NAMES = ["Connect your agent", "Ask in the chat", "About this site", "connect", "page-1", "panel-1", "main", ...hostileStrings(60, 7)];
+  const NAMES = ["Connect your AI app", "Ask in the chat", "About this site", "connect", "page-1", "panel-1", "main", ...hostileStrings(60, 7)];
   it("then every id is there once, and the connect panel, the chat link and the legal links keep their place", async () => {
     const nodes = NAMES.flatMap((n) => [h(2, n), p(n), ul(codeSpan(n))]);
     for (const items of [[textItem(...nodes)], [panelItem("fugue.latest"), textItem(...nodes), panelItem("site.chat"), panelItem("tonic.profile")]]) {
       const s = show(items);
       const all = ids(s.html);
       expect(new Set(all).size).toBe(all.length);
-      expect(s.view.sections[1]).toMatchObject({ id: "connect", heading: "Connect your agent", place: "panel" });
+      expect(s.view.sections[1]).toMatchObject({ id: "connect", heading: "Connect your AI app", place: "panel" });
       expect(s.view.sections.at(-1)).toMatchObject({ id: "about-site", place: "footer" });
       expect(s.html.split('href="/chat"')).toHaveLength(2);
       for (const path of ["/privacy", "/terms"]) expect(s.html.split(`href="${path}"`)).toHaveLength(2);
@@ -261,7 +292,7 @@ describe("given the sample home Page", () => {
     if (composed.page === "not_found") throw new Error("not found");
     const html = renderPage(composed.view);
     const inHtml = [...html.matchAll(/<h[12][^>]*>([^<]*)</g)].map((m) => m[1]);
-    expect(inHtml).toEqual(["Example Site", "Connect your agent", "Four principles", "Built here", "Then ask", "About this site"]);
+    expect(inHtml).toEqual(["Example Site", "Connect your AI app", "Four principles", "Built here", "Then ask", "About this site"]);
     expect([...renderMarkdownPage(composed.view).matchAll(/^#{1,2} (.*)$/gm)].map((m) => m[1])).toEqual(inHtml);
     expect(await checkMarkup(html)).toEqual([]);
   });

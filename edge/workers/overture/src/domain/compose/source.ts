@@ -117,10 +117,12 @@ export function withPanelRead(words: Extract<Words, { type: "page" }>, read: Che
 /** Everything of a page but its words and what was read for it. */
 export type PageFrame = Omit<PageInput, "answer" | "copies" | "outcomeOf" | "now">;
 
-/** The Page in the site's frame. The home page keeps the site's own title and h1, whatever the Page is called. */
+/** The Page in the site's frame. Its title and the site's name are the browser's title, once when they are the same (OVT-0017). The home page keeps the site's name as its h1. */
 export function framed(frame: PageFrame, { text, madeAt }: Extract<Words, { type: "page" }>, now: number): PageFrame {
   const age: Block[] = madeAt === null ? [] : [{ kind: "paragraph", role: "as-of", inline: [{ kind: "text", text: asOf(madeAt, now) }] }];
-  const head = frame.place === "home" ? { ...frame.head, blocks: age } : ({ origin: "motif", title: `${text.title} - ${frame.siteName}`, heading: text.title, blocks: age } as const);
+  const title = text.title === frame.siteName ? text.title : `${text.title} - ${frame.siteName}`;
+  // The title is the Page's words, so the head needs the same leave as they do.
+  const head = { origin: "motif", title, heading: frame.place === "home" ? frame.siteName : text.title, blocks: age } as const;
   return { ...frame, head, own: text.own.map((items) => ({ origin: "motif", items })) };
 }
 
