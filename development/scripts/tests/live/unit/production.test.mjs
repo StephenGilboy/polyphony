@@ -36,7 +36,7 @@ function production(wrong = null, { fugue = false, repertoire = false } = {}) {
     if (["/privacy", "/terms"].includes(p)) return wrong === "no-privacy" && p === "/privacy" ? text(522) : text(200);
     if (["/privacy.md", "/terms.md"].includes(p)) return text(200, "text/markdown");
     if (p.startsWith("/connect/assets/")) return wrong === "no-assets" ? text(522) : text(200, "text/css");
-    if (p === "/") return wrong === "no-home" ? text(522) : text(200);
+    if (p === "/") return wrong === "no-home" ? text(522) : new Response("<main>a page</main>", { status: 200, headers: { "content-type": "text/html", "x-content-type-options": "nosniff", "polyphony-home-source": "page" } });
     if (p === "/index.md") return wrong === "no-home-twin" ? text(404) : text(200, "text/markdown");
     if (p === "/robots.txt") {
       if (wrong === "no-robots") return text(522);

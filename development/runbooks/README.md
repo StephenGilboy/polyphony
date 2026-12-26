@@ -47,6 +47,7 @@ Rotate before you clean: a leaked value is replaced first, and history is never 
 - [The bootstrap](bootstrap.md): Stephen's one local command, and `--rotate` for tokens, environment secrets and the Owner's TOTP secret.
 - [Deploying](deploy.md): the pipeline, approving production, a refused promotion.
 - [The home page](home-page.md): turning composed pages on, the first home Page, changing or taking back its words, and undoing a release.
+- [A short public test](public-test.md): what to try first, what to ask Stephen, and opening and closing a temporary public address.
 - [Staging behind Access](staging-access.md): reading, rotating and renewing the Access service tokens, and a leaked one.
 - [Rotating secrets](secret-rotation.md): staging's state passphrase and read-only state credential; OPS-0007 adds the rest.
 - [Alerts](alerts.md): what each alert means, its first three checks, and how to change where alerts go or the spend threshold.
