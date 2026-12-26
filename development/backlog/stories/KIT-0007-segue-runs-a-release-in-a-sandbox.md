@@ -30,7 +30,9 @@ acceptance:
 security:
   - "Given claims that are forged, expired, for another Motif, another Tool or other arguments, when Segue gets them, then no code of the author's runs, also when the bundle has no check of its own"
   - "Given Fermata doesn't answer, or says paused, removed or locked down, when a call arrives, then nothing runs"
-  - "Given a call in progress, when the Motif is paused, removed or gone back from, or Lockdown is pressed, or Fermata can't be asked, then the call is ended within two seconds and its caller is told"
+  - "Given a call in progress, when the Motif is paused, removed or gone back from, or Lockdown is pressed, or Fermata can't be asked, then within two seconds its caller is told, a later answer is thrown away and nothing more is started; code that runs on reaches nothing and ends at its own limits"
+  - "Given Fermata answers slowly or not at all, when a call is in progress, then the same bound holds"
+  - "Given a write that was ended, then its caller hears that the change may have gone through"
   - "Given the stand-in for approvals, when it is deployed, then it always answers no, and a test fails if it is still there once FER-0024 is on main"
   - "Given a stored file whose hash isn't the one in the approved Release file, when it is loaded, then it is refused"
   - "Given a Motif that opens a request, a socket, a DNS lookup or an EventSource, when it declared no address, then each fails"
@@ -61,6 +63,8 @@ port Files       read(sha256) -> bytes | none                                   
 - Cloudflare allows four different Dynamic Workers in flight for one request, and ten for one Durable Object (docs read 2026-12-26). One call needs one. A run over many Motifs must not start them all from one request.
 - Price, read 2026-12-26: 1,000 different sandboxes a month are included, then $0.002 each a day. A Motif used daily takes about 60 a month, because reading and writing are apart.
 - **This story makes the Durable Object for each Motif.** It knows what is running, so that it can be ended. KIT-0009 adds the budget to it and KIT-0010 the alarm.
+- What "ended" means, and why the code itself may run on, is in D-456. A Durable Object facet has an `abort` that Cloudflare says shuts it down (docs read 2026-12-26). The plan may try it, but no line here rests on it.
+- On staging the stand-in always says no, so the bound is tested here with a clock and measured on Cloudflare in KIT-0014.
 - The entrypoint rule is for calls only: KIT-0012 lets the `backup` Worker bind another entrypoint.
 - `worker_loaders` isn't a key the environment check knows. Allow it for Segue alone.
 - The trial's Worker (branch `claude/project-thread-ug8ml9`, `infra/spikes/outside-motifs`) is a starting point, not code to copy. Its hostile Motif's tricks become this story's and KIT-0009's tests.

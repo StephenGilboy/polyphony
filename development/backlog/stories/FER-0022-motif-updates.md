@@ -33,7 +33,7 @@ acceptance:
   - "Given the page of a version that asks for more, then it shows only what is new and what stays the same, with 'Allow and update' and 'Stay on' the approved version"
   - "Given a waiting version, when the Owner presses Skip, then it never installs, and the next version is judged as usual"
   - "Given a waiting version, when the Owner installs it now with a valid code, then it is approved"
-  - "Given one of the last five versions that ran (D-456), when the Owner goes back to it with a valid code, then it is approved, automatic updates are off until a code turns them on, and the version left behind is skipped"
+  - "Given a version that can be gone back to (the last five that ran, and the newest approved with a code that ran, D-456), when the Owner goes back to it with a valid code, then it is approved, automatic updates are off until a code turns them on, and the version left behind is skipped"
   - "Given automatic updates are turned back on, or a paused Motif is about to be started, then the page names the newer versions that won't install by themselves"
   - "Given the page where the Owner allows a version, or agrees to a new name or owner, then it names the newer versions that will then be announced, and says that each waits from its own email"
   - "Given the page for going back, then it shows what the older version has more, and which apps lose a Scope"
@@ -50,6 +50,8 @@ security:
   - "Given a pause, a removal, a skip or Lockdown between the check and the write, then the version doesn't install"
   - "Given the repository now belongs to another account, when a version is seen, then it asks for more, even if it is otherwise the same"
   - "Given a repository that was deleted and made again under the same name, then none of its versions are recorded, and the page says why"
+  - "Given six versions that installed themselves and ran since the Owner's last code, when the page for going back is opened, then the version of that code is still offered"
+  - "Given a version that was approved and has no record that it ran, then it isn't offered, and a post that names it is refused"
   - "Given a version compared before the approved one changed, when it is due, then it is compared again with what is approved then"
   - "Given a page shown for one version, when its code is posted after a newer one arrived, then only the version shown is approved"
   - "Given a version withdrawn after its page was shown, when Allow or Install now is posted, then it isn't approved and no code is counted"
@@ -84,6 +86,8 @@ POST      /oauth/motifs/m/<id>/back          version, code
 
 ## Notes
 - The rules are CTR-0012's. This story fetches, stores, writes and tells.
+- **Which versions ran** is a record that only FER-0024 fills, because only Segue knows. Until then nothing runs, the record is empty and the page offers no version; the tests here fill it themselves.
+- **The plan needs a change before the build:** it still goes back to any version that was "approved or ran here". D-417 and the lines above replace that.
 - The hourly run is Fermata's existing one, which also expires Grants and sends alerts. It must not lose those to a slow repository.
 
 ## Out of scope

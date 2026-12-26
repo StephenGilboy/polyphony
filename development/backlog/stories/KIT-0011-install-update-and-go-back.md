@@ -31,7 +31,7 @@ acceptance:
   - "Given the Owner goes back a version, then the one left behind runs nothing from the next call, and the earlier one runs without asking GitHub"
   - "Given a fetch that failed, then it is tried again with growing pauses, and Segue reports that it is getting ready"
   - "Given a private repository, then the read-only token Fermata uses is used here too, and without one the page says what is missing"
-  - "Given a version that isn't one of the last five that ran, then its files are deleted, and the page doesn't offer it"
+  - "Given a version Fermata no longer lists for going back (D-456), then its files are deleted; the newest one the Owner approved with a code that ran is always listed"
 security:
   - "Given a file at GitHub with other bytes than the approved Release file says, then it isn't kept, the version doesn't start and the one before carries on"
   - "Given a release that is larger than allowed, slow or endless, then the fetch stops at its limit"

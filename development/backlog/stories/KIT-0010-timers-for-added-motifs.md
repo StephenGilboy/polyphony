@@ -28,7 +28,7 @@ security:
   - "Given a timer, then its run has no claims and no person, and the code can tell it from a call"
   - "Given two alarms for one moment, then the Motif runs once"
   - "Given a run that never ends, then it is stopped at its limit"
-  - "Given a run in progress, when the Motif is paused, removed or gone back from, or Lockdown is pressed, or Fermata can't be asked, then the run is ended within two seconds"
+  - "Given a run in progress, when the Motif is paused, removed or gone back from, or Lockdown is pressed, or Fermata can't be asked, then within two seconds the run is recorded as stopped and nothing more of it is started; code that runs on reaches nothing and ends at its own limits"
 tasks:
   - "PR 1: the alarm, the check before each run, and ending one"
 ---

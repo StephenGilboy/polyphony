@@ -40,6 +40,7 @@ acceptance:
 security:
   - "Given two Motifs, when either tries any query it can write, then it never reaches the other's rows"
   - "Given a read Tool, when its code tries to change data in any form SQLite has, a WITH before a write, a second statement and a PRAGMA included, then nothing changes and the query is refused"
+  - "Given a pause, a removal, going back or Lockdown, or Fermata slow or silent, when one second has passed, then no query passes, reading or writing, also from a call in progress or code that runs on after its answer"
   - "Given a running Motif, when it tries to change its tables, attach a database or read Segue's own records there, then it is refused"
   - "Given a table file that drops, renames or rewrites anything, adds a unique index or a required column with no default, or fails half way, when it is applied, then nothing of it stays and the version before carries on"
   - "Given a database whose stamp is missing or another Motif's, then that Motif stops and nothing is written"
@@ -67,7 +68,7 @@ judge_table_file(sql)              -> ok | refused                     pure
 - PR 1 needs nothing from KIT-0007 and could be built first, but it would make resources that nothing uses.
 - Start with a pool that lasts years, about 50. An empty database costs nothing (100,000 are included, and a Worker may bind about 5,000; docs read 2026-12-26).
 - The storage module has one database for each component, its names have no number, and it sets `prevent_destroy`. Keep that last one.
-- The trial measured 57 ms a query through a wrapper that asked for approval each time, and 24 ms without. Approval is asked once for each call.
+- The trial measured 57 ms a query through a wrapper that asked for approval each time, and 24 ms without. So the wrapper doesn't ask for each query: it looks at the last yes KIT-0007 keeps while something runs, and refuses when that was asked for more than a second ago (D-456). A query that had already reached D1 can't be called back.
 
 ## Out of scope
 Files (FU-1038). Copies (KIT-0012). Deleting data (KIT-0013). Moving a Motif to a bigger store.

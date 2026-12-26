@@ -26,7 +26,7 @@ depends_on: [OPS-0005, KIT-0011]
 decisions: [D-396, D-419, D-456, D-458, D-459]
 blocked_by_oq: []
 acceptance:
-  - "Given a night, then every added Motif's database, and the files of the last five versions that ran are in the set, sealed and signed like the rest"
+  - "Given a night, then every added Motif's database, and the files of every version the Owner can go back to (D-456) are in the set, sealed and signed like the rest"
   - "Given a Motif added today, then tonight's set has it, and nobody changed a file in the repository"
   - "Given Segue and its databases are gone, when the normal deploy runs, then every Motif is back with its version, settings and rows, paused, with GitHub not needed"
   - "Given only one Motif's database is lost or bad, then that one alone can be brought back, and the others keep running"
@@ -57,6 +57,7 @@ Segue entrypoint Backup      as every Worker that owns data has (OPS-0005)
 ## Notes
 - **The list of what must have a copy** is a committed file today (`development/scripts/backup/started.json`, and the drift check). An added Motif can't be in it. The plan starts by settling how the deploy learns which pool numbers held data when Segue's own record is lost too: the newest signed set names them.
 - Reading a whole database in one batch is the only safe way found: page by page broke 7 of 10 copies in the trial. One result is capped at 50 MB, which sets KIT-0008's limit.
+- The restore is OPS-0005's PR 6, which isn't built yet. This story and KIT-0013 wait for that and not only for the nightly copies.
 - Data the Owner deleted is KIT-0013's: it comes next, before production, and adds the reading of the safety log to the restore.
 - Release files are kept by hash, so a night adds only new ones.
 - Going back to a minute with D1's own history needs the deploy's token, so it stays the workflow OPS-0005 has.

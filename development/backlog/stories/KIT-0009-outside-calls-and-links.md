@@ -38,7 +38,7 @@ security:
   - "Given a Motif that goes on making requests after it answered, then they count against its budget and are in the record"
   - "Given a link hidden by markup, encoding, an odd scheme, an image, a structured part or an embedded resource, when the answer is judged, then it is refused"
   - "Given a form to the person with a link, or that asks for a code or a password, then it is refused"
-  - "Given a pause, a removal, going back or Lockdown, or an address that the wanted version no longer has, when one second has passed, then no request leaves, also from a call in progress or code that runs on after its answer"
+  - "Given a pause, a removal, going back or Lockdown, or an address that the wanted version no longer has, when one second has passed, then no request leaves, also when Fermata is slow or silent, and also from a call in progress or code that runs on after its answer"
   - "Given the record of requests, then it holds no path, query, header, body or author's text"
 tasks:
   - "PR 1: the address judge and the gate"

@@ -26,7 +26,7 @@ Phase 1 lets an author build a Motif and phase 2 lets the Owner approve one. The
 | FER-0024 | Fermata says what may run, and shows how each Motif is doing | FER-0022, KIT-0007 |
 | KIT-0011 | Fetch, start, update and go back, with nothing to run by hand | KIT-0008, FER-0024 |
 | CAD-0016 | Cadence lists and calls them, each with its own state | FER-0023, KIT-0011 |
-| KIT-0012 | Nightly copies and restore | KIT-0011, OPS-0005 |
+| KIT-0012 | Nightly copies and restore | KIT-0011, OPS-0005 with its restore (PR 6) |
 | KIT-0013 | Keep or delete a removed Motif's data | KIT-0012, FER-0021 |
 | KIT-0014 | The whole path on staging, then open on production | all of the above, KIT-0005 |
 | KIT-0015 | Keys a Motif uses but never holds, and rules about requests | KIT-0014, or sooner if the first real Motif needs one |
@@ -39,13 +39,13 @@ Phase 1 lets an author build a Motif and phase 2 lets the Owner approve one. The
 
 | Promise | Kept by |
 | --- | --- |
-| Asks Fermata before each call and every second while one runs; no answer means that nothing runs | KIT-0007, FER-0024 |
+| Asks Fermata before each call and twice a second while one runs; no answer means that nothing runs | KIT-0007, FER-0024 |
 | Only files with the approved hashes; a differing manifest is refused | KIT-0007, KIT-0011 |
 | A read Scope can't change data; storage as approved | KIT-0007, KIT-0008 |
 | Addresses, timers and links as approved | KIT-0009, KIT-0010 |
 | The Online state and "What it did" | FER-0024 |
 | The older version runs until the newer is whole; going back needs no GitHub | KIT-0011 |
-| Pause, removal, going back and Lockdown from the next call and timer, and within two seconds for what is running | KIT-0007, KIT-0009, KIT-0010, FER-0024 |
+| Pause, removal, going back and Lockdown from the next call and timer, and within two seconds for what is running | KIT-0007, KIT-0008, KIT-0009, KIT-0010, FER-0024; timed in KIT-0014 |
 
 **The first real Motif** is written in a repository of its own and planned there, so this repository doesn't name or describe it. What it needs decides one thing here: whether KIT-0015 and FU-1038 (files) come before it. If it needs only a database, open addresses and timers, neither does. The Owner is the only one who can use an added Motif (D-418).
 
@@ -278,7 +278,7 @@ Non-blocking:
 
 Every non-blocking note is taken. The dropped export is FU-1040 and in the PR's list.
 
-**By merging these stories off the shelf the Owner accepts** D-456's risk (one taken-over Segue reaches every added Motif's data), D-457's whole refusal of an answer with an unlisted link, and D-458's refusal of any table file that does more than add.
+**By merging these stories off the shelf the Owner accepts** that going back reaches only the last five versions that ran, and the newest one the Owner approved with a code that ran (D-456 narrows D-417, which had no limit); D-456's risk (one taken-over Segue reaches every added Motif's data), D-457's whole refusal of an answer with an unlisted link, and D-458's refusal of any table file that does more than add.
 
 ### Round 2 (plan): CHANGES (top tier, 2026-12-26)
 Reviewed 476fd0eb on the shelf at 3250c6b4 (the shelf has since changed only `shelf.md`), against the trial's code and results, OPS-0005 as `main` has it, phase 2's stories, and Cloudflare's docs of today.
@@ -333,3 +333,10 @@ Non-blocking:
 - The restore's code in the deploy, which isn't built.
 - Whether Dynamic Workers are generally available, and whether claude.ai accepts a Scope it didn't ask for. The stories say both are open.
 - CI on this PR. Only the backlog check was run here (green).
+
+#### Answers to round 2 (author, 2026-12-26)
+1. D-456 says what "ended" means and what can't be called back. Segue asks twice a second, each question has half a second, and a yes counts from when it was asked, so both bounds hold when Fermata is slow. KIT-0008 has its line and its note is corrected. KIT-0007 and KIT-0010 use the same words, the epic's row names KIT-0008, and KIT-0014 times a stop on staging in all three cases. No line rests on a facet's `abort`; KIT-0007's plan may try it.
+2. The newest version the Owner approved with a code, and that ran, is always kept beside the last five. One rule in D-456, which D-417, D-459, FER-0022, KIT-0011 and KIT-0012 point to. "Ran" is Segue's first report that a version is online, recorded by FER-0024. Until then FER-0022 offers none. The narrower going back is in the list of what the Owner accepts, above and in the PR.
+3. The entry is written after the seven days, once the order is final and the database is no longer copied, and before anything is emptied. I kept the log's 90 days: every copy with the data is older than the entry, so none outlives it. The entry names the pool number. KIT-0013 has the lines for an undone deletion, for data kept through a removal, and for the stamp, whose rule is in D-458.
+
+The non-blocking notes are taken: KIT-0013's paths, the wait for OPS-0005's PR 6, the Interface of `report()`, the note beside FER-0022's plan, `SafetyFact`, and what the caller hears when a write is ended.

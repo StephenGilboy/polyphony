@@ -38,6 +38,7 @@ acceptance:
   - "HUMAN: the Owner adds the sample on production, connects Claude Code and claude.ai with it ticked, uses it from each, and removes it after the night's copy was checked"
 security:
   - "Given the hostile sample on staging, when it tries every way out from the trial, then each fails and the refusals are in 'What it did'"
+  - "Given the sample on staging during a call, a timer run and work after its answer, when it is paused, then the time until the caller is told and until the last request and query passes is measured, and both of D-456's bounds hold"
   - "Given the pages now say what is enforced, then each sentence names the test that proves it"
   - "Given production, when a Visitor lists, calls, signs in or opens any page, then nothing shows whether a Motif was added"
   - "Given Lockdown on production, then the sample stops, and stays paused when Lockdown is cleared"

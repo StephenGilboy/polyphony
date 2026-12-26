@@ -24,6 +24,7 @@ blocked_by_oq: []
 acceptance:
   - "Given an approved, running Motif, when Segue asks, then it hears its installation, version, repository number and the exact Release file"
   - "Given a version that installed itself, or one the Owner went back to, when Segue next asks, then it hears that version"
+  - "Given a version Segue reports online for the first time, then Fermata records that it ran, and FER-0022's page can offer it; a version that never got ready isn't offered"
   - "Given an update, then Segue also hears which version may stand in until the new one is ready; after going back it hears of none"
   - "Given each state in the Notes, then the Motif's page shows that row's sentence"
   - "Given few or no free databases are left, then Your Motifs says so and that the next deploy adds more"
@@ -36,7 +37,7 @@ security:
   - "Given Fermata's storage can't answer, then Segue hears that it can't, which is never a yes"
   - "Given Segue reports a state or a number that isn't on the fixed list, or about a Motif or version that isn't approved, then it is refused"
   - "Given anything Segue reports, then no page shows a word of it: only numbers, times and Fermata's own words"
-  - "Given anything Segue sends, then no approval, wait, pause or Grant changes"
+  - "Given anything Segue sends, then no approval, wait, pause or Grant changes; the one record it can add is that an approved version ran"
   - "Given any Worker but Segue, when the environment check reads its config, then a binding to this entrypoint is refused"
 tasks:
   - "PR 1: what may run, and Segue asks before each call and timer"
@@ -53,7 +54,8 @@ Fermata entrypoint AddedMotifs     (bound by Segue only)
   mayRun(motif) -> { installation, version, fingerprint, standIn? } | no | unavailable
   list()        -> every Motif that may run: the same, its repository number, its Release files,
                    and the versions to keep for going back
-  report(installation, version, state, requests[])
+  report(installation, version, state, requests[], refusedAnswers, timers[{ index, lastWorked }])      index in the approved Release file, which has the name
+  reportPool(free)                                a number
 ```
 
 ## Notes
