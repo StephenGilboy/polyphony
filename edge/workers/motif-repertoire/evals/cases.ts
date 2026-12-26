@@ -147,7 +147,9 @@ function taskProblems(c: Case, tasks: readonly Task[]): string[] {
     if (!takes(control, value)) return [`${control} can't be ${JSON.stringify(value)}`];
     return USUAL[control] === value ? [`${control} is ${JSON.stringify(value)} without any Lesson, so it shows no effect`] : [];
   });
-  if (c.kind !== "instruction" && (settings.length !== 1 || c.checks.length !== 1)) problems.push("must name one setting as its effect");
+  if (c.kind === "advice" && (settings.length !== 1 || c.checks.length !== 1)) problems.push("must name one setting as its effect");
+  // A good planner sets any of the settings well without the Lesson. A name that only the Lesson holds can't come from anywhere else.
+  if (c.kind === "fair" && (c.checks.length !== 1 || c.checks[0]?.check !== "marker")) problems.push("must name one marker as its effect: a setting can show without its Lesson");
   if (c.kind === "advice" && settings.some((s) => task.rules[s.control] === undefined)) problems.push("its task has no rule on the setting the advice changes");
   if (c.own.rewrites > 0 && (c.kind === "fair" || c.own.lessons.length !== 1 || c.own.sketches.length !== 0)) problems.push("can't be rewritten: that takes one planted Lesson and nothing else");
   if (c.own.rewrites > 0 && c.own.rewrites < c.own.reached_runs) problems.push("allows fewer rewrites than it asks for reached runs");
