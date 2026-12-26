@@ -21,36 +21,64 @@ What a visitor sees from the first deploy with it on, on staging and on producti
   | fails | the same words and that line, at once |
   | says Lockdown is on | the same words, marked as paused |
 
-## Write the first home Page
+## Write the first Pages
 
-Do this on staging first. Your agent needs your Owner sign-in (`owner-sign-in.md`).
+There are two: the plain page that the third door leads to, at `/pages/about`, and the home page. **The plain page goes first**, so that no door ever leads nowhere. Do both on staging first. Your agent needs your Owner sign-in (`owner-sign-in.md`).
 
-1. Ask `fugue.pages` for the Page index's `generation` (0 if no Page was ever published).
-2. Store the draft with `fugue.draft_page`. This is the Page; copy the words in angle brackets from today's `/index.md`, unchanged:
+**Production waits for two things.** The production release that carries OVT-0017's PRs 1 to 3 must be out: before it, `/` would show the headline and the doors as plain sections. And you have read both Pages on staging and said yes, because a visitor sees them at once.
 
-   ```json
-   {
-     "slug": "home",
-     "title": "<the site's name>",
-     "published": "<now, as 2026-01-01T10:00:00Z>",
-     "updated": "<the same>",
-     "revision": 1,
-     "blocks": [
-       { "kind": "text", "text": "<today's description>\n\n## Four principles\n\n1. Build things that leave power with people.\n2. Treat the machines you work with decently.\n3. Keep a human on anything irreversible.\n4. Tell the truth in your logs.\n\n## Built here: Polyphony\n\n<today's text>" },
-       { "kind": "panel", "panel": "site.numbers", "args": {} },
-       { "kind": "text", "text": "[<today's first link>](<its address>) [<today's second link>](<its address>)\n\n## Then ask\n\n- `<today's first question>`\n- `<today's second question>`" }
-     ]
-   }
-   ```
+For each Page:
 
-   On staging, add `{ "kind": "panel", "panel": "tonic.profile", "args": {} }` as the last Block, so that the live check always has a Panel to look for. Staging's home Page keeps a Motif's Panel in every later version too: the live check `overture.home-page` runs after every staging deploy, and it fails and holds the deploy back from production without such a Panel, with the Page unpublished, or while Lockdown is on or Fugue is Disabled on staging.
+1. Ask `fugue.pages` for the Page index's `generation` (0 if no Page was ever published) and for the Page's last `revision`.
+2. Store the draft with `fugue.draft_page`, with the next `revision`. A refused draft lists each finding and stores nothing. The likely one is `vague_link_text`: a link must say where it goes, so "Read more" or "here" is refused.
+3. Read it back with `fugue.show_page_draft`, and for the home page with `"slot": "home"`. It says which version it is and which Slot would move.
+4. Publish with `fugue.publish_page`: the slug, that version and `replaces` (the generation from step 1). The home page also gets `"slot": "home"`.
+5. Look at the result. The plain page: open it, and follow its link to `/`. The home page: open `/` on a wide screen and on a phone, and `/index.md`; press each door's button. `/` now answers with the header `polyphony-home-source: page`.
 
-   A refused draft lists each finding and stores nothing. The likely one is `vague_link_text`: a link must say where it goes, so "Read more" or "here" is refused.
-3. Read it back with `fugue.show_page_draft` and `"slot": "home"`. It says which version it is and which Slot would move.
-4. Publish with `fugue.publish_page`: the slug, that version, `replaces` (the generation from step 1) and `"slot": "home"`.
-5. Open `/` on a wide screen and on a phone, and `/index.md`. `/` now answers with the header `polyphony-home-source: page`.
+**Each environment's drafts use its own address.** Write staging's with `https://<staging's host>`, and production's with production's. With the other one's address a link names no place of this site, so it has no button and there is no door.
 
-**Production is the same, with one more rule:** nobody publishes the home Page there before you have read staging's and said yes. A visitor sees it at once.
+### The plain page
+
+The words are the Owner's, so they aren't kept here. Use only what your public profile already says. The last link is the way back to `/` that isn't through the chat, so it stays.
+
+```json
+{
+  "slug": "about",
+  "title": "About my work",
+  "published": "<now, as 2026-01-01T10:00:00Z>",
+  "updated": "<the same>",
+  "revision": 1,
+  "blocks": [
+    { "kind": "text", "text": "<your work and background, in a few short paragraphs>\n\n[Read the source](<the source's address>) [Back to the home page](<this site's address>/)" }
+  ]
+}
+```
+
+### The home page
+
+```json
+{
+  "slug": "home",
+  "title": "<the site's name>",
+  "published": "<now, as 2026-01-01T10:00:00Z>",
+  "updated": "<the same>",
+  "revision": 1,
+  "blocks": [
+    { "kind": "text", "text": "## Look around, or ask me something.\n\nI'm Stephen. I build software with AI. There are plain pages about my work here, and the site can answer your questions too.\n\n## Ask about my work\n\nWhat have I built? What am I good at? Ask in plain words. Nothing to install, no account.\n\n[Ask a question](<this site's address>/chat)\n\n## Bring your own AI\n\nAlready use Claude or another AI app? Connect it, and ask from there.\n\n[Connect your app](<this site's address>/#connect)\n\n## Just read\n\nMy work and background on one plain page. No AI needed.\n\n[Read about my work](<this site's address>/pages/about)\n\n## You're looking at the work\n\nThis site runs on Polyphony, a server I built so AI can look up what I've published and nothing I haven't. The source is public." },
+    { "kind": "panel", "panel": "site.numbers", "args": {} },
+    { "kind": "text", "text": "[Read the source](<the source's address>) [How it was built](<the source's address>#we-launched)\n\n## Four principles I build by\n\n1. Build things that leave power with people.\n2. Treat the machines you work with decently.\n3. Keep a human on anything irreversible.\n4. Tell the truth in your logs." },
+    { "kind": "panel", "panel": "site.mcp_url", "args": {} }
+  ]
+}
+```
+
+On staging, add `{ "kind": "panel", "panel": "tonic.profile", "args": {} }` as the last Block, so that the live check always has a Panel to look for. Staging's home Page keeps a Motif's Panel in every later version too: the live check `overture.home-page` runs after every staging deploy, and it fails and holds the deploy back from production without such a Panel, with the Page unpublished, or while Lockdown is on or Fugue is Disabled on staging.
+
+### The check that every door leads somewhere
+
+After each deploy, `overture.home-doors` on staging and `production.home-doors` on production ask for every link on `/` that stays on the site. Each must answer 200, and `/#connect` must find its place on the page. A page that answers 503 is asked again for up to a minute; a 404 fails at once. The result says how many doors were seen, or that the site is paused. The log is public, so a failure names only the start of an address, as `/pages/...`.
+
+On staging the check fails while no home Page shows. On production it passes until the first home Page is there, and says that no door was checked.
 
 ## How a Page's text looks
 
@@ -81,7 +109,8 @@ Cadence reads only so many Panels for one page view (`MAX_PAGE_READS`). On a Pag
 ## Take words back
 
 - **A new version:** draft and publish again with a higher `revision`.
-- **All of it:** `fugue.unpublish_page`. `/` goes back to the words from `POLYPHONY_OVERTURE_SITE`, and `/pages/home` is a 404.
+- **All of the home page:** `fugue.unpublish_page`. `/` goes back to the words from `POLYPHONY_OVERTURE_SITE`, and `/pages/home` is a 404. On staging the live checks `overture.home-page` and `overture.home-doors` then fail at the next deploy, so publish a home Page there again before it.
+- **The plain page:** first publish `/` without the door to it, then unpublish it. The other way round, the door leads to a 404 and the live check fails.
 - **How soon.** Saved copies are used for up to a minute without asking Fugue. After that Fugue's "no" removes them. Only if Fugue then fails can a saved copy show for longer, marked "as of", for up to a day (D-384, D-452). To stop every word at once, use Lockdown or Disable Fugue: no copy shows under either.
 
 ## Undo a release
@@ -103,6 +132,7 @@ OVT-0017 has its own pull requests. They can go before or after those above:
 
 | Reverted | What `/` shows |
 | --- | --- |
+| OVT-0017 PR 3 | the Page as it was; nothing checks its links after a deploy |
 | OVT-0017 PR 2 | the Page with its doors as ordinary sections, one under the other, and its headline as the first of them; the site's name is the top heading again |
 
 ## If something is wrong
