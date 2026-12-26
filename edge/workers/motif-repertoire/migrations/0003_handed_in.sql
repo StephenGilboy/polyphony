@@ -18,6 +18,15 @@ ALTER TABLE proposals ADD COLUMN learned_key TEXT NOT NULL DEFAULT '';
 -- reading every row's text.
 CREATE INDEX proposals_from_agents ON proposals (day, title_key, learned_key) WHERE made_by <> 'import';
 
+-- A Proposal turned down as not_shareable keeps no text from now on, so one
+-- turned down before loses its own here, for good: what is left is what the
+-- core's decline leaves (its EmptiedProposal, in the same bytes), and no
+-- Approval request that names it stays, since those rows hold the text too.
+DELETE FROM approval_requests WHERE EXISTS (
+  SELECT 1 FROM proposals WHERE decline_reason = 'not_shareable' AND instr(approval_requests.refs, proposals.reference) > 0
+);
+UPDATE proposals SET stored = json_object('reference', reference, 'proposed', day), duplicates = '[]' WHERE decline_reason = 'not_shareable';
+
 -- The table itself refuses to approve what an agent handed in, whatever the
 -- code: a rollback of the Worker leaves this in place. The story that shows
 -- the Owner all of an agent's text on a page drops this trigger (D-465).

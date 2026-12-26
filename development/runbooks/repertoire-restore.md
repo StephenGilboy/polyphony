@@ -62,5 +62,6 @@ pnpm exec wrangler d1 time-travel restore polyphony-repertoire-production --book
 - Call `repertoire.themes` and `repertoire.search` as the Owner in Claude Code and check the Lessons you expect are there, and the bad one is gone.
 - On staging, the nightly live checks (`live-nightly`) run `repertoire.read-public` and `repertoire.search-lessons`, which find the seed only after the next deploy rewrites it.
 - Turn down again, as `not_shareable`, each Proposal that you had turned down so after the restore time. `repertoire.proposals` lists them as open.
+- If you restored to before migration 0003, deploy again the same day. The migration then runs once more, and empties the ones turned down before it. Until it has run, the Worker can't list or import Proposals.
 - Import again anything approved since the restore time, as new Proposals.
 - File a follow-up for what went wrong, so the cause is fixed and not only the data.

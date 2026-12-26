@@ -101,5 +101,5 @@ describe("security: the Viewer is worked out only in Rust (plan drift 4, FU-789)
 });
 
 const MIGRATION_0001_SHA256 = "d73821491fb905eefee97cd8650a836a843ca4c49aefdb352873a682e7e4b418";
-const MIGRATION_0003_SHA256 = "3c61fc644b34a596d8a380bf0dee8c5eb2d4e95ccc3a5b0b5c011cec4ea7fa7f";
+const MIGRATION_0003_SHA256 = "2b9587c95eeef7a74ca4d6fc498e3893cab55ba77117cd34d2fd80cbac72993e";
 const MIGRATION_0002_SHA256 = "244eaa2e494873c767dc6b6a981f0fb1af93f69ab6742cc89e1d8c25e52b51c9";
