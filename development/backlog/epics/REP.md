@@ -8,7 +8,7 @@ The Owner asked on 2026-12-16 for the build to start while the first production 
 
 ## Owner-only first version (2026-12-20)
 
-The Owner chose on 2026-12-20 to put Lessons the Owner writes on production first, and to bring agents, Groups and the app-only view after. The order is now REP-0003, CTR-0010 (Counterpoint's input-required result), REP-0005 (curation and `import`, Proposal text as a labelled data field, approval in Claude Code's own form), CAD-0012 (Cadence passes the form through, FU-090), REP-0007 (staging, no longer waiting for REP-0011 or OPS-0005), REP-0010 (production, empty library). Then REP-0006's first PR (the net set in the gate), REP-0004 (agents' `propose` and Shelves, closed in production), the rest of REP-0006 (the reader harness, whose live report opening either one needs, D-432), OVT-0015 (the Owner's approval page, which opens `propose` in production once it works there), REP-0019 (opens the Shelves in production), REP-0011, and REP-0012 (the seed, split from REP-0010) after REP-0009. Every deferred story keeps its intent; only its place in the order moved, except REP-0013 (the app-only Proposal view), which the approval page replaces (D-434).
+The Owner chose on 2026-12-20 to put Lessons the Owner writes on production first, and to bring agents, Groups and the app-only view after. The order is now REP-0003, CTR-0010 (Counterpoint's input-required result), REP-0005 (curation and `import`, Proposal text as a labelled data field, approval in Claude Code's own form), CAD-0012 (Cadence passes the form through, FU-090), REP-0007 (staging, no longer waiting for REP-0011 or OPS-0005), REP-0010 (production, empty library). Then REP-0006's first PR (the net set in the gate), REP-0004 (agents' `propose`, which its last PR opens in production, D-465), REP-0022 (the Shelves, closed in production), the rest of REP-0006 (the reader harness, whose live report is needed before an agent's Proposal can be approved and before the Shelves open, D-432), OVT-0015 (the Owner's approval page, the first place where an agent's Proposal can be approved), REP-0019 (opens the Shelves in production), REP-0011, and REP-0012 (the seed, split from REP-0010) after REP-0009. Every deferred story keeps its intent; only its place in the order moved, except REP-0013 (the app-only Proposal view), which the approval page replaces (D-434).
 
 ## Shape (D-343 to D-350, D-352)
 
@@ -43,17 +43,18 @@ every Visitor's agent ──repertoire:read──▶ published Lessons + framing
 | REP-0002 | `repertoire-wasm` and the TS binding | mid | REP-0001, CTR-0003, MOT-0001 |
 | REP-0003 | Worker: reading Tools, Scope policy rows, full-text search | top | REP-0002, CTR-0005, MOT-0001 |
 | REP-0005 | The Owner's curation: list, view, Approval of exact text, decline, Withdrawal, import | top | REP-0003, CTR-0005, CTR-0010 |
-| REP-0004 | The Reading room and Proposals, with caps | top | REP-0007, REP-0006 PR 1, FER-0007, REP-0014 |
-| REP-0011 | Audiences: Groups, one-person Audiences, Invites, members, Forget me | top | REP-0004 |
+| REP-0004 | The Owner's agents propose Lessons, with caps | top | REP-0007, REP-0006 PR 1, FER-0007, REP-0014 |
+| REP-0022 | The Reading room: Shelves and Sketches, with caps (split from REP-0004, not planned yet) | top | REP-0004 |
+| REP-0011 | Audiences: Groups, one-person Audiences, Invites, members, Forget me | top | REP-0004, REP-0022 |
 | REP-0013 | The app-only Proposal view (withdrawn, D-434) | top | nothing: not built |
 | REP-0006 | The poisoning and privacy eval set, and canary Lessons | top | REP-0003, REP-0007, REP-0014, OVT-0014 |
 | REP-0007 | Repertoire on staging, live checks | top | REP-0005, CAD-0012, FUG-0011, CAD-0005, OPS-0003 |
 | REP-0008 | Spike: how an agent session holds the Agent Grant | top | FER-0007 |
-| REP-0009 | The story process consults the library and proposes Lessons | mid | REP-0007, REP-0008, REP-0004, OVT-0015 |
+| REP-0009 | The story process consults the library and proposes Lessons | mid | REP-0007, REP-0008, REP-0004 |
 | REP-0010 | Production with an empty library | top | REP-0007 |
 | REP-0012 | The Owner's seed Lessons and the seed runbook | top | REP-0010, REP-0009, REP-0014 |
 | REP-0014 | Themes grow from published Lessons | top | REP-0005, REP-0007 |
-| REP-0019 | The Shelf Tools open on production (not planned yet) | top | REP-0004, REP-0006 |
+| REP-0019 | The Shelf Tools open on production (not planned yet) | top | REP-0022, REP-0006 |
 | REP-0020 | Source labels grow from published Lessons | top | REP-0005, REP-0007, REP-0014 |
 | REP-0021 | Evidence sites grow from published Lessons | top | REP-0020 |
 
@@ -69,7 +70,7 @@ REP-0001, REP-0003, REP-0004 and REP-0005 each likely need a chain of two or thr
 | `repertoire.join` | `repertoire:join` (Public write) | redeem an Invite; not in the chat model Scope set |
 | `repertoire.shelves`, `repertoire.sketches`, `repertoire.sketch` | `repertoire:shelf` | list Shelves, list a Shelf's Sketches, read one |
 | `repertoire.sketch_add`, `repertoire.sketch_delete` | `repertoire:shelf` | add or delete a Sketch |
-| `repertoire.propose`, `repertoire.my_proposals` | `repertoire:propose` | propose a Lesson (optionally from a Sketch); list this Grant's Proposals |
+| `repertoire.propose`, `repertoire.my_proposals` | `repertoire:propose` | propose a Lesson (optionally from a Sketch); list the Proposals agents handed in through any of the Owner's Grants, without title or text (D-420) |
 | `repertoire.proposals`, `repertoire.proposal` | `repertoire:curate` | open Proposals without text; one in full, which the asking model reads |
 | `repertoire.approve`, `repertoire.decline` | `repertoire:curate` | publish after the Owner confirms the exact text (up to ten); close with a reason |
 | `repertoire.withdraw`, `repertoire.import` | `repertoire:curate` | tombstone a Lesson; load a batch as open Proposals |
