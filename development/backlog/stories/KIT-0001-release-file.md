@@ -76,6 +76,7 @@ A sketch. The Motif's id is the manifest's, said once.
 - The version, name and Scopes are here because the approval page shows them (phase 2), so the fingerprint the Owner confirms has to cover them. Comparing the version with the release's Git tag is phase 2's.
 - For CTR-0012: a host ending refused later makes an approved Release that uses it unreadable. That story says what happens then.
 - For CTR-0012 too: a display name of only U+2800 (blank Braille) or a lone combining mark passes here and shows as nothing. Stricter names are that story's.
+- And: npm reads `1.0.0` and `1.0.0+x` as one version, and both can be listed for one package. The approval page shouldn't show them as two.
 - No Contract version change: nothing on the wire between Cadence and a Motif is touched.
 
 ## Out of scope
