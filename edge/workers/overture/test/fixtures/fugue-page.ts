@@ -52,3 +52,25 @@ export const SAMPLE_HOME = pageAnswer([
     ul(codeSpan("What is Example Owner working on?"), codeSpan("Which talks has Example Owner given?"), codeSpan("How can I get in touch with Example Owner?")),
   ),
 ]);
+
+/** A section in the shape of a door (OVT-0017): words, then one button. */
+export const door = (heading: string, words: string, url: string, label = `Go to ${heading}`): Node[] => [h(2, heading), p(words), p(linkTo(label, url))];
+
+/** A home Page for newcomers (OVT-0017): a headline, three doors, and the rest under them. */
+export const SAMPLE_NEWCOMERS = pageAnswer([
+  textItem(
+    h(2, "Look around, or ask me something."),
+    p("I'm Example Owner. There are plain pages about my work here, and the site can answer your questions too."),
+    ...door("Ask about my work", "What have I built? Ask in plain words. Nothing to install, no account.", "https://example.com/chat", "Ask a question"),
+    ...door("Bring your own AI", "Already use an AI app? Connect it, and ask from there.", "https://example.com/#connect", "Connect your app"),
+    ...door("Just read", "My work on one plain page. No AI needed.", "https://example.com/pages/about", "Read about my work"),
+    h(2, "The work itself"),
+    p("I built the server behind this page."),
+  ),
+  panelItem("site.numbers"),
+  textItem(p(linkTo("Read the source", "https://example.com/source")), h(2, "Four principles"), ol("Build things that last.", "Be kind to the people who use them.", "Ask before you break something.", "Say what went wrong.")),
+  panelItem("site.mcp_url"),
+]);
+
+/** The plain page its third door leads to, with a way back in its own words. */
+export const SAMPLE_ABOUT = pageAnswer([textItem(p("I build software."), p(linkTo("Back to the home page", "https://example.com/")))], { slug: "about", slot: null, title: "About my work" });

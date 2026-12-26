@@ -86,7 +86,7 @@ describe("given a Page's text", () => {
     const s = show([textItem(h(4, "Top"), h(6, "Next"), h(3, "Back"))]);
     expect([...s.html.matchAll(/<h([1-6])/g)].map((m) => Number(m[1]))).toEqual([1, 2, 2, 3, 3, 2]);
     // Each section starts its own outline, however deep the one before went.
-    const again = show([textItem(h(2, "A"), h(3, "B"), h(4, "C"), h(2, "D"), h(4, "E"))]);
+    const again = show([textItem(p("Intro."), h(2, "A"), h(3, "B"), h(4, "C"), h(2, "D"), h(4, "E"))]);
     expect([...again.html.matchAll(/<h([1-6])/g)].map((m) => Number(m[1]))).toEqual([1, 2, 2, 3, 4, 2, 3, 2]);
     expect(await checkMarkup(s.html)).toEqual([]);
   });
@@ -100,7 +100,7 @@ describe("given a Page's text", () => {
   });
 
   it("then text after a Panel, with no heading of its own, goes on without a new landmark or id", async () => {
-    const s = show([textItem(h(2, "First"), p("a")), panelItem("fugue.latest"), textItem(p("b"), h(3, "Deeper"), h(2, "Second"))]);
+    const s = show([textItem(p("Intro."), h(2, "First"), p("a")), panelItem("fugue.latest"), textItem(p("b"), h(3, "Deeper"), h(2, "Second"))]);
     expect(outline(s.view).slice(2)).toEqual(["page-1: First", "panel-1: Latest", "+", "page-2: Second", "about-site: About this site"]);
     expect(s.html).toContain('</section>\n<div class="continued">\n<p>b</p>\n<h3>Deeper</h3>\n</div>\n<section aria-labelledby="page-2">');
     expect(s.md).toContain("A post\n\nb\n\n### Deeper\n\n## Second");
@@ -117,7 +117,7 @@ describe("given a Page's text", () => {
   });
 
   it("security: then a bare address in a heading, or in a Page's title, is no link in the twin", () => {
-    const s = show([textItem(h(2, "See https://evil.example/a or www.evil.example"))]);
+    const s = show([textItem(p("Intro."), h(2, "See https://evil.example/a or www.evil.example"))]);
     expect(s.md).toContain("## See https\\://evil.example/a or www\\.evil.example");
     const titled = show([], { place: "path", head: { origin: "motif", title: "T", heading: "https://evil.example", blocks: [] } });
     expect(titled.md).toMatch(/^# https\\:\/\/evil\.example\n/);

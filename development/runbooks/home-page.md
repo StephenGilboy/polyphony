@@ -59,11 +59,20 @@ Overture decides from a Block's shape alone, the same on every Page. In the Mark
 | You write | It shows as |
 | --- | --- |
 | text before the first `##` | the introduction; its first paragraph stands where the description was |
+| a `##` heading as the very first thing on the home Page | the headline: the page's one top heading, large, with the site's name small above it. What follows it is the introduction. On any other Page it is a new section |
 | a `##` heading | a new section |
+| two or more sections in a row, each of exactly one paragraph and then one button | doors: boxes side by side on a wide screen, one under the other on a narrow one, with only the first button filled |
 | a paragraph with nothing but links to places the site config names | buttons |
 | a list whose every item is one code span | cards with Copy |
 | a numbered list of two or more short, plain items (80 characters at most) | a numbered grid |
 | a Panel | a part of its own, under the heading its kind gives it; `site.numbers` joins the section before it |
+
+**About doors:**
+
+- A section with a second paragraph, a list or two buttons is no door, and it ends the run. So does a Panel, and so does `site.numbers` right after the last door, which joins that door's section.
+- One such section alone stays an ordinary section.
+- Two neighbours can take the shape by accident. One more sentence as a paragraph of its own, in either, undoes it.
+- A button shows only for a place the site config names, so a door to anywhere else is a plain section with the address's host in words.
 
 A Panel that has nothing to show leaves no gap and no trace.
 
@@ -89,6 +98,12 @@ Revert on `main`, newest first: a pull request that later ones build on goes aft
 | PR 2a | the Page. If PR 2b goes too, first publish the Page without `site.numbers`, or Fugue refuses it whole |
 
 FU-852's pull request goes after PR 5, never before it: `/pages*` must not be open without a limit of its own.
+
+OVT-0017 has its own pull requests. They can go before or after those above:
+
+| Reverted | What `/` shows |
+| --- | --- |
+| OVT-0017 PR 2 | the Page with its doors as ordinary sections, one under the other, and its headline as the first of them; the site's name is the top heading again |
 
 ## If something is wrong
 

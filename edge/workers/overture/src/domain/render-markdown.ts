@@ -153,7 +153,8 @@ function block(b: Block, marker: Marker): string {
 }
 
 function section(s: Section): string {
-  const heading = `${"#".repeat(s.level)} ${s.byMotif === true ? inline([{ kind: "words", text: s.heading }]) : markdownText(s.heading)}`;
+  const name = s.name === undefined ? "" : `${markdownText(s.name)}\n\n`;
+  const heading = `${name}${"#".repeat(s.level)} ${s.byMotif === true ? inline([{ kind: "words", text: s.heading }]) : markdownText(s.heading)}`;
   return s.blocks.length === 0 ? heading : `${heading}\n\n${blocks(s.blocks)}`;
 }
 

@@ -20,7 +20,7 @@ const t = (text: string): Inline => ({ kind: "text", text });
 
 const PAUSED: Block = { kind: "paragraph", inline: [t("Paused by the owner. Connecting an app and the chat are paused too, so neither answers right now.")] };
 
-/** For someone who may never have heard of MCP: named here once, with what it is (D-455). */
+/** For someone who may never have heard of MCP: explained here, once (D-455). */
 const FIRST: Block = { kind: "paragraph", inline: [t("Ask from an app you already use, such as Claude. It connects through MCP, a standard way for AI apps to use other services.")] };
 
 function mcpUrl(url: string, connectPage: boolean): Block[] {
