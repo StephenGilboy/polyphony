@@ -30,15 +30,15 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 10 | FUG-0010 The blog's reading pages and feeds | round 3 | #522 | D-438 to D-440, FU-931 to FU-935 | OVT-0016 PR 1; FUG-0017 on production for PR 4 | 5302f9dd |
 | 11 | FER-0013 The Owner's sign-in in the browser, and a code that confirms what was shown | round 3 | #509 | D-426 | nothing | 1d622358 |
 | 12 | FER-0019 A mailed code before a new authenticator or backup codes | round 3 | #509 | D-441, FU-939 | FER-0013 PR 4 | 1d622358 |
-| 13 | FER-0018 Every app the Owner connects waits for a code (chosen by Stephen) | round 3 | #531 | D-443, closes OQ-25 | FER-0019 (FER-0017 is done) | 5302f9dd |
-| 14 | CAD-0014 The Tools the Owner's own pages may use | round 2 | #509 | D-429 | FER-0013. Can run beside FER-0019 | 1d622358 |
+| 13 | FER-0018 Every app the Owner connects waits for a code (chosen by Stephen) | round 3 | #531 | D-443, closes OQ-25 | FER-0019; FER-0026; its plan read again and reviewed, below | 5302f9dd |
+| 14 | CAD-0014 The Tools the Owner's own pages may use | round 2 | #509 | D-429 | FER-0013, and a short plan review, below. Can run beside FER-0019 | 1d622358 |
 | 15 | REP-0015 Repertoire keeps the Owner's review and publishes the confirmed list | round 3 | #509 | D-435 | CAD-0014, and a short plan review for its label and site boxes, below | 1d622358 |
 | 16 | OVT-0015 Your Lessons, the approval page (design picked) | round 3 | #509 | D-436 | a plan change and its own review round (D-425, D-450, D-451 and D-465, below); REP-0015; FER-0019 live on production for PR 6; REP-0004 built, and a live report from REP-0006's harness that is current that day, for PR 8 | 1d622358 |
 | 17 | CTR-0012 The rules for approving a Motif from another repository | round 3 | #528 | D-416 to D-418 | KIT-0001, being built (CTR-0011 is done) | 1d622358 |
 | 18 | FER-0020 Your Motifs: look one up and approve one version | round 2 | #528 | D-414, D-415, FU-914, FU-916, FU-917 | FER-0013, CTR-0012 | 1d622358 |
 | 19 | FER-0021 Pause, start again and remove a Motif | round 2 | #528 | D-419, FU-918 | FER-0020 | 1d622358 |
 | 20 | FER-0022 A Motif's updates: wait, tell, install, go back | round 3 | #528 | D-417 | FER-0021; a plan change and its review (D-456, below) | 1d622358 |
-| 21 | FER-0023 Which added Motifs each app may use | round 3 | #528 | D-418 | FER-0022; **a question for Stephen first**, below | 1d622358 |
+| 21 | FER-0023 Which added Motifs each app may use | round 3 | #528 | D-418 | **a new plan round** and a question for Stephen, below; FER-0022; FER-0026 | 1d622358 |
 | 22 | ACC-0004 The daily live sweep: **not ready to build** | round 2 | #520 | D-427 | OVT-0002 PR 6, FUG-0010 PR 4, Pages and Posts published on production, FU-724 | 5302f9dd |
 
 ### Reviewed, waiting for Stephen's choice
@@ -75,12 +75,12 @@ Nothing here starts until Stephen has chosen.
 - **REP-0008:** merging REP-0008's plan is not a yes to its step 1, which needs the Owner's own words.
 - **REP-0008** also gained `depends_on: OPS-0005` here: both edit the leaked Grant page, and `runbook-check.py` wants an order. #512 lacks that line and fails the backlog step without it.
 - **REP-0008 changed on 2026-12-26**, in a commit of its own. The agents' set is five Scopes once FER-0025 ships (#692, D-461), so the story says "the agents' set", also in its security line, which then covers Tonic's and Fugue's Public reads too. Its lines about REP-0004 and D-420 are on `main` (#693) and left the plan. No review has seen the new wording. When #512's commit comes off, REP-0004's old file name conflicts: leave that file out.
-- **When #694 (FUG-0018, FUG-0019, FER-0026) is on `main`, these change.** It was in plan review on 2026-12-26 and may change until then, so the texts here stay as they are. Read the merged text first.
-  - **CAD-0014** and D-429 bring the third Reach, `Page`. FUG-0019 (D-463) takes it from D-429 and may build it first. CAD-0014's PR 1 then uses what is there and adds only its own rows. **A `Page` Scope proves nothing about who is looking:** a draft link carries one for a visitor nobody knows. So CAD-0014 needs the Owner's own verified Subject on each call, and its own opening in the claims, since FUG-0019 refuses `Page` for a verified Subject. D-429's text says the same after #694.
-  - **FER-0023** builds on FER-0017's question ("Will any of your agents use this app?") and puts its ticks under "No, only me". D-464 takes the question away: what an app asks for decides, on one screen without lists. The ticks need a new place, so the plan needs a new round, and Stephen's open question about ticks is asked with it.
-  - **FER-0018** changes the words on pages that D-464 replaces with one screen, and the same function. Two things are left of it: the code for a request that comes to Public Scopes only, and refusing the Owner without an authenticator. Its words are written again for the new screen.
-  - **REP-0008:** the agents' set also gains `fugue:read_private` and `fugue:write`, so a stolen agents' token can read and spoil drafts, and can publish on the blog by answering its own question (D-462). REP-0008's accepted-risk text must say so, and its attacker scenarios ("Never publish") change with it.
-  - **FER-0013 and OVT-0015** don't name the question. Only the code's place changes: it sits on the same page.
+- **#694 (FUG-0018, FUG-0019, FER-0026; D-462 to D-464) changed four stories here on 2026-12-26**, each in a commit of its own. No review has seen the new texts. Each plan says at its top, or in the lines themselves, what changed:
+  - **FER-0023 needs a new plan round before it comes off.** FER-0026 takes away the question its ticks stood under. Its Notes list what the round settles.
+  - **FER-0018 needs its plan read again, with a review, before it comes off.** It now follows FER-0026, and keeps the code for Public Scopes only, the refusal without an authenticator, and its alert rule.
+  - **CAD-0014** shares the Reach `Page` with FUG-0019. A `Page` Scope proves nothing about who is looking, so each call also needs the Owner's verified Subject. Two new security lines, for a short plan review.
+  - **REP-0008:** the accepted-risk text must say that a stolen agents' token can publish on the blog, by answering Fugue's question itself. Read in the same short review as its other change.
+  - **FER-0013 and OVT-0015** were checked and need no change.
 - **D-424** (INFRA-0009) was claimed on the ledger under TON-0006, the ID in #521's title. Use that ID with `numbers.sh check-claims`.
 - **INFRA-0009's** plan changed after its approval where round 3 asked for it (expired tokens are replaced, never renewed). Its PR 1's code review checks those points one by one.
 - **B27** in the threat model is the Motif kit's. A plan that says "the next free number" (OPS-0008, TON-0006) takes the one after whatever is on `main` by then, and adds its entries to `development/threat-proofs.toml`, with the file in the story's `paths:`. Neither plan says so yet.
@@ -99,7 +99,7 @@ Nothing here starts until Stephen has chosen.
 - **FUG-0010's PR to `main` must open with a question for Stephen:** should a published Post be listed on `/posts` and in the feeds unless it is turned off? Stephen said "They should be marked crawlable by default." about Pages. Using it for Posts is the plan's reading, and merging accepts it (D-438). #522's description has the wording.
 - **FUG-0017** (keep a published Post off the lists) has a story but no plan. It must be on production before FUG-0010's PR 4 opens the routes, and FU-935 holds that gate. It changes the same Fugue code as OVT-0002's PRs 3 and 4, so one builder at a time. **FUG-0016** (answer a Post on its page) also has no plan yet.
 - **ACC-0004** has two commits here: #520's, and one that names FUG-0010's PR 4, not its PR 5, as the PR that opens `/posts`.
-- **FER-0018 was chosen by Stephen on 2026-12-23.** D-443 records it, with the accepted costs, and closes OQ-25 when the story's PR lands. No review has seen D-443's text, so that PR's review reads it. FER-0023's "Connect without private features" then takes a code too: its story and plan say so in a commit of their own, and whichever of the two lands second makes the change.
+- **FER-0018 was chosen by Stephen on 2026-12-23.** D-443 records it, with the accepted costs, and closes OQ-25 when the story's PR lands. No review has seen D-443's text, so that PR's review reads it.
 - **FER-0018** comes off after FER-0011, whose FER-0015 it edits. If FER-0011 isn't on `main` by then, leave that line out.
 - **FER-0018** gained `depends_on: FER-0019` here, in a commit of its own: both edit the same incident runbook. No review has seen that line.
 - **FER-0015 (passkeys) waits for** the choice in FER-0011, FU-939, and FER-0018 being built. FER-0018 no longer waits for a choice.
@@ -121,7 +121,7 @@ Nothing here starts until Stephen has chosen.
   - **REP-0015** and **OVT-0015**: one box for each new site, up to five, kept with the rest of the choice, each with the site's name and its kind (new, or not public yet). REP-0015's note 7 says how; no review has seen it. OVT-0015's plan doesn't have it yet.
 - **REP-0018 and CAD-0015** wait for #509's stories: once those are on `main`, REP-0018 gains REP-0015 in `depends_on`, and CAD-0015 gains FER-0013 and CAD-0014.
 - **#509's commit** adds lines beside other shelved plans' lines in the CAD, FER, OVT and REP epic pages and in D-345. Coming off before those plans, it shows small conflicts there. Take only its own lines.
-- **FER-0023 needs an answer from Stephen first.** Nothing starts ticked when an app connects. The picked board page (3A) showed a Motif's read ticked already. Whoever takes FER-0023 off asks Stephen about that difference.
+- **FER-0023 needs an answer from Stephen first.** Nothing starts ticked when an app connects. The picked board page (3A) showed a Motif's read ticked already. Its next plan round asks Stephen about that difference, together with where the choice stands now.
 - **What Stephen accepts by merging #528's plans.** D-414's six page picks are already Stephen's choice. The rest is proposed:
   - An email when a version asks for more, even for a Motif that waits 0 days (D-414).
   - After a Lockdown, every added Motif stays paused until a code starts it (D-417, D-419).
