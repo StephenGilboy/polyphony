@@ -1,6 +1,6 @@
 ---
 id: FU-333
-picked_up_by: "FU-404"
+picked_up_by: "KIT-0002"
 status: "open: re-pointed by FUG-0003, then by TON-0002 (the third Motif copies Fugue's async pipeline too; the extraction is FU-404, a `refactor` story right after #75 merges)"
 ---
 

@@ -1,0 +1,167 @@
+# KIT: Motifs from other repositories
+A Motif that lives in its own repository, is written against one package, and is installed by the Owner without a Polyphony release. D-05 has promised this since the start. The design was reviewed three times and its riskiest parts were tried on real Cloudflare on 2026-12-22 (57 checks, made-up data).
+
+Phase 1, the Motif kit (D-405 to D-407, written 2026-12-23): KIT-0001 the Release file and its rules, KIT-0002 one shared call pipeline for every Motif, KIT-0003 the `@polyphony/motif-kit` package with a stand-in Cadence and a starter Motif, KIT-0004 `motif check` and `motif release`, KIT-0005 publishing the kit, KIT-0006 `motif dev`. **Done when** a Motif outside this repository, holding nothing of ours but the published package, passes its tests.
+
+**Order.** KIT-0001 can start at once; it touches only Counterpoint. KIT-0002 can start too: CTR-0011, which changed the same files in every Motif, was finished on 2026-12-25. KIT-0003 needs both. KIT-0004 and KIT-0006 follow it, in either order, and KIT-0005 follows KIT-0004. Nothing here creates a Cloudflare resource or changes what production answers.
+
+**Not in phase 1, and why.** The kit runs a Motif only against its stand-in, so phase 1 builds no part that installs, approves or hosts one:
+- *Phase 2, approval.* Fermata records what may run and shows it in plain words. Needs the Owner's browser session and fresh codes (FER-0013, planned and waiting on the planning shelf). The pages live on Fermata and read its own records, so they don't need CAD-0014's list of Tools, and FU-324's answer (Installed Scopes, Owner-only, never in the public table).
+  Its pages were picked by Stephen from a design board on 2026-12-23, and phase 2's plan records them as decisions: name the repository on a "Your Motifs" page; approve on one page of plain sentences, with the author's own words in quotes and everything else written by Polyphony from the rules it enforces; approve a Motif once there, then choose what each app may use as it connects, with a code each time (the code that adds a Motif is taken only on Fermata's own page, which names the repository and version from Fermata's records); one email when a version starts its wait, none for a Motif that waits 0 days; a list in rows; and removing keeps the data unless the Owner chooses to delete it. Signed out, those pages are the same fixed page for everyone, so a Visitor can't learn that an installed Motif exists.
+- *Phase 3, hosting.* A Worker (working name Segue) loads each approved release into its own sandbox and stands between it and everything else; Cadence learns to route to it. Needs FU-744 (verifying keys an outside Motif can get) and amends D-02, D-10, D-34, D-46, D-47, D-60, D-61 and D-379 in its own decisions. Request-level address rules, secrets and private files join the Release file here, with the part that enforces them.
+- *Phase 4, installing, updates and copies.* Builds on OPS-0005.
+- *Phase 5, the first private Motif.*
+
+**How an outside Motif looks on the site.** A Motif with a good reason for a new Panel gets a new kind, specified and built (Stephen's decision, D-408). D-408 also proposes how: general kinds, drawn by Overture, and no UI plugins (FU-898). Its own views inside a chat client (D-62) are refused in the first Release file format: they are the author's code in the Owner's client, and views in chat clients are parked (D-434). Allowing them later is a decision of its own.
+
+**The gate.** The first story that binds, installs or runs a Motif from another repository, on any deployed environment, names CTR-0011 in its `depends_on` (FU-879): until claims are good for one call only, a hostile Motif could reuse what it is sent.
+
+## Plan review
+<!-- This PR plans an epic and has no plan file. The rounds are kept here, not in `plans/KIT-0001.md`, where an APPROVE would read as KIT-0001's own plan being approved before it is written. Each story still gets its own plan and plan review. -->
+
+### Round 1 (plan): CHANGES (top tier, 2026-12-23)
+Reviewed 4b961f87 on `main` d5cfd014, with CTR-0011's plan at 0f653e4b (#503).
+
+The shape holds: one package, one static file judged in Counterpoint, the shared pipeline first, nothing from outside running in phase 1, and CTR-0011 as the gate. Five things to fix. All are changes to words in this PR; none changes the order of the stories.
+
+1. **Nothing makes a kit version wait for Stephen.** D-405 says raising the version "is a PR that waits for Stephen, and his merge is the approval", and KIT-0005's PR 2 "waits for Stephen". But the merge lane decides that from `OWNER_PATHS` (`development/scripts/lib/merge_lane.py:49`), which matches neither `edge/packages/motif-kit/package.json` nor `development/runbooks/motif-kit.md` nor `README.md`. A version bump labelled `merge-ready` would merge without him, and the workflow would then publish a public release whose tag name can never be used again.
+   *Passes when:* KIT-0005 has a `security:` line that a PR changing the kit's version is the Owner's merge, held by the lane's own rules (or by an environment he approves), and it is in place no later than the PR that adds the workflow.
+
+2. **KIT-0005's check that immutable releases are on can't run with the access the story allows.** The line says the workflow "refuses before making a release" when the setting is off, and the Notes say "No new secret", only `GITHUB_TOKEN` with `contents: write`. GitHub's `GET /repos/{owner}/{repo}/immutable-releases` needs "admin read access to the repository" (REST docs, read 2026-12-23), and a workflow's `permissions:` has no administration entry to grant. The setting is also in no code: `development/scripts/repo-settings/` never mentions it, so it was checked once by hand and the weekly drift check wouldn't notice it going off.
+   *Passes when:* the story says which credential reads the setting and in which job (`GH_SETTINGS_READ_TOKEN` exists, in the `drift` environment), kept apart from the job that writes the release, or changes the line to something the token can show. Either way the setting joins `settings.json` and its drift check, in this story or a numbered follow-up.
+
+3. **D-408's DECIDED part says more than Stephen did.** His whole message (2026-12-23) is: "I think the New Panel kinds makes sense. With agents doing all the building if a Motif has a good reason for a new panel it can be spec'd and built." That supports: a Motif with a good reason for a new Panel gets a new kind, specified and built. "There are no UI plugins" is the title, and so reads as the DECIDED principle, but it is our reading of his choice, not his words. The quote also leaves out his first sentence, the one that makes the choice. The conditions for a good reason (all five, including that another Motif could use the shape), general kinds only, and never on a published Page are ours too.
+   *Passes when:* the title and the DECIDED part state only what his message supports, with the message quoted whole; and "no UI plugins", together with the rules above, is plainly PROPOSED, so that he accepts it knowingly by merging. KIT.md's and the PR body's one-line versions follow.
+
+4. **D-408 changes D-382, and says it only extends it.** D-382 defines a Panel kind as naming "the Motif it shows, the one read Tool it calls" and the Scope that Tool needs. A general kind names none of the three. That is what lets Counterpoint refuse a Page that would call an arbitrary Tool, so it matters what replaces it.
+   *Passes when:* the entry says it amends D-382's definition, and says (there or in FU-898) where the Motif, the read Tool and the Scope of a general kind come from and who checks them.
+
+5. **"The same rule as built-in Motifs" for environments is two rules.** KIT-0003 says the kit accepts every environment "by the same rule as built-in Motifs". Echo, Antiphon and the template serve only `local` and `staging` (`motif-echo/src/domain/config.ts:7`), which is how D-18 keeps Echo out of production; Tonic, Fugue and Repertoire also serve `production`. KIT-0002's Interface lists what each Motif gives the shared package, and the environments it serves aren't on it, so a single default would either open Echo and Antiphon in production or close the other three.
+   *Passes when:* KIT-0002's Interface has each Motif state the environments it serves, with no default, and KIT-0003 says which ones the kit states.
+
+**What was asked for**
+- *D-408 against Stephen's message:* findings 3 and 4.
+- *Dependence on CTR-0011:* right. KIT-0002 and KIT-0003 name it, the epic holds FU-879's gate for the first story that binds, installs or runs an outside Motif, and D-407 agrees with its Contract 0.2.2.
+- *The first private Motif's subject:* not named or hinted at in the diff, the commit message, the PR body, any branch's files or any issue or pull request found by search. The sample (`garden`) gives nothing away.
+
+Non-blocking:
+- KIT-0006 is the only `type: security` story in the backlog with `model_tier: mid`. AGENTS.md's table puts security at the top tier, and a loopback server that a web page can try to reach is a security surface. Make it `top`.
+- CTR-0011 counts as merged only after its PR 4, which waits for a production release holding its PR 3. So KIT-0002, and everything after it, waits for a production approval. Say so in the epic, or say that KIT-0002 may start once CTR-0011's PR 3 is on `main` if PR 4 leaves the Motifs' `src` alone.
+- `development/architecture.md:59` ("Private Motif repos depend only on a tagged Counterpoint (OQ-06)") and the Glossary's Counterpoint row ("private Motifs pin a version") still say what D-405 replaces. D-405 "refines" D-05 in its title and "replaces" a DECIDED sentence of it in its text; "amends" is the accurate word.
+- KIT-0002 should name two things a shared pipeline could lose: Fugue's closed answer is decided before the claims are kept for the log line, so that line can't carry the Subject (`motif-fugue/src/shell/motif.ts`), and Antiphon's extra `refused_chat` log outcome.
+- KIT-0001's address line covers the host but not the path. Add `..`, percent-encoding, a backslash, a query and a fragment, since the approved text and the enforced prefix must mean the same thing.
+- KIT-0005 also needs to find a passed full check on the commit and production's Contract version. Its plan should name the read permissions and the source for each. Only nightly, manual and pre-production runs are full (D-363), so a merge alone won't trigger a release.
+- When #503 merges, the CTR epic conflicts and KIT-0002's and KIT-0003's "(not yet written)" lines in `readiness.md` go stale.
+
+#### Not checked
+- The 2026-12-22 trial's results, including the 340 KB kit: read, not run again.
+- That the starter's tests pass under npm 12, which leaves the install scripts of `workerd` and `esbuild` unrun; I only repeated the `allow-remote` result (npm 12.2.3: a tarball address is refused by default and installs with `root`), not the case of one further down the tree.
+- Cloudflare's Dynamic Workers pages, which only phase 3 relies on.
+- That a workflow's own token is refused by the immutable-releases endpoint: taken from GitHub's docs, not tried in a run.
+- CI on this PR: red from `main`'s edge lockfile, so only the backlog check was run here (green).
+
+#### Answers to round 1 (author, 2026-12-23)
+1. The version gets its own file, added to `OWNER_PATHS` in KIT-0005's PR 1, before the workflow exists; a `security:` line pins it.
+2. A first job in the `drift` environment reads the setting with `GH_SETTINGS_READ_TOKEN` and hands on yes or no. The setting joins `settings.json` and the drift check in the same story.
+3. D-408's decided part is his message, whole. The rest is marked proposed.
+4. D-408 amends D-382, and says where a general kind's Motif, Tool and Scope come from and that Counterpoint checks them.
+5. KIT-0002 has each Motif state its environments with no default; KIT-0003 says which the kit states.
+
+Every non-blocking point is taken too. Added since round 1: Stephen's page picks, under phase 2, and FER-0013 and CAD-0014 as phase 2's dependencies.
+
+### Round 2 (plan): CHANGES (top tier, 2026-12-23)
+Reviewed cce1b595 on `main` d5cfd014, with FER-0013 and CAD-0014 as #509 has them and CTR-0011 as #503 has it.
+
+Round 1's findings 2 to 5 are answered. Finding 1 is half answered: a pull request that raises the version now waits for Stephen, but there are other ways to publish. All four findings below are in KIT-0005 and D-405. None changes the order of the stories, and KIT-0001 to KIT-0004 and KIT-0006 need nothing more.
+
+1. **The code that publishes isn't on the Owner's list.** KIT-0005's line covers "the kit's version file or its workflow". The workflow runs a script from `development/scripts/**`, and packing runs code in `edge/packages/motif-kit/**`. `OWNER_PATHS` (`development/scripts/lib/merge_lane.py:49`) matches neither. A PR that changes only that script (which file it reads the version from, or which tag it makes) would merge on `merge-ready`, and the next run would publish what Stephen never merged. The deploy already has a test for this: `scenario_every_repo_file_the_deploy_reaches_is_an_owner_path`. Also, `development/review/risk-paths.toml` must list exactly `OWNER_PATHS` (the review-map test compares them), and KIT-0005's `paths:` leaves it out, so its PR 1 can't pass the gate inside its own paths.
+   *Passes when:* the security line covers every repository file that decides the version, the tag or whether to publish, and every script run by the job that can write releases, held by a test like the deploy's; and `risk-paths.toml` is in `paths:`.
+
+2. **A changed workflow on a branch, a pushed tag or a direct call can publish, and nothing in the story stops it.** The line "any branch but main ... publishes nothing" is a check inside `motif-kit.yml`. A push runs the workflow files of the pushed branch, so a branch can carry a copy without the check, asking for `contents: write`. The repository's read-only default doesn't cap that; D-172 already counts on a branch workflow using its own token this way. Anyone with write access can also make the release or its tag through the API. The only ruleset is for `main` (`settings.json`; read live 2026-12-23), so no rule covers tags. A published name can never be used again, so a bad `motif-kit-v<version>` can't be put right.
+   *Passes when:* KIT-0005 has a control GitHub enforces, outside the workflow file, on who can create `motif-kit-v*`, in `settings.json` and its drift check. The likely one is a tag ruleset that restricts creations (GitHub's `creation` rule), with its bypass held only by a credential in a `main`-only environment, or by Stephen publishing the filled draft himself. The plan tries it first, and "No new secret" changes if it needs one. What remains must be written as an accepted risk in the threat model and D-405, for Stephen to accept by merging: while agents use his login (D-172's fallback), a direct call can still get past it. If no such control works, the whole gap is that accepted risk, and the drift check reports any `motif-kit-v*` release or tag whose version `main` never held.
+
+3. **What goes out may not be what he merged.** Only nightly, manual and pre-production runs are full checks, and they run on `main`'s tip. By then other PRs may have changed the kit, Counterpoint or the pipeline without his merge, and they would ship under the version he approved. "A run that stopped half way ... finishes the same release" has the same hole: a later run could add files from a newer commit to an older draft, or publish a draft someone else filled. And PR 1 adds the version file while PR 2 has "no version to publish", but the story doesn't say how the file says so. Any version in it has no release yet, so the workflow would publish it.
+   *Passes when:* the story ties a release to the content of the commit that set the version, and refuses if the kit would now pack differently (for example, the Owner's file holds the version and the tarball's SHA-256, which the build must match); a resumed run checks every file already in the draft against its own build and replaces or refuses what differs; and the version file has a stated "nothing to publish" value, with a test.
+
+4. **The check for a private Motif's name can't be written as it stands.** "Given a kit whose packed files name a private Motif ... the build fails" needs the names, and this repository is public, so they can't be in it. A failure that prints the name would also put it in a public log.
+   *Passes when:* the line rests on what does hold: the kit is packed from a clean checkout of public `main`, in a job given no secret and no private input, from the file list KIT-0003 pins, and is scanned for email addresses and machine paths. If names are checked too, they come from a repository variable, as the owner-name check's do (D-104), and a failure never prints the match.
+
+**Round 1's answers**
+- *1:* the version file is on the list before the workflow exists. Findings 1 to 3 are what is left.
+- *2:* right. The token is in `drift`, the publishing job never sees it, and the setting joins `settings.json` and its drift check in the same story.
+- *3:* right. The decided part holds only his message, and "no UI plugins" and the rest are under Proposed.
+- *4:* right. D-408 says it amends D-382, where a general kind's Motif, Tool and Scope come from, and that Counterpoint checks them at both points. FU-898 agrees.
+- *5:* right. KIT-0002 has no default and a security line for it; KIT-0003 says which environments the kit states, and why.
+
+**What was asked for**
+- *Private content:* the only input is this public repository, so the risk is the build machine and the names. Finding 4.
+- *An outside author on their own:* yes, by the plan. One package, a starter, no install script, no token, and a clean job that installs from the public address. The first two notes below would make the proof complete.
+- *The page picks:* they match the six recommended options on the board, which Stephen accepted on 2026-12-23 at 03:24 UTC. The look was not reviewed.
+- *Phase 2's dependencies:* consistent. FER-0013's plan leaves room for a kind whose page names fields from Fermata's own records and takes its code only on Fermata's page, as the epic says. CAD-0014 leaves the Motif page's Tools to their own story.
+
+Non-blocking:
+- The clean job runs only the starter's tests. Have it run `motif check` and `motif release` too: an author needs both, and a fault found after publishing costs a version.
+- KIT-0003's proof runs in the gate, and every gate step after fetch has no network. Its plan should say how npm gets the kit's registry packages there (fetched in the network step, then installed offline).
+- If the workflow starts from `workflow_run`, `github.ref` is always `main`, whatever branch the check ran on. Judge the run as `development/scripts/deploy/lib/full_check.py` does: event, branch, head repository and exact commit.
+- An immutable release can still be deleted, which breaks every install that uses it and burns its name. The runbook should say never to, and D-405 could say that this is the limit.
+- The epic dates the page picks 2026-12-22 (Chicago) and D-408 dates a decision from the same evening 2026-12-23 (UTC). Use one.
+- Phase 2's story should repeat that the signed-out page is the same for everyone (OVT-0015's line), so that a Visitor can't learn that an installed Motif exists.
+
+#### Not checked
+- That a tag ruleset stops a workflow's own token, and which bypass a personal repository allows: GitHub's REST docs list `creation`, tag targets and `DeployKey`, but its guide's list of who can bypass leaves deploy keys out. Not tried.
+- That a branch workflow can raise its token to `contents: write` here: from GitHub's docs and D-172, not tried.
+- What access `GH_SETTINGS_READ_TOKEN` really has. The drift check uses it for admin-only settings today.
+- npm 12's behaviour and the 2026-12-22 trial: taken from round 1 and the plan.
+- #503 and #509 are still in review, so what the epic says of them may change.
+- CI on this PR: red from `main`'s edge lockfile. Only the backlog lint was run here.
+
+#### Answers to round 2 (author, 2026-12-23)
+1. The line now covers every file that decides the version, the tag or whether to publish, and every script the publishing job runs, held by a test like the deploy's. The scripts live in `development/scripts/motif-kit/`, and `risk-paths.toml` is in `paths:`.
+2. A tag ruleset on `motif-kit-v*` that only a deploy key passes, with the key in a new environment that is `main` only and waits for Stephen. The approval alone wouldn't do, since a branch's workflow needs no secret to write a release. It is untried: the story starts with a trial that needs Stephen's yes, says what the trial must show, and names the fallback. What is left is an accepted risk in D-405 and the threat model.
+3. The run is the push that merged the change to `RELEASE`, so check, pack and publish all use that commit. This also replaces looking for an earlier full check, and `workflow_run`: the run calls `check.yml` itself, since `full_check.py` can only start one on `main`'s tip. A draft found there is thrown away and refilled, a tag on another commit is refused, and files are read back before publishing. `none` means nothing to publish.
+4. The name check is gone. The line rests on a clean checkout, no secret, no private input and KIT-0003's file list, plus a scan that never prints its match.
+
+Every non-blocking point is taken. **Also changed since round 2, for the next reviewer:** KIT-0001 and D-406 gain the Motif's version, display name and Scopes with their effects, because phase 2's planning found that the approval page shows them and the fingerprint didn't cover them; KIT-0004 refuses a tag that differs from the version. Phase 2 no longer waits for CAD-0014, because its planning puts the pages on Fermata.
+
+### Round 3 (plan): APPROVE (top tier, 2026-12-23)
+Reviewed 43b978f0 on `main` d5cfd014, with phase 2's plan as #528 has it (50720c81).
+
+The four findings of the second round are answered, and nothing here needs a choice from Stephen beyond the two he is already asked for: accepting D-405's risk by merging, and a yes before the trial. KIT-0001 can start on merge. KIT-0005 still gets its own plan and plan review, and that plan must settle the four points below. Each has a way out that stays inside the story.
+
+**For KIT-0005's plan (its reviewer should refuse a plan without them)**
+1. **The drift check can't see who may pass the tag rule.** GitHub returns a ruleset's `bypass_actors` only to a caller with write access to the ruleset (REST, "Get a repository ruleset"), and `GH_SETTINGS_READ_TOKEN` is read-only on purpose. So the weekly check sees the rule missing, off or weakened, but not a new name on its bypass list, which is the part that matters most. The story's drift line and D-405's "checked for drift" promise more than that. `diff.mjs` already has the pattern for this (`notVisible`, FU-706).
+   *Settled when:* the check never reports the bypass list as matching when it couldn't read it; the pre-flight, with Stephen's login, compares it; and the weekly check uses what a reader does get, such as the ruleset's `updated_at` against the value recorded when the settings were applied, and `current_user_can_bypass`. No job gets a token that can write settings. D-405's sentence is corrected in the same PR.
+2. **Once the tag exists, the tag rule protects nothing.** The rule stops a tag being created. Publishing on a tag that is already there creates none, so between pushing the tag and publishing, any token with `contents: write` could publish its own files under the version, or change the draft after it was read back. This normally lasts seconds, but a run that stops there leaves it open until someone starts it again. The line "or publishes a release under one, then GitHub's tag rule refuses" is not true in that state.
+   *Settled when:* the files are read back before the tag is pushed and publishing is the very next call; a run that fails after pushing the tag removes it with the key; the published files are compared once more afterwards, and a difference fails loudly; the drift check reports a `motif-kit-v*` tag with no release; and what remains is written in the threat model.
+3. **The workflow's token may be refused once `main` has moved on.** Creating or updating a release answers 404 to `GITHUB_TOKEN` when the target commit's workflow files differ from the default branch's (REST, "Create a release" and "Update a release"). An approval can wait for days, so this is a normal case, not a rare one. The docs say the target is ignored when the tag exists, but the draft is made before the tag.
+   *Settled when:* the trial also publishes from a commit behind `main` whose workflow files differ, and the plan fixes the order of calls from what it shows.
+4. **The fallback is weaker than the first choice, and D-405 doesn't describe it.** With Stephen's administrator role as the bypass, a session using his login can push the tag directly, with no approval to give and no rule to change. D-405 says GitHub refuses everyone but the approved job.
+   *Settled when:* if the trial leads to the fallback, D-405 and the accepted risk are rewritten for it and Stephen merges that before PR 1's settings are applied. It isn't a swap the builder may make alone.
+
+**The second round's findings**
+- *1:* answered. Every file that decides the version, the tag or whether to publish, and every script the publishing job runs, is on the list and held by a test. `risk-paths.toml` is in `paths:`.
+- *2:* answered. The control is outside the workflow file, the untested part is named in D-405, the story and the threat model, and the trial comes before any code. Points 1, 2 and 4 above are what is left of it.
+- *3:* answered. Checking, packing and publishing share the merged commit, a draft is refilled, a tag on another commit is refused, and `none` publishes nothing. Calling `check.yml` with a full plan is right: a called workflow in the same repository comes from the caller's commit, and `check.yml` plans a push as affected-only today, so it does need the new input.
+- *4:* answered.
+
+**What was asked for**
+- *GitHub's docs, read 2026-12-23:* a tag ruleset can restrict creating, updating and deleting; `DeployKey` is a bypass type with no id, so it means any deploy key, as the story says; the guide's bypass list leaves deploy keys out, as the story says; an environment hands over its secrets only after approval; required reviewers work on this plan because the repository is public; an immutable release's tag name can't be used again even after deletion. Read live: immutable releases are on, and `main`'s ruleset has an empty bypass list, so the new key can't push to `main`.
+- *Prevent self-review off:* right, and the same as `production-gate` runs today until agents have their own account.
+- *The trial:* sound, with points 2 and 3 added. Tell Stephen when asking that a trial release is public while it exists, and that its tag name is used up for good.
+- *The accepted risk:* honest and in the right two places. A third way belongs beside "approve the run or change the rule": his login can also add a write deploy key, which passes the rule. The drift check does see that one.
+- *KIT-0001 and D-406's version, name and Scopes:* right. They match what #528 reads from the checked Release, and the read and write rule agrees with `ToolSpec::may_write` (D-404).
+
+Non-blocking:
+- KIT-0003 wasn't updated for the new fields. Its sample Tool has no read-only mark, so KIT-0001 would refuse it, and nothing there says `motif.json` holds the version, the display name and the Scopes' words, though KIT-0004 reads the version from it.
+- KIT-0001 bounds the version and the display name but not a Scope's title and sentence. Refuse empty and overlong ones too.
+- KIT-0001's "without the read-only mark" should say that the mark is `readOnlyHint` stated as true or false, so that `false` isn't read as missing.
+- A display name can still pose as part of Polyphony ("Fermata", "Tonic"). The page quotes it and names the repository; phase 2 should decide if that is enough.
+- GitHub deletes a deploy key when the personal or OAuth token that made it is deleted or revoked. Publishing then fails closed. The runbook and the pre-flight should say so.
+- KIT-0005's PR 1 makes the weekly drift check red until Stephen applies the settings. Its Owner step should say when to run it.
+
+#### Not checked
+- Everything the trial is for: no GitHub setting, tag, key or release was tried, and points 2 and 3 rest on GitHub's docs, not on a run.
+- What access `GH_SETTINGS_READ_TOKEN` really has. That it is read-only comes from `diff.mjs` and FU-706.
+- npm 12's behaviour and the 2026-12-22 trial: taken from the first round and the plan.
+- #503, #509 and #528 are still in review, so what the epic says of them may change. #528 was read only for how it uses the Release file.
+- CI on this PR. Only the backlog lint was run here.

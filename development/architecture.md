@@ -56,7 +56,7 @@ polyphony/
 - No access decision is made in TypeScript: visibility, routing, claim contents and checks, grantable Scopes are Counterpoint calls. Signatures themselves use native Web Crypto Ed25519 inside `@polyphony/counterpoint` (D-25).
 - `counterpoint` depends on nothing in this repo.
 - Workers depend on `@polyphony/counterpoint` (and Arpeggio on its own WASM). A Worker never imports another Worker's code; they talk only over bindings.
-- Private Motif repos depend only on a tagged Counterpoint (OQ-06).
+- Motifs in other repositories depend only on the Motif kit (D-405; not built yet).
 
 ## Contexts
 
