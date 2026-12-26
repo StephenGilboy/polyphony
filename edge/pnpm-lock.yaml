@@ -682,9 +682,9 @@ importers:
       '@polyphony/counterpoint':
         specifier: workspace:*
         version: link:../../packages/counterpoint
-      '@polyphony/logging':
+      '@polyphony/motif':
         specifier: workspace:*
-        version: link:../../packages/logging
+        version: link:../../packages/motif
       '@polyphony/repertoire':
         specifier: workspace:*
         version: link:../../packages/repertoire

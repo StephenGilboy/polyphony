@@ -1,11 +1,11 @@
-// Repertoire's domain as the pipeline runs it (REP-0003; curation REP-0005): its id, manifest,
-// argument check (with the binding's caps) and Tool flows. In its own module
-// so the tests can run the same pipeline in-process with chosen bindings.
+// Repertoire's domain as shell/motif.ts gives it to the shared pipeline
+// (REP-0003; curation REP-0005): its id, manifest, argument check (with the
+// binding's caps) and Tool flows. In its own module so that the evals can run
+// a Tool in plain Node, without the Worker's entrypoint.
 import { limits } from "@polyphony/repertoire";
 import { type Args, type ArgCaps, parseArgs } from "../domain/args.ts";
 import { MOTIF, TOOL_READ, TOOL_SEARCH, TOOL_THEMES, repertoireManifest } from "../domain/manifest.ts";
 import { type ToolOutcome, outcome, UNAVAILABLE } from "../domain/tools.ts";
-import type { MotifDomain } from "./motif.ts";
 import { curationTool } from "./curation.ts";
 import { type ToolContext, readTool, searchTool, themesTool } from "./reading.ts";
 
@@ -33,9 +33,9 @@ async function runTool(args: Args, ctx: ToolContext): Promise<ToolOutcome> {
   }
 }
 
-export const repertoireDomain: MotifDomain<Args> = {
+export const repertoireDomain = {
   motif: MOTIF,
   manifest: repertoireManifest,
-  parseArgs: (tool, argsJson) => parseArgs(tool, argsJson, caps()),
+  parseArgs: (tool: string, argsJson: string) => parseArgs(tool, argsJson, caps()),
   runTool,
 };

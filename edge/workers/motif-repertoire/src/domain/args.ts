@@ -5,7 +5,7 @@
 // invalid_arguments and never reaches the core (FU-789). The caps come from
 // Rust's limits(), passed in by the shell, since domain code imports no
 // WASM package: a value over its cap reads nothing and never reaches WASM.
-import { type ParsedArgs, argsObject, utf8Length } from "./call.ts";
+import { type ParsedArgs, argsObject, utf8Length } from "@polyphony/motif/domain";
 //
 // The curation Tools (REP-0005) take references and words whose meaning is
 // the core's: a reason or Audience word is passed on as given and the core
