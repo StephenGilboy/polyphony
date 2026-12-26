@@ -7,6 +7,7 @@ import { scenarios } from "../../../../live/overture/index.mjs";
 import { ROBOTS } from "../../../../live/overture/robots.mjs";
 import { ROBOTS_TEXT } from "../../../../../edge/workers/overture/src/domain/robots.ts";
 import { createHttp } from "../../../../live/lib/http.mjs";
+import { checkDoors, doorsOn, ownLinks } from "../../../../live/overture/doors.mjs";
 import { ASK_FOR_MS, NO_SUCH_PAGE, checkHome, readHome } from "../../../../live/overture/home.mjs";
 import { composedSamples } from "../../../../../edge/workers/overture/test/fixtures/composed-samples.ts";
 import { PAGE_TIMES } from "../../../../../edge/workers/overture/src/domain/compose/config.ts";
@@ -19,8 +20,10 @@ import { NOW, pageInput, planned } from "../../../../../edge/workers/overture/te
 import { SAMPLE_HOME, panelItem } from "../../../../../edge/workers/overture/test/fixtures/fugue-page.ts";
 import { SAMPLE_LATEST } from "../../../../../edge/workers/overture/test/fixtures/fugue.ts";
 import { FAKE_ASSETS, LOCAL_MCP_URL, sampleConfig } from "../../../../../edge/workers/overture/test/fixtures/site.ts";
-import { renderPage } from "../../../../../edge/workers/overture/src/domain/render-html.ts";
+import { renderHtml, renderPage } from "../../../../../edge/workers/overture/src/domain/render-html.ts";
 import { renderMarkdownPage } from "../../../../../edge/workers/overture/src/domain/render-markdown.ts";
+import { homePage } from "../../../../../edge/workers/overture/src/domain/home.ts";
+import { scenarios as productionScenarios } from "../../../../live/production/index.mjs";
 import { eventKinds } from "../../../../live/overture/chat.mjs";
 import { CALLABLE_CODES } from "../../../../../edge/workers/overture/src/domain/chat/models.ts";
 import { CI_ID, CI_SECRET, QWEN, SECOND, STAGING, fakeWorld } from "./fake.mjs";
@@ -206,6 +209,116 @@ test("given only the twin wrong, the check reads the twin by itself", () => {
   // OVT-0012: once there is a status page, a note ends with the way to it.
   const status = written(NOTED)["/index.md"].replaceAll("right now.", "right now. [See status.](/status)");
   assert.match(readHome("/index.md", res(status), LOCAL_MCP_URL).good, /its note$/);
+});
+
+// OVT-0017: the doors. The pages are written by Overture's own composer and renderer, from the newcomers' sample.
+const doors = scenarios.find((s) => s.id === "overture.home-doors");
+const productionDoors = productionScenarios.find((s) => s.id === "production.home-doors");
+const here = (html) => html.replaceAll(LOCAL_MCP_URL, U("/mcp")).replaceAll("https://example.com/", U("/"));
+const NEWCOMERS = here(renderPage(views.get("Look around, or ask me something.")));
+const CONFIG = here(renderHtml(homePage(sampleConfig(), FAKE_ASSETS)));
+const PAUSED = here(renderPage(composePage(pageInput({ answer: { type: "paused" } })).view));
+/** A site whose `/` and other paths answer with each of their list in turn and then the last one: { status, source, body }. */
+function doorWorld(home, others = {}) {
+  const seen = [];
+  const asked = new Map();
+  const fetch = async (url, init) => {
+    const u = new URL(url);
+    seen.push({ path: u.pathname + u.search, headers: init.headers });
+    const list = u.pathname === "/" ? home : (others[u.pathname] ?? [{ status: 200 }]);
+    const n = asked.get(u.pathname) ?? 0;
+    asked.set(u.pathname, n + 1);
+    const a = list[Math.min(n, list.length - 1)];
+    return new Response(a.body ?? "<main>a page</main>", { status: a.status ?? 200, headers: a.source === undefined ? {} : { "polyphony-home-source": a.source } });
+  };
+  return { fetch, seen, count: (p) => asked.get(p) ?? 0 };
+}
+const PAGE = { source: "page", body: NEWCOMERS };
+const FROM_CONFIG = { source: "config", body: CONFIG };
+const STAGING_DOORS = { withAccess: true, pageRequired: true };
+const PRODUCTION_DOORS = { withAccess: false, pageRequired: false };
+
+test("given a home Page with three doors, the check asks for each link to the site once, through Access on staging and with no credential on production", async () => {
+  assert.deepEqual([doors.environments, doors.needs, doors.boundary, productionDoors.boundary], [["staging"], ["access"], "B25", "B25"]);
+  assert.deepEqual(doors.targets(ctxOf(staging(), ["cadence"])), []);
+  for (const [s, access] of [[doors, true], [productionDoors, false]]) {
+    const w = doorWorld([PAGE]);
+    const r = await s.run(ctxOf(w));
+    assert.deepEqual(r, { ok: true, detail: `/ came from the home Page, with 3 doors; each of its ${ownLinks(NEWCOMERS, U("/")).length} links to this site leads somewhere` });
+    const paths = w.seen.map((x) => x.path);
+    for (const path of ["/", "/chat", "/pages/about", "/privacy", "/terms"]) assert.equal(paths.filter((p) => p === path).length, 1, path);
+    for (const x of w.seen) assert.equal(Object.keys(x.headers).some((h) => /^(cf-access-client|authorization)/i.test(h)), access, x.path);
+  }
+});
+
+test("given a page's HTML, the check finds the links that stay on the site, with their fragments, and counts the doors", () => {
+  const links = ownLinks(NEWCOMERS, U("/"));
+  assert.ok(links.some((l) => l.path === "/" && l.id === "connect"));
+  assert.ok(links.some((l) => l.path === "/pages/about" && l.id === null));
+  assert.ok(!links.some((l) => l.path === "/source") || NEWCOMERS.includes(U("/source")));
+  assert.deepEqual(ownLinks('<a href="https://elsewhere.test/x">a</a><a href="mailto:a@b.test">b</a><a class="action" href="/a?b=1&amp;c=2#d">c</a><a href="/a?b=1&amp;c=2#d">c</a>', U("/")), [{ path: "/a?b=1&c=2", id: "d" }]);
+  assert.deepEqual([doorsOn(NEWCOMERS), doorsOn(CONFIG)], [3, 0]);
+});
+
+test("given a gateway that was asleep, the check asks for / until the home Page fills it", async () => {
+  const c = clock();
+  const w = doorWorld([FROM_CONFIG, FROM_CONFIG, PAGE]);
+  const r = await checkDoors(ctxOf(w), STAGING_DOORS, c);
+  assert.match(r.detail, /^\/ came from the home Page, with 3 doors; /);
+  assert.deepEqual([r.ok, w.count("/"), c.now()], [true, 3, 10_000]);
+});
+
+test("given a home Page that never shows, the check fails on staging, and passes on production saying that no door was checked", async () => {
+  const c = clock();
+  assert.deepEqual(await checkDoors(ctxOf(doorWorld([FROM_CONFIG])), STAGING_DOORS, c), { ok: false, detail: "/ didn't come from the home Page (is one published here?)" });
+  assert.equal(c.now(), ASK_FOR_MS);
+  const w = doorWorld([FROM_CONFIG]);
+  const r = await checkDoors(ctxOf(w), PRODUCTION_DOORS, clock());
+  assert.equal(r.ok, true, r.detail);
+  assert.match(r.detail, /^\/ didn't come from a home Page, so no door was checked; each of its \d links /);
+  assert.equal(w.count("/chat"), 1, "the config's own links are checked all the same");
+  assert.equal((await checkDoors(ctxOf(doorWorld([FROM_CONFIG], { "/chat": [{ status: 404 }] })), PRODUCTION_DOORS, clock())).ok, false);
+  // Composed pages switched off: / names no source, and waiting wouldn't change that.
+  const off = clock();
+  assert.equal((await checkDoors(ctxOf(doorWorld([{ body: CONFIG }])), STAGING_DOORS, off)).ok, false);
+  assert.equal(off.now(), 0);
+});
+
+test("given Lockdown on, the check passes at once and says that the site is paused", async () => {
+  for (const how of [STAGING_DOORS, PRODUCTION_DOORS]) {
+    const c = clock();
+    const w = doorWorld([{ source: "config", body: PAUSED }]);
+    assert.deepEqual(await checkDoors(ctxOf(w), how, c), { ok: true, detail: "the site is paused, so no door was checked" });
+    assert.deepEqual([w.seen.length, c.now()], [1, 0]);
+  }
+  // A Page that says so in its own words is no pause.
+  const w = doorWorld([{ source: "page", body: NEWCOMERS.replace('<div class="doors">', '<p>Paused by the owner. </p>\n<div class="doors">') }], { "/pages/about": [{ status: 404 }] });
+  assert.equal((await checkDoors(ctxOf(w), STAGING_DOORS, clock())).ok, false);
+});
+
+test("given a door that leads nowhere, the check fails at once, and never names a Page's address", async () => {
+  for (const status of [404, 302, 500]) {
+    const c = clock();
+    assert.deepEqual(await checkDoors(ctxOf(doorWorld([PAGE], { "/pages/about": [{ status }] })), PRODUCTION_DOORS, c), { ok: false, detail: `a link on / to /pages/... answered ${status}` });
+    assert.equal(c.now(), 0);
+  }
+  const lost = { ...PAGE, body: NEWCOMERS.replaceAll(' id="connect"', "") };
+  assert.deepEqual(await checkDoors(ctxOf(doorWorld([lost])), STAGING_DOORS, clock()), { ok: false, detail: "a link on / names a place that isn't on /" });
+  const elsewhere = { ...PAGE, body: NEWCOMERS.replaceAll(U("/pages/about"), U("/pages/about#work")) };
+  assert.equal((await checkDoors(ctxOf(doorWorld([elsewhere])), STAGING_DOORS, clock())).detail, "a link on / names a place that isn't on /pages/...");
+  assert.equal((await checkDoors(ctxOf(doorWorld([elsewhere], { "/pages/about": [{ body: '<h2 id="work">Work</h2>' }] })), STAGING_DOORS, clock())).ok, true);
+  assert.deepEqual(await checkDoors(ctxOf(doorWorld([{ status: 503 }])), STAGING_DOORS, clock()), { ok: false, detail: "/ answered 503" });
+});
+
+test("given a page that is late, the check asks again, and fails once its time is up", async () => {
+  const w = doorWorld([PAGE], { "/pages/about": [{ status: 503 }, { status: 503 }, {}] });
+  const c = clock();
+  const r = await checkDoors(ctxOf(w), STAGING_DOORS, c);
+  assert.deepEqual([r.ok, w.count("/pages/about"), w.count("/"), c.now()], [true, 3, 1, 10_000]);
+  const never = clock();
+  // Both waits come out of the same time.
+  assert.deepEqual(await checkDoors(ctxOf(doorWorld([FROM_CONFIG, PAGE], { "/pages/about": [{ status: 503 }] })), STAGING_DOORS, never), { ok: false, detail: "a link on / to /pages/... answered 503" });
+  assert.equal(never.now(), ASK_FOR_MS);
 });
 
 // OVT-0007 PR 3: the chat's staging checks against the fake staging's chat (fake.mjs), which plays Overture's chat routes.

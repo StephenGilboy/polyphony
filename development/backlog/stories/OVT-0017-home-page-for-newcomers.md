@@ -13,6 +13,7 @@ paths:
   - development/live/overture/**
   - development/live/production/**
   - development/scripts/tests/live/**
+  - development/scripts/tests/deploy/deploy.test.sh
   - development/runbooks/home-page.md
   - development/threat-model.md
   - development/threat-proofs.toml
