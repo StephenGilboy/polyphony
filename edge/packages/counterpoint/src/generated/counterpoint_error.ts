@@ -8,7 +8,9 @@
  * [`MAX_ECHO_CHARS`] characters and shown with Rust's debug escaping, so a
  * newline or terminal escape in the input appears escaped. Opaque ids
  * (Subject, Grant, request), descriptions and input schemas are never echoed:
- * a token or a slice of one must not reach a log. Scope-claim refusals never
+ * a token or a slice of one must not reach a log. A Release file's refusals
+ * echo one word of its author's, an unknown field's name, cut the same way
+ * and with every refused character replaced. Scope-claim refusals never
  * carry claim content beyond Motif ids, Scopes and vetted key ids, nor any
  * payload or key bytes.
  *
@@ -583,6 +585,115 @@ export type CounterpointError =
         len: number;
       };
       type: "RetryTooLarge";
+    }
+  | {
+      detail: {
+        /**
+         * The file's length in bytes.
+         */
+        len: number;
+      };
+      type: "ReleaseTooLarge";
+    }
+  | {
+      detail: {
+        /**
+         * The format the file names.
+         */
+        format: number;
+      };
+      type: "ReleaseFormatTooNew";
+    }
+  | {
+      detail: {
+        /**
+         * What kind of JSON error it was.
+         */
+        category: "Syntax" | "Data" | "Eof";
+        /**
+         * Column of the error, from 1.
+         */
+        column: number;
+        /**
+         * Line of the error, from 1.
+         */
+        line: number;
+      };
+      type: "MalformedRelease";
+    }
+  | {
+      detail: {
+        /**
+         * Where: field names of the format and positions from 0, such as
+         * `$.scopes[2].effect`.
+         */
+        at: string;
+        /**
+         * Why it was refused.
+         */
+        why:
+          | "byte_order_mark"
+          | "not_utf8"
+          | "too_deep"
+          | "missing"
+          | "not_a_format"
+          | "not_an_object"
+          | "not_a_list"
+          | "not_text"
+          | "not_true_or_false"
+          | "too_many"
+          | "out_of_order"
+          | "empty"
+          | "too_long"
+          | "space_at_an_edge"
+          | "refused_character"
+          | "not_a_version"
+          | "taken_motif"
+          | "no_views"
+          | "repeated_schema_key"
+          | "no_read_only_mark"
+          | "not_a_scope"
+          | "not_an_effect"
+          | "scope_of_another_motif"
+          | "scope_not_listed"
+          | "scope_unused"
+          | "reads_under_a_write_scope"
+          | "writes_under_a_read_scope"
+          | "not_judged_yet";
+      };
+      type: "InvalidRelease";
+    }
+  | {
+      detail: {
+        /**
+         * Where the object is.
+         */
+        at: string;
+        /**
+         * The field's name, cut to [`MAX_ECHO_CHARS`] characters, each
+         * refused character replaced by U+FFFD.
+         */
+        field: string;
+        /**
+         * What is wrong with it.
+         */
+        why: "unknown" | "repeated";
+      };
+      type: "ReleaseField";
+    }
+  | {
+      detail: {
+        /**
+         * Where: a part of the manifest, or the whole.
+         */
+        at: string;
+        /**
+         * That judge's error, printed: a name it echoes is debug-escaped,
+         * so no refused character is in it.
+         */
+        reason: string;
+      };
+      type: "ReleaseManifest";
     };
 export type ToolName = string;
 export type Scope = string;

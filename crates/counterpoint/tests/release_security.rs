@@ -6,6 +6,7 @@ mod common;
 
 #[cfg(test)]
 mod security {
+    use counterpoint::refused::{REFUSED, is_refused};
     use counterpoint::{
         CounterpointError, MAX_RELEASE_BYTES, MAX_RELEASE_NAME_CHARS, MAX_RELEASE_SCOPES,
         MAX_SCOPE_SAYS_CHARS, MAX_SCOPE_TITLE_CHARS, Release, ReleaseFieldProblem, ReleaseRefusal,
@@ -502,24 +503,16 @@ mod security {
 
     #[test]
     fn given_a_hostile_tool_name_when_refused_then_no_answer_holds_a_refused_character_raw() {
-        for c in [
-            '\u{202e}',
-            '\u{3164}',
-            '\u{115f}',
-            '\u{200b}',
-            '\n',
-            '\u{e0041}',
-        ] {
+        // One from each refused range, and its last.
+        let ends = REFUSED.iter().flat_map(|(first, last)| [*first, *last]);
+        for c in ends.filter_map(char::from_u32) {
             let error = refused(&with(
                 "/manifest/tools/0/name",
                 json!(format!("garden.{c}beds")),
             ));
             let json = serde_json::to_string(&error).unwrap();
             for text in [json, error.to_string()] {
-                assert!(
-                    !text.chars().any(counterpoint::refused::is_refused),
-                    "{c:?}"
-                );
+                assert!(!text.chars().any(is_refused), "{c:?}");
             }
         }
     }
