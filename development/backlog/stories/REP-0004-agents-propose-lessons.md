@@ -14,6 +14,7 @@ paths:
   - crates/repertoire-wasm/**
   - edge/packages/repertoire/**
   - edge/workers/cadence/test/**
+  - edge/workers/cadence/vitest.config.ts
   - development/scripts/deploy/**
   - development/scripts/environments/parity-allowed.json
   - development/review/abuse-cases.md
