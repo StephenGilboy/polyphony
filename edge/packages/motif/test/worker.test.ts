@@ -1,10 +1,10 @@
 // The class a Motif extends, over real service bindings (KIT-0002): what
 // answers, and what can't be written.
 import { CONTRACT_VERSION } from "@polyphony/counterpoint";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { motifWorker } from "../src/index.ts";
 import { garden } from "./fixtures/garden.ts";
-import { BrokenManifest, GardenMotif, Leaky } from "./fixtures/worker.ts";
+import { BrokenManifest, GardenMotif, Leaky, watered } from "./fixtures/worker.ts";
 import { REFUSED, binding, callAs, claimsNow, publicNames, result, text } from "./testing.ts";
 
 const claims = () => claimsNow({ audience: "garden", scopes: ["garden:read"] });
@@ -15,6 +15,12 @@ describe("given a Motif's class over a service binding", () => {
     expect(JSON.parse(await motif.manifest())).toEqual(garden.manifest(CONTRACT_VERSION));
     expect(await callAs(motif, claims(), "garden.beds", "{}")).toEqual(text("garden.beds"));
     expect(result(await motif.call("", "garden.beds", "{}"))).toEqual(REFUSED);
+  });
+
+  it("answers before the work a Tool leaves for later has ended, and that work still ends", async () => {
+    expect(await callAs(binding("SlowMotif"), claims(), "garden.beds", "{}")).toEqual({ kind: "ok", content: [] });
+    expect(watered.done).toBe(false);
+    await vi.waitFor(() => expect(watered.done).toBe(true), { timeout: 5_000 });
   });
 
   it("security: reaches nothing else, the Motif's own functions included", async () => {
