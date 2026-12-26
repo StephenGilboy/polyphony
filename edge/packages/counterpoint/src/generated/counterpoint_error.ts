@@ -659,6 +659,14 @@ export type CounterpointError =
           | "scope_unused"
           | "reads_under_a_write_scope"
           | "writes_under_a_read_scope"
+          | "not_a_storage"
+          | "not_a_timer_name"
+          | "not_hours"
+          | "has_a_scheme"
+          | "no_closing_slash"
+          | "not_a_host"
+          | "private_host"
+          | "not_a_path"
           | "not_judged_yet";
       };
       type: "InvalidRelease";
