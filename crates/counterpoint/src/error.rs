@@ -8,6 +8,8 @@ use crate::elicitation::{FormRefusal, RetryRefusal};
 use crate::ids::{KeyId, MotifId, ToolName};
 use crate::lifetime::LifetimeRefusal;
 use crate::panels::PanelBlockRefusal;
+use crate::refused::is_refused;
+use crate::release::{RELEASE_FORMAT, ReleaseFieldProblem, ReleaseRefusal};
 use crate::scope::Scope;
 use crate::version::ContractVersion;
 use crate::view::ViewUri;
@@ -22,7 +24,9 @@ pub const MAX_ECHO_CHARS: usize = 64;
 /// [`MAX_ECHO_CHARS`] characters and shown with Rust's debug escaping, so a
 /// newline or terminal escape in the input appears escaped. Opaque ids
 /// (Subject, Grant, request), descriptions and input schemas are never echoed:
-/// a token or a slice of one must not reach a log. Scope-claim refusals never
+/// a token or a slice of one must not reach a log. A Release file's refusals
+/// echo one word of its author's, an unknown field's name, cut the same way
+/// and with every refused character replaced. Scope-claim refusals never
 /// carry claim content beyond Motif ids, Scopes and vetted key ids, nor any
 /// payload or key bytes.
 ///
@@ -452,6 +456,62 @@ pub enum CounterpointError {
         /// The text's length in bytes.
         len: usize,
     },
+    /// A Release file is longer than `MAX_RELEASE_BYTES` (KIT-0001).
+    #[error("release file too large ({len} bytes)")]
+    ReleaseTooLarge {
+        /// The file's length in bytes.
+        len: usize,
+    },
+    /// A Release file's format is above `RELEASE_FORMAT`: it is not
+    /// malformed, this Polyphony is too old for it.
+    #[error("release file of format {format}, newer than this Polyphony reads ({RELEASE_FORMAT})")]
+    ReleaseFormatTooNew {
+        /// The format the file names.
+        format: u64,
+    },
+    /// A Release file is not JSON. Holds the position only, never the
+    /// parser's message.
+    #[error("release file is not JSON ({category:?} at line {line} column {column})")]
+    MalformedRelease {
+        /// Line of the error, from 1.
+        line: usize,
+        /// Column of the error, from 1.
+        column: usize,
+        /// What kind of JSON error it was.
+        category: JsonErrorCategory,
+    },
+    /// A value in a Release file breaks a rule. Holds its place and a fixed
+    /// reason, never the value.
+    #[error("release file, at {at}: {why}")]
+    InvalidRelease {
+        /// Where: field names of the format and positions from 0, such as
+        /// `$.scopes[2].effect`.
+        at: String,
+        /// Why it was refused.
+        why: ReleaseRefusal,
+    },
+    /// An object in a Release file has a field the format doesn't, or one
+    /// field twice.
+    #[error("release file, at {at}: the field {field:?} {why}")]
+    ReleaseField {
+        /// Where the object is.
+        at: String,
+        /// The field's name, cut to [`MAX_ECHO_CHARS`] characters, each
+        /// refused character replaced by U+FFFD.
+        field: String,
+        /// What is wrong with it.
+        why: ReleaseFieldProblem,
+    },
+    /// The Tool manifest in a Release file was refused by the manifest's own
+    /// judge.
+    #[error("release file, at {at}: {reason}")]
+    ReleaseManifest {
+        /// Where: a part of the manifest, or the whole.
+        at: String,
+        /// That judge's error, printed: a name it echoes is debug-escaped,
+        /// so no refused character is in it.
+        reason: String,
+    },
 }
 
 /// What kind of JSON error made a Tool manifest or a UI resource malformed.
@@ -511,6 +571,44 @@ impl CounterpointError {
             line,
             column,
             category,
+        }
+    }
+
+    /// A serde_json error reading a Release file, keeping its position and
+    /// category only.
+    pub(crate) fn malformed_release(error: &serde_json::Error) -> Self {
+        let (line, column, category) = position(error);
+        Self::MalformedRelease {
+            line,
+            column,
+            category,
+        }
+    }
+
+    /// A refused field name in a Release file's object at `at`.
+    pub(crate) fn release_field(at: &str, field: &str, why: ReleaseFieldProblem) -> Self {
+        Self::ReleaseField {
+            at: at.to_owned(),
+            field: field
+                .chars()
+                .take(MAX_ECHO_CHARS)
+                .map(|c| {
+                    if is_refused(c) {
+                        char::REPLACEMENT_CHARACTER
+                    } else {
+                        c
+                    }
+                })
+                .collect(),
+            why,
+        }
+    }
+
+    /// The manifest judge's printed `reason`, for the part at `at`.
+    pub(crate) fn release_manifest(at: &str, reason: String) -> Self {
+        Self::ReleaseManifest {
+            at: at.to_owned(),
+            reason,
         }
     }
 

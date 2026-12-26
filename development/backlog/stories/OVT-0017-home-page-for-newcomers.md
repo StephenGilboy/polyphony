@@ -12,6 +12,7 @@ paths:
   - edge/packages/site-shell/asset-manifest.json
   - development/live/overture/**
   - development/live/production/**
+  - development/scripts/tests/live/**
   - development/runbooks/home-page.md
   - development/threat-model.md
   - development/threat-proofs.toml

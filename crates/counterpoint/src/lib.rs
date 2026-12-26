@@ -15,7 +15,8 @@
 //! retention table (D-39, OVT-0009), and the Panel rules (the closed list
 //! of Panel kinds and the checks on a Page's Panel Blocks; CTR-0009), and
 //! the input-required Tool result: form elicitation requests and their
-//! checks (CTR-0010), and Cadence's own Tools (CAD-0008).
+//! checks (CTR-0010), and Cadence's own Tools (CAD-0008), and the Release
+//! file of a Motif from another repository (KIT-0001).
 //! Every function is pure: no IO, no clock, no randomness. Nothing is
 //! normalised: a look-alike name is refused, never quietly fixed. The one
 //! exception is an email address, trimmed and ASCII lower-cased (D-197).
@@ -39,6 +40,7 @@ mod owner_totp;
 mod panels;
 mod policy;
 pub mod refused;
+mod release;
 mod result;
 mod retention;
 mod scope;
@@ -119,6 +121,11 @@ pub use policy::{
     OwnerSubject, Reach, SCOPE_POLICY, ScopeRequest, check_held_scopes, check_live_scopes,
     grant_scopes, grantable_scopes, is_owner, is_owner_agents, live_scopes, normalise_email,
     scope_policy, split_scope_request, subject_from_digest,
+};
+pub use release::{
+    MAX_RELEASE_BYTES, MAX_RELEASE_NAME_CHARS, MAX_RELEASE_SCOPES, MAX_SCOPE_SAYS_CHARS,
+    MAX_SCOPE_TITLE_CHARS, RELEASE_FORMAT, Release, ReleaseFieldProblem, ReleaseRefusal,
+    ReleaseScope, ReleaseVersion,
 };
 pub use result::{Content, ToolErrorCode, ToolResult};
 pub use retention::{

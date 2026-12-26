@@ -11,7 +11,7 @@ import { homeSamples } from "../fixtures/a11y-site.ts";
 import { FAKE_ASSETS, HOSTILE, sampleConfig } from "../fixtures/site.ts";
 import { hostileStrings } from "./generate.ts";
 
-const HEADINGS = ["Connect your agent", "Then ask", "About this site"];
+const HEADINGS = ["Connect your AI app", "Then ask", "About this site"];
 
 const page = (over: Partial<SiteConfig> = {}, flags?: { connectPage: boolean; statusPage: boolean }) => homePage(sampleConfig(over), FAKE_ASSETS, flags);
 const textOf = (h: string) => h.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').trim();
@@ -31,10 +31,10 @@ describe("given a visitor opens /", () => {
     expect(htmlHeadings(html)).toEqual(["1:Example Site", ...HEADINGS.map((h) => `2:${h}`)]);
     const intro = html.slice(html.indexOf("<h1"), html.indexOf("<h2"));
     expect(intro).toContain("A personal MCP server: ask your AI agent about Example Owner&#39;s work.");
-    const connect = sectionOf(html, "Connect your agent");
+    const connect = sectionOf(html, "Connect your AI app");
     expect(connect).toContain("https://example.com/mcp");
     expect(connect).toMatch(/<ol class="steps">/);
-    expect(connect).toMatch(/No agent\?/);
+    expect(connect).toMatch(/No AI app\?/);
     expect(connect).toMatch(/chat/i);
     expect(connect).toMatch(/install/i);
     expect(html).not.toMatch(/lockdown/i);
@@ -72,10 +72,17 @@ describe("given a visitor opens /", () => {
     expect(ask.match(/role="status"/g)).toHaveLength(1);
   });
 
-  it("then the title names the page and contains its h1", () => {
-    const title = /<title>([^<]*)<\/title>/.exec(html)?.[1] ?? "";
-    expect(title).toContain("Example Site");
-    expect(title).not.toBe("Example Site");
+  it("then the browser's title is the site's name, as its h1 is (OVT-0017)", () => {
+    expect(/<title>([^<]*)<\/title>/.exec(html)?.[1]).toBe("Example Site");
+  });
+
+  it("then the connect section says what to do for someone who has never heard of MCP: what it is comes first, and no step needs the word (D-455)", () => {
+    for (const s of [sectionOf(html, "Connect your AI app"), renderMarkdown(page())]) {
+      const said = textOf(s);
+      expect(said.indexOf("Ask from an app you already use, such as Claude. It connects through MCP, a standard way for AI apps to use other services.")).toBeLessThan(said.indexOf("https://example.com/mcp"));
+      expect(said).toContain("It connects through MCP, a standard way for AI apps to use other services.");
+    }
+    expect(textOf(html.slice(html.indexOf("<main")))).not.toMatch(/MCP URL|MCP server with|your agent's|when your agent/);
   });
 
   it("then the copy button's confirmation goes to a polite status region, and type is in rem", () => {
@@ -87,13 +94,13 @@ describe("given a visitor opens /", () => {
 
   it("then the chat offer links to /chat, and until the connection and status pages exist nothing links to them (FU-482)", () => {
     expect([CONNECT_PAGE, STATUS_PAGE]).toEqual([false, false]);
-    expect(sectionOf(html, "Connect your agent")).toContain('href="/chat"');
+    expect(sectionOf(html, "Connect your AI app")).toContain('href="/chat"');
     expect(html).not.toMatch(/href="\/(connect|status)"/);
   });
 
   it("then once they exist, the steps link to /connect and the footer to /status, in both", () => {
     const on = renderHtml(page({}, { connectPage: true, statusPage: true }));
-    expect(sectionOf(on, "Connect your agent")).toContain('href="/connect"');
+    expect(sectionOf(on, "Connect your AI app")).toContain('href="/connect"');
     expect(sectionOf(on, "About this site")).toContain('href="/status"');
     const md = renderMarkdown(page({}, { connectPage: true, statusPage: true }));
     expect(md).toContain("](/connect)");
@@ -137,7 +144,7 @@ describe("given JavaScript is off (acceptance 4)", () => {
   it("then every section and the chat offer are there, and nothing sits in a noscript", () => {
     expect(htmlHeadings(withoutScripts)).toEqual(htmlHeadings(html));
     expect(withoutScripts).not.toContain("<noscript");
-    expect(withoutScripts).toMatch(/No agent\?/);
+    expect(withoutScripts).toMatch(/No AI app\?/);
   });
 
   it("then the scripts are external, with SRI, and the accent script runs before first paint", () => {
@@ -171,7 +178,7 @@ describe("given the Markdown twin (acceptance 2, 16)", () => {
     expect(md).toContain("[Blog](https://example.com/blog)");
     expect(html).toContain('href="https://example.com/blog"');
     expect(md).toMatch(/```\nhttps:\/\/example\.com\/mcp\n```/);
-    expect(md).toContain("No agent?");
+    expect(md).toContain("No AI app?");
     expect(md).not.toMatch(/lockdown/i);
   });
 

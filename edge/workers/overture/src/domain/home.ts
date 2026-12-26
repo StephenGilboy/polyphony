@@ -48,7 +48,7 @@ export interface HomePage {
 
 export function homePage(config: SiteConfig, assets: PageAssets, flags: SpineFlags = { connectPage: CONNECT_PAGE, statusPage: STATUS_PAGE }): HomePage {
   return {
-    title: `Connect your agent - ${config.siteName}`,
+    title: config.siteName,
     siteName: config.siteName,
     ownerName: config.ownerName,
     description: config.description,

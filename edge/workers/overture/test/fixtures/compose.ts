@@ -51,7 +51,7 @@ export function pageInput(over: Partial<PageInput>): PageInput {
     accents: ["indigo"],
     assets: FAKE_ASSETS,
     flags: { connectPage: false, statusPage: false },
-    head: { origin: "config", title: "Connect your agent - Example Site", heading: "Example Site", blocks: [] },
+    head: { origin: "config", title: "Example Site", heading: "Example Site", blocks: [] },
     own: [],
     links: [],
     numbers: [],

@@ -8,17 +8,18 @@
       - listitem:
         - link "Blog":
           - /url: https://example.com/blog
-  - region "Connect your agent":
-    - heading "Connect your agent" [level=2]
+  - region "Connect your AI app":
+    - heading "Connect your AI app" [level=2]
+    - paragraph: Ask from an app you already use, such as Claude. It connects through MCP, a standard way for AI apps to use other services.
     - code: https://example.com/mcp
-    - button "Copy the MCP URL"
+    - button "Copy the address"
     - status
     - list:
-      - listitem: Open your agent's MCP settings. Some agents call them connectors.
-      - listitem: Add a remote MCP server with the URL above.
-      - listitem: Sign in with your email when your agent asks. There is no password.
+      - listitem: Open your app's connector settings. Some apps call them MCP settings.
+      - listitem: Add a custom connector with the address above.
+      - listitem: Sign in with your email when your app asks. There is no password.
     - paragraph:
-      - text: No agent?
+      - text: No AI app?
       - link "Ask in the chat":
         - /url: /chat
       - text: ": the same questions in your browser, with nothing to install."
@@ -33,9 +34,9 @@
     - heading "Built here" [level=2]
     - paragraph: I built the server behind this page.
     - list:
-      - listitem: 12 pull requests merged
-      - listitem: 1,234 Rust tests on the rules
-      - listitem: 56 decisions, each with its reason
+      - listitem: 12 changes merged
+      - listitem: 1,234 automatic tests on the core rules
+      - listitem: 56 decisions written down, with reasons
     - paragraph:
       - link "Read the source":
         - /url: https://example.com/source

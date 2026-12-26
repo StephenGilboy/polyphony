@@ -1865,8 +1865,19 @@ unproven = "FU-977"
 # ---- B27 A Motif's repository → Polyphony
 
 [[B27]]
-guard = "a Release file with an unknown field, a built-in name or another Motif's Scope is refused"
-unproven = "FU-993"
+guard = "a Release file with a field the format doesn't have is refused, at any depth"
+rust = "crates/counterpoint/tests/release_security.rs"
+name = "given_an_unknown_field_at_any_depth_when_checked_then_it_is_refused_by_name"
+
+[[B27]]
+guard = "a Release file with a built-in Motif's name is refused"
+rust = "crates/counterpoint/tests/release_security.rs"
+name = "given_a_built_in_or_reserved_motif_id_when_checked_then_it_is_refused"
+
+[[B27]]
+guard = "a Release file with another Motif's Scope or Tool is refused"
+rust = "crates/counterpoint/tests/release_security.rs"
+name = "given_a_tool_or_scope_of_another_motif_when_checked_then_it_is_refused"
 
 [[B27]]
 guard = "a kit release can't be changed once it is published, and comes only from the merged commit the Owner approved"

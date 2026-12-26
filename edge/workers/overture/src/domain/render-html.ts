@@ -71,7 +71,7 @@ function block(b: Block): string {
       return [
         '<div class="url-row">',
         `<pre class="prompt"><code id="mcp-url">${html(b.url)}</code></pre>`,
-        '<button class="button" id="copy-url" type="button" hidden>Copy the MCP URL</button>',
+        '<button class="button" id="copy-url" type="button" hidden>Copy the address</button>',
         "</div>",
         '<p class="status" id="copy-status" role="status"></p>',
       ].join("\n");

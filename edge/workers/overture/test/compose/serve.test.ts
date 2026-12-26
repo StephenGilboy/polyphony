@@ -61,15 +61,15 @@ describe("given a published home Page, over Cadence's binding (OVT-0011)", () =>
       expect(p.lines).toEqual([expect.objectContaining({ outcome: "page_ok", reason: null })]);
     }
     const [now, was] = [await ask("/", deploy()), await get("/")];
-    const title = /<title>.*<\/title>/.exec(await was.text())?.[0];
-    expect(title).toContain("Connect your agent - ");
-    expect(now.body).toContain(title);
+    // OVT-0017: the Page's title names the tab, with the site's name; the config's home is named after the site.
+    expect(await was.text()).toContain("<title>Example Site</title>");
+    expect(now.body).toContain("<title>Home - Example Site</title>");
     expect(now.body).toMatch(/<h1[^>]*>Example Site<\/h1>/);
   });
 
   it("then the site's numbers show in it when the deploy counted them", async () => {
     const counts = { "pull-requests": 12, "rust-tests": 1_234, decisions: 56 };
-    expect((await ask("/index.md", { ...deploy(), SITE_NUMBERS: JSON.stringify(counts) })).body).toContain("**1,234** Rust tests on the rules");
+    expect((await ask("/index.md", { ...deploy(), SITE_NUMBERS: JSON.stringify(counts) })).body).toContain("**1,234** automatic tests on the core rules");
     expect((await ask("/index.md", deploy())).body).not.toContain("Rust tests");
   });
 
@@ -78,7 +78,7 @@ describe("given a published home Page, over Cadence's binding (OVT-0011)", () =>
     expect([page.status, twin.status, page.source, twin.source]).toEqual([200, 200, null, null]);
     expect(page.body).toContain("<title>Home - Example Site</title>");
     expect(page.body).toMatch(/<h1[^>]*>Home<\/h1>/);
-    expect(twin.body).toMatch(/# Home\n[^]*Four principles[^]*Connect your agent/);
+    expect(twin.body).toMatch(/# Home\n[^]*Four principles[^]*Connect your AI app/);
     expect(new Headers(twin.headers).get("content-type")).toBe("text/markdown; charset=utf-8");
   });
 
@@ -160,7 +160,7 @@ describe("security: given no usable word on the home Page (D-395)", () => {
   it("then under Lockdown / is 200, says who paused it, and is never kept", async () => {
     const p = await ask("/index.md", deploy(bound("CADENCE_PAUSED")));
     expect([p.status, p.cache, p.source]).toEqual([200, "no-store", "config"]);
-    expect(p.body).toContain("Paused by the owner. The MCP URL and the chat are paused too");
+    expect(p.body).toContain("Paused by the owner. Connecting an app and the chat are paused too");
     expect(p.body).not.toContain(LINE);
     expect(p.lines[0]).toMatchObject({ outcome: "page_paused", reason: null });
   });

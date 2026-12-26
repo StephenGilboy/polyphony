@@ -22,13 +22,13 @@ function compose(over: Partial<PageInput>) {
 const headings = (v: PageView) => v.sections.map((s) => s.heading);
 const always = (o: PanelOutcome) => () => o;
 
-const SPINE_ONLY = ["Example Site", "Connect your agent", "About this site"];
+const SPINE_ONLY = ["Example Site", "Connect your AI app", "About this site"];
 
 describe("given a page whose parts are all there", () => {
   const p = compose({ own: [own("config", "a"), own("motif", "b")], answer: planned(["own", latest, "own", profile]) });
 
   it("then the Spine and every part show in the Page's order, in the HTML and in the twin", async () => {
-    expect(headings(p.view)).toEqual(["Example Site", "Connect your agent", "Own a", "Latest", "Own b", "Profile", "About this site"]);
+    expect(headings(p.view)).toEqual(["Example Site", "Connect your AI app", "Own a", "Latest", "Own b", "Profile", "About this site"]);
     const inHtml = [...p.html.matchAll(/<h[12][^>]*>([^<]*)</g)].map((m) => m[1]);
     const inMd = [...p.md.matchAll(/^#{1,2} (.*)$/gm)].map((m) => m[1]);
     expect(inHtml).toEqual(headings(p.view));
@@ -180,13 +180,45 @@ describe("given the Spine", () => {
 
   it("then a placed part sits where the Page put it", () => {
     const p = compose({ own: [own("motif", "a")], answer: planned(["own", "site.mcp_url"]) });
-    expect(headings(p.view)).toEqual(["Example Site", "Ask in the chat", "Own a", "Connect your agent", "About this site"]);
+    expect(headings(p.view)).toEqual(["Example Site", "Own a", "Connect your AI app", "About this site"]);
+  });
+
+  it("then the chat's line stands in the section with the MCP URL, wherever that is, unless the Page placed the chat itself (D-455)", () => {
+    const LINE = "No AI app? [Ask in the chat](/chat)";
+    const at = (items: Parameters<typeof planned>[0]) => {
+      const v = compose({ own: [own("motif", "a")], answer: planned(items) });
+      const s = v.md.split(/^(?=## )/m).find((x) => x.includes(LINE));
+      return [s?.split("\n")[0], v.html.includes('class="panel"')];
+    };
+    expect(at(["own"])).toEqual(["## Connect your AI app", true]);
+    expect(at(["own", "site.mcp_url"])).toEqual(["## Connect your AI app", false]);
+    expect(at(["own", "site.chat"])).toEqual(["## Ask in the chat", true]);
+    expect(at(["site.chat", "own", "site.mcp_url"])).toEqual(["## Ask in the chat", false]);
+  });
+
+  it("then (property) any Page has the MCP URL and the chat's line exactly once, and one section called connect", () => {
+    const PARTS = ["own", "site.mcp_url", "site.chat", latest, profile] as const;
+    let state = 17;
+    const pick = (n: number) => (state = (state * 1_664_525 + 1_013_904_223) >>> 0) % n;
+    for (let i = 0; i < 400; i++) {
+      const items = Array.from({ length: pick(7) }, () => PARTS[pick(PARTS.length)] ?? "own");
+      const sections = items.filter((x) => x === "own").map((_, n) => own("motif", `o${n}`));
+      const p = compose({ place: pick(2) === 0 ? "home" : "path", own: sections, answer: planned(items) });
+      const what = JSON.stringify(items);
+      expect([count(p.md, "https://example.com/mcp"), count(p.md, "No AI app?"), count(p.html, 'id="connect"'), count(p.html, 'href="/chat"')], what).toEqual([1, 1, 1, 1]);
+    }
+  });
+
+  it("then when only the Panel read fails, the connect panel stands beside the intro with its id, though the Page placed the MCP URL lower down", () => {
+    const p = compose({ own: [own("motif", "a")], answer: { type: "unplanned" } });
+    expect(p.view.sections[1]).toMatchObject({ id: "connect", place: "panel" });
+    expect(count(p.md, "https://example.com/mcp")).toBe(1);
   });
 
   it("then with every Motif down it is all still there", () => {
     const down = planned([{ kind: "fugue.latest", read: { type: "failed" }, state: "Offline" }, { kind: "tonic.profile", read: { type: "failed" }, state: "Offline" }]);
     const p = compose({ answer: down, outcomeOf: always({ type: "note" }) });
-    expect(headings(p.view)).toEqual(["Example Site", "Connect your agent", "Latest", "Profile", "About this site"]);
+    expect(headings(p.view)).toEqual(["Example Site", "Connect your AI app", "Latest", "Profile", "About this site"]);
     expect(p.md).toContain("https://example.com/mcp");
     expect(p.md).toContain("](/chat)");
   });
@@ -198,8 +230,8 @@ describe("security: given Lockdown", () => {
     const copies = new Map([["key-fugue.latest", { madeAt: NOW, value: { lines: ["A copied post"] } }]]);
     const p = compose({ place: "path", head, own: [own("config", "a"), own("motif", "b")], copies, answer: { type: "paused" } });
     expect(p.page).toBe("paused");
-    expect(headings(p.view)).toEqual(["Example Site", "Own a", "Connect your agent", "About this site"]);
-    expect(p.md).toContain("Paused by the owner. The MCP URL and the chat are paused too, so neither answers right now.");
+    expect(headings(p.view)).toEqual(["Example Site", "Own a", "Connect your AI app", "About this site"]);
+    expect(p.md).toContain("Paused by the owner. Connecting an app and the chat are paused too, so neither answers right now.");
     for (const s of [p.html, p.md]) expect(s).not.toMatch(/Secret|copied|Words of b/);
   });
 });
@@ -212,7 +244,7 @@ describe("security: given nobody can say what is switched off (D-395)", () => {
 
   it("then with Lockdown unknown or no answer, the page is the Spine, the Owner's config and one line, with no Copy", async () => {
     const p = compose({ place: "path", head, own: sections, copies, answer: { type: "unknown" } });
-    expect(headings(p.view)).toEqual(["Example Site", "Own a", "Connect your agent", "About this site"]);
+    expect(headings(p.view)).toEqual(["Example Site", "Own a", "Connect your AI app", "About this site"]);
     expect(p.md).toContain(`# Example Site\n\n${LINE}\n\n## Own a`);
     expect(p.html).toContain(`<p class="missing">${LINE}</p>`);
     for (const s of [p.html, p.md]) expect(s).not.toMatch(/Motif's|copied|Words of b|Paused/);
@@ -222,7 +254,7 @@ describe("security: given nobody can say what is switched off (D-395)", () => {
 
   it("then with Lockdown off and no plan, the Page's own sections show as well", () => {
     const p = compose({ place: "path", head, own: sections, copies, answer: { type: "unplanned" } });
-    expect(headings(p.view)).toEqual(["A Motif's heading", "Own a", "Own b", "Connect your agent", "About this site"]);
+    expect(headings(p.view)).toEqual(["A Motif's heading", "Own a", "Own b", "Connect your AI app", "About this site"]);
     expect(p.md).toContain(LINE);
     expect(p.md).not.toContain("copied");
     expect(p).toMatchObject({ degraded: true, status: 200 });

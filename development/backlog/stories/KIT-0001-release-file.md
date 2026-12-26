@@ -33,19 +33,24 @@ acceptance:
   - "the fingerprint is the SHA-256 of the file's exact bytes, the same from Rust and from the Worker package"
 security:
   - "Given a file whose Motif id is reserved or a built-in Motif's, when it is checked, then it is refused"
+  - "Given a Motif id that is the name of one of Polyphony's own parts, when it is checked, then it is refused"
   - "Given a Tool or Scope outside the file's own Motif id, when it is checked, then it is refused"
   - "Given a Tool that needs a Scope the list lacks, a listed Scope no Tool needs, a read-only Tool under a write Scope, any other Tool under a read Scope, or a Tool without the read-only mark, when the file is checked, then it is refused"
   - "Given a version that isn't three plain numbers, or a display name that is empty or too long, when it is checked, then it is refused"
   - "Given an address or site that is an IP address, a single-label or local name, holds a port, a user name, a wildcard, a non-ASCII or punycode label, or isn't https, when it is checked, then it is refused"
   - "Given an address whose path holds a dot segment, percent-encoding, a backslash, an empty segment, a query or a fragment, when it is checked, then it is refused, so the text the Owner approves and the prefix that is enforced are the same"
+  - "Given an address that doesn't end in a slash, when it is checked, then it is refused, so /v1 can't also mean /v10"
+  - "Given bytes that aren't UTF-8 or start with a byte order mark, when they are read, then they are refused, from Rust and from the Worker package alike"
   - "Given a field the format doesn't have, at any depth, or a repeated key, when it is checked, then it is refused by name, never ignored"
   - "Given a listed file whose path leaves the release, repeats another, or sits outside the fixed layout, or numbered table files with a gap, when it is checked, then it is refused"
   - "Given a manifest with a Motif view, when it is checked, then it is refused"
   - "Given a file over the size, count or nesting bounds, when it is read, then it is refused before it is parsed further"
   - "Given author text holding control, invisible or direction-changing characters, when it is checked, then it is refused by the rule manifests already use"
 tasks:
-  - "PR 1: the Release type, its rules, and property tests over malformed files"
-  - "PR 2: the Worker package's checkRelease, the exported schema, Glossary and threat model"
+  - "PR 1: the reader, the order of checks, format, fingerprint, version, name, manifest, Scopes and effects"
+  - "PR 2: storage, timers, addresses and links"
+  - "PR 3: packages, files, and property tests over whole files"
+  - "PR 4: the Worker package's checkRelease, the exported schema and the Glossary"
 ---
 
 ## Intent
@@ -60,13 +65,16 @@ The Owner will approve a Motif from what one file says, and an update installs i
   "storage": ["database"], "timers": [{ "name": "tidy", "every_hours": 6 }],
   "addresses": ["api.weather.example/v1/"], "links": [],
   "packages": [{ "name": "example", "version": "1.0.0" }],
-  "files": [{ "path": "motif.js", "bytes": 1, "sha256": "…" }] }
+  "files": [{ "path": "motif.js", "bytes": 1, "sha256": "…" },
+    { "path": "sql/0001_beds.sql", "bytes": 1, "sha256": "…" }] }
 ```
 A sketch. The Motif's id is the manifest's, said once.
 
 ## Notes
 - Built-in Motif ids come from the policy table and `is_reserved`, so a Motif added to Polyphony later is refused without a second list. A name an installed Motif already holds is phase 2's question.
 - The version, name and Scopes are here because the approval page shows them (phase 2), so the fingerprint the Owner confirms has to cover them. Comparing the version with the release's Git tag is phase 2's.
+- For CTR-0012: a host ending refused later makes an approved Release that uses it unreadable. That story says what happens then.
+- For CTR-0012 too: a display name of only U+2800 (blank Braille) or a lone combining mark passes here and shows as nothing. Stricter names are that story's.
 - No Contract version change: nothing on the wire between Cadence and a Motif is touched.
 
 ## Out of scope

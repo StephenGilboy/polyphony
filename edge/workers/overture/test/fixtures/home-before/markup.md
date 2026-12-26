@@ -5,17 +5,19 @@
 - \<script\>alert\(1\)\</script\> "\>\<img src=x onerror=alert\(1\)\> ' onmouseover='x \`code\` and \`\`more\`\` \[click\]\(javascript:alert\(1\)\) \]\(https://evil.example\) javascript:alert\(1\) line one line two \# heading \&lt;b\&gt; \&amp; \&\#60; - a list 1. another \<\!-- comment --\> \*\*bold\*\* \_em\_ \~\~strike\~\~ \| table \|
 - [\<script\>alert\(1\)\</script\> "\>\<img src=x onerror=alert\(1\)\> ' onmouseover='x \`code\` and \`\`more\`\` \[click\]\(javascript:alert\(1\)\) \]\(https://evil.example\) javascript:alert\(1\) line one line two \# heading \&lt;b\&gt; \&amp; \&\#60; - a list 1. another \<\!-- comment --\> \*\*bold\*\* \_em\_ \~\~strike\~\~ \| table \|](https://example.com/%28ok%29)
 
-## Connect your agent
+## Connect your AI app
+
+Ask from an app you already use, such as Claude. It connects through MCP, a standard way for AI apps to use other services.
 
 ```
 https://example.com/mcp
 ```
 
-1. Open your agent's MCP settings. Some agents call them connectors.
-2. Add a remote MCP server with the URL above.
-3. Sign in with your email when your agent asks. There is no password.
+1. Open your app's connector settings. Some apps call them MCP settings.
+2. Add a custom connector with the address above.
+3. Sign in with your email when your app asks. There is no password.
 
-No agent? [Ask in the chat](/chat): the same questions in your browser, with nothing to install.
+No AI app? [Ask in the chat](/chat): the same questions in your browser, with nothing to install.
 
 ## \<script\>alert\(1\)\</script\> "\>\<img src=x onerror=alert\(1\)\> ' onmouseover='x \`code\` and \`\`more\`\` \[click\]\(javascript:alert\(1\)\) \]\(https://evil.example\) javascript:alert\(1\) line one line two \# heading \&lt;b\&gt; \&amp; \&\#60; - a list 1. another \<\!-- comment --\> \*\*bold\*\* \_em\_ \~\~strike\~\~ \| table \|
 
