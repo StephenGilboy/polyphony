@@ -102,12 +102,12 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FER-0015 The Owner adds a passkey and uses it for Owner steps | FER-0011, FER-0012 and FER-0018 merged | no |
 | unplaced | FER-0016 The Owner switches authenticator codes off once a passkey works | FER-0015 merged | no |
 | unplaced | FER-0017 On the consent page the Owner can give an app exactly his agents' Scopes, whatever it asked for | FER-0004, FER-0007 and FER-0014 merged | yes |
-| unplaced | FER-0018 Every app the Owner connects waits for his code | FER-0007, FER-0012, FER-0017, FER-0019 and OPS-0006 merged | no |
+| unplaced | FER-0018 Every app the Owner connects waits for his code | FER-0007, FER-0012, FER-0017, FER-0019, FER-0026 and OPS-0006 merged | no |
 | unplaced | FER-0019 A mailed code before a new authenticator or new backup codes | FER-0012 and FER-0013 merged | no |
 | unplaced | FER-0020 Your Motifs - look up a Motif in another repository and approve exactly one version | FER-0013 and CTR-0012 merged | no |
 | unplaced | FER-0021 Pause, start again and remove a Motif from another repository | FER-0020 merged | no |
 | unplaced | FER-0022 A Motif's updates - wait, tell the Owner, install, and ask when a version wants more | FER-0021 merged | no |
-| unplaced | FER-0023 The Owner chooses which added Motifs each app may use | CTR-0011, FER-0017 and FER-0022 merged | no |
+| unplaced | FER-0023 The Owner chooses which added Motifs each app may use | CTR-0011, FER-0017, FER-0022 and FER-0026 merged | no |
 | unplaced | FER-0024 Fermata tells Segue which added Motifs may run, and shows the Owner how each is doing | FER-0022 and KIT-0007 merged | no |
 | unplaced | FER-0025 The Owner's agents can also read the Owner's profile and blog | FER-0017 merged | no |
 | unplaced | FER-0026 One short screen connects the Owner's apps, and claude.ai may write drafts | FUG-0018, FUG-0019, FER-0025, FER-0014 and FER-0017 merged | no |
