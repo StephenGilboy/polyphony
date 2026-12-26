@@ -4,7 +4,7 @@
 // summary's fields) is repertoire-core's; these builders only map its
 // answers, and the store's, to a Contract ToolResult with fixed words.
 import type { ToolResult } from "@polyphony/counterpoint";
-import { REFUSAL } from "./call.ts";
+import { REFUSAL } from "@polyphony/motif/domain";
 import { type CoreResult, type ToolOutcome, UNAVAILABLE, failure, okAnswer, outcome, reasonOf } from "./tools.ts";
 
 /** How many open Proposals one repertoire.proposals page lists. */

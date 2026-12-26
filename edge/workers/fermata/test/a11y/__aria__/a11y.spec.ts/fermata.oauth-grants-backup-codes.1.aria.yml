@@ -89,11 +89,15 @@
     - definition:
       - list:
         - listitem:
+          - code: fugue:read
+        - listitem:
           - code: repertoire:propose
         - listitem:
           - code: repertoire:read
         - listitem:
           - code: repertoire:shelf
+        - listitem:
+          - code: tonic:read
       - paragraph: "For your agents: can't publish"
     - term: Connected
     - definition:
@@ -204,11 +208,15 @@
         - definition:
           - list:
             - listitem:
+              - code: fugue:read
+            - listitem:
               - code: repertoire:propose
             - listitem:
               - code: repertoire:read
             - listitem:
               - code: repertoire:shelf
+            - listitem:
+              - code: tonic:read
           - paragraph: "For your agents: can't publish"
         - term: Connected
         - definition:

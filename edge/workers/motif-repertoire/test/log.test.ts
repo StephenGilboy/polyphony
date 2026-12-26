@@ -3,7 +3,8 @@
 // claims or a key.
 import { beforeEach, describe, expect, it } from "vitest";
 import { TOOL_READ, TOOL_THEMES } from "../src/domain/manifest.ts";
-import { OWNER, callLogged, lesson, reset } from "./fixtures/world.ts";
+import { OWNER, callLogged, lesson, motif, reset } from "./fixtures/world.ts";
+import { logsOf } from "./helpers.ts";
 
 beforeEach(reset);
 
@@ -27,5 +28,13 @@ describe("the log line", () => {
   it("logs themes with no counts", async () => {
     const { lines } = await callLogged(TOOL_THEMES);
     expect(JSON.parse(lines[0] ?? "{}")).toMatchObject({ outcome: "ok", tool: TOOL_THEMES, counts: { items: 0, hits: 0, appended: 0, synced: 0 } });
+  });
+
+  it("has the counts last, on a refusal before the claims too", async () => {
+    const KEYS = ["request_id", "worker", "environment", "outcome", "subject", "grant_id", "motif", "tool", "reason", "kid", "duration_ms", "counts"];
+    const answered = await callLogged(TOOL_THEMES);
+    const refused = await logsOf(() => motif.call("garbage", TOOL_THEMES, "{}"));
+    for (const [line] of [answered.lines, refused]) expect(Object.keys(JSON.parse(line ?? "{}") as object)).toEqual(KEYS);
+    expect(JSON.parse(refused[0] ?? "{}")).toMatchObject({ outcome: "refused", counts: { items: 0, hits: 0, appended: 0, synced: 0 } });
   });
 });

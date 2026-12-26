@@ -106,13 +106,12 @@ describe("decideAuthorization", () => {
   });
 });
 
-describe("security: the Owner gives an app the agents' Scopes in place of what it asked for (FER-0017)", () => {
-  const AGENTS = ["repertoire:propose", "repertoire:read", "repertoire:shelf"];
+describe("security: the Owner gives an app the agents' Scopes in place of what it asked for (FER-0017, FER-0025)", () => {
+  const AGENTS = ["fugue:read", "repertoire:propose", "repertoire:read", "repertoire:shelf", "tonic:read"];
   const REFUSED = { kind: "Refused", error: "invalid_scope" };
-  const WITHOUT_REPERTOIRE = ALL_LIVE.filter((m) => m !== "repertoire");
   const requests = [undefined, "", "repertoire:read", AGENTS.join(" "), "repertoire:curate fugue:write tonic:read", "tonic:read offline_access"];
 
-  it("holds exactly the three for the Owner's code, whatever the app asked for", () => {
+  it("holds exactly the five for the Owner's code, whatever the app asked for", () => {
     for (const asked of requests) expect(decideAuthorization(ownerSubject, asked, owner, ALL_LIVE, "agents"), asked).toEqual({ kind: "Held", scopes: AGENTS });
   });
 
@@ -123,8 +122,9 @@ describe("security: the Owner gives an app the agents' Scopes in place of what i
     }
   });
 
-  it("refuses it while Repertoire isn't live, and never gives part of it", () => {
-    for (const asked of requests) expect(decideAuthorization(ownerSubject, asked, owner, WITHOUT_REPERTOIRE, "agents"), asked).toEqual(REFUSED);
+  it.each(["fugue", "repertoire", "tonic"])("refuses it while %s isn't live, and never gives part of it", (gone) => {
+    const live = ALL_LIVE.filter((m) => m !== gone);
+    for (const asked of [...requests, "echo:read"]) expect(decideAuthorization(ownerSubject, asked, owner, live, "agents"), asked).toEqual(REFUSED);
     expect(decideAuthorization(ownerSubject, undefined, owner, [], "agents")).toEqual(REFUSED);
   });
 
@@ -142,12 +142,12 @@ describe("security: the Owner gives an app the agents' Scopes in place of what i
   it("changes nothing for what the app asked for", () => {
     expect(decideAuthorization(ownerSubject, AGENTS.join(" "), owner, ALL_LIVE, "asked")).toEqual({ kind: "Held", scopes: AGENTS });
     expect(decideAuthorization(ownerSubject, "repertoire:read", owner, ALL_LIVE, "asked")).toEqual({ kind: "Complete", scopes: ["repertoire:read"] });
-    expect(decideAuthorization(visitor, AGENTS.join(" "), owner, ALL_LIVE, "asked")).toEqual({ kind: "Complete", scopes: ["repertoire:read"] });
+    expect(decideAuthorization(visitor, AGENTS.join(" "), owner, ALL_LIVE, "asked")).toEqual({ kind: "Complete", scopes: ["fugue:read", "repertoire:read", "tonic:read"] });
   });
 
-  it("answers a token the Grant's Scopes only when the Grant is exactly the three", () => {
+  it("answers a token the Grant's Scopes only when the Grant is exactly the five", () => {
     expect(tokenScopes(AGENTS.join(" "))).toEqual(AGENTS);
-    for (const other of ["", "repertoire:read", "repertoire:read repertoire:shelf", `${AGENTS.join(" ")} repertoire:curate`, "fugue:read", "repertoire:*"]) expect(tokenScopes(other), other).toBeNull();
+    for (const other of ["", "repertoire:read", "repertoire:propose repertoire:read repertoire:shelf", `${AGENTS.join(" ")} repertoire:curate`, "fugue:read", "repertoire:*"]) expect(tokenScopes(other), other).toBeNull();
   });
 });
 

@@ -14,7 +14,7 @@
     "@modelcontextprotocol/server": "2.5.0",
     "@polyphony/backup": "workspace:*",
     "@polyphony/counterpoint": "workspace:*",
-    "@polyphony/logging": "workspace:*",
+    "@polyphony/motif": "workspace:*",
     "@polyphony/repertoire": "workspace:*",
     "@polyphony/testkit": "workspace:*",
     "@types/node": "26.6.12",

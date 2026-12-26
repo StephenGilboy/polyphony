@@ -47,23 +47,33 @@ pub const SCOPE_POLICY: &[(&str, Reach, Effect)] = &[
     ("tonic:write", Reach::Private, Effect::Write),
 ];
 
-/// The Scopes the Owner's agents hold (D-345), the one set the Owner can
-/// give an app in place of what it asked for (D-449). They read Lessons, keep
-/// Sketches and propose Lessons; none can publish.
+/// The Scopes the Owner's agents hold (D-345, D-461), the one set the Owner
+/// can give an app in place of what it asked for (D-449). They read the
+/// Owner's public profile, blog and Lessons, keep Sketches and propose
+/// Lessons; none can publish.
 ///
 /// Changing this list is a decision. An Agent Grant is known by holding
 /// exactly this set, so on the day a release changes it every older one stops
-/// being one: its name leaves the Grants page, a refresh narrows it again,
-/// and a Scope taken off the list stays on it until the Grant ends. So the
-/// release that changes it carries an Owner step:
+/// being one: its name leaves the Grants page and a refresh narrows its
+/// tokens again, but the Grant keeps every Scope it was given, one taken off
+/// this list included, until it is revoked or ends. So the release that
+/// changes it carries an Owner step:
 ///
 /// 1. When the deploy is done, wait ten minutes, so no older hold is left.
 /// 2. Revoke every connection whose Scopes include `repertoire:propose` but
 ///    not `repertoire:curate`, and connect the agents again.
 /// 3. If a Scope is removed because it is unsafe, revoke before the deploy
 ///    as well.
-pub(super) const OWNER_AGENT_SCOPES: &[&str] =
-    &["repertoire:read", "repertoire:shelf", "repertoire:propose"];
+///
+/// Every Motif named here must be live for an Agent Grant to work (D-379):
+/// holding back or rolling back one ends the agents' connection.
+pub(super) const OWNER_AGENT_SCOPES: &[&str] = &[
+    "fugue:read",
+    "repertoire:propose",
+    "repertoire:read",
+    "repertoire:shelf",
+    "tonic:read",
+];
 
 /// The write Scopes that can publish in the Owner's name, or change words
 /// that are public already (`antiphon:write`, D-446). A new write Scope is
