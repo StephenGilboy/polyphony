@@ -18,8 +18,11 @@
       - text: Will any of your agents use this app?
       - radio "Yes, even if I use it too"
       - text: Yes, even if I use it too
-      - paragraph: The app gets these three, whatever it asked for. It can read Lessons, keep notes and propose Lessons. It can't publish.
+      - paragraph: The app gets these, whatever it asked for. It can read your profile, blog and Lessons, keep notes and propose Lessons. It can't publish.
       - list:
+        - listitem:
+          - code: fugue:read
+          - text: (not asked for)
         - listitem:
           - code: repertoire:propose
           - text: (not asked for)
@@ -28,6 +31,9 @@
           - text: (not asked for)
         - listitem:
           - code: repertoire:shelf
+          - text: (not asked for)
+        - listitem:
+          - code: tonic:read
           - text: (not asked for)
       - paragraph: This is private access. After you approve, you'll be asked for a code from your authenticator app.
       - radio "No, only me"

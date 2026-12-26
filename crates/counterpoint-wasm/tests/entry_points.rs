@@ -775,17 +775,24 @@ mod entry_points {
     // FER-0017: the agents' set, exact membership of it, and what can publish.
     #[test]
     fn given_the_agents_set_entry_points_then_they_answer_counterpoints_set() {
-        let set = "repertoire:propose repertoire:read repertoire:shelf";
+        let set = "fugue:read repertoire:propose repertoire:read repertoire:shelf tonic:read";
         assert_eq!(
             ok(&owner_agent_scopes()),
-            json!(["repertoire:propose", "repertoire:read", "repertoire:shelf"])
+            json!([
+                "fugue:read",
+                "repertoire:propose",
+                "repertoire:read",
+                "repertoire:shelf",
+                "tonic:read"
+            ])
         );
         assert_eq!(ok(&is_owner_agents(set)), json!(true));
         assert_eq!(ok(&can_publish(set)), json!(false));
         for other in [
             "",
             "repertoire:read",
-            "repertoire:curate repertoire:propose repertoire:read repertoire:shelf",
+            "repertoire:propose repertoire:read repertoire:shelf",
+            "fugue:read repertoire:curate repertoire:propose repertoire:read repertoire:shelf tonic:read",
         ] {
             assert_eq!(ok(&is_owner_agents(other)), json!(false), "{other}");
         }
