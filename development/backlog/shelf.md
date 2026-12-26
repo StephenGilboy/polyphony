@@ -27,7 +27,7 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 7 | OVT-0002 Agent discovery: llms.txt, AI Catalog, MCP Server Card | round 3 | #515 | D-413 | nothing for PRs 1 to 4, but PR 4 waits until PR 3 is live on production and PR 5 until PR 4 is; OVT-0011's /pages routes, on `main` (#659), for PR 6 | 5302f9dd |
 | 8 | ACC-0005 The accessibility page (layout B, picked) | round 3 | #520 | D-427, FU-925 | OVT-0002 PR 1 | 5302f9dd |
 | 9 | REP-0016 Search Lessons by meaning (also writes REP-0017 and REP-0018, which have no plan of their own yet) | round 3 | #526 | D-411, D-412, FU-920 | nothing for PR 1 (FU-894 merged in #529); OPS-0008's limits, and Stephen's spend cap for `repertoire-search`, for PR 2 | 5302f9dd |
-| 10 | OVT-0017 The home page welcomes newcomers, with three ways in (also adds OVT-0018, which has no plan yet) | round 2 | #671 | D-455 | the coordinator's word that Stephen's work in hand is done; nothing on the shelf | dbba8876 |
+| 10 | **(coming off in #680, with OVT-0018)** OVT-0017 The home page welcomes newcomers, with three ways in (also adds OVT-0018, which has no plan yet) | round 2 | #671 | D-455 | the coordinator's word that Stephen's work in hand is done; nothing on the shelf | dbba8876 |
 | 11 | OVT-0016 Every public page says what it is to search engines and link previews | round 4 | #667 | D-453, FU-1032, FU-1033 | nothing for PRs 1, 2 and 4a; FUG-0010 PR 1 for PRs 3 and 4b | ae383d4e |
 | 12 | FUG-0010 The blog's reading pages and feeds | round 3 | #522 | D-438 to D-440, FU-931 to FU-935 | OVT-0016 PR 1; FUG-0017 on production for PR 4 | 5302f9dd |
 | 13 | FER-0013 The Owner's sign-in in the browser, and a code that confirms what was shown | round 3 | #509 | D-426 | nothing | 1d622358 |
