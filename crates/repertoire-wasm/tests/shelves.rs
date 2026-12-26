@@ -63,6 +63,7 @@ mod support {
             "random": random,
             "today": TODAY,
             "environment": env,
+            "made_by": "import",
         })
     }
 
@@ -408,7 +409,14 @@ mod security {
             .to_string(),
             ok.to_string().replacen('{', r#"{"client_id":"zq","#, 1),
         ];
-        for key in ["tool_names", "client_id", "random", "today", "environment"] {
+        for key in [
+            "tool_names",
+            "client_id",
+            "random",
+            "today",
+            "environment",
+            "made_by",
+        ] {
             let mut v = ok.clone();
             v.as_object_mut().unwrap().remove(key);
             bad.push(v.to_string());
@@ -416,6 +424,8 @@ mod security {
         let changed = [
             ("zq", json!(1)),
             ("tool_names", json!(["zq"])),
+            ("made_by", json!("owner")),
+            ("made_by", json!(null)),
             ("tool_names", json!(["Antiphon.send"])),
             ("tool_names", json!("antiphon.send")),
             ("tool_names", json!([1])),
@@ -488,7 +498,7 @@ mod security {
         let name = "\\ud83d\\ude00".repeat(MAX_CONTEXT_CLIENT_NAME_CHARS);
         let id = "\\u0061".repeat(MAX_CONTEXT_CLIENT_ID_CHARS);
         let text = format!(
-            r#"{{"tool_names":{},"client_name":"{name}","client_id":"{id}","random":"{RANDOM}","today":"{TODAY}","environment":"production"}}"#,
+            r#"{{"tool_names":{},"client_name":"{name}","client_id":"{id}","random":"{RANDOM}","today":"{TODAY}","environment":"production","made_by":"propose"}}"#,
             json!(names)
         );
         assert!(text.len() <= cap("add_sketch", "context"), "{}", text.len());

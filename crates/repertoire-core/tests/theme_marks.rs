@@ -70,6 +70,10 @@ fn message(stored: &StoredProposal, in_use: ThemesInUse) -> String {
         in_use,
         repertoire_core::LabelsInUse::default(),
         repertoire_core::SitesInUse::default(),
+        repertoire_core::Origin {
+            made_by: repertoire_core::MadeBy::Import,
+            agents: &[],
+        },
     )
     .unwrap_or_else(|e| unreachable!("a form: {e:?}"))
     .message
@@ -142,6 +146,10 @@ fn given_a_flagged_proposal_then_its_tick_is_asked_for_and_the_limit_is_not_said
         ThemesInUse::default(),
         repertoire_core::LabelsInUse::default(),
         repertoire_core::SitesInUse::default(),
+        repertoire_core::Origin {
+            made_by: repertoire_core::MadeBy::Import,
+            agents: &[],
+        },
     )
     .unwrap_or_else(|e| unreachable!("a form: {e:?}"));
     assert!(form.items[0].security_change);
@@ -188,6 +196,10 @@ fn given_a_theme_known_since_the_form_was_made_then_the_stored_bytes_and_their_h
             t,
             repertoire_core::LabelsInUse::default(),
             repertoire_core::SitesInUse::default(),
+            repertoire_core::Origin {
+                made_by: repertoire_core::MadeBy::Import,
+                agents: &[],
+            },
         )
         .map(|f| f.items[0].stored_sha256.clone())
     };
@@ -217,6 +229,7 @@ fn given_a_lesson_to_widen_then_the_form_names_its_themes_no_public_lesson_has()
         LessonId::from_random(1),
         day(),
         FlagInput {
+            made_by: repertoire_core::MadeBy::Import,
             config: &c,
             published: &[],
             security_confirmed: false,
@@ -258,7 +271,8 @@ proptest! {
         for public in [&used[..], &[]] {
             let in_use = ThemesInUse { all: &used, public };
             for s in &list {
-                prop_assert!(approval_form(&ours(), &[s], &[], in_use, repertoire_core::LabelsInUse::default(), repertoire_core::SitesInUse::default()).is_ok());
+                let form = approval_form(&ours(), &[s], &[], in_use, repertoire_core::LabelsInUse::default(), repertoire_core::SitesInUse::default(), repertoire_core::Origin { made_by: repertoire_core::MadeBy::Import, agents: &[] });
+                prop_assert!(form.is_ok());
             }
         }
     }

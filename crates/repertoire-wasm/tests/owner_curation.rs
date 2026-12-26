@@ -34,6 +34,10 @@ mod owner_curation {
     };
     use serde_json::{Value, json};
 
+    /// The Owner's own import, with no agent's Proposal beside it, as an
+    /// `OriginWire`.
+    const IMPORTED: &str = r#"{"made_by":"import","agents":[]}"#;
+
     const CONFIG: &str = include_str!("../../repertoire-core/tests/fixtures/config.synthetic.json");
     const HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
@@ -101,6 +105,7 @@ mod owner_curation {
             "random": random,
             "today": "2026-12-21",
             "environment": env,
+            "made_by": "import",
         });
         value(&propose(
             &config,
@@ -126,6 +131,7 @@ mod owner_curation {
         let p = check_proposal(v.to_string().as_bytes(), &config, &NetInput::default()).unwrap();
         let (_, hash) = p.approval(audience);
         let flags = FlagInput {
+            made_by: repertoire_core::MadeBy::Import,
             config: &config,
             published: &[],
             security_confirmed: true,
@@ -255,8 +261,17 @@ mod owner_curation {
         let mut flagged = proposal();
         flagged["themes"] = json!(["security-checks"]);
         let b = stored(&flagged, "00000000000000f2", "local");
-        let form =
-            |list: Value| approval_form(CONFIG, &list.to_string(), "[]", IN_USE, IN_USE, "local");
+        let form = |list: Value| {
+            approval_form(
+                CONFIG,
+                &list.to_string(),
+                "[]",
+                IN_USE,
+                IN_USE,
+                IMPORTED,
+                "local",
+            )
+        };
         for (stored, security) in [(&a, Value::Null), (&b, json!("security_1"))] {
             let form = value(&form(json!([stored])));
             let message = form["message"].as_str().unwrap();
@@ -302,6 +317,7 @@ mod owner_curation {
                 "[]",
                 IN_USE,
                 IN_USE,
+                IMPORTED,
                 "local"
             )),
             json!({"type": "Refused", "detail": {"argument": "proposals", "problems": problems}})
@@ -312,6 +328,7 @@ mod owner_curation {
             "[]",
             IN_USE,
             IN_USE,
+            IMPORTED,
             "local",
         ));
         assert_eq!(
@@ -418,6 +435,7 @@ mod owner_curation {
             "[]",
             IN_USE,
             IN_USE,
+            IMPORTED,
             "production",
         ));
         assert_eq!(
@@ -512,11 +530,11 @@ mod owner_curation {
             ("used", framed_proposal(CONFIG, &s, "[]", bad, "local")),
             (
                 "used",
-                approval_form(CONFIG, &list, "[]", bad, IN_USE, "local"),
+                approval_form(CONFIG, &list, "[]", bad, IN_USE, IMPORTED, "local"),
             ),
             (
                 "public",
-                approval_form(CONFIG, &list, "[]", IN_USE, bad, "local"),
+                approval_form(CONFIG, &list, "[]", IN_USE, bad, IMPORTED, "local"),
             ),
             (
                 "public",
@@ -613,6 +631,7 @@ mod owner_curation {
                     "records",
                     "used",
                     "public",
+                    "origin",
                     "environment",
                 ],
                 vec![
@@ -621,9 +640,10 @@ mod owner_curation {
                     "[]".into(),
                     IN_USE.into(),
                     IN_USE.into(),
+                    IMPORTED.into(),
                     "local".into(),
                 ],
-                |a| approval_form(&a[0], &a[1], &a[2], &a[3], &a[4], &a[5]),
+                |a| approval_form(&a[0], &a[1], &a[2], &a[3], &a[4], &a[5], &a[6]),
             ),
             (
                 "audience_change",

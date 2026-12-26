@@ -55,6 +55,7 @@ fn lesson_from(v: &Value, audience: Audience, n: u64) -> Record {
         .unwrap_or_else(|e| unreachable!("valid proposal: {e:?}"));
     let (_, hash) = p.approval(audience);
     let flags = FlagInput {
+        made_by: repertoire_core::MadeBy::Import,
         config: &config,
         published: &[],
         security_confirmed: true,

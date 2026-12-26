@@ -184,8 +184,8 @@ mod security {
     use proptest::prelude::*;
     use repertoire_core::limits::{MAX_CONFIG_BYTES, MAX_USED_THEMES};
     use repertoire_wasm::{
-        add_sketch, approval, approval_form, audience_change, check_config, decline,
-        duplicate_words, framed_proposal, lessons, limits, lookup, my_proposal, oversized,
+        add_sketch, approval, approval_form, audience_change, check_config, close_to_agents,
+        decline, duplicate_words, framed_proposal, lessons, limits, lookup, my_proposal, oversized,
         proposal_summary, proposal_view, propose, publish, rewiden, sketch_expired, sketches,
         themes, withdraw,
     };
@@ -451,7 +451,11 @@ mod security {
     const HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
     const WIDENING: &str =
         r#"{"hash":"0000000000000000000000000000000000000000000000000000000000000000","sites":[]}"#;
-    const CONTEXT: &str = r#"{"tool_names":[],"client_id":"c_9","random":"00000000000000ff","today":"2026-12-21","environment":"local"}"#;
+    /// The Owner's own import, with no agent's Proposal beside it, as an
+    /// `OriginWire`.
+    const IMPORTED: &str = r#"{"made_by":"import","agents":[]}"#;
+
+    const CONTEXT: &str = r#"{"tool_names":[],"client_id":"c_9","random":"00000000000000ff","today":"2026-12-21","environment":"local","made_by":"import"}"#;
 
     fn envelope(text: &str) -> bool {
         serde_json::from_str::<Value>(text).is_ok_and(|v| v["ok"].is_boolean())
@@ -487,8 +491,13 @@ mod security {
                 propose(CONFIG, "{}", &s, IN_USE, CONTEXT),
                 propose(CONFIG, "{}", "[]", &s, CONTEXT),
                 propose(CONFIG, "{}", "[]", IN_USE, &s),
-                my_proposal(&s, "local"),
-                my_proposal("{}", &s),
+                my_proposal(&s, "{}", IN_USE, "local"),
+                my_proposal(CONFIG, &s, IN_USE, "local"),
+                my_proposal(CONFIG, "{}", &s, "local"),
+                my_proposal(CONFIG, "{}", IN_USE, &s),
+                close_to_agents(&s, "[]", "local"),
+                close_to_agents("[]", &s, "local"),
+                close_to_agents("[]", "[]", &s),
                 proposal_summary(&s, "{}", "[]", "[]", IN_USE, "[]", "local"),
                 proposal_summary(CONFIG, &s, "[]", "[]", IN_USE, "[]", "local"),
                 proposal_summary(CONFIG, "{}", &s, "[]", IN_USE, "[]", "local"),
@@ -503,10 +512,10 @@ mod security {
                 decline(&s, "wrong", "local"),
                 decline("{}", &s, "local"),
                 decline("{}", "wrong", &s),
-                approval_form(&s, "[]", "[]", IN_USE, IN_USE, "local"),
-                approval_form(CONFIG, &s, "[]", IN_USE, IN_USE, "local"),
-                approval_form(CONFIG, "[]", &s, IN_USE, IN_USE, "local"),
-                approval_form(CONFIG, "[]", "[]", IN_USE, IN_USE, &s),
+                approval_form(&s, "[]", "[]", IN_USE, IN_USE, IMPORTED, "local"),
+                approval_form(CONFIG, &s, "[]", IN_USE, IN_USE, IMPORTED, "local"),
+                approval_form(CONFIG, "[]", &s, IN_USE, IN_USE, IMPORTED, "local"),
+                approval_form(CONFIG, "[]", "[]", IN_USE, IN_USE, IMPORTED, &s),
                 audience_change(CONFIG, &s, "public", IN_USE, "local"),
                 audience_change(CONFIG, "{}", &s, IN_USE, "local"),
                 audience_change(CONFIG, "{}", "public", IN_USE, &s),
@@ -519,8 +528,9 @@ mod security {
                 proposal_summary(CONFIG, "{}", "[]", "[]", &s, "[]", "local"),
                 proposal_summary(CONFIG, "{}", "[]", "[]", IN_USE, &s, "local"),
                 framed_proposal(CONFIG, "{}", "[]", &s, "local"),
-                approval_form(CONFIG, "[]", "[]", &s, IN_USE, "local"),
-                approval_form(CONFIG, "[]", "[]", IN_USE, &s, "local"),
+                approval_form(CONFIG, "[]", "[]", &s, IN_USE, IMPORTED, "local"),
+                approval_form(CONFIG, "[]", "[]", IN_USE, IN_USE, &s, "local"),
+                approval_form(CONFIG, "[]", "[]", IN_USE, &s, IMPORTED, "local"),
                 audience_change(&s, "{}", "public", IN_USE, "local"),
                 audience_change(CONFIG, "{}", "public", &s, "local"),
                 proposal_view(&s, "local"),

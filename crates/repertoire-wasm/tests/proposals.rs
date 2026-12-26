@@ -107,6 +107,7 @@ mod support {
             "random": random,
             "today": TODAY,
             "environment": env,
+            "made_by": "import",
         })
     }
 
@@ -140,6 +141,7 @@ mod support {
         let p = check_proposal(v.to_string().as_bytes(), &config, &NetInput::default()).unwrap();
         let (_, hash) = p.approval(Audience::Public);
         let flags = FlagInput {
+            made_by: repertoire_core::MadeBy::Import,
             config: &config,
             published: &[],
             security_confirmed: true,
@@ -247,15 +249,15 @@ mod behaviour {
     }
 
     #[test]
-    fn given_a_stored_proposal_then_my_proposal_is_its_reference_title_and_day_only() {
+    fn given_a_stored_proposal_then_my_proposal_is_its_reference_day_and_known_label_only() {
         let stored = proposed(&marked(), RANDOM);
-        let out = value(&my_proposal(&stored, "local"));
+        let out = value(&my_proposal(CONFIG, &stored, IN_USE, "local"));
         assert_eq!(
             out,
             json!({
                 "reference": ProposalRef::from_random(0xff).to_string(),
-                "title": format!("Baseline before removing a check {MARK}"),
                 "proposed": TODAY,
+                "source": {"source": "known", "label": "Example project"},
             })
         );
     }
@@ -442,7 +444,7 @@ mod security {
         s["synthetic"] = json!(true);
         let stored = proposed(&s, RANDOM);
         for out in [
-            my_proposal(&stored, "production"),
+            my_proposal(&deployed_config(), &stored, IN_USE, "production"),
             proposal_summary(
                 &deployed_config(),
                 &stored,
@@ -456,7 +458,10 @@ mod security {
             assert_eq!(error(&out), synthetic_rule("stored", "$"));
             assert!(!out.contains(MARK), "{out}");
         }
-        assert_eq!(parse(&my_proposal(&stored, "staging"))["ok"], true);
+        assert_eq!(
+            parse(&my_proposal(CONFIG, &stored, IN_USE, "staging"))["ok"],
+            true
+        );
         assert_eq!(
             error(&proposal_summary(
                 CONFIG,
@@ -502,11 +507,14 @@ mod security {
         ];
         // The basis edit reads back: a Stored Proposal has no hash, and the
         // reader checks spelling, not history (plan drift 2).
-        assert_eq!(parse(&my_proposal(&edited_basis, "local"))["ok"], true);
+        assert_eq!(
+            parse(&my_proposal(CONFIG, &edited_basis, IN_USE, "local"))["ok"],
+            true
+        );
         bad.push(stored.replace("\"P-", "\"L-"));
         for b in &bad {
             for out in [
-                my_proposal(b, "local"),
+                my_proposal(CONFIG, b, IN_USE, "local"),
                 proposal_summary(CONFIG, b, "[]", "[]", IN_USE, "[]", "local"),
             ] {
                 assert_eq!(error(&out), stored_invalid(), "{b}");
@@ -576,7 +584,12 @@ mod security {
         assert!(!out.contains(MARK));
         for env in ["Production", "prod", ""] {
             assert_eq!(
-                error(&my_proposal(&proposed(&proposal(), RANDOM), env)),
+                error(&my_proposal(
+                    CONFIG,
+                    &proposed(&proposal(), RANDOM),
+                    IN_USE,
+                    env
+                )),
                 json!({"type": "InvalidEnvironment"})
             );
         }
@@ -603,11 +616,14 @@ mod security {
             assert_eq!(out, oversized("propose", name), "{name}");
         }
         let stored = proposed(&proposal(), RANDOM);
-        for (i, name) in ["stored", "environment"].iter().enumerate() {
-            let mut args = [stored.as_str(), "local"].map(str::to_owned);
+        for (i, name) in ["config", "stored", "used", "environment"]
+            .iter()
+            .enumerate()
+        {
+            let mut args = [CONFIG, stored.as_str(), IN_USE, "local"].map(str::to_owned);
             args[i] = " ".repeat(cap("my_proposal", name) + 1);
             assert_eq!(
-                my_proposal(&args[0], &args[1]),
+                my_proposal(&args[0], &args[1], &args[2], &args[3]),
                 oversized("my_proposal", name),
                 "{name}"
             );
@@ -663,8 +679,8 @@ mod security {
         let stored = value(&out)["stored"].as_str().unwrap().to_owned();
         assert!(stored.len() <= MAX_STORED_PROPOSAL_BYTES);
         assert_eq!(
-            value(&my_proposal(&stored, "local"))["title"],
-            json!(wide(MAX_TITLE_CHARS))
+            value(&my_proposal(CONFIG, &stored, IN_USE, "local"))["reference"],
+            json!(ProposalRef::from_random(0xff).to_string())
         );
     }
 
@@ -682,8 +698,8 @@ mod security {
                 propose(CONFIG, &p, &s, IN_USE, &c),
                 propose(CONFIG, &p, "[]", &s, &c),
                 propose(CONFIG, &p, "[]", IN_USE, &s),
-                my_proposal(&s, "local"),
-                my_proposal("{}", &s),
+                my_proposal(CONFIG, &s, IN_USE, "local"),
+                my_proposal(CONFIG, "{}", IN_USE, &s),
                 proposal_summary(&s, "{}", "[]", "[]", IN_USE, "[]", "local"),
                 proposal_summary(CONFIG, &s, "[]", "[]", IN_USE, "[]", "local"),
                 proposal_summary(CONFIG, "{}", &s, "[]", IN_USE, "[]", "local"),

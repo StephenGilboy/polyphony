@@ -72,6 +72,7 @@ fn lesson(v: &Value, audience: Audience) -> Record {
     let (_, hash) = p.approval(audience);
     let config = config();
     let flags = FlagInput {
+        made_by: repertoire_core::MadeBy::Import,
         config: &config,
         published: &[],
         security_confirmed: true,
@@ -411,6 +412,7 @@ mod closeness {
         let p = proposal(&full(text));
         let (_, hash) = p.approval(Audience::Public);
         let flags = FlagInput {
+            made_by: repertoire_core::MadeBy::Import,
             config: &config,
             published: &[],
             security_confirmed: true,
@@ -577,6 +579,10 @@ mod form {
             ThemesInUse::default(),
             repertoire_core::LabelsInUse::default(),
             repertoire_core::SitesInUse::default(),
+            repertoire_core::Origin {
+                made_by: repertoire_core::MadeBy::Import,
+                agents: &[],
+            },
         ) {
             Ok(form) => form.message,
             Err(e) => unreachable!("a form: {e:?}"),
@@ -623,6 +629,10 @@ mod form {
             ThemesInUse::default(),
             repertoire_core::LabelsInUse::default(),
             repertoire_core::SitesInUse::default(),
+            repertoire_core::Origin {
+                made_by: repertoire_core::MadeBy::Import,
+                agents: &[],
+            },
         ) else {
             unreachable!("a form")
         };
@@ -650,6 +660,10 @@ mod form {
             ThemesInUse::default(),
             repertoire_core::LabelsInUse::default(),
             repertoire_core::SitesInUse::default(),
+            repertoire_core::Origin {
+                made_by: repertoire_core::MadeBy::Import,
+                agents: &[],
+            },
         ) else {
             unreachable!("a form")
         };
@@ -693,6 +707,10 @@ mod form {
             ThemesInUse::default(),
             repertoire_core::LabelsInUse::default(),
             repertoire_core::SitesInUse::default(),
+            repertoire_core::Origin {
+                made_by: repertoire_core::MadeBy::Import,
+                agents: &[],
+            },
         ) else {
             unreachable!("a form")
         };
@@ -713,6 +731,10 @@ mod form {
                 ThemesInUse::default(),
                 repertoire_core::LabelsInUse::default(),
                 repertoire_core::SitesInUse::default(),
+                repertoire_core::Origin {
+                    made_by: repertoire_core::MadeBy::Import,
+                    agents: &[],
+                },
             ) else {
                 unreachable!("a form")
             };
@@ -742,6 +764,10 @@ mod form {
             ThemesInUse::default(),
             repertoire_core::LabelsInUse::default(),
             repertoire_core::SitesInUse::default(),
+            repertoire_core::Origin {
+                made_by: repertoire_core::MadeBy::Import,
+                agents: &[],
+            },
         ) else {
             unreachable!("a form")
         };
@@ -768,6 +794,10 @@ mod form {
             ThemesInUse::default(),
             repertoire_core::LabelsInUse::default(),
             repertoire_core::SitesInUse::default(),
+            repertoire_core::Origin {
+                made_by: repertoire_core::MadeBy::Import,
+                agents: &[],
+            },
         ) else {
             unreachable!("a form")
         };
@@ -786,6 +816,10 @@ mod form {
             ThemesInUse::default(),
             repertoire_core::LabelsInUse::default(),
             repertoire_core::SitesInUse::default(),
+            repertoire_core::Origin {
+                made_by: repertoire_core::MadeBy::Import,
+                agents: &[],
+            },
         ) else {
             unreachable!("a form")
         };
@@ -804,6 +838,10 @@ mod form {
             ThemesInUse::default(),
             repertoire_core::LabelsInUse::default(),
             repertoire_core::SitesInUse::default(),
+            repertoire_core::Origin {
+                made_by: repertoire_core::MadeBy::Import,
+                agents: &[],
+            },
         ) else {
             unreachable!("a form")
         };
@@ -828,6 +866,10 @@ mod form {
             ThemesInUse::default(),
             repertoire_core::LabelsInUse::default(),
             repertoire_core::SitesInUse::default(),
+            repertoire_core::Origin {
+                made_by: repertoire_core::MadeBy::Import,
+                agents: &[],
+            },
         ) else {
             unreachable!("a form")
         };
@@ -868,6 +910,10 @@ mod form {
             ThemesInUse::default(),
             repertoire_core::LabelsInUse::default(),
             repertoire_core::SitesInUse::default(),
+            repertoire_core::Origin {
+                made_by: repertoire_core::MadeBy::Import,
+                agents: &[],
+            },
         ) else {
             unreachable!("a form")
         };
@@ -885,6 +931,10 @@ mod form {
                 ThemesInUse::default(),
                 repertoire_core::LabelsInUse::default(),
                 repertoire_core::SitesInUse::default(),
+                repertoire_core::Origin {
+                    made_by: repertoire_core::MadeBy::Import,
+                    agents: &[],
+                },
             )
             .map(|_| ())
         };
@@ -992,6 +1042,10 @@ mod form {
             ThemesInUse::default(),
             repertoire_core::LabelsInUse::default(),
             repertoire_core::SitesInUse::default(),
+            repertoire_core::Origin {
+                made_by: repertoire_core::MadeBy::Import,
+                agents: &[],
+            },
         )
     }
 
@@ -1070,7 +1124,7 @@ mod form {
                 ClientLabel::from_name(Some("Claude Code"), "client-1", &NetInput::default()),
                 date("2026-12-20"),
             );
-            let form = approval_form(&config(), &[&stored], &[], ThemesInUse::default(), repertoire_core::LabelsInUse::default(), repertoire_core::SitesInUse::default());
+            let form = approval_form(&config(), &[&stored], &[], ThemesInUse::default(), repertoire_core::LabelsInUse::default(), repertoire_core::SitesInUse::default(), repertoire_core::Origin { made_by: repertoire_core::MadeBy::Import, agents: &[] });
             prop_assert!(form.is_ok());
             let form = form.unwrap_or_else(|_| unreachable!());
             prop_assert!(form.message.starts_with("Audience: "));

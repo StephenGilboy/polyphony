@@ -55,6 +55,7 @@ fn published(v: &Value, audience: Audience) -> Record {
     let p = proposal(v);
     let (_, hash) = p.approval(audience);
     let flags = FlagInput {
+        made_by: repertoire_core::MadeBy::Import,
         config: &c,
         published: &[],
         security_confirmed: true,

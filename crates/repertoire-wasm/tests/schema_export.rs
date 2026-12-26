@@ -21,11 +21,11 @@ mod schema_export {
 
     use repertoire_core::{ApprovalForm, IndexRow, LessonSearch, SearchScope};
     use repertoire_wasm::{
-        AddedSketch, Approval, AudienceChangeAnswer, BindingError, CallerWire, ConfirmedWire,
-        ContextWire, Declined, EnvironmentWire, FramedLookup, FramedProposal, InUseWire,
-        LabelsWire, LessonsAnswer, Limits, MyProposal, ProposalSummary, Proposed, Published,
-        Rewidened, SearchWordsAnswer, SketchesAnswer, ThemesAnswer, ViewerWire, WideningWire,
-        WithdrawnRecord,
+        AddedSketch, Approval, AudienceChangeAnswer, BindingError, CallerWire, CloseToAgents,
+        ConfirmedWire, ContextWire, Declined, EnvironmentWire, FramedLookup, FramedProposal,
+        InUseWire, LabelsWire, LessonsAnswer, Limits, MyProposal, OriginWire, ProposalSummary,
+        Proposed, Published, Rewidened, SearchWordsAnswer, SketchesAnswer, ThemesAnswer,
+        ViewerWire, WideningWire, WithdrawnRecord,
     };
     use schemars::{JsonSchema, schema_for};
 
@@ -48,6 +48,7 @@ mod schema_export {
             ),
             ("binding_error.schema.json", render::<BindingError>()),
             ("caller_wire.schema.json", render::<CallerWire>()),
+            ("close_to_agents.schema.json", render::<CloseToAgents>()),
             ("confirmed_wire.schema.json", render::<ConfirmedWire>()),
             ("context_wire.schema.json", render::<ContextWire>()),
             ("declined.schema.json", render::<Declined>()),
@@ -61,6 +62,7 @@ mod schema_export {
             ("lessons_answer.schema.json", render::<LessonsAnswer>()),
             ("limits.schema.json", render::<Limits>()),
             ("my_proposal.schema.json", render::<MyProposal>()),
+            ("origin_wire.schema.json", render::<OriginWire>()),
             ("proposal_summary.schema.json", render::<ProposalSummary>()),
             ("proposed.schema.json", render::<Proposed>()),
             ("published.schema.json", render::<Published>()),

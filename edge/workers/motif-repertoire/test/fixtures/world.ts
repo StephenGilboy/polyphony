@@ -139,7 +139,7 @@ function ok<T>(r: { ok: true; value: T } | { ok: false; error: unknown }): T {
 }
 
 function context(n: number): ContextWire {
-  return { client_id: "c_9", client_name: "Planning laptop", environment: ENVIRONMENT, random: n.toString(16).padStart(16, "0"), today: TODAY, tool_names: [] };
+  return { client_id: "c_9", client_name: "Planning laptop", environment: ENVIRONMENT, made_by: "import", random: n.toString(16).padStart(16, "0"), today: TODAY, tool_names: [] };
 }
 
 export type LessonSpec = {

@@ -65,6 +65,7 @@ fn lesson_with(v: &Value, audience: Audience, n: u64, stored: &[&Record]) -> Rec
     let (_, hash) = p.approval(audience);
     let config = config();
     let flags = FlagInput {
+        made_by: repertoire_core::MadeBy::Import,
         config: &config,
         published: stored,
         security_confirmed: true,
