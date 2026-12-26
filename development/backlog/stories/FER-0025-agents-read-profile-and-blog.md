@@ -31,7 +31,8 @@ acceptance:
 security:
   - "Given the agents' set, then it holds no Scope that can publish, and the only writes in it are repertoire:shelf and repertoire:propose"
   - "Given Tonic, Fugue or Repertoire isn't live in the environment, then the choice isn't offered, and a posted yes grants nothing"
-  - "Given an Agent Grant made before this change, when it is used or refreshed, then it never holds a Scope it wasn't given, and the Grants page no longer names it as the agents'"
+  - "Given an Agent Grant made before this change, when it is used or refreshed, then it never gains a Scope it wasn't given, it keeps its three until it is revoked or ends, and the Grants page no longer names it as the agents'"
+  - "Given an Agent Grant, when Tonic, Fugue or Repertoire stops being live, then its tokens are refused and its next refresh ends it"
   - "Given a Visitor, then nothing changes: no question, and never a Private Scope"
 tasks:
   - the set, its tests and its doc comments in Counterpoint
@@ -44,7 +45,7 @@ The Owner's agents can't read the Owner's own public profile or blog through the
 
 ## Notes
 - The Owner said yes on 2026-12-26.
-- It doesn't wait for the larger question, how agents use the Owner's own Tools and what the sign-in page then looks like. That gets its own story once the Owner has picked a design.
+- It doesn't wait for the larger question, how agents use the Owner's own Tools and what the sign-in page then looks like. The Owner has picked that design, and it gets its own story.
 
 ## Out of scope
 - Any write to Fugue or Tonic, and any Private read of theirs.
