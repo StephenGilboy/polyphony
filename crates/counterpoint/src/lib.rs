@@ -123,11 +123,12 @@ pub use policy::{
     scope_policy, split_scope_request, subject_from_digest,
 };
 pub use release::{
-    MAX_ADDRESS_CHARS, MAX_RELEASE_ADDRESSES, MAX_RELEASE_BYTES, MAX_RELEASE_LINKS,
-    MAX_RELEASE_NAME_CHARS, MAX_RELEASE_SCOPES, MAX_RELEASE_TIMERS, MAX_SCOPE_SAYS_CHARS,
-    MAX_SCOPE_TITLE_CHARS, MAX_TIMER_HOURS, RELEASE_FORMAT, Release, ReleaseAddress,
-    ReleaseFieldProblem, ReleaseHost, ReleaseRefusal, ReleaseScope, ReleaseStorage, ReleaseTimer,
-    ReleaseVersion,
+    MAX_ADDRESS_CHARS, MAX_PACKAGE_NAME_CHARS, MAX_PACKAGE_VERSION_CHARS, MAX_RELEASE_ADDRESSES,
+    MAX_RELEASE_BYTES, MAX_RELEASE_FILE_BYTES, MAX_RELEASE_FILES, MAX_RELEASE_LINKS,
+    MAX_RELEASE_NAME_CHARS, MAX_RELEASE_PACKAGES, MAX_RELEASE_SCOPES, MAX_RELEASE_TIMERS,
+    MAX_SCOPE_SAYS_CHARS, MAX_SCOPE_TITLE_CHARS, MAX_TIMER_HOURS, RELEASE_FORMAT, Release,
+    ReleaseAddress, ReleaseFieldProblem, ReleaseFile, ReleaseHost, ReleasePackage, ReleaseRefusal,
+    ReleaseScope, ReleaseStorage, ReleaseTimer, ReleaseVersion,
 };
 pub use result::{Content, ToolErrorCode, ToolResult};
 pub use retention::{
