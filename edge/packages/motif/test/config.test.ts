@@ -1,5 +1,4 @@
-// The call rules and configuration every Motif shares (generic: the Motif
-// template carries this file unchanged). Pure domain functions.
+// The call rules and configuration every Motif shares, as pure functions.
 import { OTHER_TEST_KEY, TEST_KEY, bytesOfHex } from "@polyphony/testkit/claims";
 import { describe, expect, it } from "vitest";
 import {
@@ -14,22 +13,30 @@ import {
   isListedTool,
   utf8Length,
 } from "../src/domain/call.ts";
-import { key32, parseIssuer, parseKeyConfig, serves } from "../src/domain/config.ts";
+import { environmentOf, key32, parseIssuer, parseKeyConfig } from "../src/domain/config.ts";
 
 const good = { kty: "OKP", crv: "Ed25519", kid: TEST_KEY.kid, x: TEST_KEY.jwk.x };
 const other = { kty: "OKP", crv: "Ed25519", kid: OTHER_TEST_KEY.kid, x: OTHER_TEST_KEY.jwk.x };
 const set = (...keys: unknown[]) => JSON.stringify({ keys });
 
-describe("security: serves (an allow-list of environments)", () => {
-  it("serves exactly local and staging", () => {
-    expect(serves("local")).toBe(true);
-    expect(serves("staging")).toBe(true);
+describe("security: environmentOf (an allow-list of environments)", () => {
+  const listed = ["local", "staging"];
+
+  it("serves exactly what the Motif lists", () => {
+    expect(environmentOf(listed, "local")).toBe("local");
+    expect(environmentOf(listed, "staging")).toBe("staging");
+    expect(environmentOf(["production"], "production")).toBe("production");
+    expect(environmentOf(["production"], "staging")).toBeUndefined();
+  });
+
+  it.each([[undefined], [null], [[]], ["local"], [{ local: true }], [["preview"]]])("serves nothing when the Motif lists %j", (environments) => {
+    for (const e of ["local", "staging", "production", "preview", undefined]) expect(environmentOf(environments, e)).toBeUndefined();
   });
 
   it.each([["production"], [undefined], [""], ["Production"], ["STAGING"], ["Local"], [" staging"], ["staging "], ["staging\n"], [null], [1]])(
     "refuses %j",
     (value) => {
-      expect(serves(value)).toBe(false);
+      expect(environmentOf(listed, value)).toBeUndefined();
     },
   );
 });
