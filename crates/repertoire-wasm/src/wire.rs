@@ -487,7 +487,7 @@ pub(crate) fn context(text: &str) -> Result<Context, BindingError> {
 pub struct OriginWire {
     /// Which Tool made it, as its row says: `import` or `propose`.
     pub made_by: String,
-    /// The agents' Proposals that still have their text ([`agent_texts`]).
+    /// The agents' Proposals that still have their text, newest first.
     pub agents: Vec<AgentTextWire>,
 }
 

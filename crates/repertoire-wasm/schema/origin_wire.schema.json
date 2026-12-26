@@ -5,7 +5,7 @@
   "type": "object",
   "properties": {
     "agents": {
-      "description": "The agents' Proposals that still have their text ([`agent_texts`]).",
+      "description": "The agents' Proposals that still have their text, newest first.",
       "type": "array",
       "items": {
         "type": "array",

@@ -5,7 +5,7 @@
  */
 export interface OriginWire {
   /**
-   * The agents' Proposals that still have their text ([`agent_texts`]).
+   * The agents' Proposals that still have their text, newest first.
    */
   agents: [unknown, unknown, unknown, unknown][];
   /**

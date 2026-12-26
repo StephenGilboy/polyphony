@@ -195,8 +195,8 @@ pub fn sketch_expired(last_read: &str, today: &str) -> String {
 /// a site that neither holds must fit D-451's. `context` is a
 /// [`ContextWire`], and its `made_by` says whose checks these are (D-465):
 /// an agent's Proposal names no Audience but `owner`, and a private term in it
-/// is told apart (`private_term`), only when nothing else is wrong. A synthetic config or Proposal is refused in
-/// production.
+/// is told apart (`private_term`), only when nothing else is wrong. A
+/// synthetic config or Proposal is refused in production.
 #[wasm_bindgen]
 pub fn propose(config: &str, proposal: &str, records: &str, used: &str, context: &str) -> String {
     answer(proposals::propose(config, proposal, records, used, context))
