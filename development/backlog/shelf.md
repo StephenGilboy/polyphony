@@ -23,7 +23,7 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 3 | OVT-0004 The connection page (layout A, picked) | round 2 | #516 | D-422, FU-919 | nothing for PRs 1 and 2; a plan fix and its review (D-425, below) for PR 3; OVT-0011 PR 5 is on `main` (#659) | 5302f9dd |
 | 4 | INFRA-0009 Tokens are checked against their specs | round 3 | #521 | D-424 | nothing for PR 1: OPS-0005 PR 5 is on `main` (#537); a green drift run and OPS-0007 PRs 1 to 3 for PR 2 | 5302f9dd |
 | 5 | TON-0006 Public GitHub projects in Tonic | round 3 | #521 | D-423 | nothing | 5302f9dd |
-| 6 | KIT-0001 The Release file, judged by Counterpoint | epic, round 3 | #506 | D-405 to D-408, FU-896 to FU-898 | its own plan and plan review; then nothing | 5302f9dd |
+| 6 | **(coming off in #676, with KIT-0002 to KIT-0006)** KIT-0001 The Release file, judged by Counterpoint | epic, round 3 | #506 | D-405 to D-408, FU-896 to FU-898 | its own plan and plan review; then nothing | 5302f9dd |
 | 7 | OVT-0002 Agent discovery: llms.txt, AI Catalog, MCP Server Card | round 3 | #515 | D-413 | nothing for PRs 1 to 4, but PR 4 waits until PR 3 is live on production and PR 5 until PR 4 is; OVT-0011's /pages routes, on `main` (#659), for PR 6 | 5302f9dd |
 | 8 | ACC-0005 The accessibility page (layout B, picked) | round 3 | #520 | D-427, FU-925 | OVT-0002 PR 1 | 5302f9dd |
 | 9 | REP-0016 Search Lessons by meaning (also writes REP-0017 and REP-0018, which have no plan of their own yet) | round 3 | #526 | D-411, D-412, FU-920 | nothing for PR 1 (FU-894 merged in #529); OPS-0008's limits, and Stephen's spend cap for `repertoire-search`, for PR 2 | 5302f9dd |
@@ -53,7 +53,7 @@ Nothing here starts until Stephen has chosen.
 
 ### Reviewed as an epic, each story still to be planned
 
-#506's review covers the Motif kit's design and the order of its stories, not a plan for any one of them. Each gets its own plan and plan review before a build. They come off the shelf together, in #506's one commit, when KIT-0001's turn comes.
+#506's review covers the Motif kit's design and the order of its stories, not a plan for any one of them. Each gets its own plan and plan review before a build. They are coming off together in #676.
 
 | Story | Waits for |
 | --- | --- |
