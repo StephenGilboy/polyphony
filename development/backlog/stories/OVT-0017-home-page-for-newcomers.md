@@ -43,7 +43,7 @@ security:
 tasks:
   - "PR 1: the Spine's words, the number labels, the chat's line beside the MCP URL, and the title of /"
   - "PR 2: the headline and the doors"
-  - "PR 3: the live check, the runbook and both drafts, before anything is published"
+  - "PR 3: the live check and the runbook, with the draft of `/` and the plain page's frame, before anything is published"
   - "PR 4: both Pages published on staging, then on production, and the results recorded"
 ---
 
@@ -51,7 +51,7 @@ tasks:
 Someone who has never heard of MCP understands within a few seconds whose site this is and what they can do here, and picks a way in: ask in the chat, bring their own AI app, or just read. AI is an invitation. The plain way of reading stays, and is never second-rate (D-455, chosen by Stephen on 2026-12-25).
 
 ## Notes
-- **Chosen by Stephen on 2026-12-25:** three doors, in the voice of the first wording ("C1"), with its headline reworded so that reading is as welcome as asking. The headline is "Look around, or ask me something." The words live in Fugue, so the build doesn't depend on them.
+- **Chosen by Stephen on 2026-12-25:** three doors, in the voice of the first wording ("C1"), with its headline reworded so that reading is as welcome as asking. The headline was "Look around, or ask me something." On 2026-12-26 they changed it to "Look around, or ask AI.", so that nobody thinks a question reaches them. The words live in Fugue, so the build doesn't depend on them.
 - **The Four Principles are his words** and are never reworded.
 - **OVT-0011's production home Page** is this story's: its words changed before the first one was published there.
 - **OVT-0016** takes each page's description from its first paragraph and its title from the Page's title. So the paragraph under the headline can stand alone, in about 155 characters, and the home Page's title stays the site's name.
