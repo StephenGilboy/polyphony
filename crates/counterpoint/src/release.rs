@@ -226,7 +226,7 @@ pub enum ReleaseFieldProblem {
 /// A Motif's own version, or the kit's: `MAJOR.MINOR.PATCH`, three plain
 /// numbers up to 65535, written as a [`ContractVersion`] is. Another type, so
 /// that neither is ever compared with a Contract version.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
 pub struct ReleaseVersion(ContractVersion);
 
 impl fmt::Display for ReleaseVersion {
@@ -235,20 +235,33 @@ impl fmt::Display for ReleaseVersion {
     }
 }
 
-/// A checked Release file. [`Release::read`] is the only way to hold one.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A checked Release file. [`Release::read`] is the only way to hold one: it
+/// can be written as JSON, for whoever shows it, but never read back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Release {
+    /// The SHA-256 of the file's exact bytes: what an approval is of.
     pub(crate) fingerprint: Sha256Digest,
+    /// The version of the Motif kit the file was made with.
     pub(crate) kit: ReleaseVersion,
+    /// The Motif's own version.
     pub(crate) version: ReleaseVersion,
+    /// The Motif's display name: the author's text, on one line.
     pub(crate) name: String,
+    /// The Tool manifest, which also says the Motif's id.
     pub(crate) manifest: ToolManifest,
+    /// The Scopes, exactly those the Tools need, in ascending order.
     pub(crate) scopes: Vec<ReleaseScope>,
+    /// The storage it asks for.
     pub(crate) storage: Vec<ReleaseStorage>,
+    /// Its timers, in ascending order of name.
     pub(crate) timers: Vec<ReleaseTimer>,
+    /// The addresses it may call, always over https, in ascending order.
     pub(crate) addresses: Vec<ReleaseAddress>,
+    /// The sites it may link to, in ascending order.
     pub(crate) links: Vec<ReleaseHost>,
+    /// The npm packages its author says are inside its code.
     pub(crate) packages: Vec<ReleasePackage>,
+    /// Its files: `motif.js` first, then the table files by number.
     pub(crate) files: Vec<ReleaseFile>,
 }
 

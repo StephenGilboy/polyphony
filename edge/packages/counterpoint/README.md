@@ -77,6 +77,12 @@ come from the JSON Schemas: never edit them, run `pnpm run gen`.
   Scopes see a Tool naming it, and `UnknownView` for every miss (D-62);
   `viewDigest(html)` is the SHA-256 a manifest pins. Visibility and Tool
   annotations change no access rule.
+- **Release files** (KIT-0001, D-406): `checkRelease(bytes)` judges the
+  `release.json` of a Motif from another repository and gives the checked
+  `Release` with its fingerprint, or the first broken rule and its place. It
+  takes the file's own bytes; a string is refused (`MalformedInput`). An
+  accepted address is a prefix over https; where its name leads, and what a
+  server makes of the rest of a path, is for whoever makes the call to check.
 - **Panel rules** (CTR-0009): `checkPageBlocks(blocks)` checks a Page's
   Panel Blocks (`PageBlocks`) against Counterpoint's closed list of Panel
   kinds: every kind listed byte for byte, its arguments exactly within its

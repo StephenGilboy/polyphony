@@ -5,6 +5,9 @@
 //! whoever fetches it to check; that the packages are the ones inside the
 //! code stays the author's word.
 
+use schemars::JsonSchema;
+use serde::Serialize;
+
 use super::json::Json;
 use super::reader::Spot;
 use super::{ReleaseRefusal, ReleaseStorage};
@@ -34,9 +37,11 @@ const MAX_TABLE_NAME_CHARS: usize = 64;
 const CODE_PATH: &str = "motif.js";
 
 /// One npm package inside the Motif's code, as its author lists it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct ReleasePackage {
+    /// Its name on npm.
     pub(crate) name: String,
+    /// Its one exact version.
     pub(crate) version: String,
 }
 
@@ -54,10 +59,13 @@ impl ReleasePackage {
 
 /// One file of the release: `motif.js`, or a table file such as
 /// `sql/0001_beds.sql`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct ReleaseFile {
+    /// Its path within the release.
     pub(crate) path: String,
+    /// Its size in bytes.
     pub(crate) bytes: u32,
+    /// The SHA-256 of its bytes.
     pub(crate) sha256: Sha256Digest,
 }
 

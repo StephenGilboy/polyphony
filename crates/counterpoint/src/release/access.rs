@@ -1,6 +1,8 @@
 //! What a Release asks a caller to hold: its Tool manifest, its Scopes with
 //! their effects, and that the two agree.
 
+use schemars::JsonSchema;
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::ReleaseRefusal;
@@ -48,11 +50,15 @@ const HINTS: &[&str] = &[
 ];
 
 /// One Scope a Release lists, in its author's words.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct ReleaseScope {
+    /// The Scope.
     pub(crate) scope: Scope,
+    /// Whether it lets its holder change something, as the author says.
     pub(crate) effect: Effect,
+    /// Its short title: the author's text, on one line.
     pub(crate) title: String,
+    /// What it allows: the author's text, on one line.
     pub(crate) says: String,
 }
 

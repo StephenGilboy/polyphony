@@ -4,6 +4,9 @@
 //! An address is never normalised. One that passes has a single reading, so
 //! the text the Owner approves is the prefix that is enforced.
 
+use schemars::JsonSchema;
+use serde::Serialize;
+
 use super::ReleaseRefusal;
 use super::json::Json;
 use super::reader::Spot;
@@ -55,7 +58,8 @@ const PRIVATE_ENDINGS: &[&str] = &[
 ];
 
 /// Storage a Motif may ask for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum ReleaseStorage {
     /// A database of its own.
@@ -63,9 +67,11 @@ pub enum ReleaseStorage {
 }
 
 /// One timer: a name, and how often it runs.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct ReleaseTimer {
+    /// Its name, in a Motif id's characters and length.
     pub(crate) name: String,
+    /// The hours between two runs, 1 to 168.
     pub(crate) every_hours: u8,
 }
 
@@ -82,7 +88,7 @@ impl ReleaseTimer {
 }
 
 /// A site's host: a public name, in lower-case ASCII.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
 pub struct ReleaseHost(String);
 
 impl ReleaseHost {
@@ -94,7 +100,7 @@ impl ReleaseHost {
 
 /// An address a Motif may call: `<host>/` or `<host>/<path>/`, always over
 /// https. It covers everything that starts with it.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
 pub struct ReleaseAddress(String);
 
 impl ReleaseAddress {

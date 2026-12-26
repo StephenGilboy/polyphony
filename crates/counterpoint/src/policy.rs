@@ -20,6 +20,9 @@ use table::{OWNER_AGENT_SCOPES, PUBLISHING_SCOPES};
 
 use std::fmt;
 
+use schemars::JsonSchema;
+use serde::Serialize;
+
 use crate::calls::CADENCE;
 use crate::error::CounterpointError;
 use crate::ids::{MotifId, Subject, SubjectId};
@@ -35,7 +38,8 @@ pub enum Reach {
 }
 
 /// What a Scope lets its holder do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum Effect {
     /// Read only.
     Read,

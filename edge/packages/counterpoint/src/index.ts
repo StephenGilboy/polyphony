@@ -46,6 +46,7 @@ import type { RetentionRecord } from "./generated/retention_record.ts";
 import type { ProbeAnswer } from "./generated/motif_health_probe_answer.ts";
 import type { Registry, Transition } from "./generated/motif_health_registry.ts";
 import type { MotifStatus } from "./generated/motif_health_status.ts";
+import type { Release } from "./generated/release.ts";
 import type { ScopeClaims } from "./generated/scope_claims.ts";
 import type { ScopeRequest } from "./generated/scope_request.ts";
 import type { ScopeSet } from "./generated/scope_set.ts";
@@ -66,6 +67,7 @@ export type { ScopeRequest } from "./generated/scope_request.ts";
 export type { ScopeClaims } from "./generated/scope_claims.ts";
 export type { Scope, ScopeSet } from "./generated/scope_set.ts";
 export type { ToolAnnotations, ToolManifest, ToolSpec, ToolUi, ViewSpec } from "./generated/tool_manifest.ts";
+export type { Release } from "./generated/release.ts";
 export type { UiResource } from "./generated/ui_resource.ts";
 export type { ToolName } from "./generated/tool_name.ts";
 export type { AnyToolResult };
@@ -144,6 +146,9 @@ export const MAX_INPUT_REQUIRED_BYTES: number = rt.limits.max_input_required_byt
 /** The most bytes of a retried call's inputResponses as JSON (CTR-0010), and of one response or a request's _meta handed to checkAnswers or formElicitationDeclared. */
 export const MAX_RETRY_BYTES: number = rt.limits.max_retry_bytes;
 
+/** The longest Release file checkRelease reads, in bytes (KIT-0001). */
+export const MAX_RELEASE_BYTES: number = rt.limits.max_release_bytes;
+
 const encoder = new TextEncoder();
 
 function ok<T>(value: T): Result<T> {
@@ -213,6 +218,23 @@ export function visibleTools(manifests: readonly string[], scopes: string): Resu
   const problem = firstProblem(...copy.map((m) => rt.check(m, "manifest")), rt.check(scopes));
   if (problem) return fail(problem);
   return rt.call(() => raw.visible_tools(copy as string[], scopes));
+}
+
+// ------------------------------------------------------ Release files
+
+/**
+ * Checks a Release file, what a Motif from another repository asks for
+ * (D-406), and answers the checked Release with its fingerprint, the SHA-256
+ * of these exact bytes, or the first rule it breaks and where. Pass the
+ * file's bytes as they were fetched, never text: decoding may drop a byte
+ * order mark or replace a broken character, and then another file would be
+ * judged. The words in it are its author's: escape them where they are shown.
+ */
+export function checkRelease(bytes: Uint8Array): Result<Release> {
+  const problem = rt.checkRelease(bytes);
+  if (problem) return fail(problem);
+  const copy = new Uint8Array(bytes);
+  return rt.call(() => raw.check_release(copy));
 }
 
 // --------------------------------------------------------- call rules
