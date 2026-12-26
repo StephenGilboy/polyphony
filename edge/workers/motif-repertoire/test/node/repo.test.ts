@@ -44,6 +44,11 @@ describe("the migrations", () => {
     const sql = readFileSync(join(worker, "migrations", "0002_curation.sql"));
     expect(createHash("sha256").update(sql).digest("hex")).toBe(MIGRATION_0002_SHA256);
   });
+
+  it("the third, on who made a Proposal (REP-0004), is pinned too: a later story adds 0004, never edits this one", () => {
+    const sql = readFileSync(join(worker, "migrations", "0003_handed_in.sql"));
+    expect(createHash("sha256").update(sql).digest("hex")).toBe(MIGRATION_0003_SHA256);
+  });
 });
 
 describe("the environments conventions and the deploy guard", () => {
@@ -96,4 +101,5 @@ describe("security: the Viewer is worked out only in Rust (plan drift 4, FU-789)
 });
 
 const MIGRATION_0001_SHA256 = "d73821491fb905eefee97cd8650a836a843ca4c49aefdb352873a682e7e4b418";
+const MIGRATION_0003_SHA256 = "3c61fc644b34a596d8a380bf0dee8c5eb2d4e95ccc3a5b0b5c011cec4ea7fa7f";
 const MIGRATION_0002_SHA256 = "244eaa2e494873c767dc6b6a981f0fb1af93f69ab6742cc89e1d8c25e52b51c9";
