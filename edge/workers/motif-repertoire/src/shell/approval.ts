@@ -44,14 +44,15 @@ import {
   siteUnconfirmed,
   storedRefs,
   tickedSites,
+  waitsForThePage,
 } from "../domain/approval.ts";
 import { LESSON_CHANGED, NOT_OPEN, NO_LESSON, STORED_ROW, audienceAnswer, curationFailure } from "../domain/curation.ts";
 import { FORM_OPEN_MINUTES } from "../domain/limits.ts";
 import { TOOL_APPROVE, TOOL_AUDIENCE_SET } from "../domain/manifest.ts";
 import { INTERNAL, type ToolOutcome, failure, outcome } from "../domain/tools.ts";
-import { IMPORTED, contextFor, labelsInUse, linkedRecords, randomHandle } from "./curation-context.ts";
+import { IMPORT, contextFor, labelsInUse, linkedRecords, randomHandle } from "./curation-context.ts";
 import type { ToolContext } from "./reading.ts";
-import type { Audiences } from "./storage.ts";
+import type { Audiences, OpenProposal } from "./storage.ts";
 
 /** Whether the request's _meta declares form elicitation (Counterpoint's rule); no _meta, or one that isn't JSON, does not. */
 function formsShown(ctx: ToolContext): boolean {
@@ -69,15 +70,16 @@ function formsShown(ctx: ToolContext): boolean {
 /**
  * Answers `form` as an input-required result under `key`, once
  * Counterpoint's checkInputRequired passes it, and opens its Approval
- * request. Nothing is stored for a form that fails the check.
+ * request. Nothing is stored for a form that fails the check, nor when one of
+ * the `proposals` it shows is no longer open: then no form is shown.
  */
-async function ask(ctx: ToolContext, tool: string, key: string, form: FormRequest, refs: RequestRefs): Promise<ToolOutcome> {
+async function ask(ctx: ToolContext, tool: string, key: string, form: FormRequest, refs: RequestRefs, proposals: readonly string[]): Promise<ToolOutcome> {
   const handle = randomHandle();
   const result = inputRequired(key, form, handle);
   const checked = checkInputRequired(JSON.stringify(result));
   if (!checked.ok) return formRefused(checked.error);
-  await ctx.store.openApprovalRequest(handle, ctx.who, tool, JSON.stringify(refs), ctx.now + FORM_OPEN_MINUTES * 60, ctx.now, EXPIRED_SWEEP);
-  return outcome(result, "input_required");
+  const opened = await ctx.store.openApprovalRequest(handle, ctx.who, tool, JSON.stringify(refs), proposals, ctx.now + FORM_OPEN_MINUTES * 60, ctx.now, EXPIRED_SWEEP);
+  return opened ? outcome(result, "input_required") : outcome(NOT_OPEN, "changed");
 }
 
 type Claimed = { readonly ok: true; readonly refs: RequestRefs; readonly response: ElicitResponse | undefined } | { readonly ok: false; readonly out: ToolOutcome };
@@ -151,16 +153,21 @@ function useKnownLabel(reference: string, known: string): SkippedItem {
  * The Approval form for open Proposals `references`, each read as stored
  * with the Lessons it links to. One whose Source label is another spelling
  * of a known one could never be published, so it is answered as skipped,
- * with the known label, and no form is made.
+ * with the known label, and no form is made. One an agent handed in is
+ * answered first of all, whatever the client: it waits for the page (D-465).
  */
 async function askApproval(ctx: ToolContext, references: readonly string[], audiences: Audiences): Promise<ToolOutcome> {
+  const open = new Map<string, OpenProposal | undefined>();
+  for (const reference of references) open.set(reference, await ctx.store.openProposal(reference));
+  const waiting = references.filter((reference) => (open.get(reference)?.madeBy ?? IMPORT) !== IMPORT);
+  if (waiting.length > 0) return waitsForThePage(waiting);
   if (!formsShown(ctx)) return NO_FORMS;
   const labels = await labelsInUse(ctx, audiences);
   const stored: string[] = [];
   const respelled: SkippedItem[] = [];
   const records = new Set<string>();
   for (const reference of references) {
-    const s = await ctx.store.openProposal(reference);
+    const s = open.get(reference)?.stored;
     if (s === undefined) return outcome(NOT_OPEN, "not_open");
     const linked = await linkedRecords(ctx, s, audiences);
     if (!linked.ok) return linked.out;
@@ -171,10 +178,10 @@ async function askApproval(ctx: ToolContext, references: readonly string[], audi
     for (const r of linked.records) records.add(r);
   }
   if (respelled.length > 0) return approvedAnswer([], respelled);
-  const form = approvalForm(ctx.config, stored, [...records], await ctx.store.inUse(audiences), await ctx.store.inPublic(), IMPORTED, ctx.environment);
+  const form = approvalForm(ctx.config, stored, [...records], await ctx.store.inUse(audiences), await ctx.store.inPublic(), { made_by: IMPORT, agents: await ctx.store.agentsTexts() }, ctx.environment);
   if (!form.ok) return failure(form.error);
   const request = formRequest(form.value);
-  return ask(ctx, TOOL_APPROVE, APPROVE_KEY, request, { kind: "approve", items: form.value.items, form: request });
+  return ask(ctx, TOOL_APPROVE, APPROVE_KEY, request, { kind: "approve", items: form.value.items, form: request }, references);
 }
 
 /**
@@ -192,13 +199,15 @@ async function approveOne(ctx: ToolContext, item: FormItem, values: Readonly<Rec
   const audience = values[item.audience];
   if (typeof audience !== "string") return "not_ticked";
   const ticked = (box: string | null | undefined): boolean => typeof box === "string" && values[box] === true;
-  const stored = await ctx.store.openProposal(item.reference);
-  if (stored === undefined) return "changed";
+  const open = await ctx.store.openProposal(item.reference);
+  if (open === undefined) return "changed";
+  const { stored, madeBy } = open;
+  if (madeBy !== IMPORT) return "handed_in_by_agent";
   const linked = await linkedRecords(ctx, stored, audiences);
   if (!linked.ok) return linked.out;
   const labels = await labelsInUse(ctx, audiences);
-  // Only the stored bytes' hash is read, which no Theme's or site's becoming known changes, so none are passed.
-  const again = approvalForm(ctx.config, [stored], linked.records, { themes: [], labels: labels.used, sites: [] }, { themes: [], labels: labels.public, sites: [] }, IMPORTED, ctx.environment);
+  // Only the stored bytes' hash is read, which no Theme's or site's becoming known changes, nor an agent's text, so none are passed.
+  const again = approvalForm(ctx.config, [stored], linked.records, { themes: [], labels: labels.used, sites: [] }, { themes: [], labels: labels.public, sites: [] }, { made_by: madeBy, agents: [] }, ctx.environment);
   if (!again.ok || again.value.items[0]?.stored_sha256 !== item.stored_sha256) return "changed";
   const approved = approval(ctx.config, stored, audience, linked.records, labels, ctx.environment);
   if (!approved.ok) return failure(approved.error);
@@ -209,7 +218,7 @@ async function approveOne(ctx: ToolContext, item: FormItem, values: Readonly<Rec
   const confirmed = tickedSites(item.sites, values);
   if (approved.value.security_change && !security) return "security_unconfirmed";
   if (source.check === "confirm" && !sourceTicked) return "source_unconfirmed";
-  const lesson = publish(ctx.config, stored, audience, { hash: approved.value.hash, security, source: sourceTicked, sites: confirmed }, linked.records, labels, contextFor(ctx));
+  const lesson = publish(ctx.config, stored, audience, { hash: approved.value.hash, security, source: sourceTicked, sites: confirmed }, linked.records, labels, contextFor(ctx, madeBy));
   if (!lesson.ok) return publishRefused(lesson.error);
   const row = indexRow(lesson.value.stored_record, ctx.environment);
   if (!row.ok) return failure(row.error);
@@ -265,5 +274,5 @@ async function askWiden(ctx: ToolContext, id: string, audience: string, read: st
   const f = change.value.form;
   const request = formRequest(f);
   const refs: RequestRefs = { kind: "widen", lesson: id, audience, record_sha256: f.record_sha256, hash: f.hash, names_source: f.names_source, ...(f.sites === undefined ? {} : { sites: f.sites }), form: request };
-  return ask(ctx, TOOL_AUDIENCE_SET, WIDEN_KEY, request, refs);
+  return ask(ctx, TOOL_AUDIENCE_SET, WIDEN_KEY, request, refs, []);
 }

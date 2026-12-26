@@ -92,6 +92,12 @@
       "ref": "D-389"
     },
     {
+      "kind": "var",
+      "subject": "motif-repertoire REPERTOIRE_PROPOSE: committed literals differ",
+      "why": "The Owner's agents hand Lessons in on staging first; production opens with REP-0004's last PR, which removes this entry.",
+      "ref": "D-465"
+    },
+    {
       "kind": "pair",
       "subject": "claims verifiers: staging cadence, motif-echo, motif-fugue, motif-repertoire, motif-tonic; production cadence, motif-fugue, motif-repertoire, motif-tonic",
       "why": "Echo verifies Cadence's claims on staging only; a verifier not deployed gets no key half.",

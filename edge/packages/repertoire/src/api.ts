@@ -344,7 +344,7 @@ export function myProposal(config: string, stored: string, used: InUseWire, envi
 }
 
 /** One agent's Proposal as an import is compared with it: reference, title, What we learned and Applies when, as stored. */
-export type AgentText = OriginWire["agents"][number];
+export type AgentText = [reference: string, title: string, whatWeLearned: string, appliesWhen: string];
 
 /**
  * Which agents' Proposals each of an import's stored `proposals` is close to

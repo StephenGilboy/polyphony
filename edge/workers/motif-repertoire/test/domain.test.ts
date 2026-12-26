@@ -109,9 +109,9 @@ describe("arguments", () => {
     expect(parseArgs(TOOL_SEARCH, JSON.stringify({ words: "x", [key]: "owner" }), caps).ok).toBe(false);
   });
 
-  it("proposals takes nothing, or a reference to start after", () => {
-    expect(parseArgs(TOOL_PROPOSALS, "{}", caps)).toEqual({ ok: true, value: { tool: TOOL_PROPOSALS, after: null } });
-    expect(parseArgs(TOOL_PROPOSALS, '{"after":"P-0000000001"}', caps)).toEqual({ ok: true, value: { tool: TOOL_PROPOSALS, after: "P-0000000001" } });
+  it("proposals takes nothing, a reference to start after, or a first day", () => {
+    expect(parseArgs(TOOL_PROPOSALS, "{}", caps)).toEqual({ ok: true, value: { tool: TOOL_PROPOSALS, after: null, firstDay: null } });
+    expect(parseArgs(TOOL_PROPOSALS, '{"after":"P-0000000001"}', caps)).toEqual({ ok: true, value: { tool: TOOL_PROPOSALS, after: "P-0000000001", firstDay: null } });
     for (const bad of ['{"after":1}', '{"after":null}', `{"after":"${"x".repeat(33)}"}`, '{"x":1}']) expect(parseArgs(TOOL_PROPOSALS, bad, caps).ok, bad).toBe(false);
   });
 

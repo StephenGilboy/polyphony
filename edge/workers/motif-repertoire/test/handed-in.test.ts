@@ -6,6 +6,7 @@
 import { indexRow } from "@polyphony/repertoire";
 import { beforeEach, describe, expect, it } from "vitest";
 import { AGENTS_TEXT, FIXES, HOW_TO_READ } from "../src/domain/refusals.ts";
+import { CLOSE_TO_AGENTS } from "../src/domain/curation.ts";
 import type { Args } from "../src/domain/args.ts";
 import { NO_INPUT } from "../src/domain/input.ts";
 import { TOOL_APPROVE, TOOL_DECLINE, TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS, TOOL_WITHDRAW } from "../src/domain/manifest.ts";
@@ -279,6 +280,7 @@ describe("security: an agent's text can't be imported instead (D-465)", () => {
     const r = await importing({ title: "Baseline this gate first", learned: LEARNED.replace("slow", "costly"), audience: "public" });
     const reference = r.imported[0]?.reference ?? "";
     expect(r.close_to_agents).toEqual([{ reference, close_to: [theirs] }]);
+    expect(r.note).toBe(CLOSE_TO_AGENTS);
     const { message } = await ask(reference);
     expect(message.split("\n")[0]).toMatch(/^Close to an agent's\. Audience: Public\. /);
     expect(message).toContain(theirs);

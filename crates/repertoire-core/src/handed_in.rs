@@ -85,9 +85,16 @@ pub struct Origin<'a> {
     pub agents: &'a [AgentText],
 }
 
+/// The telling words of `parts`, folded.
+fn folded_words(parts: [&str; 3]) -> BTreeSet<String> {
+    let [title, learned, applies] = parts.map(fold);
+    telling_words([&title, &learned, &applies])
+}
+
 /// For each of `texts`, up to [`MAX_CLOSE_AGENT_PROPOSALS`] of `agents` that
 /// it is close to, in the order given: those a published Lesson with the same
-/// words would be called a likely duplicate of.
+/// words would be called a likely duplicate of. Both sides are folded first,
+/// as in [`compare_key`], so look-alike letters hide nothing.
 pub fn close_to_agents(texts: &[&ApprovedText], agents: &[AgentText]) -> Vec<Vec<ProposalRef>> {
     let agents: Vec<(ProposalRef, BTreeSet<String>)> = agents
         .iter()
@@ -97,13 +104,13 @@ pub fn close_to_agents(texts: &[&ApprovedText], agents: &[AgentText]) -> Vec<Vec
                 a.what_we_learned.as_str(),
                 a.applies_when.as_str(),
             ];
-            (a.reference, telling_words(parts))
+            (a.reference, folded_words(parts))
         })
         .collect();
     texts
         .iter()
         .map(|t| {
-            let words = telling_words(t.compared());
+            let words = folded_words(t.compared());
             agents
                 .iter()
                 .filter(|(_, theirs)| shares_enough(&words, theirs))

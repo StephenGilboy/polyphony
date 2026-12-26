@@ -77,19 +77,33 @@ export function audienceAnswer(id: string, audience: string, changed: boolean): 
 /** A Proposal of an import that was already open: its place in the call (from 1) and the reference it is open under. */
 export type AlreadyOpen = { readonly proposal: number; readonly reference: string };
 
+/** A Proposal an import stored, and up to three agents' Proposals it is close to. */
+export type CloseToAgents = { readonly reference: string; readonly close_to: readonly string[] };
+
+/** Said beside close_to_agents, since import's description has no room for it. */
+export const CLOSE_TO_AGENTS = "Each Proposal in close_to_agents is close to ones an agent handed in, named in close_to. Tell the Owner to read all of it in repertoire.proposal before approving it.";
+
 /**
  * repertoire.import: the core's summary of each Proposal stored, and, when
  * there are any, the ones already open, which were not stored again
- * (FU-881). A repeated import answers an empty `imported`.
+ * (FU-881). A repeated import answers an empty `imported`. Those stored that
+ * are close to an agent's Proposal are named with it (D-465).
  */
-export function importAnswer(summaries: readonly unknown[], open: readonly AlreadyOpen[], records: number): ToolOutcome {
-  const answer = open.length === 0 ? { imported: summaries } : { imported: summaries, already_open: open };
+export function importAnswer(summaries: readonly unknown[], open: readonly AlreadyOpen[], close: readonly CloseToAgents[], records: number): ToolOutcome {
+  const answer = { imported: summaries, ...(open.length === 0 ? {} : { already_open: open }), ...(close.length === 0 ? {} : { close_to_agents: close, note: CLOSE_TO_AGENTS }) };
   return outcome(okAnswer(answer), null, { items: summaries.length + open.length, hits: records, appended: summaries.length, synced: 0 });
+}
+
+/** Whose a listed Proposal is, as repertoire.proposals says it. */
+export const FROM = Object.freeze({ owner: "your own import", agents: "your agents" });
+
+/** repertoire.proposals with nothing to list: nothing open at all, or nothing from `firstDay` on. */
+export function nothingOpen(firstDay: string | null): ToolOutcome {
+  return outcome(okAnswer(firstDay === null ? NOTHING_TO_REVIEW : { open: [], note: "Nothing open from that day on." }), null);
 }
 
 /** repertoire.proposals: a page of the core's summaries, and where the next page starts after (when there is one). */
 export function proposalsAnswer(summaries: readonly unknown[], next: string | null, records: number): ToolOutcome {
-  if (summaries.length === 0) return outcome(okAnswer(NOTHING_TO_REVIEW), null);
   const page = next === null ? { open: summaries } : { open: summaries, next };
   return outcome(okAnswer(page), null, { items: summaries.length, hits: records, appended: 0, synced: 0 });
 }
