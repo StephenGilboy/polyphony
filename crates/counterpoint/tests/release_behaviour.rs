@@ -375,6 +375,20 @@ mod acceptance {
     }
 
     #[test]
+    fn given_a_null_mark_and_a_bad_scope_when_read_then_the_manifest_answers_first() {
+        let mut file = garden();
+        file["manifest"]["tools"][0]["annotations"]["readOnlyHint"] = json!(null);
+        file["scopes"][0]["title"] = json!("");
+        assert_eq!(
+            refused(&file.to_string()),
+            at(
+                "$.manifest.tools[0].annotations.readOnlyHint",
+                ReleaseRefusal::NoReadOnlyMark
+            )
+        );
+    }
+
+    #[test]
     fn given_a_misspelt_field_when_read_then_the_typo_is_named_before_what_it_leaves_missing() {
         let text = garden()
             .to_string()
