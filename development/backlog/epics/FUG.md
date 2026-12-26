@@ -48,6 +48,8 @@ The Worker stories share `edge/workers/motif-fugue`, so they run one after anoth
 | FUG-0012 | Cadence's PublicChat methods for Fugue's click-only writes (page reads moved to CAD-0011) | top | FUG-0005, OVT-0003, CTR-0005 |
 | FUG-0010 | Overture's reading pages, feeds and robots.txt | top | FUG-0012, OVT-0007 |
 | FUG-0014 | Pages: Owner-written Pages with Slots and Panel Blocks, and `fugue.page` (D-383) | top | FUG-0004, CTR-0009 |
+| FUG-0018 | The blog asks the Owner before anything changes in public (D-462) | top | FUG-0014, CTR-0010, CAD-0012, KIT-0002 |
+| FUG-0019 | A link that opens one draft for the Owner to read (D-463) | top | FUG-0018, CAD-0011, OVT-0011 |
 | FUG-0011 | Fugue behind Cadence on staging, deployed by the pipeline, with live checks | top | FUG-0004, FUG-0005, CAD-0003, OPS-0003, FER-0007, OVT-0009 |
 
 Production follows CAD-0005. Before it, Stephen (HUMAN): completes the content source's bootstrap handover (D-112, like D-48's), and writes and approves the first real Posts.
