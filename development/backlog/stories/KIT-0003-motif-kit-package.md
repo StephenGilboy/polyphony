@@ -59,7 +59,6 @@ Tests import the stand-in from `@polyphony/motif-kit/testing`.
 - The sample is a made-up Motif, `garden`. No real private Motif is named or described anywhere in this repository.
 - The stand-in decides nothing itself. Listing, Scopes and claims are Counterpoint's functions, the ones Cadence calls.
 - The 2026-12-22 trial packed a rough kit of about 340 KB that installed with plain npm. Starting points, not code to copy: the storage wrapper and the address check on branch `claude/project-thread-ug8ml9`.
-- The fetch that enforces an address also refuses a path with an encoded slash, backslash or dot segment (`/v1/..%2fadmin`), since some servers decode it (KIT-0001's plan review).
 - The packed kit's own dependencies are exact versions from the npm registry. A dependency from a web address below it would be refused by npm 12 (D-405).
 - Every gate step after `fetch` has no network. The kit's registry packages are fetched there, and the proof installs from that cache offline.
 - The proof runs in the gate only when the kit, or a package inside it, changes.
