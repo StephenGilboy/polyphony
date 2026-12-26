@@ -3,10 +3,12 @@
 // roles of a work history were gone, and the model couldn't tell how many.
 // So a JSON answer is shortened by its shape instead. Every item of a list
 // stays, small values whole, and what is long shares the room evenly. A
-// list inside an item loses its last entries whole. Whatever was left out is
-// marked, and the result is never longer than a plain cut's. The rules go by
-// shape alone, but for one name: an object's `sources` stay whole, or the
-// object goes, so a claim is never shown without saying where it is from (D-50).
+// list inside an item keeps its first entries, and the start of the next.
+// Whatever was left out is marked, and the result is never longer than a
+// plain cut's. The rules go by shape, but for two things. An object's
+// `sources` stay whole, or the object goes, so a claim is never shown
+// without saying where it is from (D-50). And Repertoire answers its Lessons
+// twice, as data and as text: only the text's opening stays (see oneCopy).
 import { codePoints } from "./limits.ts";
 
 /** Marks text cut to its limit, so the model knows it saw only part. */
@@ -17,12 +19,33 @@ export const LEFT_OUT = "[cut]";
 export const ITEM_MIN = 300;
 /** The one field that is never shortened: what an item rests on. */
 const SOURCES = "sources";
-/** Values nested deeper than this are left out, so a hostile answer can't make the work grow with its depth. */
-const MAX_DEPTH = 12;
+/** The fewest characters worth showing of a text that is cut. */
+const START_MIN = 20;
+/** The longest last word taken off a cut text. A longer run is taken for writing without spaces, unless it is a link. */
+const WORD_MAX = 60;
 
 type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
 
-const size = (v: Json): number => codePoints(JSON.stringify(v));
+/** Each list's and object's size, measured once, so a deeply nested answer costs no more than a flat one. */
+const measured = new WeakMap<object, number>();
+
+/** The length of `v` as JSON, in code points. */
+function size(v: Json): number {
+  if (v === null || typeof v !== "object") return codePoints(JSON.stringify(v));
+  const known = measured.get(v);
+  if (known !== undefined) return known;
+  let n = 2;
+  if (Array.isArray(v)) {
+    for (const e of v as readonly Json[]) n += size(e);
+    n += Math.max(0, v.length - 1);
+  } else {
+    const entries = Object.entries(v as { readonly [key: string]: Json });
+    for (const [k, e] of entries) n += size(k) + 1 + size(e);
+    n += Math.max(0, entries.length - 1);
+  }
+  measured.set(v, n);
+  return n;
+}
 const LEFT_OUT_SIZE = size(LEFT_OUT);
 
 /** Splits `room` over values of these `sizes`: small ones get all they need, and the others share the rest evenly. */
@@ -40,21 +63,39 @@ function share(sizes: readonly number[], room: number): number[] {
   return out;
 }
 
-/** The start of `s` that fits `room` as JSON, marked. One long ASCII word (a link, an id) is left out whole: part of one would be a wrong one. */
+/** The start of `s` that fits `room` as JSON, marked. It ends between words, and a text that is one long word (a link, an id) is left out whole: part of a link would be another link. */
 function fitString(s: string, room: number): string {
   if (/^[\x21-\x7e]+$/.test(s)) return LEFT_OUT;
   let left = room - size(CUT);
   let kept = "";
+  let next = "";
+  /** Where the last word kept starts. */
+  let word = 0;
   for (const c of s) {
     left -= size(c) - 2;
-    if (left < 0) break;
+    if (left < 0) {
+      next = c;
+      break;
+    }
     kept += c;
+    if (/\s/.test(c)) word = kept.length;
   }
-  return kept === "" ? LEFT_OUT : kept + CUT;
+  const last = kept.slice(word);
+  if (/\S/.test(next) && (last.length <= WORD_MAX || last.includes("://"))) kept = kept.slice(0, word);
+  kept = kept.trimEnd();
+  return codePoints(kept) < START_MIN ? LEFT_OUT : kept + CUT;
+}
+
+/** Whether a shortened value still says something: the start of a text, or a list's first entries. Its Sources alone don't count. */
+function says(v: Json): boolean {
+  if (typeof v === "string") return v.endsWith(CUT);
+  if (v === null || typeof v !== "object") return false;
+  if (Array.isArray(v)) return v.some((e: Json) => e !== LEFT_OUT);
+  return Object.entries(v).some(([k, e]) => k !== SOURCES && says(e as Json));
 }
 
 /** A list whose items all matter: each stays, sharing the room, unless that would leave them less than ITEM_MIN each. */
-function fitItems(items: readonly Json[], room: number, depth: number): Json {
+function fitItems(items: readonly Json[], room: number): Json {
   const sizes = items.map(size);
   // How many of the first items fit when each gets what it needs, or ITEM_MIN; every one takes a comma or bracket too.
   const ends = LEFT_OUT_SIZE + 2;
@@ -69,16 +110,23 @@ function fitItems(items: readonly Json[], room: number, depth: number): Json {
   }
   const all = n === items.length;
   const kept = all ? n : withMark;
-  if (kept === 0) return fitDetails(items, room, depth);
+  if (kept === 0) {
+    // Room for less than one: what fits of the first, however little.
+    const first = items[0];
+    const forFirst = room - 2 - (items.length > 1 ? LEFT_OUT_SIZE + 1 : 0);
+    if (first === undefined || forFirst < LEFT_OUT_SIZE) return LEFT_OUT;
+    const start = fit(first, forFirst, true);
+    return start === LEFT_OUT ? LEFT_OUT : items.length > 1 ? [start, LEFT_OUT] : [start];
+  }
   const itemRoom = room - (kept + 1) - (all ? 0 : LEFT_OUT_SIZE + 1);
   const given = share(sizes.slice(0, kept), itemRoom);
-  const out = items.slice(0, kept).map((v, i) => fit(v, given[i] ?? 0, true, depth + 1));
+  const out = items.slice(0, kept).map((v, i) => fit(v, given[i] ?? 0, true));
   // Entries leave whole, so an item seldom fills its share. What is left over goes to the first items first: Motifs list the newest or the best match first.
   let spare = itemRoom - out.reduce((sum: number, v) => sum + size(v), 0);
   items.slice(0, kept).forEach((v, i) => {
     const before = size(out[i] ?? null);
     if (before === sizes[i]) return;
-    const fuller = fit(v, before + spare, true, depth + 1);
+    const fuller = fit(v, before + spare, true);
     const after = size(fuller);
     if (after <= before) return;
     out[i] = fuller;
@@ -87,29 +135,29 @@ function fitItems(items: readonly Json[], room: number, depth: number): Json {
   return all ? out : [...out, LEFT_OUT];
 }
 
-/** A list inside an item: its first entries whole, as many as fit; when not even one does, the start of the first. */
-function fitDetails(entries: readonly Json[], room: number, depth: number): Json {
+/** A list inside an item: its first entries whole, as many as fit, then the start of the next one when there is room for some of it. */
+function fitDetails(entries: readonly Json[], room: number): Json {
   const out: Json[] = [];
+  // The brackets, and the mark for what comes after.
   let left = room - 2 - LEFT_OUT_SIZE;
   for (const e of entries) {
+    // One more for its comma.
     const need = size(e) + 1;
-    if (need > left) break;
-    left -= need;
-    out.push(e);
+    if (need <= left) {
+      left -= need;
+      out.push(e);
+      continue;
+    }
+    const start = left - 1 >= LEFT_OUT_SIZE ? fit(e, left - 1, true) : LEFT_OUT;
+    if (says(start)) out.push(start);
+    break;
   }
-  if (out.length === 0) {
-    const first = entries[0];
-    // The comma, then room for more than the mark alone.
-    if (first === undefined || left - 1 <= LEFT_OUT_SIZE) return LEFT_OUT;
-    const start = fit(first, left - 1, true, depth + 1);
-    if (start === LEFT_OUT) return LEFT_OUT;
-    out.push(start);
-    if (entries.length === 1) return out;
-  }
-  return [...out, LEFT_OUT];
+  if (out.length === 0) return LEFT_OUT;
+  // The last entry, if shortened, holds its own mark.
+  return out.length === entries.length ? out : [...out, LEFT_OUT];
 }
 
-function fitObject(o: { readonly [key: string]: Json }, room: number, inItem: boolean, depth: number): Json {
+function fitObject(o: { readonly [key: string]: Json }, room: number, inItem: boolean): Json {
   const entries = Object.entries(o);
   // Each entry: its key, a colon, and a comma or bracket.
   const frame = 1 + entries.reduce((n, [k]) => n + size(k) + 2, 0);
@@ -119,16 +167,32 @@ function fitObject(o: { readonly [key: string]: Json }, room: number, inItem: bo
   const given = entries.map(([k], i) => (k === SOURCES ? (sizes[i] ?? 0) : (shared[i] ?? 0)));
   if (frame + sources > room) return LEFT_OUT;
   if (given.some((g, i) => g < (sizes[i] ?? 0) && g < LEFT_OUT_SIZE)) return LEFT_OUT;
-  return Object.fromEntries(entries.map(([k, v], i) => [k, fit(v, given[i] ?? 0, inItem, depth + 1)]));
+  return Object.fromEntries(entries.map(([k, v], i) => [k, fit(v, given[i] ?? 0, inItem)]));
 }
 
 /** `v`, no longer than `room` as JSON (`room` holds LEFT_OUT at least, or all of `v`). `inItem` is whether a list's item holds it. */
-function fit(v: Json, room: number, inItem: boolean, depth: number): Json {
+function fit(v: Json, room: number, inItem: boolean): Json {
   if (size(v) <= room) return v;
   if (typeof v === "string") return fitString(v, room);
-  if (v === null || typeof v !== "object" || depth >= MAX_DEPTH) return LEFT_OUT;
-  if (Array.isArray(v)) return inItem ? fitDetails(v, room, depth) : fitItems(v, room, depth);
-  return fitObject(v as { readonly [key: string]: Json }, room, inItem, depth);
+  if (v === null || typeof v !== "object") return LEFT_OUT;
+  if (Array.isArray(v)) return inItem ? fitDetails(v, room) : fitItems(v, room);
+  return fitObject(v as { readonly [key: string]: Json }, room, inItem);
+}
+
+/**
+ * Repertoire's answers hold the same Lessons twice: as data (`found`, or
+ * `view` for one) and rendered as `text`, which opens with the lines that say
+ * they aren't instructions and under what licence. When both don't fit, the
+ * data and that opening stay. The rest of `text` goes without a mark: all it
+ * says is in the data.
+ */
+function oneCopy(v: Json): Json {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return v;
+  const o = v as { readonly [key: string]: Json };
+  const data = o["found"] ?? o["view"];
+  const text = o["text"];
+  if (data === undefined || data === null || typeof data !== "object" || typeof text !== "string") return v;
+  return { ...o, text: text.split("\n\n", 1)[0] ?? "" };
 }
 
 /** `text` as JSON shortened by its shape to `max` code points, or null when it isn't a JSON list or object, or nothing of it fits. */
@@ -136,9 +200,9 @@ function shortenJson(text: string, max: number): string | null {
   try {
     const compact = JSON.stringify(JSON.parse(text)).normalize("NFC");
     if (codePoints(compact) <= max) return compact;
-    const v = JSON.parse(compact) as Json;
+    const v = oneCopy(JSON.parse(compact) as Json);
     if (v === null || typeof v !== "object") return null;
-    const fitted = fit(v, max, false, 0);
+    const fitted = fit(v, max, false);
     if (fitted === LEFT_OUT) return null;
     const out = JSON.stringify(fitted);
     return codePoints(out) <= max ? out : null;
