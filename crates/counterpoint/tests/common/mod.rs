@@ -56,8 +56,15 @@ pub(crate) fn garden() -> Value {
         ],
         "addresses": ["api.weather.example/v1/", "seeds.example.com/"],
         "links": ["example.com"],
-        "packages": [],
-        "files": []
+        "packages": [
+            { "name": "@garden/soil", "version": "2.1.0-beta.1" },
+            { "name": "example", "version": "1.0.0" }
+        ],
+        "files": [
+            { "path": "motif.js", "bytes": 48213, "sha256": "a".repeat(64) },
+            { "path": "sql/0001_beds.sql", "bytes": 312, "sha256": "b".repeat(64) },
+            { "path": "sql/0002_waterings.sql", "bytes": 97, "sha256": "c".repeat(64) }
+        ]
     })
 }
 
