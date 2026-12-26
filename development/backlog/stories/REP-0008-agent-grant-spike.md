@@ -19,7 +19,7 @@ paths:
   - development/backlog/followups/**
   - development/backlog/readiness.md
 depends_on: [FER-0007, OPS-0005]
-decisions: [D-34, D-285, D-345, D-357, D-358, D-420, D-461]
+decisions: [D-34, D-285, D-345, D-357, D-358, D-420, D-461, D-462, D-464]
 blocked_by_oq: []
 acceptance:
   - "A short report in development/spikes/agent-grant says how a cloud agent session and a local agent session each connect to Polyphony with a Grant that holds only the agents' set (D-345, D-461), released once with the Owner's TOTP code: the cloud session through a claude.ai connector, tried on production with the exact Agent Grant (PR 2); the local one tried on staging"
@@ -32,7 +32,7 @@ acceptance:
   - "The runbook's hijack steps revoke every live Grant of the client, then cover its Proposals and Sketches by time window, and say what waits for FU-842's record"
   - "The hijack steps give the exact read-only command for a Grant's entries in Fermata's Audit log, which the leaked Grant page links; say that a call Cadence refused leaves no line with a Grant id; and have the Owner import his Lessons again after the clean-up if a load ran in the window"
 security:
-  - "Given the token wherever an agent session's Grant is held or used, when a prompt-injected model or hostile dependency reads it, then the report shows it can reach only the agents' set, and the accepted-risk text for the threat model is drafted (as D-285's); met by PR 2, once FER-0017 is on production, and PR 1 doesn't claim it"
+  - "Given the token wherever an agent session's Grant is held or used, when a prompt-injected model or hostile dependency reads it, then the report shows it can reach only the agents' set, and the accepted-risk text for the threat model is drafted (as D-285's) and says that, once the set holds fugue:write (D-464), whoever has the token can read and change drafts and publish on the blog, by answering Fugue's question itself (D-462); met by PR 2, once FER-0017 is on production, and PR 1 doesn't claim it"
   - "Given a curation sitting has ended, when the Grants page is read, then no live Grant holds repertoire:curate; the curation folder is a guard against mistakes, and the report doesn't count it as a control"
   - "Given the claude.ai connector, when its Grant is read after any sign-in, then it never holds repertoire:curate"
 tasks:
@@ -40,10 +40,10 @@ tasks:
 ---
 
 ## Intent
-Find the least manual, least risky way for the Owner's agents, in the cloud and on the Owner's machine, to hold a Grant that can read, keep Sketches and propose, but never publish.
+Find the least manual, least risky way for the Owner's agents, in the cloud and on the Owner's machine, to hold a Grant that can read, keep Sketches and propose, but never publish a Lesson.
 
 ## Notes
-- The agents' set is `repertoire:read`, `repertoire:shelf` and `repertoire:propose`, and from FER-0025 also the Public reads `tonic:read` and `fugue:read` (D-461). The report describes the set as it is on the day of the trial.
+- The agents' set is `repertoire:read`, `repertoire:shelf` and `repertoire:propose`, and from FER-0025 also the Public reads `tonic:read` and `fugue:read` (D-461). From FER-0026's last PR it also holds `fugue:read_private` and `fugue:write`, and only claude.ai gets it without asking (D-464). The report describes the set as it is on the day of the trial.
 
 ## Out of scope
 Building anything in Fermata; if the spike shows Fermata must change, that is a new story.
