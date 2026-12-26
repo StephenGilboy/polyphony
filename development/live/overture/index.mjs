@@ -3,11 +3,12 @@
 // staging's Access, so a site config that doesn't reach Overture shows on
 // staging before production (CAD-0005's launch found it in production).
 // Read-only; production's own check is production.legal-pages. The chat's
-// staging checks (OVT-0007) are in chat.mjs, the home page's (OVT-0011) in
-// home.mjs.
+// staging checks (OVT-0007) are in chat.mjs, the home page's in
+// home.mjs (OVT-0011) and doors.mjs (OVT-0017).
 import ASSETS from "../../../edge/packages/site-shell/asset-manifest.json" with { type: "json" };
 import { fail, guarded, pass } from "../fermata/scenarios.mjs";
 import { chatScenarios } from "./chat.mjs";
+import { checkDoors } from "./doors.mjs";
 import { checkHome } from "./home.mjs";
 import { checkRobots } from "./robots.mjs";
 
@@ -48,6 +49,15 @@ export const scenarios = [
     needs: ["access"],
     targets: (ctx) => (ctx.components.deployed.includes("overture") ? ["overture"] : []),
     run: guarded((ctx) => checkHome(ctx)),
+  },
+  {
+    id: "overture.home-doors",
+    title: "Given staging's home Page, when each link on / to the site itself is requested through Access, then it answers 200 and a fragment names an id on its page; while the site is paused, the result says so",
+    boundary: "B25",
+    environments: ["staging"],
+    needs: ["access"],
+    targets: (ctx) => (ctx.components.deployed.includes("overture") ? ["overture"] : []),
+    run: guarded((ctx) => checkDoors(ctx, { withAccess: true, pageRequired: true })),
   },
   ...chatScenarios,
 ];

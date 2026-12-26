@@ -21,6 +21,9 @@
 //                   /connect/assets/ (Fermata's pages load them)
 //   home-page       / and its twin /index.md answer 200 (D-369), and
 //                   /connect is not served (it waits for OVT-0004)
+//   home-doors      every link on / to the site itself answers 200, and a
+//                   fragment names an id on its page (OVT-0017). It says
+//                   whether the home Page and its doors were seen
 //   robots          /robots.txt answers 200 with exactly Overture's text
 //                   (FU-909): a crawler reads a 5xx there as "stay away"
 //   chat            /chat answers 200 with the question box, a sitekey that
@@ -32,6 +35,7 @@
 // "none deployed". http:// isn't probed: the live checks request https only.
 import ASSETS from "../../../edge/packages/site-shell/asset-manifest.json" with { type: "json" };
 import { workerReason } from "../lib/http.mjs";
+import { checkDoors } from "../overture/doors.mjs";
 import { checkRobots } from "../overture/robots.mjs";
 import { TURNSTILE_DUMMY_TOKEN, fail, guarded, jsonOf, livePublicScopes, pass, sameScopes } from "../fermata/scenarios.mjs";
 
@@ -117,6 +121,8 @@ export const scenarios = [
     }
     return report(bad, good);
   }),
+  // Passes on the config's home too, until the first home Page is published here (OVT-0017 PR 4 then requires it).
+  scenario("home-doors", "Given production, when each link on / to the site itself is requested, then it answers 200 and a fragment names an id on its page, and the result says whether a home Page and its doors were seen, or that the site is paused", "B25", deployed("overture"), (ctx) => checkDoors(ctx, { withAccess: false, pageRequired: false })),
   scenario("robots", "Given production, when a crawler requests /robots.txt, then it answers 200 with exactly Overture's text, and nothing put in front of it", "B19", deployed("overture"), (ctx) => checkRobots(ctx)),
   scenario("chat", "Given production, when /chat is requested, a turn is posted with no session and the dummy Turnstile token is posted for a session, then the page is the configured chat with a real sitekey, and both posts are refused before any model call", "B17", deployed("overture"), async (ctx) => {
     const bad = [];
