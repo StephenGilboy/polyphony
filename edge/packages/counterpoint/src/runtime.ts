@@ -42,6 +42,7 @@ export type Limits = {
   readonly max_input_required_bytes: number;
   readonly max_retry_bytes: number;
   readonly max_call_text_bytes: number;
+  readonly max_release_bytes: number;
 };
 
 /** Which of Counterpoint's byte limits a string is checked against. */
@@ -97,5 +98,17 @@ export class Runtime extends SharedRuntime<Limits, CounterpointError> {
     const max = this.limits[MAX_OF[limit]] as number | undefined;
     const noCap: CounterpointError | undefined = typeof x === "string" && max === undefined ? { type: tooLarge, detail: { len: utf8Length(x) } } : undefined;
     return checkText<CounterpointError>(x, max, (len) => ({ type: tooLarge, detail: { len } }), noCap);
+  }
+
+  /**
+   * Why `x` can't be read as a Release file, or undefined: not bytes, or over
+   * Counterpoint's byte limit (the error Rust would give). A string is
+   * refused, since encoding it need not give back the file's own bytes. A cap
+   * missing from Rust's limits() fails closed, as in `check`.
+   */
+  checkRelease(x: unknown): CounterpointError | undefined {
+    if (!(x instanceof Uint8Array)) return MALFORMED;
+    const max = this.limits.max_release_bytes as number | undefined;
+    return max === undefined || x.length > max ? { type: "ReleaseTooLarge", detail: { len: x.length } } : undefined;
   }
 }

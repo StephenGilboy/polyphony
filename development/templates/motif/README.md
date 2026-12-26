@@ -11,15 +11,7 @@ The id is a Motif id (D-17: `[a-z][a-z0-9_]*`; `cadence` is reserved). The Worke
 
 ## What a call does
 
-Cadence calls `call(signedClaims, tool, argsJson)` over a service binding; Motifs have no routes and no workers.dev (D-02, D-44). The shell (`src/shell/motif.ts`) runs, reading the clock once:
-
-1. **Shape.** Three strings, arguments at most 64 KiB of UTF-8, else `invalid_arguments`. This needs no claims and reveals only the bound.
-2. **Environment and configuration.** Only `POLYPHONY_ENVIRONMENT` exactly `local` or `staging` is served: anything else, a missing value included, refuses every call. The issuer and verifying keys must load, else every call is refused.
-3. **Claims.** Counterpoint's `verifyClaims` for this Motif (signature, issuer, audience, time), else refused.
-4. **Authorization.** Counterpoint's `authorizeCall` against the Motif's own manifest: a Tool the manifest doesn't list is `not_found` (only ever after valid claims), any other refusal is refused.
-5. **Arguments**, else `invalid_arguments`; then the Tool runs.
-
-It logs exactly one JSON line per call: `request_id`, `subject`, `grant_id` (from verified claims, else null), `motif`, `tool` (only when it is one of the Motif's Tools), `outcome`, `reason` (on a refusal: Counterpoint's error type or the configuration problem's name), `kid` (only on `UnknownKey`) and `duration_ms`. Never the claims string, argument text, the issuer or a key.
+Cadence calls the Motif over a service binding; Motifs have no routes and no workers.dev (D-02, D-44). The checks a call passes, their order, the one refusal and the one log line are `@polyphony/motif`'s, the same for every Motif: read `edge/packages/motif/README.md`. A Motif's `parseArgs` and `runTool` run only for claims, a Tool and a Scope that Counterpoint accepted.
 
 ## The no-oracle rule
 
@@ -39,11 +31,11 @@ For `wrangler dev`, put the two values in `.dev.vars` in the Worker's directory,
 
 ## What is generic, and what is the Motif's
 
-Generic (identical in every Motif except for its names; Echo's test checks the template against Echo): `package.json`, `tsconfig.json`, `vitest.config.ts`, `wrangler.jsonc`, `src/index.ts`, `src/shell/*`, `src/domain/call.ts`, `src/domain/config.ts`, `test/helpers.ts`, `test/config.test.ts`, `test/env/*` and `test/node/bundle.test.ts`. A change to one of them is made in the template and in every Motif at once. Pulling the shell into a shared package when the second Motif lands is FU-333.
+Generic (identical but for the names; Echo's test checks the template against Echo): `package.json`, `tsconfig.json`, `vitest.config.ts`, `wrangler.jsonc`, `src/index.ts`, `src/shell/motif.ts`, `test/helpers.ts`, `test/class.test.ts`, `test/env/*` and `test/node/bundle.test.ts`. None of them checks a call: that is the package's.
 
-The Motif's own: `src/domain/manifest.ts` (its Tools and Scopes), `src/domain/args.ts` (each Tool's arguments, as its input schema says), `src/domain/tools.ts` (what each Tool does) and `test/domain.test.ts`. Everything that decides is a pure function in `src/domain/` (D-30); `edge-lint` checks that domain code imports only domain code and `@polyphony/counterpoint`, as they really resolve (`development/scripts/edge/README.md`).
+The Motif's own: `src/domain/manifest.ts` (its Tools and Scopes), `src/domain/args.ts` (each Tool's arguments, as its input schema says), `src/domain/tools.ts` (what each Tool does) and `test/domain.test.ts`. `src/shell/motif.ts` says which environments it serves: `local` and `staging` to begin with, and `production` only when its story puts it there. Everything that decides is a pure function in `src/domain/` (D-30); `edge-lint` checks that domain code imports only domain code, `@polyphony/motif/domain` and `@polyphony/counterpoint`, as they really resolve (`development/scripts/edge/README.md`).
 
 ## The tests every Motif keeps
 
-- the generic ones above: configuration and environment refusals, the no-oracle mapping, production refusing every call over a real binding, local serving, and the production bundle holding no test material and Wrangler's own reading of `wrangler.jsonc`;
-- its own, written first: one or more per acceptance line and per security line (D-32, D-35), through a real service binding (`binding("<Name>Motif")` in `test/helpers.ts`), plus a log test like Echo's `test/log.test.ts` (one line per call; never the claims, argument text or a key), a one-call test like its `test/one-call.test.ts` (claims signed for one call are refused beside any other, D-409) and a no-leak test like its `test/no-leak.test.ts` (a thrown error logs its class only, through `@polyphony/logging`).
+- the generic ones above: the names its class answers to (`test/class.test.ts`), production refusing every call over a real binding, local serving, and the production bundle holding no test material and Wrangler's own reading of `wrangler.jsonc`;
+- its own, written first: one or more per acceptance line and per security line (D-32, D-35), through a real service binding (`binding("<Name>Motif")` from `@polyphony/motif/testing`), plus a log test like Echo's `test/log.test.ts` (one line per call; never the claims, argument text or a key), a one-call test like its `test/one-call.test.ts` (claims signed for one call are refused beside any other, D-409) and a no-leak test like its `test/no-leak.test.ts` (a thrown error logs its class only, through `@polyphony/logging`).

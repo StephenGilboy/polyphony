@@ -1,0 +1,699 @@
+[
+  {
+    "name": "good",
+    "out": {
+      "ok": true,
+      "value": {
+        "addresses": [
+          "api.weather.example/v1/",
+          "seeds.example.com/"
+        ],
+        "files": [
+          {
+            "bytes": 48213,
+            "path": "motif.js",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "bytes": 312,
+            "path": "sql/0001_beds.sql",
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          {
+            "bytes": 97,
+            "path": "sql/0002_waterings.sql",
+            "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        ],
+        "fingerprint": "b77c613704c99926e69bdb120175a916076372d8ff02b7d16d75c06e202a0d8f",
+        "kit": "0.1.0",
+        "links": [
+          "example.com"
+        ],
+        "manifest": {
+          "contract": "0.2.2",
+          "motif": "garden",
+          "tools": [
+            {
+              "annotations": {
+                "readOnlyHint": true
+              },
+              "description": "Lists the beds and what grows in them.",
+              "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "bed": {
+                    "maxLength": 40,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "name": "garden.beds",
+              "required_scope": "garden:read"
+            },
+            {
+              "annotations": {
+                "idempotentHint": true,
+                "readOnlyHint": false
+              },
+              "description": "Notes that a bed was watered.",
+              "input_schema": {
+                "additionalProperties": false,
+                "type": "object"
+              },
+              "name": "garden.water",
+              "required_scope": "garden:write"
+            }
+          ]
+        },
+        "name": "Garden log",
+        "packages": [
+          {
+            "name": "@garden/soil",
+            "version": "2.1.0-beta.1"
+          },
+          {
+            "name": "example",
+            "version": "1.0.0"
+          }
+        ],
+        "scopes": [
+          {
+            "effect": "read",
+            "says": "Beds, plants, and what needs water.",
+            "scope": "garden:read",
+            "title": "See your garden"
+          },
+          {
+            "effect": "write",
+            "says": "Notes what you planted and watered.",
+            "scope": "garden:write",
+            "title": "Keep your garden log"
+          }
+        ],
+        "storage": [
+          "database"
+        ],
+        "timers": [
+          {
+            "every_hours": 24,
+            "name": "remind"
+          },
+          {
+            "every_hours": 6,
+            "name": "tidy"
+          }
+        ],
+        "version": "1.4.0"
+      }
+    },
+    "text": "{\"addresses\":[\"api.weather.example/v1/\",\"seeds.example.com/\"],\"files\":[{\"bytes\":48213,\"path\":\"motif.js\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"bytes\":312,\"path\":\"sql/0001_beds.sql\",\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},{\"bytes\":97,\"path\":\"sql/0002_waterings.sql\",\"sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}],\"format\":1,\"kit\":\"0.1.0\",\"links\":[\"example.com\"],\"manifest\":{\"contract\":\"0.2.2\",\"motif\":\"garden\",\"tools\":[{\"annotations\":{\"readOnlyHint\":true},\"description\":\"Lists the beds and what grows in them.\",\"input_schema\":{\"additionalProperties\":false,\"properties\":{\"bed\":{\"maxLength\":40,\"type\":\"string\"}},\"type\":\"object\"},\"name\":\"garden.beds\",\"required_scope\":\"garden:read\"},{\"annotations\":{\"idempotentHint\":true,\"readOnlyHint\":false},\"description\":\"Notes that a bed was watered.\",\"input_schema\":{\"additionalProperties\":false,\"type\":\"object\"},\"name\":\"garden.water\",\"required_scope\":\"garden:write\"}]},\"name\":\"Garden log\",\"packages\":[{\"name\":\"@garden/soil\",\"version\":\"2.1.0-beta.1\"},{\"name\":\"example\",\"version\":\"1.0.0\"}],\"scopes\":[{\"effect\":\"read\",\"says\":\"Beds, plants, and what needs water.\",\"scope\":\"garden:read\",\"title\":\"See your garden\"},{\"effect\":\"write\",\"says\":\"Notes what you planted and watered.\",\"scope\":\"garden:write\",\"title\":\"Keep your garden log\"}],\"storage\":[\"database\"],\"timers\":[{\"every_hours\":24,\"name\":\"remind\"},{\"every_hours\":6,\"name\":\"tidy\"}],\"version\":\"1.4.0\"}"
+  },
+  {
+    "name": "good, laid out",
+    "out": {
+      "ok": true,
+      "value": {
+        "addresses": [
+          "api.weather.example/v1/",
+          "seeds.example.com/"
+        ],
+        "files": [
+          {
+            "bytes": 48213,
+            "path": "motif.js",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "bytes": 312,
+            "path": "sql/0001_beds.sql",
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          {
+            "bytes": 97,
+            "path": "sql/0002_waterings.sql",
+            "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        ],
+        "fingerprint": "b858600871ee0f753777ea7d8089fc70f1ac99c44c0cf83e32e2a75dbe5ef451",
+        "kit": "0.1.0",
+        "links": [
+          "example.com"
+        ],
+        "manifest": {
+          "contract": "0.2.2",
+          "motif": "garden",
+          "tools": [
+            {
+              "annotations": {
+                "readOnlyHint": true
+              },
+              "description": "Lists the beds and what grows in them.",
+              "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "bed": {
+                    "maxLength": 40,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "name": "garden.beds",
+              "required_scope": "garden:read"
+            },
+            {
+              "annotations": {
+                "idempotentHint": true,
+                "readOnlyHint": false
+              },
+              "description": "Notes that a bed was watered.",
+              "input_schema": {
+                "additionalProperties": false,
+                "type": "object"
+              },
+              "name": "garden.water",
+              "required_scope": "garden:write"
+            }
+          ]
+        },
+        "name": "Garden log",
+        "packages": [
+          {
+            "name": "@garden/soil",
+            "version": "2.1.0-beta.1"
+          },
+          {
+            "name": "example",
+            "version": "1.0.0"
+          }
+        ],
+        "scopes": [
+          {
+            "effect": "read",
+            "says": "Beds, plants, and what needs water.",
+            "scope": "garden:read",
+            "title": "See your garden"
+          },
+          {
+            "effect": "write",
+            "says": "Notes what you planted and watered.",
+            "scope": "garden:write",
+            "title": "Keep your garden log"
+          }
+        ],
+        "storage": [
+          "database"
+        ],
+        "timers": [
+          {
+            "every_hours": 24,
+            "name": "remind"
+          },
+          {
+            "every_hours": 6,
+            "name": "tidy"
+          }
+        ],
+        "version": "1.4.0"
+      }
+    },
+    "text": "{\n  \"addresses\": [\n    \"api.weather.example/v1/\",\n    \"seeds.example.com/\"\n  ],\n  \"files\": [\n    {\n      \"bytes\": 48213,\n      \"path\": \"motif.js\",\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"bytes\": 312,\n      \"path\": \"sql/0001_beds.sql\",\n      \"sha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\n    },\n    {\n      \"bytes\": 97,\n      \"path\": \"sql/0002_waterings.sql\",\n      \"sha256\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"\n    }\n  ],\n  \"format\": 1,\n  \"kit\": \"0.1.0\",\n  \"links\": [\n    \"example.com\"\n  ],\n  \"manifest\": {\n    \"contract\": \"0.2.2\",\n    \"motif\": \"garden\",\n    \"tools\": [\n      {\n        \"annotations\": {\n          \"readOnlyHint\": true\n        },\n        \"description\": \"Lists the beds and what grows in them.\",\n        \"input_schema\": {\n          \"additionalProperties\": false,\n          \"properties\": {\n            \"bed\": {\n              \"maxLength\": 40,\n              \"type\": \"string\"\n            }\n          },\n          \"type\": \"object\"\n        },\n        \"name\": \"garden.beds\",\n        \"required_scope\": \"garden:read\"\n      },\n      {\n        \"annotations\": {\n          \"idempotentHint\": true,\n          \"readOnlyHint\": false\n        },\n        \"description\": \"Notes that a bed was watered.\",\n        \"input_schema\": {\n          \"additionalProperties\": false,\n          \"type\": \"object\"\n        },\n        \"name\": \"garden.water\",\n        \"required_scope\": \"garden:write\"\n      }\n    ]\n  },\n  \"name\": \"Garden log\",\n  \"packages\": [\n    {\n      \"name\": \"@garden/soil\",\n      \"version\": \"2.1.0-beta.1\"\n    },\n    {\n      \"name\": \"example\",\n      \"version\": \"1.0.0\"\n    }\n  ],\n  \"scopes\": [\n    {\n      \"effect\": \"read\",\n      \"says\": \"Beds, plants, and what needs water.\",\n      \"scope\": \"garden:read\",\n      \"title\": \"See your garden\"\n    },\n    {\n      \"effect\": \"write\",\n      \"says\": \"Notes what you planted and watered.\",\n      \"scope\": \"garden:write\",\n      \"title\": \"Keep your garden log\"\n    }\n  ],\n  \"storage\": [\n    \"database\"\n  ],\n  \"timers\": [\n    {\n      \"every_hours\": 24,\n      \"name\": \"remind\"\n    },\n    {\n      \"every_hours\": 6,\n      \"name\": \"tidy\"\n    }\n  ],\n  \"version\": \"1.4.0\"\n}\n"
+  },
+  {
+    "name": "good, asking for nothing",
+    "out": {
+      "ok": true,
+      "value": {
+        "addresses": [],
+        "files": [
+          {
+            "bytes": 48213,
+            "path": "motif.js",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "fingerprint": "51f9199b1476abb5ff92c19c37cff1452c9840a520cbc09229ce9ea0a176825e",
+        "kit": "0.1.0",
+        "links": [],
+        "manifest": {
+          "contract": "0.2.2",
+          "motif": "garden",
+          "tools": [
+            {
+              "annotations": {
+                "readOnlyHint": true
+              },
+              "description": "Lists the beds and what grows in them.",
+              "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "bed": {
+                    "maxLength": 40,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "name": "garden.beds",
+              "required_scope": "garden:read"
+            },
+            {
+              "annotations": {
+                "idempotentHint": true,
+                "readOnlyHint": false
+              },
+              "description": "Notes that a bed was watered.",
+              "input_schema": {
+                "additionalProperties": false,
+                "type": "object"
+              },
+              "name": "garden.water",
+              "required_scope": "garden:write"
+            }
+          ]
+        },
+        "name": "Garden log",
+        "packages": [],
+        "scopes": [
+          {
+            "effect": "read",
+            "says": "Beds, plants, and what needs water.",
+            "scope": "garden:read",
+            "title": "See your garden"
+          },
+          {
+            "effect": "write",
+            "says": "Notes what you planted and watered.",
+            "scope": "garden:write",
+            "title": "Keep your garden log"
+          }
+        ],
+        "storage": [],
+        "timers": [],
+        "version": "1.4.0"
+      }
+    },
+    "text": "{\"addresses\":[],\"files\":[{\"bytes\":48213,\"path\":\"motif.js\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"format\":1,\"kit\":\"0.1.0\",\"links\":[],\"manifest\":{\"contract\":\"0.2.2\",\"motif\":\"garden\",\"tools\":[{\"annotations\":{\"readOnlyHint\":true},\"description\":\"Lists the beds and what grows in them.\",\"input_schema\":{\"additionalProperties\":false,\"properties\":{\"bed\":{\"maxLength\":40,\"type\":\"string\"}},\"type\":\"object\"},\"name\":\"garden.beds\",\"required_scope\":\"garden:read\"},{\"annotations\":{\"idempotentHint\":true,\"readOnlyHint\":false},\"description\":\"Notes that a bed was watered.\",\"input_schema\":{\"additionalProperties\":false,\"type\":\"object\"},\"name\":\"garden.water\",\"required_scope\":\"garden:write\"}]},\"name\":\"Garden log\",\"packages\":[],\"scopes\":[{\"effect\":\"read\",\"says\":\"Beds, plants, and what needs water.\",\"scope\":\"garden:read\",\"title\":\"See your garden\"},{\"effect\":\"write\",\"says\":\"Notes what you planted and watered.\",\"scope\":\"garden:write\",\"title\":\"Keep your garden log\"}],\"storage\":[],\"timers\":[],\"version\":\"1.4.0\"}"
+  },
+  {
+    "name": "good, words outside ASCII",
+    "out": {
+      "ok": true,
+      "value": {
+        "addresses": [
+          "api.weather.example/v1/",
+          "seeds.example.com/"
+        ],
+        "files": [
+          {
+            "bytes": 48213,
+            "path": "motif.js",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "bytes": 312,
+            "path": "sql/0001_beds.sql",
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          {
+            "bytes": 97,
+            "path": "sql/0002_waterings.sql",
+            "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        ],
+        "fingerprint": "867ebf738a0c55f27de0987797cceb259950a5a3feb67cf6b88f55c28baee8af",
+        "kit": "0.1.0",
+        "links": [
+          "example.com"
+        ],
+        "manifest": {
+          "contract": "0.2.2",
+          "motif": "garden",
+          "tools": [
+            {
+              "annotations": {
+                "readOnlyHint": true
+              },
+              "description": "Lists the beds and what grows in them.",
+              "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "bed": {
+                    "maxLength": 40,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "name": "garden.beds",
+              "required_scope": "garden:read"
+            },
+            {
+              "annotations": {
+                "idempotentHint": true,
+                "readOnlyHint": false
+              },
+              "description": "Notes that a bed was watered.",
+              "input_schema": {
+                "additionalProperties": false,
+                "type": "object"
+              },
+              "name": "garden.water",
+              "required_scope": "garden:write"
+            }
+          ]
+        },
+        "name": "Jardín 🌱",
+        "packages": [
+          {
+            "name": "@garden/soil",
+            "version": "2.1.0-beta.1"
+          },
+          {
+            "name": "example",
+            "version": "1.0.0"
+          }
+        ],
+        "scopes": [
+          {
+            "effect": "read",
+            "says": "Beds, plants, and what needs water.",
+            "scope": "garden:read",
+            "title": "See your garden"
+          },
+          {
+            "effect": "write",
+            "says": "Notes what you planted and watered.",
+            "scope": "garden:write",
+            "title": "Keep your garden log"
+          }
+        ],
+        "storage": [
+          "database"
+        ],
+        "timers": [
+          {
+            "every_hours": 24,
+            "name": "remind"
+          },
+          {
+            "every_hours": 6,
+            "name": "tidy"
+          }
+        ],
+        "version": "1.4.0"
+      }
+    },
+    "text": "{\"addresses\":[\"api.weather.example/v1/\",\"seeds.example.com/\"],\"files\":[{\"bytes\":48213,\"path\":\"motif.js\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"bytes\":312,\"path\":\"sql/0001_beds.sql\",\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},{\"bytes\":97,\"path\":\"sql/0002_waterings.sql\",\"sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}],\"format\":1,\"kit\":\"0.1.0\",\"links\":[\"example.com\"],\"manifest\":{\"contract\":\"0.2.2\",\"motif\":\"garden\",\"tools\":[{\"annotations\":{\"readOnlyHint\":true},\"description\":\"Lists the beds and what grows in them.\",\"input_schema\":{\"additionalProperties\":false,\"properties\":{\"bed\":{\"maxLength\":40,\"type\":\"string\"}},\"type\":\"object\"},\"name\":\"garden.beds\",\"required_scope\":\"garden:read\"},{\"annotations\":{\"idempotentHint\":true,\"readOnlyHint\":false},\"description\":\"Notes that a bed was watered.\",\"input_schema\":{\"additionalProperties\":false,\"type\":\"object\"},\"name\":\"garden.water\",\"required_scope\":\"garden:write\"}]},\"name\":\"Jardín 🌱\",\"packages\":[{\"name\":\"@garden/soil\",\"version\":\"2.1.0-beta.1\"},{\"name\":\"example\",\"version\":\"1.0.0\"}],\"scopes\":[{\"effect\":\"read\",\"says\":\"Beds, plants, and what needs water.\",\"scope\":\"garden:read\",\"title\":\"See your garden\"},{\"effect\":\"write\",\"says\":\"Notes what you planted and watered.\",\"scope\":\"garden:write\",\"title\":\"Keep your garden log\"}],\"storage\":[\"database\"],\"timers\":[{\"every_hours\":24,\"name\":\"remind\"},{\"every_hours\":6,\"name\":\"tidy\"}],\"version\":\"1.4.0\"}"
+  },
+  {
+    "name": "empty",
+    "out": {
+      "error": {
+        "detail": {
+          "category": "Eof",
+          "column": 0,
+          "line": 1
+        },
+        "type": "MalformedRelease"
+      },
+      "ok": false
+    },
+    "text": ""
+  },
+  {
+    "name": "not an object",
+    "out": {
+      "error": {
+        "detail": {
+          "at": "$",
+          "why": "not_an_object"
+        },
+        "type": "InvalidRelease"
+      },
+      "ok": false
+    },
+    "text": "[]"
+  },
+  {
+    "name": "not JSON",
+    "out": {
+      "error": {
+        "detail": {
+          "category": "Syntax",
+          "column": 1491,
+          "line": 1
+        },
+        "type": "MalformedRelease"
+      },
+      "ok": false
+    },
+    "text": "{\"addresses\":[\"api.weather.example/v1/\",\"seeds.example.com/\"],\"files\":[{\"bytes\":48213,\"path\":\"motif.js\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"bytes\":312,\"path\":\"sql/0001_beds.sql\",\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},{\"bytes\":97,\"path\":\"sql/0002_waterings.sql\",\"sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}],\"format\":1,\"kit\":\"0.1.0\",\"links\":[\"example.com\"],\"manifest\":{\"contract\":\"0.2.2\",\"motif\":\"garden\",\"tools\":[{\"annotations\":{\"readOnlyHint\":true},\"description\":\"Lists the beds and what grows in them.\",\"input_schema\":{\"additionalProperties\":false,\"properties\":{\"bed\":{\"maxLength\":40,\"type\":\"string\"}},\"type\":\"object\"},\"name\":\"garden.beds\",\"required_scope\":\"garden:read\"},{\"annotations\":{\"idempotentHint\":true,\"readOnlyHint\":false},\"description\":\"Notes that a bed was watered.\",\"input_schema\":{\"additionalProperties\":false,\"type\":\"object\"},\"name\":\"garden.water\",\"required_scope\":\"garden:write\"}]},\"name\":\"Garden log\",\"packages\":[{\"name\":\"@garden/soil\",\"version\":\"2.1.0-beta.1\"},{\"name\":\"example\",\"version\":\"1.0.0\"}],\"scopes\":[{\"effect\":\"read\",\"says\":\"Beds, plants, and what needs water.\",\"scope\":\"garden:read\",\"title\":\"See your garden\"},{\"effect\":\"write\",\"says\":\"Notes what you planted and watered.\",\"scope\":\"garden:write\",\"title\":\"Keep your garden log\"}],\"storage\":[\"database\"],\"timers\":[{\"every_hours\":24,\"name\":\"remind\"},{\"every_hours\":6,\"name\":\"tidy\"}],\"version\":\"1.4.0\"},"
+  },
+  {
+    "name": "nested too deep",
+    "out": {
+      "error": {
+        "detail": {
+          "at": "$",
+          "why": "too_deep"
+        },
+        "type": "InvalidRelease"
+      },
+      "ok": false
+    },
+    "text": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[["
+  },
+  {
+    "name": "a byte order mark",
+    "out": {
+      "error": {
+        "detail": {
+          "at": "$",
+          "why": "byte_order_mark"
+        },
+        "type": "InvalidRelease"
+      },
+      "ok": false
+    },
+    "text": "﻿{\"addresses\":[\"api.weather.example/v1/\",\"seeds.example.com/\"],\"files\":[{\"bytes\":48213,\"path\":\"motif.js\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"bytes\":312,\"path\":\"sql/0001_beds.sql\",\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},{\"bytes\":97,\"path\":\"sql/0002_waterings.sql\",\"sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}],\"format\":1,\"kit\":\"0.1.0\",\"links\":[\"example.com\"],\"manifest\":{\"contract\":\"0.2.2\",\"motif\":\"garden\",\"tools\":[{\"annotations\":{\"readOnlyHint\":true},\"description\":\"Lists the beds and what grows in them.\",\"input_schema\":{\"additionalProperties\":false,\"properties\":{\"bed\":{\"maxLength\":40,\"type\":\"string\"}},\"type\":\"object\"},\"name\":\"garden.beds\",\"required_scope\":\"garden:read\"},{\"annotations\":{\"idempotentHint\":true,\"readOnlyHint\":false},\"description\":\"Notes that a bed was watered.\",\"input_schema\":{\"additionalProperties\":false,\"type\":\"object\"},\"name\":\"garden.water\",\"required_scope\":\"garden:write\"}]},\"name\":\"Garden log\",\"packages\":[{\"name\":\"@garden/soil\",\"version\":\"2.1.0-beta.1\"},{\"name\":\"example\",\"version\":\"1.0.0\"}],\"scopes\":[{\"effect\":\"read\",\"says\":\"Beds, plants, and what needs water.\",\"scope\":\"garden:read\",\"title\":\"See your garden\"},{\"effect\":\"write\",\"says\":\"Notes what you planted and watered.\",\"scope\":\"garden:write\",\"title\":\"Keep your garden log\"}],\"storage\":[\"database\"],\"timers\":[{\"every_hours\":24,\"name\":\"remind\"},{\"every_hours\":6,\"name\":\"tidy\"}],\"version\":\"1.4.0\"}"
+  },
+  {
+    "name": "a newer format",
+    "out": {
+      "error": {
+        "detail": {
+          "format": 2
+        },
+        "type": "ReleaseFormatTooNew"
+      },
+      "ok": false
+    },
+    "text": "{\"addresses\":[\"api.weather.example/v1/\",\"seeds.example.com/\"],\"files\":[{\"bytes\":48213,\"path\":\"motif.js\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"bytes\":312,\"path\":\"sql/0001_beds.sql\",\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},{\"bytes\":97,\"path\":\"sql/0002_waterings.sql\",\"sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}],\"format\":2,\"kit\":\"0.1.0\",\"links\":[\"example.com\"],\"manifest\":{\"contract\":\"0.2.2\",\"motif\":\"garden\",\"tools\":[{\"annotations\":{\"readOnlyHint\":true},\"description\":\"Lists the beds and what grows in them.\",\"input_schema\":{\"additionalProperties\":false,\"properties\":{\"bed\":{\"maxLength\":40,\"type\":\"string\"}},\"type\":\"object\"},\"name\":\"garden.beds\",\"required_scope\":\"garden:read\"},{\"annotations\":{\"idempotentHint\":true,\"readOnlyHint\":false},\"description\":\"Notes that a bed was watered.\",\"input_schema\":{\"additionalProperties\":false,\"type\":\"object\"},\"name\":\"garden.water\",\"required_scope\":\"garden:write\"}]},\"name\":\"Garden log\",\"packages\":[{\"name\":\"@garden/soil\",\"version\":\"2.1.0-beta.1\"},{\"name\":\"example\",\"version\":\"1.0.0\"}],\"scopes\":[{\"effect\":\"read\",\"says\":\"Beds, plants, and what needs water.\",\"scope\":\"garden:read\",\"title\":\"See your garden\"},{\"effect\":\"write\",\"says\":\"Notes what you planted and watered.\",\"scope\":\"garden:write\",\"title\":\"Keep your garden log\"}],\"storage\":[\"database\"],\"timers\":[{\"every_hours\":24,\"name\":\"remind\"},{\"every_hours\":6,\"name\":\"tidy\"}],\"version\":\"1.4.0\"}"
+  },
+  {
+    "name": "an unknown field",
+    "out": {
+      "error": {
+        "detail": {
+          "at": "$",
+          "field": "secrets",
+          "why": "unknown"
+        },
+        "type": "ReleaseField"
+      },
+      "ok": false
+    },
+    "text": "{\"addresses\":[\"api.weather.example/v1/\",\"seeds.example.com/\"],\"files\":[{\"bytes\":48213,\"path\":\"motif.js\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"bytes\":312,\"path\":\"sql/0001_beds.sql\",\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},{\"bytes\":97,\"path\":\"sql/0002_waterings.sql\",\"sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}],\"format\":1,\"kit\":\"0.1.0\",\"links\":[\"example.com\"],\"manifest\":{\"contract\":\"0.2.2\",\"motif\":\"garden\",\"tools\":[{\"annotations\":{\"readOnlyHint\":true},\"description\":\"Lists the beds and what grows in them.\",\"input_schema\":{\"additionalProperties\":false,\"properties\":{\"bed\":{\"maxLength\":40,\"type\":\"string\"}},\"type\":\"object\"},\"name\":\"garden.beds\",\"required_scope\":\"garden:read\"},{\"annotations\":{\"idempotentHint\":true,\"readOnlyHint\":false},\"description\":\"Notes that a bed was watered.\",\"input_schema\":{\"additionalProperties\":false,\"type\":\"object\"},\"name\":\"garden.water\",\"required_scope\":\"garden:write\"}]},\"name\":\"Garden log\",\"packages\":[{\"name\":\"@garden/soil\",\"version\":\"2.1.0-beta.1\"},{\"name\":\"example\",\"version\":\"1.0.0\"}],\"scopes\":[{\"effect\":\"read\",\"says\":\"Beds, plants, and what needs water.\",\"scope\":\"garden:read\",\"title\":\"See your garden\"},{\"effect\":\"write\",\"says\":\"Notes what you planted and watered.\",\"scope\":\"garden:write\",\"title\":\"Keep your garden log\"}],\"secrets\":[],\"storage\":[\"database\"],\"timers\":[{\"every_hours\":24,\"name\":\"remind\"},{\"every_hours\":6,\"name\":\"tidy\"}],\"version\":\"1.4.0\"}"
+  },
+  {
+    "name": "a hostile field name",
+    "out": {
+      "error": {
+        "detail": {
+          "at": "$",
+          "field": "a��b",
+          "why": "unknown"
+        },
+        "type": "ReleaseField"
+      },
+      "ok": false
+    },
+    "text": "{\"addresses\":[\"api.weather.example/v1/\",\"seeds.example.com/\"],\"a‮\\u0000b\":1,\"files\":[{\"bytes\":48213,\"path\":\"motif.js\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"bytes\":312,\"path\":\"sql/0001_beds.sql\",\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},{\"bytes\":97,\"path\":\"sql/0002_waterings.sql\",\"sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}],\"format\":1,\"kit\":\"0.1.0\",\"links\":[\"example.com\"],\"manifest\":{\"contract\":\"0.2.2\",\"motif\":\"garden\",\"tools\":[{\"annotations\":{\"readOnlyHint\":true},\"description\":\"Lists the beds and what grows in them.\",\"input_schema\":{\"additionalProperties\":false,\"properties\":{\"bed\":{\"maxLength\":40,\"type\":\"string\"}},\"type\":\"object\"},\"name\":\"garden.beds\",\"required_scope\":\"garden:read\"},{\"annotations\":{\"idempotentHint\":true,\"readOnlyHint\":false},\"description\":\"Notes that a bed was watered.\",\"input_schema\":{\"additionalProperties\":false,\"type\":\"object\"},\"name\":\"garden.water\",\"required_scope\":\"garden:write\"}]},\"name\":\"Garden log\",\"packages\":[{\"name\":\"@garden/soil\",\"version\":\"2.1.0-beta.1\"},{\"name\":\"example\",\"version\":\"1.0.0\"}],\"scopes\":[{\"effect\":\"read\",\"says\":\"Beds, plants, and what needs water.\",\"scope\":\"garden:read\",\"title\":\"See your garden\"},{\"effect\":\"write\",\"says\":\"Notes what you planted and watered.\",\"scope\":\"garden:write\",\"title\":\"Keep your garden log\"}],\"storage\":[\"database\"],\"timers\":[{\"every_hours\":24,\"name\":\"remind\"},{\"every_hours\":6,\"name\":\"tidy\"}],\"version\":\"1.4.0\"}"
+  },
+  {
+    "name": "a repeated field",
+    "out": {
+      "error": {
+        "detail": {
+          "at": "$",
+          "field": "kit",
+          "why": "repeated"
+        },
+        "type": "ReleaseField"
+      },
+      "ok": false
+    },
+    "text": "{\"addresses\":[\"api.weather.example/v1/\",\"seeds.example.com/\"],\"files\":[{\"bytes\":48213,\"path\":\"motif.js\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"bytes\":312,\"path\":\"sql/0001_beds.sql\",\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},{\"bytes\":97,\"path\":\"sql/0002_waterings.sql\",\"sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}],\"format\":1,\"kit\":\"9.9.9\",\"kit\":\"0.1.0\",\"links\":[\"example.com\"],\"manifest\":{\"contract\":\"0.2.2\",\"motif\":\"garden\",\"tools\":[{\"annotations\":{\"readOnlyHint\":true},\"description\":\"Lists the beds and what grows in them.\",\"input_schema\":{\"additionalProperties\":false,\"properties\":{\"bed\":{\"maxLength\":40,\"type\":\"string\"}},\"type\":\"object\"},\"name\":\"garden.beds\",\"required_scope\":\"garden:read\"},{\"annotations\":{\"idempotentHint\":true,\"readOnlyHint\":false},\"description\":\"Notes that a bed was watered.\",\"input_schema\":{\"additionalProperties\":false,\"type\":\"object\"},\"name\":\"garden.water\",\"required_scope\":\"garden:write\"}]},\"name\":\"Garden log\",\"packages\":[{\"name\":\"@garden/soil\",\"version\":\"2.1.0-beta.1\"},{\"name\":\"example\",\"version\":\"1.0.0\"}],\"scopes\":[{\"effect\":\"read\",\"says\":\"Beds, plants, and what needs water.\",\"scope\":\"garden:read\",\"title\":\"See your garden\"},{\"effect\":\"write\",\"says\":\"Notes what you planted and watered.\",\"scope\":\"garden:write\",\"title\":\"Keep your garden log\"}],\"storage\":[\"database\"],\"timers\":[{\"every_hours\":24,\"name\":\"remind\"},{\"every_hours\":6,\"name\":\"tidy\"}],\"version\":\"1.4.0\"}"
+  },
+  {
+    "name": "a missing field",
+    "out": {
+      "error": {
+        "detail": {
+          "at": "$.links",
+          "why": "missing"
+        },
+        "type": "InvalidRelease"
+      },
+      "ok": false
+    },
+    "text": "{\"addresses\":[\"api.weather.example/v1/\",\"seeds.example.com/\"],\"files\":[{\"bytes\":48213,\"path\":\"motif.js\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"bytes\":312,\"path\":\"sql/0001_beds.sql\",\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},{\"bytes\":97,\"path\":\"sql/0002_waterings.sql\",\"sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}],\"format\":1,\"kit\":\"0.1.0\",\"manifest\":{\"contract\":\"0.2.2\",\"motif\":\"garden\",\"tools\":[{\"annotations\":{\"readOnlyHint\":true},\"description\":\"Lists the beds and what grows in them.\",\"input_schema\":{\"additionalProperties\":false,\"properties\":{\"bed\":{\"maxLength\":40,\"type\":\"string\"}},\"type\":\"object\"},\"name\":\"garden.beds\",\"required_scope\":\"garden:read\"},{\"annotations\":{\"idempotentHint\":true,\"readOnlyHint\":false},\"description\":\"Notes that a bed was watered.\",\"input_schema\":{\"additionalProperties\":false,\"type\":\"object\"},\"name\":\"garden.water\",\"required_scope\":\"garden:write\"}]},\"name\":\"Garden log\",\"packages\":[{\"name\":\"@garden/soil\",\"version\":\"2.1.0-beta.1\"},{\"name\":\"example\",\"version\":\"1.0.0\"}],\"scopes\":[{\"effect\":\"read\",\"says\":\"Beds, plants, and what needs water.\",\"scope\":\"garden:read\",\"title\":\"See your garden\"},{\"effect\":\"write\",\"says\":\"Notes what you planted and watered.\",\"scope\":\"garden:write\",\"title\":\"Keep your garden log\"}],\"storage\":[\"database\"],\"timers\":[{\"every_hours\":24,\"name\":\"remind\"},{\"every_hours\":6,\"name\":\"tidy\"}],\"version\":\"1.4.0\"}"
+  },
+  {
+    "name": "a built-in name",
+    "out": {
+      "error": {
+        "detail": {
+          "at": "$.manifest.motif",
+          "why": "taken_motif"
+        },
+        "type": "InvalidRelease"
+      },
+      "ok": false
+    },
+    "text": "{\"addresses\":[\"api.weather.example/v1/\",\"seeds.example.com/\"],\"files\":[{\"bytes\":48213,\"path\":\"motif.js\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"bytes\":312,\"path\":\"sql/0001_beds.sql\",\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},{\"bytes\":97,\"path\":\"sql/0002_waterings.sql\",\"sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}],\"format\":1,\"kit\":\"0.1.0\",\"links\":[\"example.com\"],\"manifest\":{\"contract\":\"0.2.2\",\"motif\":\"tonic\",\"tools\":[{\"annotations\":{\"readOnlyHint\":true},\"description\":\"Lists the beds and what grows in them.\",\"input_schema\":{\"additionalProperties\":false,\"properties\":{\"bed\":{\"maxLength\":40,\"type\":\"string\"}},\"type\":\"object\"},\"name\":\"garden.beds\",\"required_scope\":\"garden:read\"},{\"annotations\":{\"idempotentHint\":true,\"readOnlyHint\":false},\"description\":\"Notes that a bed was watered.\",\"input_schema\":{\"additionalProperties\":false,\"type\":\"object\"},\"name\":\"garden.water\",\"required_scope\":\"garden:write\"}]},\"name\":\"Garden log\",\"packages\":[{\"name\":\"@garden/soil\",\"version\":\"2.1.0-beta.1\"},{\"name\":\"example\",\"version\":\"1.0.0\"}],\"scopes\":[{\"effect\":\"read\",\"says\":\"Beds, plants, and what needs water.\",\"scope\":\"garden:read\",\"title\":\"See your garden\"},{\"effect\":\"write\",\"says\":\"Notes what you planted and watered.\",\"scope\":\"garden:write\",\"title\":\"Keep your garden log\"}],\"storage\":[\"database\"],\"timers\":[{\"every_hours\":24,\"name\":\"remind\"},{\"every_hours\":6,\"name\":\"tidy\"}],\"version\":\"1.4.0\"}"
+  },
+  {
+    "name": "another Motif's Tool",
+    "out": {
+      "error": {
+        "detail": {
+          "at": "$.manifest.tools[0]",
+          "reason": "tool tonic.ask requires scope garden:read, which belongs to another motif"
+        },
+        "type": "ReleaseManifest"
+      },
+      "ok": false
+    },
+    "text": "{\"addresses\":[\"api.weather.example/v1/\",\"seeds.example.com/\"],\"files\":[{\"bytes\":48213,\"path\":\"motif.js\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"bytes\":312,\"path\":\"sql/0001_beds.sql\",\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},{\"bytes\":97,\"path\":\"sql/0002_waterings.sql\",\"sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}],\"format\":1,\"kit\":\"0.1.0\",\"links\":[\"example.com\"],\"manifest\":{\"contract\":\"0.2.2\",\"motif\":\"garden\",\"tools\":[{\"annotations\":{\"readOnlyHint\":true},\"description\":\"Lists the beds and what grows in them.\",\"input_schema\":{\"additionalProperties\":false,\"properties\":{\"bed\":{\"maxLength\":40,\"type\":\"string\"}},\"type\":\"object\"},\"name\":\"tonic.ask\",\"required_scope\":\"garden:read\"},{\"annotations\":{\"idempotentHint\":true,\"readOnlyHint\":false},\"description\":\"Notes that a bed was watered.\",\"input_schema\":{\"additionalProperties\":false,\"type\":\"object\"},\"name\":\"garden.water\",\"required_scope\":\"garden:write\"}]},\"name\":\"Garden log\",\"packages\":[{\"name\":\"@garden/soil\",\"version\":\"2.1.0-beta.1\"},{\"name\":\"example\",\"version\":\"1.0.0\"}],\"scopes\":[{\"effect\":\"read\",\"says\":\"Beds, plants, and what needs water.\",\"scope\":\"garden:read\",\"title\":\"See your garden\"},{\"effect\":\"write\",\"says\":\"Notes what you planted and watered.\",\"scope\":\"garden:write\",\"title\":\"Keep your garden log\"}],\"storage\":[\"database\"],\"timers\":[{\"every_hours\":24,\"name\":\"remind\"},{\"every_hours\":6,\"name\":\"tidy\"}],\"version\":\"1.4.0\"}"
+  },
+  {
+    "name": "a lone surrogate",
+    "out": {
+      "error": {
+        "detail": {
+          "category": "Syntax",
+          "column": 1033,
+          "line": 1
+        },
+        "type": "MalformedRelease"
+      },
+      "ok": false
+    },
+    "text": "{\"addresses\":[\"api.weather.example/v1/\",\"seeds.example.com/\"],\"files\":[{\"bytes\":48213,\"path\":\"motif.js\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"bytes\":312,\"path\":\"sql/0001_beds.sql\",\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},{\"bytes\":97,\"path\":\"sql/0002_waterings.sql\",\"sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}],\"format\":1,\"kit\":\"0.1.0\",\"links\":[\"example.com\"],\"manifest\":{\"contract\":\"0.2.2\",\"motif\":\"garden\",\"tools\":[{\"annotations\":{\"readOnlyHint\":true},\"description\":\"Lists the beds and what grows in them.\",\"input_schema\":{\"additionalProperties\":false,\"properties\":{\"bed\":{\"maxLength\":40,\"type\":\"string\"}},\"type\":\"object\"},\"name\":\"garden.beds\",\"required_scope\":\"garden:read\"},{\"annotations\":{\"idempotentHint\":true,\"readOnlyHint\":false},\"description\":\"Notes that a bed was watered.\",\"input_schema\":{\"additionalProperties\":false,\"type\":\"object\"},\"name\":\"garden.water\",\"required_scope\":\"garden:write\"}]},\"name\":\"Garden\\ud800\",\"packages\":[{\"name\":\"@garden/soil\",\"version\":\"2.1.0-beta.1\"},{\"name\":\"example\",\"version\":\"1.0.0\"}],\"scopes\":[{\"effect\":\"read\",\"says\":\"Beds, plants, and what needs water.\",\"scope\":\"garden:read\",\"title\":\"See your garden\"},{\"effect\":\"write\",\"says\":\"Notes what you planted and watered.\",\"scope\":\"garden:write\",\"title\":\"Keep your garden log\"}],\"storage\":[\"database\"],\"timers\":[{\"every_hours\":24,\"name\":\"remind\"},{\"every_hours\":6,\"name\":\"tidy\"}],\"version\":\"1.4.0\"}"
+  },
+  {
+    "name": "a misleading address",
+    "out": {
+      "error": {
+        "detail": {
+          "at": "$.addresses[0]",
+          "why": "not_a_host"
+        },
+        "type": "InvalidRelease"
+      },
+      "ok": false
+    },
+    "text": "{\"addresses\":[\"127.0.0.1/\",\"seeds.example.com/\"],\"files\":[{\"bytes\":48213,\"path\":\"motif.js\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"bytes\":312,\"path\":\"sql/0001_beds.sql\",\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},{\"bytes\":97,\"path\":\"sql/0002_waterings.sql\",\"sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}],\"format\":1,\"kit\":\"0.1.0\",\"links\":[\"example.com\"],\"manifest\":{\"contract\":\"0.2.2\",\"motif\":\"garden\",\"tools\":[{\"annotations\":{\"readOnlyHint\":true},\"description\":\"Lists the beds and what grows in them.\",\"input_schema\":{\"additionalProperties\":false,\"properties\":{\"bed\":{\"maxLength\":40,\"type\":\"string\"}},\"type\":\"object\"},\"name\":\"garden.beds\",\"required_scope\":\"garden:read\"},{\"annotations\":{\"idempotentHint\":true,\"readOnlyHint\":false},\"description\":\"Notes that a bed was watered.\",\"input_schema\":{\"additionalProperties\":false,\"type\":\"object\"},\"name\":\"garden.water\",\"required_scope\":\"garden:write\"}]},\"name\":\"Garden log\",\"packages\":[{\"name\":\"@garden/soil\",\"version\":\"2.1.0-beta.1\"},{\"name\":\"example\",\"version\":\"1.0.0\"}],\"scopes\":[{\"effect\":\"read\",\"says\":\"Beds, plants, and what needs water.\",\"scope\":\"garden:read\",\"title\":\"See your garden\"},{\"effect\":\"write\",\"says\":\"Notes what you planted and watered.\",\"scope\":\"garden:write\",\"title\":\"Keep your garden log\"}],\"storage\":[\"database\"],\"timers\":[{\"every_hours\":24,\"name\":\"remind\"},{\"every_hours\":6,\"name\":\"tidy\"}],\"version\":\"1.4.0\"}"
+  },
+  {
+    "name": "a path outside the release",
+    "out": {
+      "error": {
+        "detail": {
+          "at": "$.files[1].path",
+          "why": "not_a_release_path"
+        },
+        "type": "InvalidRelease"
+      },
+      "ok": false
+    },
+    "text": "{\"addresses\":[\"api.weather.example/v1/\",\"seeds.example.com/\"],\"files\":[{\"bytes\":48213,\"path\":\"motif.js\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"bytes\":312,\"path\":\"sql/../x.sql\",\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},{\"bytes\":97,\"path\":\"sql/0002_waterings.sql\",\"sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}],\"format\":1,\"kit\":\"0.1.0\",\"links\":[\"example.com\"],\"manifest\":{\"contract\":\"0.2.2\",\"motif\":\"garden\",\"tools\":[{\"annotations\":{\"readOnlyHint\":true},\"description\":\"Lists the beds and what grows in them.\",\"input_schema\":{\"additionalProperties\":false,\"properties\":{\"bed\":{\"maxLength\":40,\"type\":\"string\"}},\"type\":\"object\"},\"name\":\"garden.beds\",\"required_scope\":\"garden:read\"},{\"annotations\":{\"idempotentHint\":true,\"readOnlyHint\":false},\"description\":\"Notes that a bed was watered.\",\"input_schema\":{\"additionalProperties\":false,\"type\":\"object\"},\"name\":\"garden.water\",\"required_scope\":\"garden:write\"}]},\"name\":\"Garden log\",\"packages\":[{\"name\":\"@garden/soil\",\"version\":\"2.1.0-beta.1\"},{\"name\":\"example\",\"version\":\"1.0.0\"}],\"scopes\":[{\"effect\":\"read\",\"says\":\"Beds, plants, and what needs water.\",\"scope\":\"garden:read\",\"title\":\"See your garden\"},{\"effect\":\"write\",\"says\":\"Notes what you planted and watered.\",\"scope\":\"garden:write\",\"title\":\"Keep your garden log\"}],\"storage\":[\"database\"],\"timers\":[{\"every_hours\":24,\"name\":\"remind\"},{\"every_hours\":6,\"name\":\"tidy\"}],\"version\":\"1.4.0\"}"
+  },
+  {
+    "name": "tables with no database",
+    "out": {
+      "error": {
+        "detail": {
+          "at": "$.files[1].path",
+          "why": "tables_without_a_database"
+        },
+        "type": "InvalidRelease"
+      },
+      "ok": false
+    },
+    "text": "{\"addresses\":[\"api.weather.example/v1/\",\"seeds.example.com/\"],\"files\":[{\"bytes\":48213,\"path\":\"motif.js\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"bytes\":312,\"path\":\"sql/0001_beds.sql\",\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},{\"bytes\":97,\"path\":\"sql/0002_waterings.sql\",\"sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}],\"format\":1,\"kit\":\"0.1.0\",\"links\":[\"example.com\"],\"manifest\":{\"contract\":\"0.2.2\",\"motif\":\"garden\",\"tools\":[{\"annotations\":{\"readOnlyHint\":true},\"description\":\"Lists the beds and what grows in them.\",\"input_schema\":{\"additionalProperties\":false,\"properties\":{\"bed\":{\"maxLength\":40,\"type\":\"string\"}},\"type\":\"object\"},\"name\":\"garden.beds\",\"required_scope\":\"garden:read\"},{\"annotations\":{\"idempotentHint\":true,\"readOnlyHint\":false},\"description\":\"Notes that a bed was watered.\",\"input_schema\":{\"additionalProperties\":false,\"type\":\"object\"},\"name\":\"garden.water\",\"required_scope\":\"garden:write\"}]},\"name\":\"Garden log\",\"packages\":[{\"name\":\"@garden/soil\",\"version\":\"2.1.0-beta.1\"},{\"name\":\"example\",\"version\":\"1.0.0\"}],\"scopes\":[{\"effect\":\"read\",\"says\":\"Beds, plants, and what needs water.\",\"scope\":\"garden:read\",\"title\":\"See your garden\"},{\"effect\":\"write\",\"says\":\"Notes what you planted and watered.\",\"scope\":\"garden:write\",\"title\":\"Keep your garden log\"}],\"storage\":[],\"timers\":[{\"every_hours\":24,\"name\":\"remind\"},{\"every_hours\":6,\"name\":\"tidy\"}],\"version\":\"1.4.0\"}"
+  },
+  {
+    "bytes": [
+      123,
+      34,
+      102,
+      111,
+      114,
+      109,
+      97,
+      116,
+      34,
+      58,
+      49,
+      44,
+      34,
+      110,
+      97,
+      109,
+      101,
+      34,
+      58,
+      34,
+      255,
+      34,
+      125
+    ],
+    "name": "a broken character",
+    "out": {
+      "error": {
+        "detail": {
+          "at": "$",
+          "why": "not_utf8"
+        },
+        "type": "InvalidRelease"
+      },
+      "ok": false
+    }
+  },
+  {
+    "bytes": [
+      123,
+      0,
+      125,
+      0,
+      216,
+      0
+    ],
+    "name": "UTF-16",
+    "out": {
+      "error": {
+        "detail": {
+          "at": "$",
+          "why": "not_utf8"
+        },
+        "type": "InvalidRelease"
+      },
+      "ok": false
+    }
+  }
+]

@@ -1,6 +1,8 @@
 //! What a Release asks a caller to hold: its Tool manifest, its Scopes with
 //! their effects, and that the two agree.
 
+use schemars::JsonSchema;
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::ReleaseRefusal;
@@ -47,12 +49,27 @@ const HINTS: &[&str] = &[
     "openWorldHint",
 ];
 
+/// What a Scope lets its holder do, in the word the file uses.
+#[derive(Serialize, JsonSchema)]
+#[serde(remote = "Effect", rename_all = "snake_case")]
+enum ReleaseEffect {
+    /// It only reads.
+    Read,
+    /// It may change something.
+    Write,
+}
+
 /// One Scope a Release lists, in its author's words.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct ReleaseScope {
+    /// The Scope.
     pub(crate) scope: Scope,
+    /// Whether it lets its holder change something, as the author says.
+    #[serde(with = "ReleaseEffect")]
     pub(crate) effect: Effect,
+    /// Its short title: the author's text, on one line.
     pub(crate) title: String,
+    /// What it allows: the author's text, on one line.
     pub(crate) says: String,
 }
 

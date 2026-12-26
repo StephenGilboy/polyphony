@@ -57,6 +57,9 @@ mod security {
             "a\\b",
             "a~b",
             "a*",
+            "node_modules",
+            "Node_Modules",
+            "favicon.ico",
         ] {
             assert_eq!(
                 refused(&packages(&[package(name, "1.0.0")])),
@@ -64,7 +67,15 @@ mod security {
                 "{name:?}"
             );
         }
-        for name in ["JSONStream", "a", "3d-view", "lodash.get", "@_a/-b", "x_y"] {
+        for name in [
+            "JSONStream",
+            "a",
+            "@a/node_modules",
+            "3d-view",
+            "lodash.get",
+            "@_a/-b",
+            "x_y",
+        ] {
             passes(&packages(&[package(name, "1.0.0")]));
         }
     }
@@ -100,6 +111,10 @@ mod security {
             "1.2.3-a_b",
             "1.2.3-a+b+c",
             "1.2.3+a..b",
+            "1.2.3-r\u{441}.1",
+            "1.2.3+r\u{441}",
+            "9007199254740992.0.0",
+            "0.0.99999999999999999999",
             "file:../example",
             "git+https://example.com/x.git",
             "npm:other@1.0.0",
@@ -114,6 +129,7 @@ mod security {
             "0.0.0",
             "10.20.30",
             "1.2.70000",
+            "0.0.9007199254740991",
             "1.2.3-rc.1",
             "1.2.3--",
             "1.2.3-0a.x-y",
@@ -220,6 +236,8 @@ mod security {
             "sql/0001_..sql",
             "sql/../sql/0001_beds.sql",
             "sql//0001_beds.sql",
+            "sql/sql/0001_beds.sql",
+            "sql/0001_b\u{435}ds.sql",
             "sql\\0001_beds.sql",
             "sql/0001_beds%2e.sql",
             "sql/\u{0660}001_beds.sql",

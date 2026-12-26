@@ -185,6 +185,11 @@ rust = "crates/counterpoint/tests/claims_behaviour.rs"
 name = "given_claims_signed_by_staging_when_presented_to_production_then_they_are_refused"
 
 [[B3]]
+guard = "A Motif's own code can't check arguments or run a Tool before its claims, Tool and Scope are accepted (Echo so far; each Motif once it is on @polyphony/motif)"
+test = "edge/packages/motif/test/pipeline.test.ts"
+name = "given a call wrong at %s and everything after it, then that is the answer and nothing later ran"
+
+[[B3]]
 guard = "Repertoire refuses other, expired and changed claims before it reads anything"
 test = "edge/workers/motif-repertoire/test/security.test.ts"
 name = "given unsigned, expired, wrong-audience or tampered claims, when any Tool is called, then it is refused before any D1 read"
@@ -1888,6 +1893,11 @@ name = "given_a_tool_or_scope_of_another_motif_when_checked_then_it_is_refused"
 guard = "a Release file with a misleading address is refused: numbers, a port, a user name, a wildcard, punycode"
 rust = "crates/counterpoint/tests/release_security.rs"
 name = "given_a_host_that_is_not_a_plain_public_name_when_checked_then_it_is_refused"
+
+[[B27]]
+guard = "a Release file that lists a file outside the fixed layout is refused"
+rust = "crates/counterpoint/tests/release_files.rs"
+name = "given_a_path_outside_the_fixed_layout_when_checked_then_it_is_refused"
 
 [[B27]]
 guard = "a kit release can't be changed once it is published, and comes only from the merged commit the Owner approved"

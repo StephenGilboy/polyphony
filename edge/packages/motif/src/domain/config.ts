@@ -1,11 +1,24 @@
-// A Motif's configuration (MOT-0001, generic: the Motif template carries
-// this file unchanged). Pure. The keys a Motif trusts come only from here,
-// never from a call (CTR-0003's review note); Counterpoint still judges the
-// keys themselves when the shell builds the set.
+// The configuration every Motif shares (MOT-0001, KIT-0002). Pure. The keys
+// a Motif trusts come only from here, never from a call (CTR-0003's review
+// note); Counterpoint still judges the keys themselves when the shell builds
+// the set.
 
-/** The environments a Motif serves. Anything else, a missing value included, refuses every call. */
-export function serves(environment: unknown): boolean {
-  return environment === "local" || environment === "staging";
+const ENVIRONMENTS = ["local", "staging", "production"] as const;
+
+/** An environment a Motif can say it serves. */
+export type Served = (typeof ENVIRONMENTS)[number];
+
+/** What a Motif says it serves: at least one, and there is no default (D-18). */
+export type Environments = readonly [Served, ...Served[]];
+
+/**
+ * The environment the Worker runs in, when the Motif serves it. Anything
+ * else is undefined and refuses every call: a missing or misspelt value, one
+ * the Motif doesn't list, or a Motif that lists none.
+ */
+export function environmentOf(environments: unknown, environment: unknown): Served | undefined {
+  if (!Array.isArray(environments)) return undefined;
+  return ENVIRONMENTS.find((e) => e === environment && environments.includes(e));
 }
 
 export type KeyEntry = { readonly kid: string; readonly publicKey: Uint8Array };

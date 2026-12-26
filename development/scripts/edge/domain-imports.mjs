@@ -3,15 +3,16 @@
 // src/domain may import, at runtime and as types, only files in that same
 // src/domain and the src/ of @polyphony/counterpoint, @polyphony/fugue, @polyphony/antiphon
 // (ANT-0002), @polyphony/repertoire (REP-0002) and
-// @polyphony/tonic (TON-0002; pure TypeScript, no WASM), as they really
+// @polyphony/tonic (TON-0002; pure TypeScript, no WASM), and the src/domain
+// of @polyphony/motif (KIT-0002; the rest of it is shell), as they really
 // resolve. edge-lint runs it for every edge/workers/* with a wrangler.jsonc,
 // after edge-wasm (the bundle needs the WASM builds).
 //
 //   node development/scripts/edge/domain-imports.mjs <edge dir> <worker dir>...
 //
 // For each Worker:
-//   - package.json: @polyphony/counterpoint, @polyphony/fugue, @polyphony/antiphon, @polyphony/repertoire and
-//     @polyphony/tonic are `workspace:*`; no `link:` or
+//   - package.json: @polyphony/counterpoint, @polyphony/fugue, @polyphony/antiphon, @polyphony/repertoire,
+//     @polyphony/tonic and @polyphony/motif are `workspace:*`; no `link:` or
 //     `file:` dependency and no `imports` map (package-name redirects);
 //   - tsconfig.json and every file it extends: no `paths`, `baseUrl` or
 //     `rootDirs`;
@@ -35,7 +36,7 @@ if (!edgeArg || workerArgs.length === 0) {
   process.exit(2);
 }
 const edgeDir = realpathSync(edgeArg);
-// The packages domain code may import, by name: their src/ is an allowed root.
+// The packages domain code may import, by name: their src/ is an allowed root, or the part of it `src` names.
 const packages = [
   { name: "@polyphony/counterpoint", label: "Counterpoint", dir: "counterpoint", wasm: "counterpoint_wasm_bg.wasm" },
   { name: "@polyphony/fugue", label: "Fugue", dir: "fugue", wasm: "fugue_wasm_bg.wasm" },
@@ -43,15 +44,17 @@ const packages = [
   { name: "@polyphony/repertoire", label: "Repertoire", dir: "repertoire", wasm: "repertoire_wasm_bg.wasm" },
   // Tonic's domain is plain TypeScript: no WASM build to require.
   { name: "@polyphony/tonic", label: "Tonic", dir: "tonic", wasm: null },
+  // Only the pure half: @polyphony/motif itself is the shell every Motif shares.
+  { name: "@polyphony/motif", label: "Motif", dir: "motif", src: "src/domain", wasm: null },
 ];
-const packageSrcs = packages.map((p) => join(edgeDir, "packages", p.dir, "src"));
+const packageSrcs = packages.map((p) => join(edgeDir, "packages", p.dir, p.src ?? "src"));
 for (const p of packages) {
   if (p.wasm !== null && !existsSync(join(edgeDir, "packages", p.dir, "wasm", p.wasm))) {
     console.error(`${p.label}'s WASM build is missing (edge/packages/${p.dir}/wasm): run the edge-wasm step first (check.sh --only edge-wasm)`);
     process.exit(1);
   }
 }
-const allowedNames = "src/domain, @polyphony/counterpoint, @polyphony/fugue, @polyphony/antiphon, @polyphony/repertoire and @polyphony/tonic";
+const allowedNames = "src/domain, @polyphony/counterpoint, @polyphony/fugue, @polyphony/antiphon, @polyphony/repertoire, @polyphony/tonic and @polyphony/motif/domain";
 
 function inside(file, root) {
   return file === root || file.startsWith(root + sep);
