@@ -7,6 +7,7 @@
 //! list, and [`Release::read`] is that list.
 
 mod access;
+mod files;
 mod json;
 mod reach;
 mod reader;
@@ -23,6 +24,10 @@ use crate::manifest::{MAX_SCHEMA_DEPTH, ToolManifest, scan_nesting};
 use crate::version::ContractVersion;
 
 pub use access::{MAX_RELEASE_SCOPES, MAX_SCOPE_SAYS_CHARS, MAX_SCOPE_TITLE_CHARS, ReleaseScope};
+pub use files::{
+    MAX_PACKAGE_NAME_CHARS, MAX_PACKAGE_VERSION_CHARS, MAX_RELEASE_FILE_BYTES, MAX_RELEASE_FILES,
+    MAX_RELEASE_PACKAGES, ReleaseFile, ReleasePackage,
+};
 use json::Json;
 pub use reach::{
     MAX_ADDRESS_CHARS, MAX_RELEASE_ADDRESSES, MAX_RELEASE_LINKS, MAX_RELEASE_TIMERS,
@@ -57,10 +62,6 @@ const FIELDS: &[&str] = &[
     "packages",
     "files",
 ];
-
-/// The fields no rule judges yet, in their order. Only an empty list passes,
-/// so nothing is accepted that wasn't judged.
-const NOT_JUDGED_YET: &[&str] = &["packages", "files"];
 
 /// Why a value in a Release file was refused: a fixed reason, never any of
 /// the file's text. Printed, each is a sentence an author can act on.
@@ -179,9 +180,35 @@ pub enum ReleaseRefusal {
     /// An address's path could be read in more than one way.
     #[error("the path may hold only letters, digits, -, ., _ and ~, with no empty, . or .. part")]
     NotAPath,
-    /// The field's rules are not built yet, so only an empty list passes.
-    #[error("this Polyphony can't judge this yet; only an empty list passes")]
-    NotJudgedYet,
+    /// Not a package's name on npm.
+    #[error("it must be a package's name on npm, such as example or @scope/example")]
+    NotAPackageName,
+    /// Not one exact version of a package: a range, a tag or a link.
+    #[error("it must be one exact version, such as 1.2.3 or 1.2.3-rc.1")]
+    NotAPackageVersion,
+    /// A path the fixed layout of a release doesn't have.
+    #[error(
+        "a release holds only motif.js and table files such as sql/0001_beds.sql, \
+         named in lower-case letters, digits and _"
+    )]
+    NotAReleasePath,
+    /// No file is `motif.js`.
+    #[error("motif.js, the Motif's code, is not in the list")]
+    NoMotifJs,
+    /// The table files don't count up from 0001 one by one.
+    #[error("table files are numbered 0001, 0002 and on, with none left out and none twice")]
+    TableFileGap,
+    /// Not a file's size within the bound.
+    #[error(
+        "it must be the file's size in bytes, a whole number from 1 to {MAX_RELEASE_FILE_BYTES}"
+    )]
+    NotAFileSize,
+    /// Not a SHA-256 in its one form.
+    #[error("it must be the file's SHA-256, 64 lower-case hex characters")]
+    NotADigest,
+    /// Table files are listed, but `storage` doesn't ask for a database.
+    #[error("table files need \"database\" in the file's storage")]
+    TablesWithoutADatabase,
 }
 
 /// Why a field's name was refused in a Release file.
@@ -221,6 +248,8 @@ pub struct Release {
     pub(crate) timers: Vec<ReleaseTimer>,
     pub(crate) addresses: Vec<ReleaseAddress>,
     pub(crate) links: Vec<ReleaseHost>,
+    pub(crate) packages: Vec<ReleasePackage>,
+    pub(crate) files: Vec<ReleaseFile>,
 }
 
 impl Release {
@@ -239,7 +268,7 @@ impl Release {
     ///    Item by item in a list; in an object unknown or repeated, then
     ///    missing, then wrong;
     /// 5. the rules that compare two fields: the Scopes' own Motif, then the
-    ///    Tools against the Scopes.
+    ///    Tools against the Scopes, then the table files against `storage`.
     ///
     /// Whether this build's Contract accepts the manifest's version is not
     /// asked here: Cadence decides that when it binds a Motif.
@@ -280,14 +309,12 @@ impl Release {
         let timers = reach::read_timers(top.required("timers")?)?;
         let addresses = reach::read_addresses(top.required("addresses")?)?;
         let links = reach::read_links(top.required("links")?)?;
-        for field in NOT_JUDGED_YET {
-            let (value, at) = top.required(field)?;
-            if !at.list(value)?.is_empty() {
-                return Err(at.refuse(ReleaseRefusal::NotJudgedYet));
-            }
-        }
+        let packages = files::read_packages(top.required("packages")?)?;
+        let (files, at_files) = top.required("files")?;
+        let files = files::read_files(files, &at_files)?;
 
         access::check_scopes(&manifest, &at_manifest, &scopes, &at_scopes)?;
+        files::check_tables(&files, &at_files, &storage)?;
         Ok(Self {
             fingerprint: Sha256Digest::of(bytes),
             kit,
@@ -299,6 +326,8 @@ impl Release {
             timers,
             addresses,
             links,
+            packages,
+            files,
         })
     }
 
@@ -358,6 +387,17 @@ impl Release {
     /// The sites it may link to, in ascending order.
     pub fn links(&self) -> &[ReleaseHost] {
         &self.links
+    }
+
+    /// The npm packages inside its code, by name and then version, as text.
+    /// The author's list: nothing here shows that the code holds these.
+    pub fn packages(&self) -> &[ReleasePackage] {
+        &self.packages
+    }
+
+    /// Its files: `motif.js` first, then the table files by number.
+    pub fn files(&self) -> &[ReleaseFile] {
+        &self.files
     }
 }
 

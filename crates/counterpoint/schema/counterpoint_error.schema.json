@@ -2338,9 +2338,44 @@
           "const": "not_a_path"
         },
         {
-          "description": "The field's rules are not built yet, so only an empty list passes.",
+          "description": "Not a package's name on npm.",
           "type": "string",
-          "const": "not_judged_yet"
+          "const": "not_a_package_name"
+        },
+        {
+          "description": "Not one exact version of a package: a range, a tag or a link.",
+          "type": "string",
+          "const": "not_a_package_version"
+        },
+        {
+          "description": "A path the fixed layout of a release doesn't have.",
+          "type": "string",
+          "const": "not_a_release_path"
+        },
+        {
+          "description": "No file is `motif.js`.",
+          "type": "string",
+          "const": "no_motif_js"
+        },
+        {
+          "description": "The table files don't count up from 0001 one by one.",
+          "type": "string",
+          "const": "table_file_gap"
+        },
+        {
+          "description": "Not a file's size within the bound.",
+          "type": "string",
+          "const": "not_a_file_size"
+        },
+        {
+          "description": "Not a SHA-256 in its one form.",
+          "type": "string",
+          "const": "not_a_digest"
+        },
+        {
+          "description": "Table files are listed, but `storage` doesn't ask for a database.",
+          "type": "string",
+          "const": "tables_without_a_database"
         }
       ]
     },

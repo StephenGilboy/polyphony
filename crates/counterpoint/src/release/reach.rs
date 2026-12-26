@@ -29,10 +29,13 @@ pub const MAX_TIMER_HOURS: u8 = 168;
 const MAX_HOST_CHARS: usize = 253;
 const MAX_LABEL_CHARS: usize = 63;
 
-/// The last labels no public host has: IANA's special-use names, then those
-/// common on private networks. `PRIVATE_ENDINGS` in `repertoire-core`'s
-/// `site_rules.rs` is the same list with its sources, and `example` besides,
-/// which made-up Motifs need here. FU-1042 makes the two one.
+/// The last labels no public host has: IANA's special-use names, and those
+/// common on private networks. ICANN keeps `corp`, `home` and `mail` out of
+/// the public DNS for that reason (resolution 2018.02.04.12), and
+/// `localhost.localdomain` is a common name for a machine itself.
+/// `PRIVATE_ENDINGS` in `repertoire-core`'s `site_rules.rs` has the sources of
+/// the others, and `example`, which made-up Motifs need here. FU-1042 makes
+/// the two one list.
 const PRIVATE_ENDINGS: &[&str] = &[
     "alt",
     "arpa",
@@ -43,7 +46,9 @@ const PRIVATE_ENDINGS: &[&str] = &[
     "invalid",
     "lan",
     "local",
+    "localdomain",
     "localhost",
+    "mail",
     "onion",
     "private",
     "test",
