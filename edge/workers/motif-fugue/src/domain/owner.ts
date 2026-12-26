@@ -7,7 +7,7 @@
 // reads and writes D1 and R2.
 import type { ToolResult } from "@polyphony/counterpoint";
 import type { BindingError, CheckedDraft, PageDiff, PostDiff, PushToFeed, Result, SlotWord } from "@polyphony/fugue";
-import { type CallAnswer, MAX_ARGS_BYTES, type ParsedArgs, refusedFor, utf8Length } from "./call.ts";
+import { type ArgBytes, type CallAnswer, MAX_ARGS_BYTES, type ParsedArgs, refusedFor, utf8Length } from "@polyphony/motif/domain";
 import {
   OWNER_TOOLS,
   TOOL_DISCARD_DRAFT,
@@ -29,26 +29,10 @@ import {
 import { INTERNAL, UNAVAILABLE, okAnswer, reasonOf } from "./tools.ts";
 
 /**
- * The largest arguments fugue.draft_post and fugue.draft_page take: 256 KiB of UTF-8, Cadence's
- * own request cap (nothing larger can reach Fugue). Every other Tool keeps
- * the template's 64 KiB. Tool names are public, so the bound reveals nothing.
+ * 64 KiB of UTF-8, and 256 KiB for the two Tools that carry a whole document:
+ * Cadence's own request cap, so nothing larger can reach Fugue.
  */
-export const MAX_DRAFT_ARGS_BYTES = 256 * 1024;
-
-export function maxArgsBytes(tool: unknown): number {
-  return tool === TOOL_DRAFT_POST || tool === TOOL_DRAFT_PAGE ? MAX_DRAFT_ARGS_BYTES : MAX_ARGS_BYTES;
-}
-
-/**
- * Whether a call's inputs can be looked at all, with the Tool's own bound:
- * the template's callShapeOk with fugue.draft_post's larger one. Checked
- * before the claims, so it needs none and reveals nothing but the bound.
- */
-export function callShapeWithin(signedClaims: unknown, tool: unknown, argsJson: unknown): boolean {
-  if (typeof signedClaims !== "string" || typeof tool !== "string" || typeof argsJson !== "string") return false;
-  const max = maxArgsBytes(tool);
-  return argsJson.length <= max && utf8Length(argsJson) <= max;
-}
+export const ARG_BYTES: ArgBytes = { every: MAX_ARGS_BYTES, tools: { [TOOL_DRAFT_POST]: 256 * 1024, [TOOL_DRAFT_PAGE]: 256 * 1024 } };
 
 export function isOwnerTool(tool: unknown): boolean {
   return typeof tool === "string" && OWNER_TOOLS.includes(tool);

@@ -28,7 +28,7 @@ import {
   searchSync,
   searchWords,
 } from "@polyphony/fugue";
-import type { Served } from "../domain/config.ts";
+import type { Served } from "@polyphony/motif/domain";
 import {
   type Counts,
   INTERNAL,
