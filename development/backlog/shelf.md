@@ -18,7 +18,7 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 
 | # | Story | Reviewed | From | Decisions, follow-ups | Waits for | Checked at |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | REP-0008 How an agent session holds the Agent Grant | round 3 | #512 | D-420 | OPS-0005, which edits the same incident page and isn't finished; FER-0017, for its PR 2, is done | 5302f9dd |
+| 1 | REP-0008 How an agent session holds the Agent Grant | round 3 | #512 | none left (D-420 is on `main`) | a short plan review of what changed on 2026-12-26, below; OPS-0005, which edits the same incident page and isn't finished; FER-0017, for its PR 2, is done | 5302f9dd |
 | 2 | OPS-0008 One spend ceiling for every model call | round 2 | #508 | D-421 | OVT-0012, the status page, which Stephen put first (D-434) and which has no plan yet: it can be planned now that CAD-0008 is done. PLAT-0025 is done | 5302f9dd |
 | 3 | OVT-0004 The connection page (layout A, picked) | round 2 | #516 | D-422, FU-919 | nothing for PRs 1 and 2; a plan fix and its review (D-425, below) for PR 3; OVT-0011 PR 5 is on `main` (#659) | 5302f9dd |
 | 4 | INFRA-0009 Tokens are checked against their specs | round 3 | #521 | D-424 | nothing for PR 1: OPS-0005 PR 5 is on `main` (#537); a green drift run and OPS-0007 PRs 1 to 3 for PR 2 | 5302f9dd |
@@ -33,7 +33,7 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 13 | FER-0018 Every app the Owner connects waits for a code (chosen by Stephen) | round 3 | #531 | D-443, closes OQ-25 | FER-0019 (FER-0017 is done) | 5302f9dd |
 | 14 | CAD-0014 The Tools the Owner's own pages may use | round 2 | #509 | D-429 | FER-0013. Can run beside FER-0019 | 1d622358 |
 | 15 | REP-0015 Repertoire keeps the Owner's review and publishes the confirmed list | round 3 | #509 | D-435 | CAD-0014, and a short plan review for its label and site boxes, below | 1d622358 |
-| 16 | OVT-0015 Your Lessons, the approval page (design picked) | round 3 | #509 | D-436 | a plan fix and its review (D-425 and D-450, below); REP-0015; FER-0019 live on production for PR 6; REP-0004, and a live report from REP-0006's harness, which is built, for PR 8 | 1d622358 |
+| 16 | OVT-0015 Your Lessons, the approval page (design picked) | round 3 | #509 | D-436 | a plan change and its own review round (D-425, D-450, D-451 and D-465, below); REP-0015; FER-0019 live on production for PR 6; REP-0004 built, and a live report from REP-0006's harness that is current that day, for PR 8 | 1d622358 |
 | 17 | CTR-0012 The rules for approving a Motif from another repository | round 3 | #528 | D-416 to D-418 | KIT-0001, being built (CTR-0011 is done) | 1d622358 |
 | 18 | FER-0020 Your Motifs: look one up and approve one version | round 2 | #528 | D-414, D-415, FU-914, FU-916, FU-917 | FER-0013, CTR-0012 | 1d622358 |
 | 19 | FER-0021 Pause, start again and remove a Motif | round 2 | #528 | D-419, FU-918 | FER-0020 | 1d622358 |
@@ -74,9 +74,7 @@ Nothing here starts until Stephen has chosen.
 - **ANT-0009 can't merge while FU-093 is open** (Forget me reaching each Motif). FU-093 has no story yet.
 - **REP-0008:** merging REP-0008's plan is not a yes to its step 1, which needs the Owner's own words.
 - **REP-0008** also gained `depends_on: OPS-0005` here: both edit the leaked Grant page, and `runbook-check.py` wants an order. #512 lacks that line and fails the backlog step without it.
-- **When #692 (FER-0025, D-461) is on `main`, the agents' set grows from three Scopes to five** (`tonic:read` and `fugue:read` join). Until then the texts here stay as they are. Then, in commits of their own:
-  - **REP-0008's story:** its first acceptance line and its first security line say "the agents' set (D-345, D-461)" in place of the three Scopes and of "Repertoire's agent Scopes", as #692 words them on `main`. The line about "the exact three Scopes" and the plan's steps and tests that count three change with them. The security line then covers two more Motifs, so a short plan review reads it.
-  - **FER-0023's plan:** its tests that say "three Scopes" mean the set as it is that day. Its rules already say "the agents' set".
+- **REP-0008 changed on 2026-12-26**, in a commit of its own. The agents' set is five Scopes once FER-0025 ships (#692, D-461), so the story says "the agents' set", also in its security line, which then covers Tonic's and Fugue's Public reads too. Its lines about REP-0004 and D-420 are on `main` (#693) and left the plan. No review has seen the new wording. When #512's commit comes off, REP-0004's old file name conflicts: leave that file out.
 - **D-424** (INFRA-0009) was claimed on the ledger under TON-0006, the ID in #521's title. Use that ID with `numbers.sh check-claims`.
 - **INFRA-0009's** plan changed after its approval where round 3 asked for it (expired tokens are replaced, never renewed). Its PR 1's code review checks those points one by one.
 - **B27** in the threat model is the Motif kit's. A plan that says "the next free number" (OPS-0008, TON-0006) takes the one after whatever is on `main` by then, and adds its entries to `development/threat-proofs.toml`, with the file in the story's `paths:`. Neither plan says so yet.
@@ -108,15 +106,13 @@ Nothing here starts until Stephen has chosen.
   - *D-435:* one code publishes a list of up to 50 Lessons (amends D-345).
   - *D-436:* the Owner's own pages live under `/your/` (adds to D-44).
   - *D-441:* with Overture taken over and one code captured, typing the mailed code gives an attacker a lasting way in. A bootstrap reset ends a stolen authenticator but not stolen backup codes, which end when a new set is made after it (amends D-374).
-- **OVT-0015 changed after its review** (2026-12-23, at its author's request): production's live check holds no credential, so it can't see `repertoire.propose`. PR 8 checks that a caller with no sign-in still doesn't see the Tool, and isn't done until the Owner has reported a signed-in check. No review has seen this, so whoever takes OVT-0015 to `main` reads it. REP-0019 has the same line and no plan yet: its planner settles it.
+- **OVT-0015's plan must change and be reviewed again before anyone builds from it** (D-465, #693, 2026-12-26). REP-0004's last PR opens `repertoire.propose`, so OVT-0015 no longer does. Its page is the first place where an agent's Proposal can be approved. The story has five new lines, and note 6 at the end of the plan lists what the next round settles: lifting the core's refusal and the trigger, where a published Lesson keeps its mark, the Supersede link, the live report, FU-1051, and what the earlier PRs do with an agent's Proposal. REP-0015 has a line about that last point, for its own plan review.
 - **ACC-0005's list of gaps is out of date.** FU-831 is done, so its row must go. FU-830 now says that VoiceOver can reach the answers by moving back from the question box, and only the Owner's repeat pass and a testkit check are left. Correct the plan's table and the page's words before the build.
-- **New Source labels (D-450, REP-0020's plan, #594)** touch three stories. The lines were added on 2026-12-24 and no review has seen them:
+- **New Source labels (D-450, REP-0020's plan, #594)** touch two stories here (REP-0004's part is on `main`). The lines were added on 2026-12-24 and no review has seen them:
   - **REP-0015** keeps the label's own box with the choice, in the list's digest and in what the code confirms. It depends on REP-0020, which is done. Its six results have no place yet for a label that needs a box nobody ticked, so it gets a short plan review before its PR 1.
   - **OVT-0015** shows that box beside the publish buttons. The picked design doesn't have it. It goes into the plan review OVT-0015 already needs.
-  - **REP-0004** has no plan and no row here, only one commit, `shelf(REP-0004)`: an agent is told only of labels it may already see, also in the refusal that gives a known spelling. It wasn't part of #598. Whoever plans REP-0004 takes it.
 - **New evidence sites (REP-0021, D-451)** touch the same stories. The plan is on `main` (#622, #640). The next sweep compares them with it and with the code of its PR 2b (#658, once merged), before REP-0015's plan review:
   - **REP-0015** and **OVT-0015**: one box for each new site, up to five, kept with the rest of the choice, each with the site's name and its kind (new, or not public yet). REP-0015's note 7 says how; no review has seen it. OVT-0015's plan doesn't have it yet.
-  - **REP-0004**: #622 itself adds a cap of its own for agents' open Proposals. Its `propose` should treat a new site as the import does. The `shelf(REP-0004)` commit may show a small conflict with #622's lines. Keep both.
 - **REP-0018 and CAD-0015** wait for #509's stories: once those are on `main`, REP-0018 gains REP-0015 in `depends_on`, and CAD-0015 gains FER-0013 and CAD-0014.
 - **#509's commit** adds lines beside other shelved plans' lines in the CAD, FER, OVT and REP epic pages and in D-345. Coming off before those plans, it shows small conflicts there. Take only its own lines.
 - **FER-0023 needs an answer from Stephen first.** Nothing starts ticked when an app connects. The picked board page (3A) showed a Motif's read ticked already. Whoever takes FER-0023 off asks Stephen about that difference.
