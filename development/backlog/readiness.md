@@ -110,6 +110,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FER-0023 The Owner chooses which added Motifs each app may use | CTR-0011, FER-0017 and FER-0022 merged | no |
 | unplaced | FER-0024 Fermata tells Segue which added Motifs may run, and shows the Owner how each is doing | FER-0022 and KIT-0007 merged | no |
 | unplaced | FER-0025 The Owner's agents can also read the Owner's profile and blog | FER-0017 merged | no |
+| unplaced | FER-0026 One short screen connects the Owner's apps, and claude.ai may write drafts | FUG-0018, FUG-0019, FER-0025, FER-0014 and FER-0017 merged | no |
 | unplaced | FUG-0001 Publishing core - Blocks, the Markdown subset, Posts, Notes, the Post index and the public frame | CTR-0001 and ANT-0001 merged | yes |
 | unplaced | FUG-0002 fugue-wasm and the TS binding the Worker uses | FUG-0001, FUG-0013, CTR-0003 and MOT-0001 merged | yes |
 | unplaced | FUG-0003 Fugue Worker - reading Tools over signed Post versions and the Post index | FUG-0002 and MOT-0001 merged | yes |
@@ -127,6 +128,8 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FUG-0015 Readers' Responses open in production | FUG-0006, FUG-0007, FUG-0009, FUG-0011 and OPS-0008 merged | no |
 | unplaced | FUG-0016 Answering a Post on its page - buttons, tallies, featured Responses and /notes | FUG-0010, FUG-0012 and FUG-0015 merged | no |
 | unplaced | FUG-0017 A published Post can be kept off the lists | FUG-0014 merged | no |
+| unplaced | FUG-0018 The blog asks the Owner before anything changes in public | FUG-0014, CTR-0010, CAD-0012 and KIT-0002 merged | no |
+| unplaced | FUG-0019 A link that opens one draft for the Owner to read | FUG-0018, CAD-0011 and OVT-0011 merged | no |
 | unplaced | INFRA-0007 Staging's mail capture store - Email Routing to a staging-only Worker, read only by CI through Access | OPS-0003, FER-0004, INFRA-0005 and OVT-0001 merged | yes |
 | unplaced | INFRA-0008 Agent access to staging - the coding agents' own Access service token, never production | INFRA-0005 and OPS-0003 merged | yes |
 | unplaced | INFRA-0009 Token permission groups are checked by scope before, after and between bootstrap runs | INFRA-0004, OPS-0004 and OPS-0009 merged | no |

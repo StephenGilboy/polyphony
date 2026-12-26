@@ -50,6 +50,8 @@ The Worker stories share `edge/workers/motif-fugue`, so they run one after anoth
 | FUG-0016 | Answering a Post on its page: buttons, tallies, featured Responses and `/notes` (split from FUG-0010) | top | FUG-0010, FUG-0012, FUG-0015 |
 | FUG-0017 | A published Post can be kept off the lists; on production before FUG-0010's PR 4 | top | FUG-0014 |
 | FUG-0014 | Pages: Owner-written Pages with Slots and Panel Blocks, and `fugue.page` (D-383) | top | FUG-0004, CTR-0009 |
+| FUG-0018 | The blog asks the Owner before anything changes in public (D-462) | top | FUG-0014, CTR-0010, CAD-0012, KIT-0002 |
+| FUG-0019 | A link that opens one draft for the Owner to read (D-463) | top | FUG-0018, CAD-0011, OVT-0011 |
 | FUG-0011 | Fugue behind Cadence on staging, deployed by the pipeline, with live checks | top | FUG-0004, FUG-0005, CAD-0003, OPS-0003, FER-0007, OVT-0009 |
 
 Production follows CAD-0005. Before it, Stephen (HUMAN): completes the content source's bootstrap handover (D-112, like D-48's), and writes and approves the first real Posts.

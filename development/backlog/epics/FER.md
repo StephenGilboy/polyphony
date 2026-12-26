@@ -20,6 +20,7 @@ The authorization server (D-08). All stories written (FER-0001..0006 on 2026-12-
 - FER-0017 On the consent page the Owner can give an app exactly his agents' Scopes (2026-12-23, from REP-0008; picks up FU-326; D-449). After FER-0014.
 - FER-0018 Every app the Owner connects waits for his code (2026-12-23, chosen by the Owner, D-443). After FER-0017 and FER-0019.
 - FER-0025 The Owner's agents can also read the Owner's profile and blog (2026-12-26; amends D-345's Agent Grant, D-461). After FER-0017.
+- FER-0026 One short screen connects the Owner's apps, and claude.ai may write drafts (2026-12-26; D-464). After FUG-0018, FUG-0019 and FER-0025; replaces FER-0017's question.
 
 ## Approving Motifs from other repositories (epic KIT's phase 2, written 2026-12-23)
 The Owner adds, looks after and removes Motifs that live in other repositories, on pages Stephen picked from a design board (D-414 to D-419). The pages are Fermata's own, so they need the Owner session and codes of FER-0013 (planned in PR #509) and not Cadence's calls for the Owner's pages. The rules are CTR-0012's.
