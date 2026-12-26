@@ -1,6 +1,6 @@
 ---
 id: FU-911
-status: "open"
+status: "done (with FU-1052)"
 ---
 
 Three small wording fixes from the code review of FU-844 and FU-845 (round 2, none blocking):
