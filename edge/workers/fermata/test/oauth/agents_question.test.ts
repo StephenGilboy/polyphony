@@ -222,8 +222,8 @@ describe("given there is nothing to ask the Owner", () => {
     expect(await held()).toEqual([AGENTS]);
   });
 
-  it.each([
-    ...MOTIFS.map((m) => [`${m} isn't live`, without(m)] as const),
+  it.each<[string, Record<string, unknown>]>([
+    ...MOTIFS.map((m): [string, Record<string, unknown>] => [`${m} isn't live`, without(m)]),
     ["no authenticator is set up", NO_AUTHENTICATOR],
   ])("because %s, then there is no question and the app gets what it asked for", async (_why, over) => {
     const f = fermata(over);
@@ -272,10 +272,10 @@ describe("security: given a form the page can't have sent", () => {
 });
 
 describe("security: given an approval from a page that isn't the page any more", () => {
-  it.each([
+  it.each<[string, Record<string, unknown>, string]>([
     ["the authenticator is gone", NO_AUTHENTICATOR, YES],
     ["the authenticator is gone", NO_AUTHENTICATOR, ONLY_ME],
-    ...MOTIFS.map((m) => [`${m} stopped being live`, without(m), YES] as const),
+    ...MOTIFS.map((m): [string, Record<string, unknown>, string] => [`${m} stopped being live`, without(m), YES]),
   ])("with the question, when %s (%s: %s), then the page comes back without it", async (_why, over, body) => {
     const l = await linkFor(fermata(), "echo:read");
     const r = await answer(fermata(over), l, body);
