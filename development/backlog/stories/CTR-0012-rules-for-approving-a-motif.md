@@ -28,6 +28,7 @@ acceptance:
   - "each line of D-416's table, on its own, makes a version ask for more, and the answer names it"
   - "dropping an address, a Tool, a Scope, a timer, a link or storage never asks for more"
   - "changed files, packages and kit version are listed as changed and never ask for more"
+  - "Given one package listed as 1.0.0 and as 1.0.0+x, when the release is described, then the page has one entry for that version, not two"
   - "a version that is due and asks for nothing more installs; of several, the newest"
   - "a waiting version says the moment it is due, counted from the email that named it and its day"
   - "a version published at or before the moment updates began is passed by: it installs only with a code"
@@ -82,6 +83,7 @@ installed_scopes(approvals)         -> Installed Scopes with their effect and wo
 - **Add KIT-0001 to `depends_on` once its story is on `main`** (PR #506): everything here takes its checked `Release`.
 - **Add D-406 to `decisions` then too**: the Release file, its fingerprint, and the version, name and Scopes in it.
 - **The line about addresses as pieces of their own came after the plan's approval** (2026-12-26, #685's review). In the plan's step 5 each piece of text is `Ours` or `Authors`; an address needs a third kind. Whoever takes this off the shelf has it read with the plan.
+- **The line about 1.0.0 and 1.0.0+x came after the plan's approval too** (2026-12-26, from the review of KIT-0001's PR 3, #688). npm's `semver` treats a version with and without its build part (what follows `+`) as equal. The Release file may list both, and `describe` folds them. The plan says what an update from one to the other shows, since the files can differ. Tests: both forms, two different build parts, the same build part on two versions, and pre-releases, which are versions of their own. Whoever takes this off the shelf has it read with the plan.
 - KIT-0001 checks that a Scope's effect agrees with its Tools' read-only marks. Whether the code keeps to it is the author's word until hosting enforces it (FU-916), and `describe` says so.
 - CTR-0011 edits the same Counterpoint files. Its PR 3 on `main` is enough if PR 4 leaves them alone.
 
