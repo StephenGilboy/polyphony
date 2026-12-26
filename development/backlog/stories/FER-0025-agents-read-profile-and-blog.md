@@ -16,6 +16,7 @@ paths:
   - edge/packages/counterpoint/**
   - edge/workers/fermata/src/domain/**
   - edge/workers/fermata/test/**
+  - development/runbooks/deploy.md
   - development/runbooks/owner-sign-in.md
   - development/threat-model.md
   - development/threat-proofs.toml
