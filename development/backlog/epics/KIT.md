@@ -8,13 +8,48 @@ Phase 1, the Motif kit (D-405 to D-407, written 2026-12-23): KIT-0001 the Releas
 **Not in phase 1, and why.** The kit runs a Motif only against its stand-in, so phase 1 builds no part that installs, approves or hosts one:
 - *Phase 2, approval.* Fermata records what may run and shows it in plain words. Needs the Owner's browser session and fresh codes (FER-0013, planned in PR #509). The pages live on Fermata and read its own records, so they don't need CAD-0014's list of Tools, and FU-324's answer (Installed Scopes, Owner-only, never in the public table). Planned in CTR-0012 and FER-0020 to FER-0023 (D-414 to D-419, epics/FER.md); FU-916 lists what phase 3 owes it.
   Its pages were picked by Stephen from a design board on 2026-12-23, and phase 2's plan records them as decisions: name the repository on a "Your Motifs" page; approve on one page of plain sentences, with the author's own words in quotes and everything else written by Polyphony from the rules it enforces; approve a Motif once there, then choose what each app may use as it connects, with a code each time (the code that adds a Motif is taken only on Fermata's own page, which names the repository and version from Fermata's records); one email when a version starts its wait, none for a Motif that waits 0 days; a list in rows; and removing keeps the data unless the Owner chooses to delete it. Signed out, those pages are the same fixed page for everyone, so a Visitor can't learn that an installed Motif exists.
-- *Phase 3, hosting.* A Worker (working name Segue) loads each approved release into its own sandbox and stands between it and everything else; Cadence learns to route to it. Needs FU-744 (verifying keys an outside Motif can get) and amends D-02, D-10, D-34, D-46, D-47, D-60, D-61 and D-379 in its own decisions. Request-level address rules, secrets and private files join the Release file here, with the part that enforces them.
-- *Phase 4, installing, updates and copies.* Builds on OPS-0005.
-- *Phase 5, the first private Motif.*
+- *Phases 3 to 5, hosting, installing and the first install.* Written 2026-12-26, below.
 
 **How an outside Motif looks on the site.** A Motif with a good reason for a new Panel gets a new kind, specified and built (Stephen's decision, D-408). D-408 also proposes how: general kinds, drawn by Overture, and no UI plugins (FU-898). Its own views inside a chat client (D-62) are refused in the first Release file format: they are the author's code in the Owner's client, and Cadence doesn't serve views yet (CAD-0009). Allowing them later is a decision of its own.
 
 **The gate.** The first story that binds, installs or runs a Motif from another repository, on any deployed environment, names CTR-0011 in its `depends_on` (FU-879): until claims are good for one call only, a hostile Motif could reuse what it is sent.
+
+## Phases 3 to 5: running, installing and the first install (written 2026-12-26)
+Phase 1 lets an author build a Motif and phase 2 lets the Owner approve one. These stories make the approved one run (D-456 to D-460). Each still gets its own plan and plan review before its build.
+
+| Story | What | After |
+| --- | --- | --- |
+| KIT-0007 | Segue, the Worker that runs a release in a sandbox | KIT-0001, KIT-0003 |
+| KIT-0008 | A database for each Motif, from a pool | KIT-0007, KIT-0004 |
+| KIT-0009 | Only approved addresses, only listed links, and a record of both | KIT-0007, CTR-0012 |
+| KIT-0010 | Timers | KIT-0007 |
+| FER-0024 | Fermata says what may run, and shows how each Motif is doing | FER-0022, KIT-0007 |
+| KIT-0011 | Fetch, start, update and go back, with nothing to run by hand | KIT-0008, FER-0024 |
+| CAD-0016 | Cadence lists and calls them, each with its own state | FER-0023, KIT-0011 |
+| KIT-0012 | Nightly copies and restore | KIT-0011, OPS-0005 with its restore (PR 6) |
+| KIT-0013 | Keep or delete a removed Motif's data | KIT-0012, FER-0021 |
+| KIT-0014 | The whole path on staging, then open on production | all of the above, KIT-0005 |
+| KIT-0015 | Keys a Motif uses but never holds, and rules about requests | KIT-0014, or sooner if the first real Motif needs one |
+
+**What unlocks the most** is KIT-0007. It needs only the kit, not the Owner's pages, so it, KIT-0008 and KIT-0010 can be built beside phase 2, and KIT-0009 once phase 2's rules (CTR-0012) are in. The two tracks meet at FER-0024. From there CAD-0016 and KIT-0012 can run side by side.
+
+**Before KIT-0014's release,** FU-896 (Cadence accepts the Contract version before the newest) gets a fix PR of its own. It needs a published kit (KIT-0005) and nothing else here.
+
+**What the approval page promised (FU-916), and who keeps it**
+
+| Promise | Kept by |
+| --- | --- |
+| Asks Fermata before each call and twice a second while one runs; no answer means that nothing runs | KIT-0007, FER-0024 |
+| Only files with the approved hashes; a differing manifest is refused | KIT-0007, KIT-0011 |
+| A read Scope can't change data; storage as approved | KIT-0007, KIT-0008 |
+| Addresses, timers and links as approved | KIT-0009, KIT-0010 |
+| The Online state and "What it did" | FER-0024 |
+| The older version runs until the newer is whole; going back needs no GitHub | KIT-0011 |
+| Pause, removal, going back and Lockdown from the next call and timer, and within two seconds for what is running | KIT-0007, KIT-0008, KIT-0009, KIT-0010, FER-0024; timed in KIT-0014 |
+
+**The first real Motif** is written in a repository of its own and planned there, so this repository doesn't name or describe it. What it needs decides one thing here: whether KIT-0015 and FU-1038 (files) come before it. If it needs only a database, open addresses and timers, neither does. The Owner is the only one who can use an added Motif (D-418).
+
+**Not planned:** exporting a Motif's data (FU-1040), which the 2026-12-22 design had in phase 4; adding a Motif by asking an agent (its name is typed on Your Motifs, D-414); public files; a Motif shared with other people.
 
 ## Plan review
 <!-- This PR plans an epic and has no plan file. The rounds are kept here, not in `plans/KIT-0001.md`, where an APPROVE would read as KIT-0001's own plan being approved before it is written. Each story still gets its own plan and plan review. -->
@@ -165,3 +200,191 @@ Non-blocking:
 - npm 12's behaviour and the 2026-12-22 trial: taken from the first round and the plan.
 - #503, #509 and #528 are still in review, so what the epic says of them may change. #528 was read only for how it uses the Release file.
 - CI on this PR. Only the backlog lint was run here.
+
+## Plan review: phases 3 to 5
+<!-- The rounds for KIT-0007 to KIT-0015, FER-0024, CAD-0016 and D-456 to D-460. Kept here and not in a plan file, for the reason given above. -->
+
+### Round 1 (plan): CHANGES (top tier, 2026-12-26)
+Reviewed 9ecc586c on the shelf at 3250c6b4, which holds `main` as of 9353f8b9, against phase 2's stories as the shelf has them, the 2026-12-22 design as it stands today, its three reviews and the trial's results.
+
+The split and the order hold. KIT-0007 is the right first story, CTR-0011 gates it, nothing opens on production before KIT-0014, and the decisions agree with what Stephen has chosen. Six things to fix, all in the words of the stories and decisions. None needs a choice from him.
+
+1. **A stop doesn't stop code that is already running.** D-456 says that a call already running "ends at its own time limit". KIT-0009 cuts off an address only after "an update or a removal"; it names neither a pause nor Lockdown. The design says Segue "has to stop timers and outbound requests as well" and that "a pause must still take hold within a second". The trial showed that this works (the caller was told after 161 ms and no later calls left), and that it is needed (8 of 8 requests made after an answer still went out). The PR's list of differences leaves this one out. As written, a Motif the Owner has just paused can go on sending.
+   *Passes when:* D-456 says that a pause, a removal, going back and Lockdown also end the calls and timer runs in progress and refuse every later outside request and query, within a stated bound; KIT-0007 (calls), KIT-0009 (requests) and KIT-0010 (timer runs) each have a `security:` line for it; and it still holds when Fermata can't be asked. If the bound is weaker than the design's, the PR lists that as a difference and says why.
+
+2. **Going back can fail, or leave the bad version running.** Three parts don't fit together:
+   - D-417 and FER-0022 let the Owner go back to any version that was approved or ran, without GitHub. KIT-0011 deletes the files of every version but the approved one and the one before it after 30 days, and D-459 copies only those two.
+   - KIT-0011 and D-456 keep the version before running until the new one's files are there. For going back that rule is backwards: the version left behind is the doubted one, and FU-916 says that going back takes hold from the next call.
+   - `mayRun` names one version. While a newer one is being fetched, Segue runs a version that Fermata's answer doesn't name, which D-456 says never happens. The same gap leaves an address that the update dropped open until the switch, against KIT-0009's "very next request".
+   *Passes when:* the versions the page offers for going back are the ones whose files are kept and copied (one rule, in D-456 or D-459, with FER-0022 changed to match if it narrows); after going back, the version left behind runs nothing from the next call, ready or not; and Fermata's answer says which version may stand in until the wanted one is ready, with a line for which addresses hold meanwhile.
+
+3. **Sentences on the Owner's page that no story can build.** KIT-0007 to KIT-0010 promise that "the page" says a manifest differs, databases are running out, none is left, a database is nearly full, a budget is used up, or when a timer last worked. None has Fermata in its `paths:`, and all but FER-0024 can be built before Segue has any way to report. FER-0024 builds that way as a fixed list of states and mentions none of these except when it last worked. KIT-0008 also names a "daily digest": the only digests Fermata sends are the Owner's sign-in alarms (D-331), and D-417 keeps Motif emails apart from those.
+   *Passes when:* each of those stories promises only what it can test (Segue records the state); FER-0024's fixed list and acceptance name every one of them, with the sentence shown; and the warning about few free databases has a named sender and story, or is only on the page.
+
+4. **The rules an author must meet aren't the ones the kit tests.** KIT-0008's Notes say its two judges are pure Rust that `motif check` uses too, but its `paths:` hold no `crates/**`, no `edge/packages/counterpoint/**` and no `edge/packages/motif-kit/**`. KIT-0009 has the Counterpoint paths but not the kit's. So the stand-in would give a read Tool a handle that writes, apply a table file that Segue refuses, and pass an answer that Segue refuses. The author finds out after the Owner approved it.
+   This matters most for links. Refusing a whole answer is safer than cutting a link out, and I agree with the change. But one stored line of text with an unlisted address in it then makes every answer that includes it fail, and a Release file can't ask for "any site".
+   *Passes when:* both stories have the paths, and an acceptance line that the kit's check and stand-in give the same verdict as Segue for a query, a table file, a request and an answer; D-457 names the cost for text the Motif didn't write, and what an author does about it; and a refused answer is counted where the Owner can see it.
+
+5. **Deleted data can come back, and nobody owns stopping it.** KIT-0012 promises that deleted data doesn't return from an older set, but deletion is built after it, in KIT-0013, whose `paths:` hold nothing of the backup or the restore. The means is missing too. An older set of Segue's records, and of Fermata's, was made before the deletion, so neither knows of it; for Forget me, D-396 needed a safety log outside the database. Deleting also has no way across: Segue binds Fermata and never the reverse, `report` carries no result of a deletion, and FER-0024 says nothing Segue sends changes a record, while D-419 frees the id only once the data is gone.
+   *Passes when:* the line moves to KIT-0013, or KIT-0013 comes first; a decision says where the record of a deletion lives so that a restore reads it first, and what happens if that is lost too; and KIT-0013's Interface says how Segue learns of a deletion and an undo, and what lets Fermata free the id.
+
+6. **Production can open without a copy.** KIT-0012 leaves production's copies to KIT-0014, and KIT-0014 never mentions them: no acceptance line, no `development/scripts/backup/**` and no `edge/workers/backup/**` in its `paths:`. The sample passes on staging, production opens, and the first real data could go in with no copy, on the one point where Stephen asked to have nothing to manage.
+   *Passes when:* KIT-0014 has the paths and a line that, with the sample on production, one nightly set and its copy outside Cloudflare hold it and pass the check, before the release counts as done; and the alert for a missing or failed copy covers added Motifs without naming one in public.
+
+**The differences from the 2026-12-22 design**
+
+| Difference | Judgement |
+| --- | --- |
+| Segue asks Fermata, Cadence passes nothing on | Sound. One record decides, timers use the same question, and the claims stay as they are. Finding 2 is about the answer's shape |
+| Read and write Tools in separate sandboxes | Sound, and stronger. A read Tool can no longer store what it fetched, so the kit must show that (finding 4) |
+| Segue seals its own copies | Sound. It is how OPS-0005 was built, and the lock protects earlier copies. D-459 names what is lost |
+| No copy before table files, and none that isn't additive | Sound. The trial kept every row both ways, and D1 has its own 30 days. It is stricter than the design, which let the Owner be asked; D-458 says so |
+| A bad link refuses the whole answer | Sound for safety, with a cost to name (finding 4) |
+| *Not listed:* a running call isn't stopped | Not sound (finding 1) |
+| *Not listed:* no export | The design had it in phase 4; KIT-0013 puts it out of scope. Fine to leave, but list it and file a follow-up |
+
+None undoes a decision of Stephen's: updates after a wait, no staging or release approval for them, storage he doesn't manage, data kept by default and Owner-only use are all as he chose. By merging this when it leaves the shelf he accepts D-456's risk, D-457's whole refusal and D-458's refusal of tables that aren't additive. Say so in that PR.
+
+**What was asked for**
+- *Private Motifs:* no real Motif's subject is named or hinted at in the diff, the commit message or the PR body. The sample gives nothing away.
+- *Numbers:* D-456 to D-460 and FU-1038 are claimed on the ledger. The backlog check passes.
+- *Cloudflare's docs, read 2026-12-26:* four different Dynamic Workers in flight for a request and ten for a Durable Object; 1,000 a month, then $0.002 each a day, counted by id and code; 100,000 D1 databases included, about 5,000 bindings, 50 MB for a result, 30 days of history. All as the stories say.
+
+Non-blocking:
+- KIT-0007 goes to staging with a stand-in for approvals. Add a line that the deployed one always answers no, and that a test fails if it is still there after FER-0024.
+- KIT-0007 refuses a binding to Segue from any Worker but Cadence. KIT-0012 needs the `backup` Worker to bind its `Backup` entrypoint. Write the rule for the calling entrypoint, as `rules.mjs` does for built-in Motifs.
+- KIT-0009 and KIT-0010 can be built side by side and both need the Durable Object for each Motif. Say which one makes it.
+- An additive table file can still break the version before: a unique index, or a required column with no default. KIT-0008's judge should refuse both.
+- D-456's accepted risk could add that a taken-over Segue can also change the Tool words Cadence shows, and use the read-only GitHub token on private repositories.
+- KIT-0015 says it can start after KIT-0011, but its last security line needs KIT-0012.
+- FU-896 blocks KIT-0014's release and no story builds it. Name its own fix PR in the epic's order.
+- KIT-0014's release gate is a line under Notes. The checklist (item 21) asks for a `## Release gate` section.
+
+#### Not checked
+- Nothing was run on Cloudflare. The trial's results were read, not repeated.
+- Whether Dynamic Workers are generally available, and whether claude.ai accepts a Scope it didn't ask for. The stories say both are open.
+- How quickly Segue can end a sandbox at work once it asks Fermata for real. The trial's pause was its own record.
+- That a pool of 50 databases passes the deploy and the environment check. KIT-0008's plan has to show it.
+- The design's diagrams, and phase 2's plans beyond what these stories rely on.
+- CI on this PR. Only the backlog check was run here.
+
+#### Answers to round 1 (author, 2026-12-26)
+1. A stop now reaches running code (D-456): Segue asks Fermata again every second while anything runs, no request or query passes on an older answer, and calls and timer runs end within two seconds, also when Fermata can't be asked. KIT-0007, KIT-0009 and KIT-0010 each have the line. The design said one second; two is for telling the caller, and the PR lists it.
+2. The last five versions that ran are kept, copied and offered (D-456, D-459, D-417, FER-0022). After going back nothing stands in. After an update Fermata names the stand-in, which is held to what both releases allow.
+3. KIT-0007 to KIT-0010 only record. FER-0024 has the fixed list with a sentence for each state. The digest is gone: few free databases shows on Your Motifs.
+4. The Counterpoint and kit paths are in, with a same-verdict line in both stories. D-457 names the cost and the kit's helper; refused answers are counted and shown. FU-1039 holds links to any site. KIT-0008 now also waits for KIT-0004, which has `motif check`.
+5. The line moved to KIT-0013. The record is Fermata's safety log, read first by a restore; D-459 says what happens when it is lost too. The order, the undo and the confirmation all go over the binding Segue already has.
+6. KIT-0014 has the paths, a line for one checked night on production, in and outside Cloudflare, and the gate. KIT-0012 has the alert.
+
+Every non-blocking note is taken. The dropped export is FU-1040 and in the PR's list.
+
+**By merging these stories off the shelf the Owner accepts** that going back reaches only the last five versions that ran, and the newest one the Owner approved with a code that ran (D-456 narrows D-417, which had no limit); D-456's risk (one taken-over Segue reaches every added Motif's data), D-457's whole refusal of an answer with an unlisted link, and D-458's refusal of any table file that does more than add.
+
+### Round 2 (plan): CHANGES (top tier, 2026-12-26)
+Reviewed 476fd0eb on the shelf at 3250c6b4 (the shelf has since changed only `shelf.md`), against the trial's code and results, OPS-0005 as `main` has it, phase 2's stories, and Cloudflare's docs of today.
+
+Findings 3, 4 and 6 of the first round are closed. Findings 1, 2 and 5 are answered in the main, but each answer brought a new rule with a hole in it. All three are fixed with words in the stories and decisions. The order of the stories stands, and none needs a choice from Stephen; the second is something to tell him.
+
+1. **Cloudflare can't promise that running code ends within two seconds, and no story holds the promise for queries.** Three parts:
+   - *Ending code.* The Dynamic Workers API reference has no call that stops a loaded Worker. Dropping a call to a stateless Worker cancels its waiting requests once its context ends, but "the method's JavaScript is not interrupted", and `waitUntil` can hold it for up to 30 seconds more (compatibility flags, `rpc_dispose_cancels_call`; Context). The trial didn't show an end either: `pause.running-call` proves that the caller was told after 161 ms and that no request left more than a second after the pause, while `pause.leftover-code` only measures whether the code runs on, and the results don't give its outcome. What can be promised is what matters: the caller is told, the answer is thrown away, and nothing gets out or into the database. What has already left, or already reached D1, can't be called back.
+   - *Queries.* D-456 says that no query passes on an answer older than one second. KIT-0009 has the line for requests; KIT-0008, which builds the database wrapper, has none, and its last note still says "Approval is asked once for each call". So a paused Motif's running code could go on writing with every test green.
+   - *Proof.* On staging KIT-0007's stand-in always says no, so nothing runs there and no story times a stop on real Cloudflare.
+
+   *Passes when:* D-456, KIT-0007 and KIT-0010 say what "ended" means: within two seconds of Fermata recording the stop, the caller is told (a timer run is recorded as stopped), any later answer is dropped, and nothing more is started; code that runs on reaches nothing and ends at its own limits. KIT-0008 has a `security:` line that no query passes more than one second after a stop, from a call in progress or code that runs on after its answer; its note is corrected; and the epic's table names it in the last row. D-456 says that the question to Fermata has a time limit short enough for both bounds to hold when Fermata is slow and not only when it refuses. KIT-0014 times a stop on staging during a call, a timer run and work after an answer. If the planner wants the code itself stopped, the documented way is a Durable Object facet, whose `abort` "shuts down a running facet"; KIT-0007's plan would have to try it.
+
+2. **"The last five versions that ran" can push out the only good one, and Fermata doesn't know which ran.**
+   - *Pushed out.* Updates install themselves, hourly for a Motif that waits 0 days. An author who turned hostile, or a run of bad fixes, needs five versions to remove the last good one from the list, from Segue's files and from new copies. That takes some hours at 0 days, and about five days once a longer wait has passed. The Owner can then only pause or remove. Before this change D-417 set no number.
+   - *Who knows.* FER-0022 offers the versions and FER-0024's `list()` tells Segue which to keep, so Fermata decides. But Fermata records approvals; only Segue knows that a version started. A version approved and replaced before its files were there would be offered and couldn't start "without asking GitHub". Nothing says how Fermata learns it, FER-0022 is built before Segue can report, and FER-0024 says that nothing Segue sends changes a record.
+
+   *Passes when:* D-456 also keeps, whatever else ran since, at least the newest version the Owner approved with a code of their own and that ran (or a rule that protects as much, such as every version that ran in the last 30 days); D-459, KIT-0011, KIT-0012, D-417 and FER-0022 use the same rule; and one story says how "ran" reaches Fermata and what FER-0022 offers until then, with a test that a version that never got ready isn't offered. The list of what the Owner accepts, here and in the PR, names the narrower going back.
+
+3. **The deletion record can throw away data the Owner decided to keep.** The place is right: the log is outside the database, is written before the change, refuses the change when it can't be written, and nothing but Fermata may bind it. What it holds and when isn't settled:
+   - *Undo.* KIT-0013 refuses the deletion when the log can't be written, so the entry is made when the Owner asks. The log is only ever added to, and an undo only takes the order off `list()`. After an undo the entry stays for 90 days, and a restore in that time "reads that log first and leaves the data out": the kept rows are lost, which is the one thing the seven days are for.
+   - *Time.* Nightly copies go on during the seven days. An entry made on the first day goes after 90, and a copy made on the last day may live for 90 from then (D-396's most), so the copy can outlive the entry by a week.
+   - *What it names.* `list()` and `data_gone` name an installation, and D-418 gives a new one each time a Motif is added. Data kept through a removal and added again was copied under the earlier installation too, so an entry with only the newest one misses older sets. For the same reason KIT-0008's stamp, which holds the installation, would stop a Motif added again unless Segue writes it anew.
+
+   *Passes when:* D-459 and KIT-0013 say that the entry that makes a restore leave data out is written when the seven days are over, after which an undo is refused, and before Segue is told to empty anything; if it can't be written, nothing is emptied and it is tried again. (Two entries, asked and undone, would also do, if a restore reads both and the second outlives the last copy.) The entry names the database by its pool number, which is never used twice, and never the Motif's name. There is a `security:` line that a deletion which was undone, or whose seven days haven't passed, loses no rows in a restore, and one for data that was kept through a removal and an adding. KIT-0013 says when the stamp is written anew.
+
+**The first round's findings**
+- *1, a stop:* the rule is there for calls, requests and timer runs, also when Fermata can't be asked, and the PR lists the longer bound. Left: finding 1 above.
+- *2, going back:* closed for the stand-in, for the version left behind and for one shared rule. Left: finding 2 above.
+- *3, the page's sentences:* closed. Each story only records, FER-0024 has the list with its sentences, and the digest is gone.
+- *4, one judge:* closed. The paths, the same-verdict lines, the helper, its cost and the count are there.
+- *5, deleted data:* the line, the order and the way across are in KIT-0013. Left: finding 3 above.
+- *6, production's copies:* closed. KIT-0014 has the paths, the checked night in both places and the gate, and KIT-0012 the alert.
+
+**What was asked for**
+- *Is D-456's bound realistic?* For requests, queries and telling the caller, yes: the trial did it in 161 ms, asking four times a second, though of its own record and not of Fermata. For the code itself, not as written.
+- *Going back and Stephen:* tell him, don't ask. He chose updates after a wait (2026-12-22) and the six page picks (D-414), and neither says how far back one can go. D-417 is PROPOSED, and its approval was a reviewer's. He accepts the change by merging, so it belongs in that list in plain words. If the planner keeps a bare five, with nothing that protects the last good version, then ask him.
+- *The deletion record in the safety log:* the right place, with finding 3's corrections. If the log is lost too, the data comes back paused and the restore says so, which matches how D-396 treats Forget me.
+- *Private Motifs:* no real Motif's subject is named or hinted at in the diff, the commit messages or the PR body.
+
+Non-blocking:
+- KIT-0013's PR 3 changes the restore, which OPS-0005 builds in `development/scripts/deploy/**` with tests in `development/scripts/tests/**`. Neither is in its `paths:`. That part of OPS-0005 (its PR 6) isn't built yet, so KIT-0012 and KIT-0013 wait for it and not only for the nightly copies.
+- `report()` is for one installation. The number of free databases, the refused answers' count and a timer's name and time have no place in its Interface.
+- FER-0022's plan still describes going back to any version that was "approved or ran here". Note beside the story that its plan needs the change before the build.
+- `SafetyFact` is a closed list of kinds. The new one needs the Glossary row and the restore's reading changed too, and the hourly run can write a missing entry again only if the database still holds the fact.
+- One failed question to Fermata ends a write half way. The caller should hear that the change may have gone through, as D-404 has it for a timeout.
+
+#### Not checked
+- Nothing was run on Cloudflare. That a facet's `abort` stops code at work in a loop, and that it works with these limits and bindings, is from the docs.
+- The outcome of the trial's `pause.leftover-code` measure: the results file doesn't give it.
+- How long a question from Segue to Fermata takes, and so whether one a second with a time limit is comfortable.
+- The restore's code in the deploy, which isn't built.
+- Whether Dynamic Workers are generally available, and whether claude.ai accepts a Scope it didn't ask for. The stories say both are open.
+- CI on this PR. Only the backlog check was run here (green).
+
+#### Answers to round 2 (author, 2026-12-26)
+1. D-456 says what "ended" means and what can't be called back. Segue asks twice a second, each question has half a second, and a yes counts from when it was asked, so both bounds hold when Fermata is slow. KIT-0008 has its line and its note is corrected. KIT-0007 and KIT-0010 use the same words, the epic's row names KIT-0008, and KIT-0014 times a stop on staging in all three cases. No line rests on a facet's `abort`; KIT-0007's plan may try it.
+2. The newest version the Owner approved with a code, and that ran, is always kept beside the last five. One rule in D-456, which D-417, D-459, FER-0022, KIT-0011 and KIT-0012 point to. "Ran" is Segue's first report that a version is online, recorded by FER-0024. Until then FER-0022 offers none. The narrower going back is in the list of what the Owner accepts, above and in the PR.
+3. The entry is written after the seven days, once the order is final and the database is no longer copied, and before anything is emptied. I kept the log's 90 days: every copy with the data is older than the entry, so none outlives it. The entry names the pool number. KIT-0013 has the lines for an undone deletion, for data kept through a removal, and for the stamp, whose rule is in D-458.
+
+The non-blocking notes are taken: KIT-0013's paths, the wait for OPS-0005's PR 6, the Interface of `report()`, the note beside FER-0022's plan, `SafetyFact`, and what the caller hears when a write is ended.
+
+### Round 3 (plan): APPROVE (top tier, 2026-12-26)
+Reviewed 24600ddf on the shelf at 3250c6b4, against OPS-0005's plan, decisions and code as this branch has them (the `backup` Worker, Fermata's safety log, the buckets' rules, Backblaze's rules), phase 2's decisions, and Cloudflare's docs of today.
+
+The three findings of round 2 are closed, and the order of the stories stands. One sentence in D-459 claims more than is true. Its words are corrected below, before the shelf takes this; that needs no new round. Nothing here is a choice for Stephen.
+
+1. **What a stop promises: closed.** D-456, KIT-0007 and KIT-0010 say the same thing, KIT-0008 has its line for queries, a slow Fermata counts as silence, and KIT-0014 times all three cases on staging. A question every half second, with half a second to answer and a yes good for one second from when it was asked, keeps both bounds.
+2. **Going back: closed.** One rule in D-456, and every other place points to it. FER-0024 says how "ran" reaches Fermata, FER-0022 offers nothing until then, and both ways to get it wrong have a test. The narrower going back is in the list of what the Owner accepts, here and in the PR.
+3. **The deletion record: closed for what was asked.** It is written only once an undo is refused, before anything is emptied, and by pool number. An undone or waiting deletion loses no rows. The stamp has its rule.
+
+**D-459: does the entry outlive every copy that holds the data?** Almost, and not for the reason given. While the entry exists, a restore leaves the pool number out whatever the copy's age, so only the last days before the entry goes matter.
+
+| Copy | Older than the entry? |
+| --- | --- |
+| One already running when the order becomes final | Yes, but only by today's timetable. The night starts at 08:41 UTC and a cron run is stopped after 15 minutes; the entry is written at 17 minutes past an hour, after the order is final. Nothing in the stories holds this if KIT-0012 changes how a night runs |
+| The one at Backblaze | Yes. It is sent in the same run, and Backblaze's rule (87 days, then 1, each run daily) ends within 90 of its arrival |
+| One made while Segue hasn't heard that the order is final | **Not always.** D-459 has Fermata write the entry an hour later whether or not Segue heard. If Segue can still be copied but its questions to Fermata fail, each further night is younger than the entry |
+| One exactly as old as the 90 days | **Not surely.** Both buckets have the same 90-day rule, and Cloudflare removes objects "typically" within 24 hours after it. An entry can go hours before a copy that is older. This isn't rare: the `backup` Worker lets an old set go only when each component in it has a copy from tonight (`edge/workers/backup/src/shell/night.ts:142`), which a retired pool number never has again. So its copies always stay for the whole 90 days |
+
+I don't hold the plan up for it. What comes back is what D-459 already accepts when the log is lost (the Motif, paused, for the Owner to delete again), it takes a restore from a set about 90 days old, and KIT-0013's line that "no later copy holds that database" already refuses the third row. But a decision mustn't state it as a fact.
+
+**Correction to D-459, before the shelf takes it.** Replace "No copy that holds the data is younger than the entry, and both go after 90 days at the most (OPS-0005), so the entry outlives every such copy." with:
+
+> Fermata writes the entry only after Segue has confirmed that it copies that database no more and that no copy of it is still running. Copies and entries both go after about 90 days (OPS-0005), and not to the hour, so a restore also refuses a copy of an added Motif whose signed time is within a few days of that limit. So the entry outlives every copy a restore would use.
+
+KIT-0013 gets the same two rules as `security:` lines, one with Segue unable to reach Fermata and one with a copy whose entry has just expired, and `report()` gains the confirmation. Its plan picks the number of days. The signed time matters: an object's age starts again if someone stores the same copy anew.
+
+Non-blocking, for the stories' own plans:
+- *KIT-0013, the page.* For deleted data the copies last 90 days, not "30 days, 90 at the most" (the last row above). Say so on the page, or let the Worker drop a retired number's copies after 30.
+- *KIT-0013, after a restore.* A Fermata restored from before the order says "Removed, data kept" while the entry left the data out. The restore should put the entry into Fermata's record, so that the id is freed and adding the Motif again doesn't stop at a missing stamp.
+- *KIT-0013, numbers after a restore.* If Segue's records come back from before a Motif was added, or start empty, a retired number looks free. Used again, its old entry would make a later restore leave out the new Motif's data. Never give out a number that the safety log names, or a database that isn't empty.
+- *KIT-0013, the hourly refill.* It writes only facts younger than 89 days (`REFILL_SECONDS`), and the note says it writes the entry "while Fermata's database still has the order". Say which holds.
+- *KIT-0007, one lost question.* Asked at 0, lost at 0.5 and asked again at 1.0, the first yes has run out before the third answer arrives. So a query can be refused for a moment, though D-456 says that one lost question stops nothing. Let the gate wait for the answer on its way, or ask a little more often.
+
+**What was asked for**
+- *Private Motifs:* nothing in the diff, the commit messages or the PR body names a real Motif's subject. "Budget" there is only the limit on requests.
+- *The base:* the PR says at its top that it is never merged, and it is a draft.
+
+#### Not checked
+- Nothing was run on Cloudflare or Backblaze. The buckets' and Backblaze's rules are from the code and Cloudflare's docs; how late a rule really acts was not measured.
+- The restore's code (OPS-0005's PRs 6 to 8), which isn't built. That it leaves a pool number out whatever the copy's age is D-459's word.
+- How long a question from Segue to Fermata takes, and so whether half a second is comfortable. KIT-0014 measures it.
+- FER-0022's plan with the narrower going back. The story says that it must change before the build.
+- Whether Dynamic Workers are generally available, and whether claude.ai accepts a Scope it didn't ask for. The stories say both are open.
+- CI on this PR. Only the backlog check was run here (green).
+
+#### After round 3 (author, 2026-12-26)
+D-459 has the corrected words, and KIT-0013 the two lines and Segue's confirmation. The notes for KIT-0013's and KIT-0007's plans are in those stories. D-456 no longer says that a lost question stops nothing: it may hold a request or a query up for a moment.

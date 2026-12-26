@@ -22,3 +22,5 @@ Written 2026-12-22: CAD-0013 a write that runs past Cadence's wait finishes, and
 Written 2026-12-23: CAD-0015 the Owner switches a Motif from a page, with a fresh code (FU-065). After CAD-0008, and after FER-0013 and CAD-0014, which are planned in #509.
 
 Written 2026-12-23: CAD-0014 Cadence's Owner page calls, a closed list of Tools the Owner's own pages may use, reads and writes, for the session Fermata issues (FER-0013). After FER-0013 and CTR-0011. Repertoire's review (REP-0015) is the first user.
+
+Written 2026-12-26: CAD-0016 Cadence lists and calls the added Motifs behind Segue, each with its own state in the registry (D-460, epic KIT phase 3). After FER-0023 and KIT-0011.

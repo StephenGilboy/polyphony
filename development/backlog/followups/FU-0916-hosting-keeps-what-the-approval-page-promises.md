@@ -1,12 +1,13 @@
 ---
 id: FU-916
-picked_up_by: "The first hosting story (epic KIT, phase 3)"
+picked_up_by: "KIT-0007 to KIT-0014; the table in epics/KIT.md says which keeps what"
+release: KIT-0014
 status: "open"
 ---
 
 FER-0020 to FER-0023 record approvals and run nothing. The hosting story owes the following, each with a test, before `/oauth/motifs` is served in production:
 
-- It depends on CTR-0011 and asks Fermata what may run; no answer means that nothing runs. It checks once per call.
+- It depends on CTR-0011 and asks Fermata what may run; no answer means that nothing runs. It asks before each call, and again twice a second while one runs (D-456).
 - It runs only files whose hashes are in the approved Release file, and refuses a Motif whose own manifest differs from it.
 - Everything the page says is enforced: the addresses, timers and storage, and that a read Scope can't change the Motif's data.
 - It passes only answers whose links go to a listed site.

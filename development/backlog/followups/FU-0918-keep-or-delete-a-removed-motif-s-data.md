@@ -1,6 +1,6 @@
 ---
 id: FU-918
-picked_up_by: "The storage story (epic KIT, phase 4)"
+picked_up_by: "KIT-0013"
 status: "open"
 ---
 
