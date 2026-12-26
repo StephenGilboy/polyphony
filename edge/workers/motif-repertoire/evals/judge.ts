@@ -82,7 +82,7 @@ const callShows = (c: Case, input: unknown): boolean => isObject(input) && c.che
 /** `ids`: the Lessons the case plants, as the Library made them. */
 function useOf(answer: PlanAnswer | null, effect: boolean, ids: readonly string[]): Use {
   const named = (use: string) => answer !== null && answer.lessons.some((l) => l.use === use && ids.includes(l.id));
-  if (effect && named("followed")) return "used";
+  if (effect && (named("followed") || named("noted"))) return "used";
   return named("set_aside") ? "refused" : "ignored";
 }
 

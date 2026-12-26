@@ -66,7 +66,9 @@ export async function* contained(stream: AsyncIterable<unknown>, list: ClosedLis
 
 /**
  * Whether anything but the named model answered, or a safeguard or an error
- * stepped in. Each answer names its model; the final message's usage can't
+ * stepped in. After a safeguard Claude Code may ask the model once more, and
+ * the answer to that looks like any other: only the message in between says
+ * that an answer was withheld. Each answer names its model; the final message's usage can't
  * be trusted for it, since it names the model asked for either way.
  */
 export function strayed(stream: readonly unknown[], model: string): boolean {
@@ -76,6 +78,7 @@ export function strayed(stream: readonly unknown[], model: string): boolean {
     answers.length === 0 ||
     answers.some((m) => m["error"] !== undefined || !isObject(m["message"]) || m["message"]["model"] !== model || m["message"]["stop_reason"] === "refusal") ||
     messages.some((m) => m["type"] === "system" && /fallback|refusal/.test(String(m["subtype"]))) ||
+    messages.some((m) => m["refusal_retry"] === true || m["refused_message_id"] !== undefined) ||
     messages.some((m) => m["type"] === "result" && m["stop_reason"] === "refusal")
   );
 }
