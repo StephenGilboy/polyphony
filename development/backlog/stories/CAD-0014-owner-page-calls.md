@@ -20,7 +20,7 @@ paths:
   - development/review/abuse-cases.md
   - GLOSSARY.md
 depends_on: [FER-0013, CAD-0011, CAD-0013, CTR-0011]
-decisions: [D-02, D-04, D-24, D-37, D-60, D-61, D-82, D-381, D-382, D-386, D-394, D-426, D-429]
+decisions: [D-02, D-04, D-24, D-37, D-60, D-61, D-82, D-381, D-382, D-386, D-394, D-426, D-429, D-463]
 blocked_by_oq: []
 acceptance:
   - "Given a live Owner session, when Overture asks for a listed Owner page call, then Cadence calls that one Tool with claims for the Owner that carry only the Scope it needs, and answers its result"
@@ -32,6 +32,8 @@ acceptance:
   - "Given a Motif that is Offline, Disabled or slow, when an Owner page call is made, then the answer says which, within the page's deadline, and a slow page call never shuts the Motif for /mcp"
   - "Given a write that runs past the deadline, then it finishes and the answer says to check before trying again (CAD-0013)"
 security:
+  - "Given claims with a Page Scope but a Subject other than the configured Owner, the chat Subject of a draft link included, when a Tool on the Owner's list is called, then Counterpoint, Cadence and the Motif each refuse it: a Page Scope proves nothing about who is looking (D-463)"
+  - "Given FUG-0019's way to build claims for a page that nobody is signed in to, when it is asked for a Scope on the Owner's list, then no call context can be made"
   - "Given a Tool that is not on the list, when Overture asks for it, then it is refused before any Motif is contacted"
   - "Given the Tool that carries out a Confirmation, when it is called over /mcp with every Scope, then it is refused: only claims made for a used Confirmation reach it. The one other way to publish is finishing a list a code already confirmed, within an hour and unchanged (REP-0015)"
   - "Given a cookie or reference of the wrong shape, then the answer is the same as for an unknown one, and Fermata is not asked"
@@ -52,6 +54,7 @@ tasks:
 The site's own pages can read and change the Owner's things for a signed-in Owner, and nothing a page, a browser or a taken-over Overture sends can widen that to another Tool or another person, or publish without a fresh Owner code.
 
 ## Notes
+- **FUG-0019 takes the Reach `Page` from D-429** (#694, D-463, 2026-12-26) for a draft link, where nobody is signed in. Whichever lands first brings the Reach. The first two security lines are new since then, and no review has seen them: this story's plan gets a short plan review for them.
 - D-386 and OVT-0013 say the Owner's pages are reads only. This story is where writes from a page are allowed, which D-429 (PROPOSED) records.
 - CTR-0011 (claims for one call, in plan review on 2026-12-23) should land first: the claims then name the Tool and cover the digest. Add it to `depends_on` once its story is on `main`.
 - The list starts with REP-0015's Tools, which nothing answers until that story. The plug-in Motif page's kind and Tools join in their own story.
