@@ -136,7 +136,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | KIT-0005 Publish the Motif kit on an immutable GitHub release | KIT-0003 and KIT-0004 merged | no |
 | unplaced | KIT-0006 motif dev - use a Motif from your own agent while you write it | KIT-0003 merged | no |
 | unplaced | KIT-0007 Segue runs one approved release of an added Motif in a sandbox | CTR-0011, KIT-0001 and KIT-0003 merged | no |
-| unplaced | KIT-0008 A database for each added Motif, from a pool | KIT-0007 merged | no |
+| unplaced | KIT-0008 A database for each added Motif, from a pool | KIT-0004 and KIT-0007 merged | no |
 | unplaced | KIT-0009 An added Motif reaches only the addresses, and links only to the sites, the Owner approved | KIT-0007 and CTR-0012 merged | no |
 | unplaced | KIT-0010 An added Motif's timers run on the schedule the Owner approved | KIT-0007 merged | no |
 | unplaced | KIT-0011 Segue installs what was approved, updates it and goes back, with nothing for the Owner to run | KIT-0008 and FER-0024 merged | no |

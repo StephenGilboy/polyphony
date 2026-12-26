@@ -24,6 +24,9 @@ blocked_by_oq: []
 acceptance:
   - "Given an approved, running Motif, when Segue asks, then it hears its installation, version, repository number and the exact Release file"
   - "Given a version that installed itself, or one the Owner went back to, when Segue next asks, then it hears that version"
+  - "Given an update, then Segue also hears which version may stand in until the new one is ready; after going back it hears of none"
+  - "Given each state in the Notes, then the Motif's page shows that row's sentence"
+  - "Given few or no free databases are left, then Your Motifs says so and that the next deploy adds more"
   - "Given a Motif that answers, then its page says Online; before its files are there, 'Getting ready'; and otherwise 'Not working', with when it last worked"
   - "Given a Motif that made outside requests, then 'What it did' lists each address, how often, how much was sent and what was refused, for 30 days"
   - "Given a Motif that did nothing yet, then 'What it did' says 'Nothing yet.'"
@@ -47,12 +50,31 @@ One place says what may run, and it is the place where the Owner said yes. The O
 ## Interface
 ```
 Fermata entrypoint AddedMotifs     (bound by Segue only)
-  mayRun(motif) -> { installation, version, fingerprint } | no | unavailable
-  list()        -> every Motif that may run, with its repository number and Release file
+  mayRun(motif) -> { installation, version, fingerprint, standIn? } | no | unavailable
+  list()        -> every Motif that may run: the same, its repository number, its Release files,
+                   and the versions to keep for going back
   report(installation, version, state, requests[])
 ```
 
 ## Notes
+- **The fixed list Segue may report, and what the page says.** The words are a start; the plan may better them.
+
+| State | On the page |
+| --- | --- |
+| online | Online |
+| fetching | Getting ready. The version before is still running. (Or: Getting ready.) |
+| no database free | Can't start yet: it needs a database and none is free. The next deploy adds more. |
+| files differ | Didn't start: its files aren't the ones you approved. |
+| manifest differs | Stopped: its code says something else than the version you approved. |
+| wrong database | Stopped: its data isn't where it should be. |
+| table file refused | Didn't update: the new version would change its tables in a way that could lose data. |
+| failing | Not working since (time). It last worked at (time). |
+| database nearly full, or full | Its database is nearly full. / Its database is full, so it can't save. |
+| too large to copy | Tonight's copy failed: its database is too large. (from KIT-0012) |
+| budget used up | It made too many outside requests and has to wait. |
+| answers refused | (n) answers were stopped because they linked to a site you haven't approved. |
+| timer | (name) last worked at (time). |
+
 - The page's design is picked (D-414, FER-0020's board). This fills in two parts it already has.
 - D-415 says no other Worker supplies a word of these pages. That still holds: Segue supplies numbers from a fixed list, and Fermata turns them into words with the Release file it approved.
 - The binding goes one way, from Segue to Fermata. The deploy order puts Segue after Fermata and before Cadence, which binds both.

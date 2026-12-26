@@ -26,11 +26,11 @@ depends_on: [OPS-0005, KIT-0011]
 decisions: [D-396, D-419, D-456, D-458, D-459]
 blocked_by_oq: []
 acceptance:
-  - "Given a night, then every added Motif's database, its approved release and the one before it are in the set, sealed and signed like the rest"
+  - "Given a night, then every added Motif's database, and the files of the last five versions that ran are in the set, sealed and signed like the rest"
   - "Given a Motif added today, then tonight's set has it, and nobody changed a file in the repository"
   - "Given Segue and its databases are gone, when the normal deploy runs, then every Motif is back with its version, settings and rows, paused, with GitHub not needed"
   - "Given only one Motif's database is lost or bad, then that one alone can be brought back, and the others keep running"
-  - "Given a database too large for one safe copy, then the copy fails loudly for that Motif only, and its page had warned before"
+  - "Given a database too large for one safe copy, then the copy fails loudly for that Motif only, Segue reports it, and it had warned before"
   - "Given the plan before a restore, then it says for each pool number the copy's time and what comes back"
 security:
   - "Given a restored Motif, then neither its Tools nor its timers run until a code starts it"
@@ -38,7 +38,7 @@ security:
   - "Given a copy that isn't signed by Segue's key, or that names another pool number, then it isn't loaded"
   - "Given Segue, then it can't read, change or delete any earlier copy"
   - "Given a public log, plan or file in the repository, then none names an added Motif"
-  - "Given a Motif whose data the Owner deleted, when an older set is restored, then that data doesn't come back"
+  - "Given a missing or failed copy of an added Motif, then the alert OPS-0005 has goes out and names only the pool number"
 tasks:
   - "PR 1: Segue's declaration, one component for each pool number"
   - "PR 2: the restore in the deploy"
@@ -57,6 +57,7 @@ Segue entrypoint Backup      as every Worker that owns data has (OPS-0005)
 ## Notes
 - **The list of what must have a copy** is a committed file today (`development/scripts/backup/started.json`, and the drift check). An added Motif can't be in it. The plan starts by settling how the deploy learns which pool numbers held data when Segue's own record is lost too: the newest signed set names them.
 - Reading a whole database in one batch is the only safe way found: page by page broke 7 of 10 copies in the trial. One result is capped at 50 MB, which sets KIT-0008's limit.
+- Data the Owner deleted is KIT-0013's: it comes next, before production, and adds the reading of the safety log to the restore.
 - Release files are kept by hash, so a night adds only new ones.
 - Going back to a minute with D1's own history needs the deploy's token, so it stays the workflow OPS-0005 has.
 

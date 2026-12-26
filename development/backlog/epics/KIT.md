@@ -20,7 +20,7 @@ Phase 1 lets an author build a Motif and phase 2 lets the Owner approve one. The
 | Story | What | After |
 | --- | --- | --- |
 | KIT-0007 | Segue, the Worker that runs a release in a sandbox | KIT-0001, KIT-0003 |
-| KIT-0008 | A database for each Motif, from a pool | KIT-0007 |
+| KIT-0008 | A database for each Motif, from a pool | KIT-0007, KIT-0004 |
 | KIT-0009 | Only approved addresses, only listed links, and a record of both | KIT-0007, CTR-0012 |
 | KIT-0010 | Timers | KIT-0007 |
 | FER-0024 | Fermata says what may run, and shows how each Motif is doing | FER-0022, KIT-0007 |
@@ -31,23 +31,25 @@ Phase 1 lets an author build a Motif and phase 2 lets the Owner approve one. The
 | KIT-0014 | The whole path on staging, then open on production | all of the above, KIT-0005 |
 | KIT-0015 | Keys a Motif uses but never holds, and rules about requests | KIT-0014, or sooner if the first real Motif needs one |
 
-**What unlocks the most** is KIT-0007. It needs only the kit, not the Owner's pages, so it and the three after it can be built beside phase 2. The two tracks meet at FER-0024. From there CAD-0016 and KIT-0012 can run side by side.
+**What unlocks the most** is KIT-0007. It needs only the kit, not the Owner's pages, so it, KIT-0008 and KIT-0010 can be built beside phase 2, and KIT-0009 once phase 2's rules (CTR-0012) are in. The two tracks meet at FER-0024. From there CAD-0016 and KIT-0012 can run side by side.
+
+**Before KIT-0014's release,** FU-896 (Cadence accepts the Contract version before the newest) gets a fix PR of its own. It needs a published kit (KIT-0005) and nothing else here.
 
 **What the approval page promised (FU-916), and who keeps it**
 
 | Promise | Kept by |
 | --- | --- |
-| Asks Fermata once for each call; no answer means that nothing runs | KIT-0007, FER-0024 |
+| Asks Fermata before each call and every second while one runs; no answer means that nothing runs | KIT-0007, FER-0024 |
 | Only files with the approved hashes; a differing manifest is refused | KIT-0007, KIT-0011 |
 | A read Scope can't change data; storage as approved | KIT-0007, KIT-0008 |
 | Addresses, timers and links as approved | KIT-0009, KIT-0010 |
 | The Online state and "What it did" | FER-0024 |
 | The older version runs until the newer is whole; going back needs no GitHub | KIT-0011 |
-| Pause, removal, going back and Lockdown from the next call and timer | KIT-0007, KIT-0010, FER-0024 |
+| Pause, removal, going back and Lockdown from the next call and timer, and within two seconds for what is running | KIT-0007, KIT-0009, KIT-0010, FER-0024 |
 
 **The first real Motif** is written in a repository of its own and planned there, so this repository doesn't name or describe it. What it needs decides one thing here: whether KIT-0015 and FU-1038 (files) come before it. If it needs only a database, open addresses and timers, neither does. The Owner is the only one who can use an added Motif (D-418).
 
-**Not planned:** adding a Motif by asking an agent (its name is typed on Your Motifs, D-414); public files; a Motif shared with other people.
+**Not planned:** exporting a Motif's data (FU-1040), which the 2026-12-22 design had in phase 4; adding a Motif by asking an agent (its name is typed on Your Motifs, D-414); public files; a Motif shared with other people.
 
 ## Plan review
 <!-- This PR plans an epic and has no plan file. The rounds are kept here, not in `plans/KIT-0001.md`, where an APPROVE would read as KIT-0001's own plan being approved before it is written. Each story still gets its own plan and plan review. -->
@@ -265,3 +267,15 @@ Non-blocking:
 - That a pool of 50 databases passes the deploy and the environment check. KIT-0008's plan has to show it.
 - The design's diagrams, and phase 2's plans beyond what these stories rely on.
 - CI on this PR. Only the backlog check was run here.
+
+#### Answers to round 1 (author, 2026-12-26)
+1. A stop now reaches running code (D-456): Segue asks Fermata again every second while anything runs, no request or query passes on an older answer, and calls and timer runs end within two seconds, also when Fermata can't be asked. KIT-0007, KIT-0009 and KIT-0010 each have the line. The design said one second; two is for telling the caller, and the PR lists it.
+2. The last five versions that ran are kept, copied and offered (D-456, D-459, D-417, FER-0022). After going back nothing stands in. After an update Fermata names the stand-in, which is held to what both releases allow.
+3. KIT-0007 to KIT-0010 only record. FER-0024 has the fixed list with a sentence for each state. The digest is gone: few free databases shows on Your Motifs.
+4. The Counterpoint and kit paths are in, with a same-verdict line in both stories. D-457 names the cost and the kit's helper; refused answers are counted and shown. FU-1039 holds links to any site. KIT-0008 now also waits for KIT-0004, which has `motif check`.
+5. The line moved to KIT-0013. The record is Fermata's safety log, read first by a restore; D-459 says what happens when it is lost too. The order, the undo and the confirmation all go over the binding Segue already has.
+6. KIT-0014 has the paths, a line for one checked night on production, in and outside Cloudflare, and the gate. KIT-0012 has the alert.
+
+Every non-blocking note is taken. The dropped export is FU-1040 and in the PR's list.
+
+**By merging these stories off the shelf the Owner accepts** D-456's risk (one taken-over Segue reaches every added Motif's data), D-457's whole refusal of an answer with an unlisted link, and D-458's refusal of any table file that does more than add.

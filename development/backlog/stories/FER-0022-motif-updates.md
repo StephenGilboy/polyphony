@@ -33,7 +33,7 @@ acceptance:
   - "Given the page of a version that asks for more, then it shows only what is new and what stays the same, with 'Allow and update' and 'Stay on' the approved version"
   - "Given a waiting version, when the Owner presses Skip, then it never installs, and the next version is judged as usual"
   - "Given a waiting version, when the Owner installs it now with a valid code, then it is approved"
-  - "Given an earlier approved version, when the Owner goes back to it with a valid code, then it is approved, automatic updates are off until a code turns them on, and the version left behind is skipped"
+  - "Given one of the last five versions that ran (D-456), when the Owner goes back to it with a valid code, then it is approved, automatic updates are off until a code turns them on, and the version left behind is skipped"
   - "Given automatic updates are turned back on, or a paused Motif is about to be started, then the page names the newer versions that won't install by themselves"
   - "Given the page where the Owner allows a version, or agrees to a new name or owner, then it names the newer versions that will then be announced, and says that each waits from its own email"
   - "Given the page for going back, then it shows what the older version has more, and which apps lose a Scope"

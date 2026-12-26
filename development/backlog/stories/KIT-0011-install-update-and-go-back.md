@@ -27,11 +27,11 @@ decisions: [D-34, D-406, D-415, D-416, D-417, D-419, D-456, D-458]
 blocked_by_oq: []
 acceptance:
   - "Given the Owner approved a Motif, when a minute or two has passed, then it is Online, and nobody ran a deploy or a command"
-  - "Given a newer version was approved or installed itself, then the older one answers until the new one is ready, and then the new one does"
-  - "Given the Owner goes back a version, then the earlier one runs again without asking GitHub"
-  - "Given a fetch that failed, then it is tried again with growing pauses, and the page says that it is getting ready"
+  - "Given a newer version was approved or installed itself, then the older one stands in until the new one is ready, only with what both releases allow, and then the new one runs"
+  - "Given the Owner goes back a version, then the one left behind runs nothing from the next call, and the earlier one runs without asking GitHub"
+  - "Given a fetch that failed, then it is tried again with growing pauses, and Segue reports that it is getting ready"
   - "Given a private repository, then the read-only token Fermata uses is used here too, and without one the page says what is missing"
-  - "Given a version that is neither approved nor the one before it, then its files are deleted after 30 days"
+  - "Given a version that isn't one of the last five that ran, then its files are deleted, and the page doesn't offer it"
 security:
   - "Given a file at GitHub with other bytes than the approved Release file says, then it isn't kept, the version doesn't start and the one before carries on"
   - "Given a release that is larger than allowed, slow or endless, then the fetch stops at its limit"

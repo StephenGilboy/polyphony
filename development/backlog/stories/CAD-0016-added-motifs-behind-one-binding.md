@@ -54,7 +54,7 @@ To the Owner's agents, an added Motif is simply there beside the built-in ones. 
 
 ## Interface
 ```
-Segue.motifs() -> [{ motif, installation, version, manifest, ready }]
+Segue.motifs() -> [{ motif, installation, version, manifest, ready }]     the version that answers now, a stand-in included
 ```
 
 ## Notes

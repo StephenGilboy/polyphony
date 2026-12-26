@@ -59,8 +59,9 @@ Most services worth connecting want a key. A Motif should be able to use one whi
 ```
 
 ## Notes
-- It waits for the first Motif that needs a key. If the first real one does, this comes before that install, and can then start once KIT-0011 is on `main`.
+- It waits for the first Motif that needs a key. If the first real one does, this comes before that install, and can then start once KIT-0012 is on `main`.
 - Whoever builds it settles where the key is kept. Segue is the one that sends it, so the likely answer is Segue, sealed under a key of its own that the copies hold too.
+- FU-1039 (links to any site) also needs a new format, so look at it here.
 - A service where one address can send data to a stranger (a callback, a redirect, a message) is what request rules are for.
 
 ## Out of scope

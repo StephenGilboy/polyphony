@@ -8,6 +8,8 @@ wave: null   # after everything above; the Owner approves the release
 branch: story/KIT-0014-added-motifs-on-production
 model_tier: top
 paths:
+  - edge/workers/backup/**
+  - development/scripts/backup/**
   - edge/workers/fermata/**
   - edge/workers/cadence/**
   - edge/workers/segue/**
@@ -32,7 +34,8 @@ acceptance:
   - "Given Segue is stopped on staging, then only the added Motifs are Offline and nobody is signed out"
   - "Given every open follow-up tied to this release is closed, when the Owner approves the run, then production serves Your Motifs"
   - "Given production and no Motif added, then Your Motifs says so, and everything else is as before"
-  - "HUMAN: the Owner adds the sample on production, connects Claude Code and claude.ai with it ticked, uses it from each, and removes it"
+  - "Given the sample on production with a few rows, when a night has passed, then that night's set and its copy outside Cloudflare both hold it and pass the check, and the release isn't done before that"
+  - "HUMAN: the Owner adds the sample on production, connects Claude Code and claude.ai with it ticked, uses it from each, and removes it after the night's copy was checked"
 security:
   - "Given the hostile sample on staging, when it tries every way out from the trial, then each fails and the refusals are in 'What it did'"
   - "Given the pages now say what is enforced, then each sentence names the test that proves it"
@@ -53,11 +56,14 @@ nothing new
 ```
 
 ## Notes
-- **Release gate:** `development/scripts/numbers.sh index followups --open --release KIT-0014` lists nothing. FU-896 and FU-916 carry the tag.
 - FER-0020's pages say that nothing runs yet, and leave out 'Nothing else in your Cloudflare account' and 'nowhere else' (FU-916). They come in here.
 - Whether claude.ai accepts a Scope it didn't ask for has never been tried, because it can't pass staging's Access. If it doesn't, added Motifs work in Claude Code only until a follow-up solves it. REP-0008 may answer this sooner.
 - **Owner steps:** one small public repository for the sample (creating one is the Owner's), the read-only GitHub token if a Motif's repository is private, and the approval.
 - The first real Motif lives in its own repository and is planned there. Nothing here names it.
+
+## Release gate
+- `development/scripts/numbers.sh index followups --open --release KIT-0014` lists nothing. Today it lists FU-896, which gets a fix PR of its own, and FU-916, which closes with this story's PR 2.
+- Production's nightly copies and their copy outside Cloudflare are running (OPS-0005), and their alert has been seen to work.
 
 ## Out of scope
 Keys and request rules (KIT-0015). Files (FU-1038). Other people's use of an added Motif (D-418).

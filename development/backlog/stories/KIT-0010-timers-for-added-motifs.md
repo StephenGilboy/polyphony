@@ -19,7 +19,7 @@ blocked_by_oq: []
 acceptance:
   - "Given an approved timer, then the Motif is woken on its schedule, in the sandbox that may write"
   - "Given a run that is still going when the next is due, then that next one is skipped"
-  - "Given a run that failed, then it is tried at its next time, and the Motif's page says when it last worked"
+  - "Given a run that failed, then it is tried at its next time, and Segue records when it last worked"
   - "Given an update that drops a timer or runs it less often, then the new schedule holds from the next run"
   - "Given a Motif with no timer, then nothing is scheduled"
 security:
@@ -28,8 +28,9 @@ security:
   - "Given a timer, then its run has no claims and no person, and the code can tell it from a call"
   - "Given two alarms for one moment, then the Motif runs once"
   - "Given a run that never ends, then it is stopped at its limit"
+  - "Given a run in progress, when the Motif is paused, removed or gone back from, or Lockdown is pressed, or Fermata can't be asked, then the run is ended within two seconds"
 tasks:
-  - "PR 1: a Durable Object for each Motif, its alarm and the check before each run"
+  - "PR 1: the alarm, the check before each run, and ending one"
 ---
 
 ## Intent
@@ -41,7 +42,7 @@ timer(name) -> void      called by Segue in the sandbox; the kit hands it to the
 ```
 
 ## Notes
-- One Durable Object for each Motif, so no single run starts many sandboxes at once (Cloudflare allows ten for one object).
+- The alarm is in the Durable Object KIT-0007 makes for each Motif, so no single run starts many sandboxes at once (Cloudflare allows ten for one object).
 - It uses the stand-in for approvals until FER-0024.
 
 ## Out of scope

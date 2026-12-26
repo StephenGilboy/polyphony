@@ -8,6 +8,9 @@ wave: null   # after KIT-0012
 branch: story/KIT-0013-keep-or-delete-a-motifs-data
 model_tier: top
 paths:
+  - edge/packages/backup/**
+  - development/scripts/backup/**
+  - development/runbooks/restore.md
   - edge/workers/fermata/**
   - crates/counterpoint/src/owner_session.rs
   - crates/counterpoint/tests/**
@@ -37,9 +40,14 @@ security:
   - "Given an undo that races the end of the seven days, then the data is either whole or gone"
   - "Given the same repository number with another owner number, when it is added again, then it is told apart as D-416 says, before it reaches the data"
   - "Given deletion is waiting, then nothing can read or run on that data"
+  - "Given data that was deleted, when an older set is restored, then the restore reads Fermata's safety log first and leaves that data out"
+  - "Given the safety log is lost too, then the restore says which Motifs may hold data the Owner had deleted, and each comes back paused"
+  - "Given the safety log can't be written, then the deletion isn't accepted and nothing is emptied"
+  - "Given Segue reports that data is gone, when Fermata didn't order it or the seven days haven't passed, then it is refused and the id isn't freed"
 tasks:
-  - "PR 1: Segue holds, deletes and gives back"
+  - "PR 1: the order, its record and Segue emptying"
   - "PR 2: the choice, the code and the undo on the Motif's page"
+  - "PR 3: a restore reads the deletions first"
 ---
 
 ## Intent
@@ -49,11 +57,14 @@ Removing a Motif is safe to do in a hurry, because nothing is lost. Really delet
 ```
 POST /oauth/motifs/m/<id>/delete-data   reference, code
 POST /oauth/motifs/m/<id>/keep-data
+AddedMotifs.list()   also names each installation whose data is to go, and from when; an undo takes it off
+AddedMotifs.report() gains data_gone(installation), which frees the id only if Fermata ordered it
 ```
 
 ## Notes
+- Segue still only asks Fermata: it sees the order in the list, waits until its time, asks once more, empties the database, and reports.
 - Closes FU-918. The page's design is picked (D-414, sixth).
 - Segue can't delete a database, only empty it. D1's own history still holds the rows for 30 days, reachable only with the deploy's token. The page's sentence about copies covers that too.
 
 ## Out of scope
-Exporting a Motif's data for use elsewhere.
+Exporting a Motif's data for use elsewhere (FU-1040).
