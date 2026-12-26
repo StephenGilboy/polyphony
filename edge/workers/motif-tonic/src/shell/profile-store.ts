@@ -26,6 +26,7 @@
 // generated tonic-profile pair, TON-0007), vetted by Counterpoint, and lent
 // only to the Owner's Tools, for verify, so they can never verify claims.
 import { createVerifyingKeys } from "@polyphony/counterpoint";
+import type { KeyEntry } from "@polyphony/motif/domain";
 import {
   MAX_DOCUMENT_BYTES,
   type ParseResult,
@@ -43,7 +44,6 @@ import {
   versionKey,
   versionSigningInput,
 } from "@polyphony/tonic";
-import type { KeyEntry } from "../domain/config.ts";
 
 /** The part of a KV namespace Tonic uses: reads only. */
 export interface ProfileKv {
@@ -76,7 +76,7 @@ export type Current =
   | { readonly ok: true; readonly version: ProfileVersion; readonly document: ProfileDocument; readonly index: SearchIndex }
   | { readonly ok: false; readonly reason: string; readonly version: ProfileVersion | null; readonly kid: string | null };
 
-export type StoreBuild = { readonly ok: true; readonly store: ProfileStore } | { readonly ok: false; readonly reason: string; readonly transient: boolean };
+export type StoreBuild = { readonly ok: true; readonly store: ProfileStore } | { readonly ok: false; readonly problem: string; readonly mayPass: boolean };
 
 /** A KV read or write that missed its deadline. */
 export class Timeout extends Error {}
@@ -127,10 +127,10 @@ export class ProfileStore {
    */
   static async create(kv: ProfileKv, environment: SignedEnvironment, entries: readonly KeyEntry[], hooks: StoreHooks = {}): Promise<StoreBuild> {
     const set = await createVerifyingKeys(PUBLISH_LABEL, entries);
-    if (!set.ok) return { ok: false, reason: `config:publish-keys:${set.error.type}`, transient: set.error.type === "Internal" };
+    if (!set.ok) return { ok: false, problem: `publish-keys:${set.error.type}`, mayPass: set.error.type === "Internal" };
     const kids = set.value.kids();
     const cryptoKeys = set.value.cryptoKeys();
-    if (kids.length !== cryptoKeys.length) return { ok: false, reason: "config:publish-keys:Internal", transient: true };
+    if (kids.length !== cryptoKeys.length) return { ok: false, problem: "publish-keys:Internal", mayPass: true };
     const keys = new Map<string, CryptoKey>();
     kids.forEach((kid, i) => keys.set(kid, cryptoKeys[i] as CryptoKey));
     return { ok: true, store: new ProfileStore(kv, environment, keys, hooks) };

@@ -17,21 +17,21 @@ export interface MotifCalls {
   readonly call: (signedClaims: string, tool: string, argsJson: string, metaJson?: string | null, requestState?: string | null, inputResponsesJson?: string | null) => Promise<string>;
 }
 
-export type MotifWorker = new (ctx: unknown, env: MotifEnv) => WorkerEntrypoint<MotifEnv> & MotifCalls;
+export type MotifWorker<E extends MotifEnv = MotifEnv> = new (ctx: unknown, env: E) => WorkerEntrypoint<E> & MotifCalls;
 
 /**
  * The class a Motif extends and exports. Every public method and getter of
  * that class answers over the binding, with no claims checked: only what the
  * platform itself calls belongs there, and each Motif's class test pins it.
  */
-export function motifWorker<A>(definition: MotifDefinition<A>): MotifWorker {
-  return class extends WorkerEntrypoint<MotifEnv> {
+export function motifWorker<A, E extends MotifEnv, S, O extends string, V extends string>(definition: MotifDefinition<A, E, S, O, V>): MotifWorker<E> {
+  return class extends WorkerEntrypoint<E> {
     async manifest(): Promise<string> {
       return manifestJson(definition);
     }
 
     async call(signedClaims: string, tool: string, argsJson: string, metaJson?: string | null, requestState?: string | null, inputResponsesJson?: string | null): Promise<string> {
-      return handleCall(definition, this.env, signedClaims, { tool, argsJson, metaJson, requestState, inputResponsesJson });
+      return handleCall(definition, this.env, signedClaims, { tool, argsJson, metaJson, requestState, inputResponsesJson }, (work) => this.ctx.waitUntil(work));
     }
   };
 }

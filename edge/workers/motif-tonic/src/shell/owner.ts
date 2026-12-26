@@ -16,6 +16,7 @@
 //   plan.ts decides the writes. The pointer is read again just before it
 //   moves. History is reconciled, moved and pruned (D-48, 90 days).
 // Every KV call has the store's deadline; a failure is Unavailable.
+import { type CallAnswer, refusedFor, toolAnswer } from "@polyphony/motif/domain";
 import {
   type CurrentRef,
   type HistoryRow,
@@ -59,7 +60,7 @@ import {
   showDraftAnswer,
   versionsAnswer,
 } from "@polyphony/tonic";
-import { type CallAnswer, refusedFor, toolAnswer, unavailableFor } from "../domain/call.ts";
+import { unavailableFor } from "../domain/call.ts";
 import { KV_DEADLINE_MS, type ProfileKv, type ProfileStore, Timeout, within } from "./profile-store.ts";
 
 /** The KV the Owner's Tools use: the store's reads, and a byte read, a put and a list. */
@@ -86,6 +87,9 @@ export type OwnerContext = {
   readonly now: string;
   readonly deadlineMs?: number;
 };
+
+/** Told the Profile version an answer is about, for the log line. */
+type Served = (version: ProfileVersion) => void;
 
 /** A document marked synthetic is stored only where Tonic runs locally (TON-0003's rule). */
 function syntheticRule(ctx: OwnerContext): SyntheticRule {
@@ -120,17 +124,17 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
-async function draft(ctx: OwnerContext, text: string, who: { profile_version: ProfileVersion | null }): Promise<CallAnswer> {
+async function draft(ctx: OwnerContext, text: string, served: Served): Promise<CallAnswer> {
   const checked = checkDraft(text, ctx.credentials, syntheticRule(ctx));
   if (!checked.ok) return { ...toolAnswer(refusedDraftAnswer(checked.findings)), reason: "draft:refused" };
   const version = await versionOf(checked.canonical);
   if (version === null) return unavailableFor("draft:hash", null);
   await io(ctx, ctx.kv.put(draftKey(), checked.canonical));
-  who.profile_version = version;
+  served(version);
   return toolAnswer(draftAnswer(version, checked.document, await currentRef(ctx.store)));
 }
 
-async function showDraft(ctx: OwnerContext, who: { profile_version: ProfileVersion | null }): Promise<CallAnswer> {
+async function showDraft(ctx: OwnerContext, served: Served): Promise<CallAnswer> {
   const stored = await io(ctx, ctx.kv.get(draftKey(), "arrayBuffer"));
   if (stored === null) return toolAnswer(showDraftAnswer(null, await currentRef(ctx.store)));
   const bytes = new Uint8Array(stored);
@@ -145,7 +149,7 @@ async function showDraft(ctx: OwnerContext, who: { profile_version: ProfileVersi
   if (!sameBytes(checked.canonical, bytes)) return unavailableFor("draft:not_canonical", null);
   const version = await versionOf(checked.canonical);
   if (version === null) return unavailableFor("draft:hash", null);
-  who.profile_version = version;
+  served(version);
   return toolAnswer(showDraftAnswer({ version, document: checked.document }, await currentRef(ctx.store)));
 }
 
@@ -376,13 +380,13 @@ async function withdraw(ctx: OwnerContext, version: ProfileVersion): Promise<Cal
 }
 
 /** One Owner Tool's answer; a KV failure or timeout is the fixed Unavailable. */
-export async function ownerAnswer(ctx: OwnerContext, args: OwnerArgs, who: { profile_version: ProfileVersion | null }): Promise<CallAnswer> {
+export async function ownerAnswer(ctx: OwnerContext, args: OwnerArgs, served: Served): Promise<CallAnswer> {
   try {
     switch (args.tool) {
       case "tonic.draft_profile":
-        return await draft(ctx, args.text, who);
+        return await draft(ctx, args.text, served);
       case "tonic.show_draft":
-        return await showDraft(ctx, who);
+        return await showDraft(ctx, served);
       case "tonic.profile_versions":
         return await versions(ctx);
       case "tonic.publish_profile":

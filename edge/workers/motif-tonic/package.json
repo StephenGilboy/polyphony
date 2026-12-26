@@ -12,7 +12,7 @@
     "@cloudflare/vitest-plugin": "1.11.3",
     "@polyphony/backup": "workspace:*",
     "@polyphony/counterpoint": "workspace:*",
-    "@polyphony/logging": "workspace:*",
+    "@polyphony/motif": "workspace:*",
     "@polyphony/testkit": "workspace:*",
     "@polyphony/tonic": "workspace:*",
     "@types/node": "26.6.12",
