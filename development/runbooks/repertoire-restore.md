@@ -6,10 +6,24 @@ Every step here is the Owner's (D-20, D-47). Agents never run it; an agent helpi
 
 ## Before you restore
 
-- **The window.** Time Travel reaches back 30 days on the Workers Paid plan and 7 days on the Free plan. A time older than that can't be restored; nothing else keeps an older copy until OPS-0005.
+- **The window.** Time Travel reaches back 30 days on the Workers Paid plan and 7 days on the Free plan. A time older than that can't be restored. The nightly copies can't be put back yet ([Restoring](restore.md)).
 - **It rewinds everything.** The whole database goes back: every Lesson, Proposal, Audience change and curation log row written after that time is gone, not only the bad one. Note what you approved or imported since then, so you can import it again.
 - **It is in place.** Queries running at that moment are cancelled with an error, so a Tool call may fail once. There is no copy or fork: you restore the live database itself.
 - **Staging's seed comes back.** On staging, the next deploy writes the three sample Lessons again, whatever the restore did to them (see [Deploying](deploy.md#repertoire-on-staging-rep-0007)).
+
+- **Deleted text comes back.** A Proposal turned down as `not_shareable` loses its text in the database at once (REP-0004). A restore to an earlier time brings the text back, and the Proposal may be open again. See below.
+
+## What still holds a text turned down as `not_shareable`
+
+Its text is gone from the live database, and no Tool can show it. Copies made before that remain for a time:
+
+| Where | For how long |
+| --- | --- |
+| D1 Time Travel | up to 30 days (7 on the Free plan) |
+| The nightly copies in Cloudflare, sealed to the recovery keys | 30 days, and never past 90 |
+| The same copies at Backblaze, once an environment sends them there | 30 days and a day or two, and never past 90 |
+
+Nothing of ours deletes them sooner, and production's copies at Backblaze can't be deleted early by anyone. If the text was a secret, such as a key, replace the secret. The client that proposed the text can also keep it in its own chat history, which Repertoire never sees.
 
 ## Find the time to rewind to
 
@@ -47,5 +61,6 @@ pnpm exec wrangler d1 time-travel restore polyphony-repertoire-production --book
 
 - Call `repertoire.themes` and `repertoire.search` as the Owner in Claude Code and check the Lessons you expect are there, and the bad one is gone.
 - On staging, the nightly live checks (`live-nightly`) run `repertoire.read-public` and `repertoire.search-lessons`, which find the seed only after the next deploy rewrites it.
+- Turn down again, as `not_shareable`, each Proposal that you had turned down so after the restore time. `repertoire.proposals` lists them as open.
 - Import again anything approved since the restore time, as new Proposals.
 - File a follow-up for what went wrong, so the cause is fixed and not only the data.
