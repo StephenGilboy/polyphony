@@ -24,6 +24,7 @@ paths:
   - development/runbooks/README.md
   - development/runbooks/deploy.md
   - development/runbooks/production-launch.md
+  - development/self-hosting.md
   - development/scripts/lib/merge_rules.py
   - development/scripts/repo-settings/**
   - development/scripts/tests/**
