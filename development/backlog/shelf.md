@@ -60,7 +60,7 @@ Nothing here starts until Stephen has chosen.
 | KIT-0009 Only approved addresses and links | KIT-0007, CTR-0012; its plan review also reads two security lines added after the epic's review, below |
 | KIT-0010 Timers | KIT-0007 |
 | FER-0024 Fermata says what may run, and shows how each is doing | FER-0022, KIT-0007 |
-| KIT-0011 Install, update and go back | KIT-0008, FER-0024 |
+| KIT-0011 Install, update and go back | KIT-0008, FER-0024; its plan review also reads a security line added after the epic's review, below |
 | CAD-0016 Cadence lists and calls the added Motifs | FER-0023, KIT-0011 |
 | KIT-0012 Nightly copies and restore of added Motifs | KIT-0011; OPS-0005 with its restore (PR 6) |
 | KIT-0013 Keep or delete a removed Motif's data | KIT-0012, FER-0021 |
@@ -132,7 +132,8 @@ Nothing here starts until Stephen has chosen.
   - A table file that does more than add is refused, with no way round (D-458).
   - It also amends D-02, D-46, D-47 and D-60. #675's description has the full list of what differs from the first design.
 - **KIT-0009 gained two security lines on 2026-12-26**, in a commit of their own, `shelf(KIT-0009)`: no private address behind a public name, and none of Polyphony's own hosts, even when approved. The review of KIT-0001's PR 2 (#685) found them missing. FU-916 and the promises table in the KIT epic page say so too. No review has seen them; KIT-0009's own plan review reads them.
-- **CTR-0012 and FER-0020 gained one line each on 2026-12-26**, in `shelf(CTR-0012, FER-0020)`, also from #685's review: web addresses stand apart in a typeface that tells `1` from `l`. No review has seen them, and CTR-0012's plan needs a third kind of text for it. Have both read with a short plan review when #528's stories come off.
+- **KIT-0011 gained a security line on 2026-12-26**, in `shelf(KIT-0011)`, from the review of KIT-0001's PR 3 (#688): working size limits for a Motif's code, one table file and the total, judged from the listed sizes before anything is fetched. Its plan sets the numbers. No review has seen it; KIT-0011's own plan review reads it.
+- **CTR-0012 and FER-0020 gained one line each on 2026-12-26**, in `shelf(CTR-0012, FER-0020)`, also from #685's review: web addresses stand apart in a typeface that tells `1` from `l`. CTR-0012 gained a second, in `shelf(CTR-0012)`, from #688's: `1.0.0` and `1.0.0+x` of one package are one entry. No review has seen them, and CTR-0012's plan needs a third kind of text for it. Have both read with a short plan review when #528's stories come off.
 - **#675's commit** changes D-417 and FER-0022 from #528, so it comes off after #528's. In the CAD and FER epic pages, take only its own lines.
 - **Production doesn't serve the plug-in pages** until hosting meets FU-916.
 - **Overture's catch-all route is on `main`** (#548, D-425), so a missing route row no longer keeps a page off production: Overture itself must, by config. The page stories were read against it on 2026-12-23:
