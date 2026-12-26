@@ -205,6 +205,7 @@ mod security {
             "sql/",
             "sql/beds.sql",
             "sql/1_beds.sql",
+            "sql/+001_beds.sql",
             "sql/00001_beds.sql",
             "sql/0001.sql",
             "sql/0001_.sql",
@@ -376,6 +377,11 @@ mod security {
             printed(refused(&files(&["motif.js", "sql/0002_a.sql"]))),
             "release file, at $.files[1].path: \
              table files are numbered 0001, 0002 and on, with none left out and none twice"
+        );
+        assert_eq!(
+            printed(refused(&with("/files/0/bytes", json!(0)))),
+            "release file, at $.files[0].bytes: \
+             it must be the file's size in bytes, a whole number from 1 to 67108864"
         );
         assert_eq!(
             printed(refused(&packages(&[package("example", "^1.0.0")]))),

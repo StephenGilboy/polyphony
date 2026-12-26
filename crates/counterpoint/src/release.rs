@@ -199,7 +199,9 @@ pub enum ReleaseRefusal {
     #[error("table files are numbered 0001, 0002 and on, with none left out and none twice")]
     TableFileGap,
     /// Not a file's size within the bound.
-    #[error("it must be the file's size in bytes, a whole number from 1 to 67108864")]
+    #[error(
+        "it must be the file's size in bytes, a whole number from 1 to {MAX_RELEASE_FILE_BYTES}"
+    )]
     NotAFileSize,
     /// Not a SHA-256 in its one form.
     #[error("it must be the file's SHA-256, 64 lower-case hex characters")]
