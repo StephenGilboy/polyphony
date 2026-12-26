@@ -4,7 +4,7 @@ context: Access
 epic: FER
 title: Every app the Owner connects waits for his code
 type: security
-wave: null   # after FER-0017 and FER-0019
+wave: null   # after FER-0019 and FER-0026
 branch: story/FER-0018-a-code-at-every-owner-sign-in
 model_tier: top
 paths:
@@ -18,13 +18,13 @@ paths:
   - development/self-hosting.md
   - development/runbooks/incidents/owner-inbox-or-authenticator-compromised.md
   - GLOSSARY.md
-depends_on: [FER-0007, FER-0012, FER-0017, FER-0019, OPS-0006]
-decisions: [D-34, D-195, D-325, D-330, D-331, D-358, D-360, D-443]
+depends_on: [FER-0007, FER-0012, FER-0017, FER-0019, FER-0026, OPS-0006]
+decisions: [D-34, D-195, D-325, D-330, D-331, D-358, D-360, D-443, D-464]
 blocked_by_oq: []
 acceptance:
-  - "Given the Owner approves an app that asked for Public Scopes only, then the Grant is held and the page asks for his code, as it does for a Private Scope"
-  - "Given the right code, then the app gets a Grant with exactly the Scopes shown"
-  - "Given the consent page, or any page the Owner's hold can show (the code page and its errors, a request already waiting, denied, expired, ended), then its words say a code is needed because the app would connect as the site's owner, not because the app asked for private access"
+  - "Given the Owner approves an app that asked for Public Scopes only, then FER-0026's screen has the code's field, as it does for a Private Scope, and nothing is granted without a right code"
+  - "Given the right code, then the app gets exactly what FER-0026's rule gives it (D-464)"
+  - "Given FER-0026's screen with its errors, or any other page the Owner's hold can show (a request already waiting, denied, expired, ended), then its words say a code is needed because the app would connect as the site's owner, not because the app asked for private access"
   - "Given at most one request held in the last 24 hours got no right code, when another request is held, then its Owner alert is mailed at once, however many the Owner released in that time"
   - "Given a Visitor approves an app, then nothing changes: no code, no hold"
   - "Given an Owner Grant already in use, when it is refreshed, then no code is asked for; Grants made before this change end by themselves within the Owner Grant's life"
@@ -45,7 +45,7 @@ One rule for the Owner: connecting an app always takes his inbox and his authent
 
 ## Notes
 - Chosen by the Owner on 2026-12-23: a code for every app (D-443, which closes OQ-25 and changes D-34). The mechanics are PROPOSED.
-- FER-0023's "Connect without private features" still leaves the private features out, but a code follows once this story is on `main`. Whichever lands second makes the change; FER-0023's acceptance line says so.
+- **FER-0026 comes first** (#694, D-464, 2026-12-26). It puts everything on one screen, and gives claude.ai the agents' set, which takes a code. Two things are left for this story: the code for a request that comes to Public Scopes only, and refusing the Owner when no authenticator is set up. Its alert rule stays too. The plan was approved against the old pages and must be read again, with a plan review, before it comes off the shelf.
 
 ## Out of scope
 - The Grants page, which already asks for a code before the Owner sees or changes other people's Grants.
