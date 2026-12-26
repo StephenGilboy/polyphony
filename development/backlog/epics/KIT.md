@@ -201,3 +201,67 @@ Non-blocking:
 
 ## Plan review: phases 3 to 5
 <!-- The rounds for KIT-0007 to KIT-0015, FER-0024, CAD-0016 and D-456 to D-460. Kept here and not in a plan file, for the reason given above. -->
+
+### Round 1 (plan): CHANGES (top tier, 2026-12-26)
+Reviewed 9ecc586c on the shelf at 3250c6b4, which holds `main` as of 9353f8b9, against phase 2's stories as the shelf has them, the 2026-12-22 design as it stands today, its three reviews and the trial's results.
+
+The split and the order hold. KIT-0007 is the right first story, CTR-0011 gates it, nothing opens on production before KIT-0014, and the decisions agree with what Stephen has chosen. Six things to fix, all in the words of the stories and decisions. None needs a choice from him.
+
+1. **A stop doesn't stop code that is already running.** D-456 says that a call already running "ends at its own time limit". KIT-0009 cuts off an address only after "an update or a removal"; it names neither a pause nor Lockdown. The design says Segue "has to stop timers and outbound requests as well" and that "a pause must still take hold within a second". The trial showed that this works (the caller was told after 161 ms and no later calls left), and that it is needed (8 of 8 requests made after an answer still went out). The PR's list of differences leaves this one out. As written, a Motif the Owner has just paused can go on sending.
+   *Passes when:* D-456 says that a pause, a removal, going back and Lockdown also end the calls and timer runs in progress and refuse every later outside request and query, within a stated bound; KIT-0007 (calls), KIT-0009 (requests) and KIT-0010 (timer runs) each have a `security:` line for it; and it still holds when Fermata can't be asked. If the bound is weaker than the design's, the PR lists that as a difference and says why.
+
+2. **Going back can fail, or leave the bad version running.** Three parts don't fit together:
+   - D-417 and FER-0022 let the Owner go back to any version that was approved or ran, without GitHub. KIT-0011 deletes the files of every version but the approved one and the one before it after 30 days, and D-459 copies only those two.
+   - KIT-0011 and D-456 keep the version before running until the new one's files are there. For going back that rule is backwards: the version left behind is the doubted one, and FU-916 says that going back takes hold from the next call.
+   - `mayRun` names one version. While a newer one is being fetched, Segue runs a version that Fermata's answer doesn't name, which D-456 says never happens. The same gap leaves an address that the update dropped open until the switch, against KIT-0009's "very next request".
+   *Passes when:* the versions the page offers for going back are the ones whose files are kept and copied (one rule, in D-456 or D-459, with FER-0022 changed to match if it narrows); after going back, the version left behind runs nothing from the next call, ready or not; and Fermata's answer says which version may stand in until the wanted one is ready, with a line for which addresses hold meanwhile.
+
+3. **Sentences on the Owner's page that no story can build.** KIT-0007 to KIT-0010 promise that "the page" says a manifest differs, databases are running out, none is left, a database is nearly full, a budget is used up, or when a timer last worked. None has Fermata in its `paths:`, and all but FER-0024 can be built before Segue has any way to report. FER-0024 builds that way as a fixed list of states and mentions none of these except when it last worked. KIT-0008 also names a "daily digest": the only digests Fermata sends are the Owner's sign-in alarms (D-331), and D-417 keeps Motif emails apart from those.
+   *Passes when:* each of those stories promises only what it can test (Segue records the state); FER-0024's fixed list and acceptance name every one of them, with the sentence shown; and the warning about few free databases has a named sender and story, or is only on the page.
+
+4. **The rules an author must meet aren't the ones the kit tests.** KIT-0008's Notes say its two judges are pure Rust that `motif check` uses too, but its `paths:` hold no `crates/**`, no `edge/packages/counterpoint/**` and no `edge/packages/motif-kit/**`. KIT-0009 has the Counterpoint paths but not the kit's. So the stand-in would give a read Tool a handle that writes, apply a table file that Segue refuses, and pass an answer that Segue refuses. The author finds out after the Owner approved it.
+   This matters most for links. Refusing a whole answer is safer than cutting a link out, and I agree with the change. But one stored line of text with an unlisted address in it then makes every answer that includes it fail, and a Release file can't ask for "any site".
+   *Passes when:* both stories have the paths, and an acceptance line that the kit's check and stand-in give the same verdict as Segue for a query, a table file, a request and an answer; D-457 names the cost for text the Motif didn't write, and what an author does about it; and a refused answer is counted where the Owner can see it.
+
+5. **Deleted data can come back, and nobody owns stopping it.** KIT-0012 promises that deleted data doesn't return from an older set, but deletion is built after it, in KIT-0013, whose `paths:` hold nothing of the backup or the restore. The means is missing too. An older set of Segue's records, and of Fermata's, was made before the deletion, so neither knows of it; for Forget me, D-396 needed a safety log outside the database. Deleting also has no way across: Segue binds Fermata and never the reverse, `report` carries no result of a deletion, and FER-0024 says nothing Segue sends changes a record, while D-419 frees the id only once the data is gone.
+   *Passes when:* the line moves to KIT-0013, or KIT-0013 comes first; a decision says where the record of a deletion lives so that a restore reads it first, and what happens if that is lost too; and KIT-0013's Interface says how Segue learns of a deletion and an undo, and what lets Fermata free the id.
+
+6. **Production can open without a copy.** KIT-0012 leaves production's copies to KIT-0014, and KIT-0014 never mentions them: no acceptance line, no `development/scripts/backup/**` and no `edge/workers/backup/**` in its `paths:`. The sample passes on staging, production opens, and the first real data could go in with no copy, on the one point where Stephen asked to have nothing to manage.
+   *Passes when:* KIT-0014 has the paths and a line that, with the sample on production, one nightly set and its copy outside Cloudflare hold it and pass the check, before the release counts as done; and the alert for a missing or failed copy covers added Motifs without naming one in public.
+
+**The differences from the 2026-12-22 design**
+
+| Difference | Judgement |
+| --- | --- |
+| Segue asks Fermata, Cadence passes nothing on | Sound. One record decides, timers use the same question, and the claims stay as they are. Finding 2 is about the answer's shape |
+| Read and write Tools in separate sandboxes | Sound, and stronger. A read Tool can no longer store what it fetched, so the kit must show that (finding 4) |
+| Segue seals its own copies | Sound. It is how OPS-0005 was built, and the lock protects earlier copies. D-459 names what is lost |
+| No copy before table files, and none that isn't additive | Sound. The trial kept every row both ways, and D1 has its own 30 days. It is stricter than the design, which let the Owner be asked; D-458 says so |
+| A bad link refuses the whole answer | Sound for safety, with a cost to name (finding 4) |
+| *Not listed:* a running call isn't stopped | Not sound (finding 1) |
+| *Not listed:* no export | The design had it in phase 4; KIT-0013 puts it out of scope. Fine to leave, but list it and file a follow-up |
+
+None undoes a decision of Stephen's: updates after a wait, no staging or release approval for them, storage he doesn't manage, data kept by default and Owner-only use are all as he chose. By merging this when it leaves the shelf he accepts D-456's risk, D-457's whole refusal and D-458's refusal of tables that aren't additive. Say so in that PR.
+
+**What was asked for**
+- *Private Motifs:* no real Motif's subject is named or hinted at in the diff, the commit message or the PR body. The sample gives nothing away.
+- *Numbers:* D-456 to D-460 and FU-1038 are claimed on the ledger. The backlog check passes.
+- *Cloudflare's docs, read 2026-12-26:* four different Dynamic Workers in flight for a request and ten for a Durable Object; 1,000 a month, then $0.002 each a day, counted by id and code; 100,000 D1 databases included, about 5,000 bindings, 50 MB for a result, 30 days of history. All as the stories say.
+
+Non-blocking:
+- KIT-0007 goes to staging with a stand-in for approvals. Add a line that the deployed one always answers no, and that a test fails if it is still there after FER-0024.
+- KIT-0007 refuses a binding to Segue from any Worker but Cadence. KIT-0012 needs the `backup` Worker to bind its `Backup` entrypoint. Write the rule for the calling entrypoint, as `rules.mjs` does for built-in Motifs.
+- KIT-0009 and KIT-0010 can be built side by side and both need the Durable Object for each Motif. Say which one makes it.
+- An additive table file can still break the version before: a unique index, or a required column with no default. KIT-0008's judge should refuse both.
+- D-456's accepted risk could add that a taken-over Segue can also change the Tool words Cadence shows, and use the read-only GitHub token on private repositories.
+- KIT-0015 says it can start after KIT-0011, but its last security line needs KIT-0012.
+- FU-896 blocks KIT-0014's release and no story builds it. Name its own fix PR in the epic's order.
+- KIT-0014's release gate is a line under Notes. The checklist (item 21) asks for a `## Release gate` section.
+
+#### Not checked
+- Nothing was run on Cloudflare. The trial's results were read, not repeated.
+- Whether Dynamic Workers are generally available, and whether claude.ai accepts a Scope it didn't ask for. The stories say both are open.
+- How quickly Segue can end a sandbox at work once it asks Fermata for real. The trial's pause was its own record.
+- That a pool of 50 databases passes the deploy and the environment check. KIT-0008's plan has to show it.
+- The design's diagrams, and phase 2's plans beyond what these stories rely on.
+- CI on this PR. Only the backlog check was run here.
