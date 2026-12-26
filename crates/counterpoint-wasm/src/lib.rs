@@ -1,7 +1,7 @@
 //! Counterpoint for Workers (CTR-0003, D-24, D-25): the one WASM build every
 //! Worker uses, so no Worker re-writes a Counterpoint rule in TypeScript.
 //!
-//! Every entry point takes JSON text, plain strings or numbers, and answers
+//! Every entry point takes JSON text, plain strings, numbers or bytes, and answers
 //! with one JSON envelope: `{"ok": true, "value": ...}` or
 //! `{"ok": false, "error": {"type": ..., "detail": ...}}`, the error being
 //! Counterpoint's own [`CounterpointError`]. Nothing panics on any input.
@@ -32,6 +32,7 @@ mod owner_backup;
 mod owner_totp;
 mod panels;
 mod policy;
+mod release;
 mod retention;
 mod view;
 
@@ -70,6 +71,7 @@ pub use policy::{
     grantable_scopes, is_owner, is_owner_agents, live_scopes, normalise_email, owner_agent_scopes,
     owner_subject, public_scopes, split_scope_request, subject_id_from_digest, subject_kind,
 };
+pub use release::check_release;
 pub use retention::{
     forget_allowed, lapsed_grant_cutoff, retention_cutoff, subject_candidate_cutoff,
     subject_forgettable, subject_live_grant_cutoff,
@@ -78,8 +80,8 @@ pub use view::{check_ui_resource, resolve_view, view_digest};
 
 use counterpoint::{
     CONTRACT_VERSION, MAX_ACCESS_ASSERTION_BYTES, MAX_ACCESS_KEYS_BYTES, MAX_EMAIL_BYTES,
-    MAX_MANIFEST_BYTES, MAX_PAGE_BLOCKS_BYTES, MAX_SCOPE_REQUEST_BYTES, MAX_SIGNED_CLAIMS_BYTES,
-    MAX_UI_RESOURCE_BYTES,
+    MAX_MANIFEST_BYTES, MAX_PAGE_BLOCKS_BYTES, MAX_RELEASE_BYTES, MAX_SCOPE_REQUEST_BYTES,
+    MAX_SIGNED_CLAIMS_BYTES, MAX_UI_RESOURCE_BYTES,
 };
 use serde::Serialize;
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -107,12 +109,14 @@ struct Limits {
     max_input_required_bytes: usize,
     max_retry_bytes: usize,
     max_call_text_bytes: usize,
+    max_release_bytes: usize,
 }
 
 /// Counterpoint's byte limits, Contract version, the Owner code limit, a
 /// Pending owner grant's lifetime, a backup set's shape, the Health
-/// policy's longest probe timeout and the byte caps of an input-required result, a retry and a call's texts, so TypeScript refuses
-/// an oversized string before copying it in without writing the limit twice.
+/// policy's longest probe timeout and the byte caps of an input-required
+/// result, a retry, a call's texts and a Release file, so TypeScript refuses
+/// an oversized one before copying it in without writing the limit twice.
 #[wasm_bindgen]
 pub fn limits() -> String {
     envelope::plain(&Limits {
@@ -135,5 +139,6 @@ pub fn limits() -> String {
         max_input_required_bytes: counterpoint::MAX_INPUT_REQUIRED_BYTES,
         max_retry_bytes: counterpoint::MAX_RETRY_BYTES,
         max_call_text_bytes: counterpoint::MAX_CALL_TEXT_BYTES,
+        max_release_bytes: MAX_RELEASE_BYTES,
     })
 }

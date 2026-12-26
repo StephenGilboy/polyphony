@@ -5,6 +5,9 @@
 //! whoever fetches it to check; that the packages are the ones inside the
 //! code stays the author's word.
 
+use schemars::JsonSchema;
+use serde::Serialize;
+
 use super::json::Json;
 use super::reader::Spot;
 use super::{ReleaseRefusal, ReleaseStorage};
@@ -30,13 +33,21 @@ pub const MAX_RELEASE_FILE_BYTES: u32 = 64 * 1024 * 1024;
 /// The most characters in a table file's own name, after its number.
 const MAX_TABLE_NAME_CHARS: usize = 64;
 
+/// The largest number npm reads in a version: JavaScript's largest exact one.
+const MAX_VERSION_NUMBER: u64 = 9_007_199_254_740_991;
+
+/// Names npm gives to no package, in any case.
+const NOT_PACKAGES: &[&str] = &["node_modules", "favicon.ico"];
+
 /// The Motif's code, the one file every Release has.
 const CODE_PATH: &str = "motif.js";
 
 /// One npm package inside the Motif's code, as its author lists it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct ReleasePackage {
+    /// Its name on npm.
     pub(crate) name: String,
+    /// Its one exact version.
     pub(crate) version: String,
 }
 
@@ -54,10 +65,13 @@ impl ReleasePackage {
 
 /// One file of the release: `motif.js`, or a table file such as
 /// `sql/0001_beds.sql`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct ReleaseFile {
+    /// Its path within the release.
     pub(crate) path: String,
+    /// Its size in bytes.
     pub(crate) bytes: u32,
+    /// The SHA-256 of its bytes.
     pub(crate) sha256: Sha256Digest,
 }
 
@@ -203,12 +217,19 @@ fn is_package_name(name: &str) -> bool {
             Some(scoped) => scoped
                 .split_once('/')
                 .is_some_and(|(scope, name)| is_part(scope) && is_part(name)),
-            None => is_part(name) && !name.starts_with(['-', '_']),
+            None => {
+                is_part(name)
+                    && !name.starts_with(['-', '_'])
+                    && !NOT_PACKAGES
+                        .iter()
+                        .any(|not| name.eq_ignore_ascii_case(not))
+            }
         }
 }
 
 /// One exact version in semver's grammar (semver.org, 2.0.0): three plain
-/// numbers, then a pre-release and a build part if there are any.
+/// numbers, none above [`MAX_VERSION_NUMBER`], then a pre-release and a build
+/// part if there are any.
 fn is_exact_version(version: &str) -> bool {
     let is_plain_number = |part: &str| {
         !part.is_empty()
@@ -228,7 +249,9 @@ fn is_exact_version(version: &str) -> bool {
     };
     version.len() <= MAX_PACKAGE_VERSION_CHARS
         && core.split('.').count() == 3
-        && core.split('.').all(is_plain_number)
+        && core.split('.').all(|part| {
+            is_plain_number(part) && part.parse().is_ok_and(|n: u64| n <= MAX_VERSION_NUMBER)
+        })
         && pre_release.is_none_or(|part| {
             part.split('.').all(|word| {
                 is_word(word)

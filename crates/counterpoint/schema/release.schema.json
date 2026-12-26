@@ -1,0 +1,451 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Release",
+  "description": "A checked Release file. [`Release::read`] is the only way to hold one: it\ncan be written as JSON, for whoever shows it, but never read back.",
+  "type": "object",
+  "properties": {
+    "addresses": {
+      "description": "The addresses it may call, always over https, in ascending order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ReleaseAddress"
+      }
+    },
+    "files": {
+      "description": "Its files: `motif.js` first, then the table files by number.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ReleaseFile"
+      }
+    },
+    "fingerprint": {
+      "description": "The SHA-256 of the file's exact bytes: what an approval is of.",
+      "$ref": "#/$defs/Sha256Digest"
+    },
+    "kit": {
+      "description": "The version of the Motif kit the file was made with.",
+      "$ref": "#/$defs/ReleaseVersion"
+    },
+    "links": {
+      "description": "The sites it may link to, in ascending order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ReleaseHost"
+      }
+    },
+    "manifest": {
+      "description": "The Tool manifest, which also says the Motif's id.",
+      "$ref": "#/$defs/ToolManifest"
+    },
+    "name": {
+      "description": "The Motif's display name: the author's text, on one line.",
+      "type": "string"
+    },
+    "packages": {
+      "description": "The npm packages its author says are inside its code.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ReleasePackage"
+      }
+    },
+    "scopes": {
+      "description": "The Scopes, exactly those the Tools need, in ascending order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ReleaseScope"
+      }
+    },
+    "storage": {
+      "description": "The storage it asks for.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ReleaseStorage"
+      }
+    },
+    "timers": {
+      "description": "Its timers, in ascending order of name.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ReleaseTimer"
+      }
+    },
+    "version": {
+      "description": "The Motif's own version.",
+      "$ref": "#/$defs/ReleaseVersion"
+    }
+  },
+  "required": [
+    "fingerprint",
+    "kit",
+    "version",
+    "name",
+    "manifest",
+    "scopes",
+    "storage",
+    "timers",
+    "addresses",
+    "links",
+    "packages",
+    "files"
+  ],
+  "$defs": {
+    "ContractVersion": {
+      "description": "MAJOR.MINOR.PATCH, each 0..=65535 with no leading zeros.",
+      "type": "string",
+      "maxLength": 17,
+      "pattern": "^(0|[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])\\.(0|[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])\\.(0|[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$"
+    },
+    "Effect": {
+      "description": "What a Scope lets its holder do, in the word the file uses.",
+      "oneOf": [
+        {
+          "description": "It only reads.",
+          "type": "string",
+          "const": "read"
+        },
+        {
+          "description": "It may change something.",
+          "type": "string",
+          "const": "write"
+        }
+      ]
+    },
+    "MotifId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "ReleaseAddress": {
+      "description": "An address a Motif may call: `<host>/` or `<host>/<path>/`, always over\nhttps. It covers everything that starts with it.",
+      "type": "string"
+    },
+    "ReleaseFile": {
+      "description": "One file of the release: `motif.js`, or a table file such as\n`sql/0001_beds.sql`.",
+      "type": "object",
+      "properties": {
+        "bytes": {
+          "description": "Its size in bytes.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "path": {
+          "description": "Its path within the release.",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "The SHA-256 of its bytes.",
+          "$ref": "#/$defs/Sha256Digest"
+        }
+      },
+      "required": [
+        "path",
+        "bytes",
+        "sha256"
+      ]
+    },
+    "ReleaseHost": {
+      "description": "A site's host: a public name, in lower-case ASCII.",
+      "type": "string"
+    },
+    "ReleasePackage": {
+      "description": "One npm package inside the Motif's code, as its author lists it.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Its name on npm.",
+          "type": "string"
+        },
+        "version": {
+          "description": "Its one exact version.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ]
+    },
+    "ReleaseScope": {
+      "description": "One Scope a Release lists, in its author's words.",
+      "type": "object",
+      "properties": {
+        "effect": {
+          "description": "Whether it lets its holder change something, as the author says.",
+          "$ref": "#/$defs/Effect"
+        },
+        "says": {
+          "description": "What it allows: the author's text, on one line.",
+          "type": "string"
+        },
+        "scope": {
+          "description": "The Scope.",
+          "$ref": "#/$defs/Scope"
+        },
+        "title": {
+          "description": "Its short title: the author's text, on one line.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "effect",
+        "title",
+        "says"
+      ]
+    },
+    "ReleaseStorage": {
+      "description": "Storage a Motif may ask for.",
+      "oneOf": [
+        {
+          "description": "A database of its own.",
+          "type": "string",
+          "const": "database"
+        }
+      ]
+    },
+    "ReleaseTimer": {
+      "description": "One timer: a name, and how often it runs.",
+      "type": "object",
+      "properties": {
+        "every_hours": {
+          "description": "The hours between two runs, 1 to 168.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "name": {
+          "description": "Its name, in a Motif id's characters and length.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "every_hours"
+      ]
+    },
+    "ReleaseVersion": {
+      "description": "A Motif's own version, or the kit's: `MAJOR.MINOR.PATCH`, three plain\nnumbers up to 65535, written as a [`ContractVersion`] is. Another type, so\nthat neither is ever compared with a Contract version.",
+      "$ref": "#/$defs/ContractVersion"
+    },
+    "Scope": {
+      "type": "string",
+      "maxLength": 65,
+      "minLength": 3,
+      "pattern": "^[a-z][a-z0-9_]{0,31}:[a-z][a-z0-9_]{0,31}$"
+    },
+    "Sha256Digest": {
+      "description": "A SHA-256 digest: 64 lower-case hex characters.",
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "ToolAnnotations": {
+      "description": "MCP Tool annotations: hints only, never enforcement. readOnlyHint and\ndestructiveHint may not both be true. No other annotation is accepted.",
+      "type": "object",
+      "properties": {
+        "destructiveHint": {
+          "description": "The Tool may destroy data (meaningful only when not read-only).",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "idempotentHint": {
+          "description": "Calling the Tool again with the same arguments changes nothing more.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "openWorldHint": {
+          "description": "The Tool reaches beyond its Motif's own data.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "readOnlyHint": {
+          "description": "The Tool changes nothing.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false
+    },
+    "ToolManifest": {
+      "description": "A Motif's list of Tools, plus the Contract version it was built against,\nand the views its Tools open. Every Tool is named under the manifest's\nMotif, and no Tool appears twice. Every view is under the manifest's\nMotif, listed once, and named by a Tool.",
+      "type": "object",
+      "properties": {
+        "contract": {
+          "description": "The Contract version the Motif was built against.",
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "motif": {
+          "description": "The Motif these Tools belong to.",
+          "$ref": "#/$defs/MotifId"
+        },
+        "tools": {
+          "description": "The Tools.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ToolSpec"
+          }
+        },
+        "views": {
+          "description": "The views the Tools open, each with the SHA-256 of its HTML. Absent\nmeans none.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ViewSpec"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "motif",
+        "contract",
+        "tools"
+      ]
+    },
+    "ToolName": {
+      "type": "string",
+      "maxLength": 65,
+      "minLength": 3,
+      "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}$"
+    },
+    "ToolSpec": {
+      "description": "One Tool: its name, description, input JSON Schema and the Scope a caller\nneeds to see and call it.",
+      "type": "object",
+      "properties": {
+        "annotations": {
+          "description": "MCP's Tool annotations: hints, never enforcement.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolAnnotations"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": {
+          "description": "What the Tool does. No invisible, bidi, variation-selector, tag or\ncontrol characters other than tab and newline.",
+          "type": "string",
+          "maxLength": 1024,
+          "minLength": 1
+        },
+        "input_schema": {
+          "description": "The JSON Schema of the Tool's arguments: an object with \"type\":\n\"object\", nested at most 32 deep, only local references, no $id, no\nx-mcp-header, no duplicate keys.",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "name": {
+          "description": "The Tool's name, under the manifest's Motif.",
+          "$ref": "#/$defs/ToolName"
+        },
+        "required_scope": {
+          "description": "The Scope a caller needs, belonging to the Tool's Motif.",
+          "$ref": "#/$defs/Scope"
+        },
+        "ui": {
+          "description": "The view the Tool opens, one its manifest lists, and who the Tool is\nfor. Never changes who may see or call the Tool.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolUi"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "description",
+        "input_schema",
+        "required_scope"
+      ]
+    },
+    "ToolUi": {
+      "description": "The view a Tool opens, and who the Tool is for.",
+      "type": "object",
+      "properties": {
+        "view": {
+          "description": "The View URI, one the manifest lists.",
+          "$ref": "#/$defs/ViewUri"
+        },
+        "visibility": {
+          "description": "Who the Tool is for; \"both\" when absent.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Visibility"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "view"
+      ]
+    },
+    "ViewSpec": {
+      "description": "One view of the Motif: its URI and the SHA-256 of its HTML.",
+      "type": "object",
+      "properties": {
+        "sha256": {
+          "description": "The SHA-256 of the view's HTML, 64 lower-case hex characters.",
+          "$ref": "#/$defs/Sha256Digest"
+        },
+        "uri": {
+          "description": "The View URI, under the manifest's Motif.",
+          "$ref": "#/$defs/ViewUri"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "uri",
+        "sha256"
+      ]
+    },
+    "ViewUri": {
+      "description": "A view's URI: ui://<motif>/<view>, both parts 1 to 32 lower-case ASCII letters, digits and _, starting with a letter.",
+      "type": "string",
+      "maxLength": 70,
+      "pattern": "^ui://[a-z][a-z0-9_]{0,31}/[a-z][a-z0-9_]{0,31}$"
+    },
+    "Visibility": {
+      "description": "Who a Tool with a view is for: the model, the view itself (app-only), or\nboth (the default). Never read by an access rule: an app-only Tool needs\nits Scope exactly like any Tool (D-63). CAD-0009 maps it to MCP's\n`visibility` array.",
+      "oneOf": [
+        {
+          "description": "The model and the view (MCP's `[\"model\", \"app\"]`).",
+          "type": "string",
+          "const": "both"
+        },
+        {
+          "description": "The model only.",
+          "type": "string",
+          "const": "model"
+        },
+        {
+          "description": "The view only: hidden from the model's Tool list by the host.",
+          "type": "string",
+          "const": "app"
+        }
+      ]
+    }
+  }
+}
