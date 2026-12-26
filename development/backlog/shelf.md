@@ -74,6 +74,9 @@ Nothing here starts until Stephen has chosen.
 - **ANT-0009 can't merge while FU-093 is open** (Forget me reaching each Motif). FU-093 has no story yet.
 - **REP-0008:** merging REP-0008's plan is not a yes to its step 1, which needs the Owner's own words.
 - **REP-0008** also gained `depends_on: OPS-0005` here: both edit the leaked Grant page, and `runbook-check.py` wants an order. #512 lacks that line and fails the backlog step without it.
+- **When #692 (FER-0025, D-461) is on `main`, the agents' set grows from three Scopes to five** (`tonic:read` and `fugue:read` join). Until then the texts here stay as they are. Then, in commits of their own:
+  - **REP-0008's story:** its first acceptance line and its first security line say "the agents' set (D-345, D-461)" in place of the three Scopes and of "Repertoire's agent Scopes", as #692 words them on `main`. The line about "the exact three Scopes" and the plan's steps and tests that count three change with them. The security line then covers two more Motifs, so a short plan review reads it.
+  - **FER-0023's plan:** its tests that say "three Scopes" mean the set as it is that day. Its rules already say "the agents' set".
 - **D-424** (INFRA-0009) was claimed on the ledger under TON-0006, the ID in #521's title. Use that ID with `numbers.sh check-claims`.
 - **INFRA-0009's** plan changed after its approval where round 3 asked for it (expired tokens are replaced, never renewed). Its PR 1's code review checks those points one by one.
 - **B27** in the threat model is the Motif kit's. A plan that says "the next free number" (OPS-0008, TON-0006) takes the one after whatever is on `main` by then, and adds its entries to `development/threat-proofs.toml`, with the file in the story's `paths:`. Neither plan says so yet.
