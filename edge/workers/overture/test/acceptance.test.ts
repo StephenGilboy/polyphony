@@ -19,7 +19,7 @@ describe("given a visitor or an agent on /", () => {
     expect(r.headers.get("vary")).toBe("Accept");
     const body = await r.text();
     expect(body).toMatch(/^<!DOCTYPE html>/);
-    expect(body).toContain("<h2 id=\"connect\">Connect your agent</h2>");
+    expect(body).toContain("<h2 id=\"connect\">Connect your AI app</h2>");
   });
 
   it("then Accept text/markdown and /index.md both get the Markdown twin, varying on Accept, from the same model", async () => {

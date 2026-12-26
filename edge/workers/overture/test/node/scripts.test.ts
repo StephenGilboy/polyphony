@@ -178,7 +178,7 @@ describe("given the page script runs (progressive enhancement)", () => {
     b.button.click();
     await tick();
     expect(copied).toEqual(["https://example.com/mcp"]);
-    expect(b.status.textContent).toBe("Copied the MCP URL.");
+    expect(b.status.textContent).toBe("Copied the address.");
     expect(b.status.innerHTMLWrites).toBe(0);
   });
 
@@ -187,7 +187,7 @@ describe("given the page script runs (progressive enhancement)", () => {
     run(b, ACCENT_JS, PAGE_JS);
     b.button.click();
     await tick();
-    expect(b.status.textContent).toBe("Couldn't copy. Select the URL and copy it by hand.");
+    expect(b.status.textContent).toBe("Couldn't copy. Select the address and copy it by hand.");
   });
 
   it("then picking an accent applies it, writes only the one key, and a later visit keeps it (acceptance 8, security 6)", () => {
