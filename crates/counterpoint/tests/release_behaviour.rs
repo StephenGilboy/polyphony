@@ -71,6 +71,16 @@ mod acceptance {
     }
 
     #[test]
+    fn given_space_around_a_good_file_when_read_then_the_fingerprint_covers_it_too() {
+        let good = garden().to_string();
+        for text in [format!("{good}\n"), format!("\r\n {good}")] {
+            let release = Release::read(text.as_bytes()).unwrap();
+            assert_eq!(release.fingerprint(), &Sha256Digest::of(text.as_bytes()));
+            assert_ne!(release.fingerprint(), &Sha256Digest::of(good.as_bytes()));
+        }
+    }
+
+    #[test]
     fn given_a_higher_format_when_read_then_it_is_too_new_whatever_else_it_holds() {
         assert_eq!(
             refused(r#"{"format": 2, "colour": "green", "colour": 1}"#),
