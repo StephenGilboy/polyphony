@@ -1,7 +1,9 @@
 // The Repertoire Motif's Tool manifest. The reading Tools (REP-0003) need
 // repertoire:read, a Public read Scope; the Owner's curation Tools
 // (REP-0005) need repertoire:curate, a Private Scope (D-345), and the
-// Worker also refuses any caller but the Owner. Descriptions are fixed
+// Worker also refuses any caller but the Owner. An agent of the Owner's hands
+// a Lesson in with repertoire.propose (REP-0004), which needs
+// repertoire:propose and is served only where it is open. Descriptions are fixed
 // text: no Lesson or Proposal text, title or id ever appears here
 // (security line 6). The Contract version is a parameter, so the domain
 // needs no WASM value.
@@ -10,10 +12,13 @@ import type { ToolManifest } from "@polyphony/counterpoint";
 export const MOTIF = "repertoire";
 export const SCOPE_READ = "repertoire:read";
 export const SCOPE_CURATE = "repertoire:curate";
+export const SCOPE_PROPOSE = "repertoire:propose";
 
 export const TOOL_THEMES = "repertoire.themes";
 export const TOOL_SEARCH = "repertoire.search";
 export const TOOL_READ = "repertoire.read";
+
+export const TOOL_PROPOSE = "repertoire.propose";
 
 export const TOOL_PROPOSALS = "repertoire.proposals";
 export const TOOL_PROPOSAL = "repertoire.proposal";
@@ -63,6 +68,12 @@ export const WITHDRAW_DESCRIPTION =
   "Withdraws one published Lesson: it becomes a tombstone with a reason (privacy, harmful, mistaken or duplicate). Owner only.";
 export const AUDIENCE_SET_DESCRIPTION =
   "Sets who may read one published Lesson: public or owner. Narrowing takes effect at once; widening asks the Owner to confirm its exact text first, in a form some clients cut short, so show the Owner repertoire.read's whole answer first. Owner only.";
+
+export const PROPOSE_DESCRIPTION =
+  `Hands one Lesson in to the Owner's lessons library, as the JSON text of one Proposal. It is never published by this: it waits for the Owner. Once approved, the Owner's agents in every project can read it, so leave out what even they mustn't see: a private project's real name, people, addresses, ids, links to private places. Describe such evidence in words, and give a private project a made-up Source label. Give Themes from repertoire.themes that fit, otherwise suggest one of at most three words. Answers its reference, and the ids of up to three published Lessons: likely duplicates, and the closest others. ${WORDS_ONLY} If it isn't taken, proposal is null and the answer says what to do. Safe to repeat: the same content sent again answers the reference it has. For the Owner's own agents.`;
+/** What repertoire.propose takes, beside what each member is. An agent never chooses who may read a Lesson (D-465). */
+export const PROPOSE_TEXT =
+  `One Proposal as JSON text: title, what_happened, what_we_learned, applies_when, themes, basis, evidence, source_label, happened, supersedes, and optionally review_note. Leave audience out: if everyone could read it, say so in review_note. ${LABELS} An evidence link may go to a new site: new_sites in the answer gives its place and close known sites.`;
 
 const REFERENCE = { type: "string", description: "A Proposal's reference, as repertoire.proposals or repertoire.import gave it." } as const;
 const LESSON_ID = { type: "string", description: "The Lesson's id." } as const;
@@ -126,7 +137,13 @@ function curationTools(): ToolManifest["tools"] {
   ];
 }
 
-export function repertoireManifest(contract: string): ToolManifest {
+/** What the Owner's agents hand Lessons in with. */
+function handInTools(): ToolManifest["tools"] {
+  return [{ name: TOOL_PROPOSE, description: PROPOSE_DESCRIPTION, input_schema: object({ proposal: { type: "string", description: PROPOSE_TEXT } }, ["proposal"]), required_scope: SCOPE_PROPOSE }];
+}
+
+/** The manifest, with the Tools that agents hand Lessons in with only when `handIn` says so: closed unless told otherwise. */
+export function repertoireManifest(contract: string, handIn = false): ToolManifest {
   return {
     motif: MOTIF,
     contract,
@@ -163,6 +180,7 @@ export function repertoireManifest(contract: string): ToolManifest {
         required_scope: SCOPE_READ,
       },
       ...curationTools(),
+      ...(handIn ? handInTools() : []),
     ],
   };
 }

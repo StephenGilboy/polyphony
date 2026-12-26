@@ -5,8 +5,9 @@
 // which checks it again. Audience filters are the core's search_scope,
 // bound as one JSON parameter (json_each), never compared here.
 
-import type { AgentText, InUseWire, IndexRow, SearchScope } from "@polyphony/repertoire";
+import type { AgentText, InUseWire, IndexRow, RepertoireConfig, SearchScope } from "@polyphony/repertoire";
 import { MAX_DUPLICATES } from "../domain/curation.ts";
+import type { Cap } from "../domain/propose.ts";
 import { recordSql } from "../domain/record-sql.ts";
 
 // The parts of workerd's D1 binding Repertoire uses, declared here rather
@@ -61,6 +62,9 @@ const LINK_HOST = "substr(k.link, 9, min(instr(substr(k.link, 9) || '/', '/'), i
 const SEARCH_TABLES = { public: "lesson_search_public", all: "lesson_search" } as const;
 export type SearchTable = keyof typeof SEARCH_TABLES;
 
+/** The Owner's four caps on what agents hand in, from the Library config the core checked (D-465). */
+export type AgentCaps = NonNullable<RepertoireConfig["agent_caps"]>;
+
 /** One search hit: a Lesson id and its stored Record. */
 export type Hit = { readonly id: string; readonly record: string };
 
@@ -84,6 +88,24 @@ const FROM_AGENT = "made_by <> 'import'";
  * agent's row is never the Owner's import, however alike (D-465).
  */
 const SAME_OPEN_IMPORT = "state = 'open' AND made_by = 'import' AND json_extract(stored, '$.proposal') = json_extract(?2, '$.proposal')";
+
+/**
+ * An agent's open Proposal that is, word for word, the one inside the Stored
+ * Proposal bound as `stored`, handed in through the same `grant`. Another
+ * Grant's is never looked at, so nobody learns of it.
+ */
+const sameOpenHandIn = (grant: "?1" | "?3", stored: "?2" | "?4") => `state = 'open' AND ${FROM_AGENT} AND grant_id = ${grant} AND json_extract(stored, '$.proposal') = json_extract(${stored}, '$.proposal')`;
+
+const AGENTS_OPEN = `(SELECT count(*) FROM proposals WHERE state = 'open' AND ${FROM_AGENT})`;
+const ALL_OPEN = "(SELECT count(*) FROM proposals WHERE state = 'open')";
+
+/** What a call comes to when it starts, over the day's row. ?1 the day, ?2 to ?5 the caps on tries, private-term refusals, places and agents' open Proposals, ?6 the most open in all. */
+const TAKES = `CASE WHEN tries >= ?2 THEN 'tries' WHEN private_refusals >= ?3 THEN 'closed' WHEN places >= ?4 THEN 'places' WHEN ${AGENTS_OPEN} >= ?5 THEN 'agents_open' WHEN ${ALL_OPEN} >= ?6 THEN 'open' ELSE 'taken' END`;
+
+/** What a call with a place comes to at its end: the day's refusals first (a day with no row counts as used up). ?1 the day, ?2 the cap on refusals, ?3 the Grant, ?4 the Stored Proposal, ?5 and ?6 as above. */
+const ENDS =
+  "CASE WHEN COALESCE((SELECT private_refusals FROM propose_days WHERE day = ?1), ?2) >= ?2 THEN 'closed' " +
+  `WHEN EXISTS (SELECT 1 FROM proposals WHERE ${sameOpenHandIn("?3", "?4")}) THEN 'repeat' WHEN ${AGENTS_OPEN} >= ?5 THEN 'agents_open' WHEN ${ALL_OPEN} >= ?6 THEN 'open' ELSE 'last' END`;
 
 /** One RepertoireStore per env object, never a module-level variable. */
 export class RepertoireStore {
@@ -388,6 +410,74 @@ export class RepertoireStore {
       if (typeof reference !== "string") throw new Error("an imported Proposal is not open");
       return reference;
     });
+  }
+
+  /**
+   * Counts one try at handing a Lesson in on `day`, and takes one of the
+   * day's places for it if there is one and the queue has room, in one batch,
+   * so that two calls at once can't both take the last (REP-0004). Which cap
+   * was met, or `taken`. Once the tries or the private-term refusals are used
+   * up nothing more is counted. Rows of earlier days go. A day before one
+   * already counted gets no new row, so a clock that is behind can't start a
+   * day again: `closed`.
+   */
+  async takePlace(day: string, caps: AgentCaps, maxOpen: number): Promise<Cap | "taken"> {
+    const db = this.db;
+    const bound = [day, caps.tries_per_day, caps.private_refusals_per_day, caps.proposals_per_day, caps.open_proposals, maxOpen];
+    const results = (await db.batch([
+      db.prepare("DELETE FROM propose_days WHERE day < ?1").bind(day),
+      db.prepare("INSERT INTO propose_days (day) SELECT ?1 WHERE NOT EXISTS (SELECT 1 FROM propose_days WHERE day >= ?1)").bind(day),
+      db.prepare(`SELECT ${TAKES} AS took FROM propose_days WHERE day = ?1`).bind(...bound),
+      db.prepare(`UPDATE propose_days SET tries = tries + 1, places = places + (${TAKES} = 'taken') WHERE day = ?1 AND ${TAKES} NOT IN ('tries', 'closed')`).bind(...bound),
+    ])) as { results?: { took?: Cap | "taken" }[] }[];
+    return results[2]?.results?.[0]?.took ?? "closed";
+  }
+
+  /** Gives back the place of a call that named another fault, unless the day's private-term refusals are used up by now: then it is kept, and false. */
+  async givePlaceBack(day: string, caps: AgentCaps): Promise<boolean> {
+    const row = await this.db.prepare("UPDATE propose_days SET places = max(places - 1, 0) WHERE day = ?1 AND private_refusals < ?2 RETURNING day").bind(day, caps.private_refusals_per_day).first();
+    return row !== null;
+  }
+
+  /** The reference that `grant`'s own open Proposal with these words has, if there is one. */
+  async openHandIn(stored: string, grant: string): Promise<string | undefined> {
+    const row = await this.db.prepare(`SELECT reference FROM proposals WHERE ${sameOpenHandIn("?1", "?2")} ORDER BY rowid LIMIT 1`).bind(grant, stored).first<{ reference: string }>();
+    return row?.reference;
+  }
+
+  /**
+   * The last write of a call that has a place and nothing else wrong with it,
+   * in one batch: an agent's Proposal stored open, or, with `privateTerm`, one
+   * more of the day's refusals counted and nothing stored. Both are judged by
+   * the same words first, so an answer that isn't one of those two is the same
+   * with a private term and without. `closed` when the day's refusals are used
+   * up by now, which is what keeps calls sent at once from learning more than
+   * calls one after another. A `repeat` of the Grant's own open Proposal gives
+   * its place back. Any other keeps it.
+   *
+   * The row says `propose` itself, and is the record of who handed it in: the
+   * Audit log's actions are the Owner's.
+   */
+  async handIn(p: NewProposal, privateTerm: boolean, caps: AgentCaps, maxOpen: number, who: LogWho): Promise<{ readonly end: "last" | Cap } | { readonly end: "repeat"; readonly reference: string }> {
+    const db = this.db;
+    const bound = [p.day, caps.private_refusals_per_day, who.grant, p.stored, caps.open_proposals, maxOpen];
+    const last = privateTerm
+      ? db.prepare(`UPDATE propose_days SET private_refusals = private_refusals + 1 WHERE day = ?1 AND ${ENDS} = 'last'`).bind(...bound)
+      : db
+          .prepare(
+            "INSERT INTO proposals (reference, stored, security_change, duplicates, state, decline_reason, day, made_by, grant_id, title_key, learned_key) " +
+              `SELECT ?7, ?4, ?8, ?9, 'open', NULL, ?1, 'propose', ?3, ?10, ?11 WHERE ${ENDS} = 'last'`,
+          )
+          .bind(...bound, p.reference, p.securityChange ? 1 : 0, JSON.stringify(p.duplicates), p.titleKey, p.learnedKey);
+    const results = (await db.batch([
+      db.prepare(`SELECT ${ENDS} AS ends, (SELECT reference FROM proposals WHERE ${sameOpenHandIn("?3", "?4")} ORDER BY rowid LIMIT 1) AS reference`).bind(...bound),
+      // Before the row is stored: after it, every call would read as a repeat of its own.
+      db.prepare(`UPDATE propose_days SET places = max(places - 1, 0) WHERE day = ?1 AND ${ENDS} = 'repeat'`).bind(...bound),
+      last,
+    ])) as { results?: { ends: "last" | "repeat" | Cap; reference: string | null }[] }[];
+    const answer = results[0]?.results?.[0];
+    if (answer === undefined) throw new Error("no answer to a hand-in");
+    return answer.ends === "repeat" ? { end: "repeat", reference: answer.reference ?? "" } : { end: answer.ends };
   }
 
   /**
