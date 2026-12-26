@@ -109,6 +109,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FER-0022 A Motif's updates - wait, tell the Owner, install, and ask when a version wants more | FER-0021 merged | no |
 | unplaced | FER-0023 The Owner chooses which added Motifs each app may use | CTR-0011, FER-0017 and FER-0022 merged | no |
 | unplaced | FER-0024 Fermata tells Segue which added Motifs may run, and shows the Owner how each is doing | FER-0022 and KIT-0007 merged | no |
+| unplaced | FER-0025 The Owner's agents can also read the Owner's profile and blog | FER-0017 merged | no |
 | unplaced | FUG-0001 Publishing core - Blocks, the Markdown subset, Posts, Notes, the Post index and the public frame | CTR-0001 and ANT-0001 merged | yes |
 | unplaced | FUG-0002 fugue-wasm and the TS binding the Worker uses | FUG-0001, FUG-0013, CTR-0003 and MOT-0001 merged | yes |
 | unplaced | FUG-0003 Fugue Worker - reading Tools over signed Post versions and the Post index | FUG-0002 and MOT-0001 merged | yes |
@@ -178,14 +179,14 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | REP-0001 Library core - Lessons, Proposals, Supersede and Withdrawal, Shelves and Sketches, the two nets and the Library framing | CTR-0001 merged | yes |
 | unplaced | REP-0002 repertoire-wasm and the TS binding the Worker uses | REP-0001, CTR-0003 and MOT-0001 merged | yes |
 | unplaced | REP-0003 Repertoire Worker - reading Tools over published Lessons, the Scope policy rows and full-text search | REP-0002, CTR-0005 and MOT-0001 merged | yes |
-| unplaced | REP-0004 The Reading room and Proposals - Shelves, Sketches, propose and my_proposals, with caps | REP-0007, FER-0007 and REP-0014 merged | no |
+| unplaced | REP-0004 The Owner's agents propose Lessons - propose and my_proposals, with caps | REP-0007, FER-0007 and REP-0014 merged | no |
 | unplaced | REP-0005 The Owner's curation - Proposals list and view, Approval of the exact text, decline, Withdrawal and import | REP-0003, CTR-0005 and CTR-0010 merged | yes |
 | unplaced | REP-0006 The poisoning and privacy eval set, and canary Lessons | REP-0003, REP-0007, REP-0014 and OVT-0014 merged | yes |
 | unplaced | REP-0007 Repertoire behind Cadence on staging, deployed by the pipeline, with live checks | REP-0005, CAD-0012, FUG-0011, CAD-0005 and OPS-0003 merged | yes |
 | unplaced | REP-0008 Spike - how an agent session holds the Owner's Agent Grant | FER-0007 and OPS-0005 merged | no |
-| unplaced | REP-0009 The story process consults the library and proposes Lessons | REP-0007, REP-0008, REP-0004 and OVT-0015 merged | no |
+| unplaced | REP-0009 The story process consults the library and proposes Lessons | REP-0007, REP-0008 and REP-0004 merged | no |
 | unplaced | REP-0010 Repertoire on production with an empty library | REP-0007 merged | no |
-| unplaced | REP-0011 Audiences - Groups, one-person Audiences, Invites and members, and Forget me | REP-0004 merged | no |
+| unplaced | REP-0011 Audiences - Groups, one-person Audiences, Invites and members, and Forget me | REP-0004 and REP-0022 merged | no |
 | unplaced | REP-0012 The Owner's seed Lessons and the seed runbook | REP-0010, REP-0009 and REP-0014 merged | no |
 | unplaced | REP-0013 The app-only Proposal view | REP-0011, MUI-0001 and CTR-0008 merged | withdrawn |
 | unplaced | REP-0014 Themes grow from published Lessons | REP-0005 and REP-0007 merged | no |
@@ -193,9 +194,10 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | REP-0016 Search by meaning - a question in anyone's words finds the Lessons that answer it | REP-0010 and OPS-0008 merged | no |
 | unplaced | REP-0017 Combined Lessons - one Lesson that draws on several and says what each one adds | REP-0014 merged | no |
 | unplaced | REP-0018 The Librarian - reads across Lessons and proposes combined ones in plain words | REP-0006, REP-0016, REP-0017 and OPS-0008 merged | no |
-| unplaced | REP-0019 The Shelf Tools open on production | REP-0004 and REP-0006 merged | no |
+| unplaced | REP-0019 The Shelf Tools open on production | REP-0022 and REP-0006 merged | no |
 | unplaced | REP-0020 Source labels grow from published Lessons | REP-0005, REP-0007 and REP-0014 merged | yes |
 | unplaced | REP-0021 Evidence sites grow from published Lessons | REP-0020 merged | yes |
+| unplaced | REP-0022 The Reading room - Shelves and Sketches, with caps | REP-0004 merged | no |
 | unplaced | TON-0001 Profile document - schema, validation, sources and section answers | MOT-0001 merged | yes |
 | unplaced | TON-0002 Tonic Worker - verified Tool calls over the current signed Profile version | TON-0001, CTR-0003 and MOT-0001 merged | yes |
 | unplaced | TON-0003 Publish command - validated, signed, idempotent; promote, roll back and withdraw | TON-0002, INFRA-0002, INFRA-0003 and INFRA-0004 merged | yes |

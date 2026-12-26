@@ -3,7 +3,7 @@
 // runs. A Message's own content (its keys, Fields, lengths and characters)
 // is antiphon-core's to judge, so the arguments text goes to it unchanged
 // (FU-075): never parsed and re-stringified.
-import { type ParsedArgs, argsObject } from "./call.ts";
+import { type ParsedArgs, argsObject } from "@polyphony/motif/domain";
 import { type OwnerArgs, isPublicTool, parseOwnerArgs } from "./owner.ts";
 
 export type MessageTool = "antiphon.intake" | "antiphon.send";

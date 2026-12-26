@@ -71,21 +71,11 @@ describe("security: the source writes KV only in the Owner's Tools, never fetche
     }
   });
 
-  it("reaches the Owner's Tools (TON-0007) only after Counterpoint has granted the call", () => {
-    const shell = text(join(worker, "src", "shell", "motif.ts"));
-    const granted = shell.indexOf("authorizeCall(config.manifest, call, verified.value)");
-    const owner = shell.indexOf("ownerAnswer(");
-    expect(granted).toBeGreaterThan(0);
-    expect(owner).toBeGreaterThan(granted);
-    expect(shell.match(/ownerAnswer\(/g)).toHaveLength(1);
-  });
-
-  it("the claim and Scope check is Counterpoint's verifyClaims and authorizeCall (D-24), not Tonic's own", () => {
-    const shell = text(join(worker, "src", "shell", "motif.ts"));
-    expect(shell).toMatch(/verifyClaims\(s, config\.keys, MOTIF, now\)/);
-    expect(shell).toMatch(/authorizeCall\(config\.manifest, call, verified\.value\)/);
+  // That a call reaches the Owner's Tools, or any Tool, only once Counterpoint has accepted it is a behaviour test (motif.test.ts).
+  it("the claim and Scope check is the shared pipeline's (D-24, KIT-0002), not Tonic's own", () => {
     for (const f of sources) {
       const t = text(f);
+      expect(t, f).not.toMatch(/\b(verifyClaims|authorizeCall)\(/);
       expect(t, f).not.toMatch(/\.scopes\b/);
       expect(t, f).not.toMatch(/required_scope/);
       expect(t, f).not.toMatch(/\.audience\b/);

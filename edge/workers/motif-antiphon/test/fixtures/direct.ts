@@ -2,10 +2,10 @@
 // the same handleCall the WorkerEntrypoint runs, over the pool's real local
 // D1, with a fake burst limiter (the BurstLimiter port: the shape of a Rate
 // Limiting binding) and a Queue that records what it is sent or fails.
+import { handleCall } from "@polyphony/motif";
 import type { TestClaims } from "@polyphony/testkit/claims";
 import { env } from "cloudflare:workers";
-import { antiphonDomain } from "../../src/shell/domain.ts";
-import { type Env, handleCall } from "../../src/shell/motif.ts";
+import { type Env, definition } from "../../src/shell/motif.ts";
 import { received, result, sign } from "../helpers.ts";
 import { type ToolResult, antiphonClaims } from "./world.ts";
 
@@ -51,7 +51,7 @@ export async function direct(e: Env, tool: string, args: unknown, claims: Partia
   const text = typeof args === "string" ? args : JSON.stringify(args);
   const waits = later ?? [];
   const sent = received(tool, text);
-  const answer = await handleCall(antiphonDomain, e, await sign(antiphonClaims(claims), sent), sent, (work) => void waits.push(work));
+  const answer = await handleCall(definition, e, await sign(antiphonClaims(claims), sent), sent, (work) => void waits.push(work));
   if (later === undefined) await Promise.all(waits);
   return result(answer);
 }

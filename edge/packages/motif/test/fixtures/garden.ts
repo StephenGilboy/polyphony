@@ -18,10 +18,18 @@ const tool = (name: string, scope: string) => ({
   required_scope: scope,
 });
 
+/** The Grant the garden itself turns away, and what it answers. */
+export const WEEDS = "weeds";
+export const CLOSED = { kind: "err", code: "unavailable", message: "closed" } as const;
+
 export const garden: MotifDefinition<{ readonly tool: string }> = {
   motif: "garden",
   environments: ["local", "staging"],
   manifest: (contract) => ({ motif: "garden", contract, tools: [tool("garden.beds", "garden:read"), tool("garden.plant", "garden:write")] }),
+  admit(_tool, { caller }) {
+    ran.push("admit");
+    return caller.grant === WEEDS ? { ok: false, result: CLOSED, outcome: "refused", reason: "weeds" } : { ok: true };
+  },
   parseArgs(name, argsJson) {
     ran.push("parseArgs");
     const args = argsObject(argsJson);

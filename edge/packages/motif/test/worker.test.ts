@@ -20,7 +20,7 @@ describe("given a Motif's class over a service binding", () => {
   it("security: reaches nothing else, the Motif's own functions included", async () => {
     expect(publicNames(GardenMotif)).toEqual(["call", "manifest"]);
     const motif = binding("GardenMotif") as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
-    for (const name of ["runTool", "parseArgs", "definition", "environments", "handleCall", "env"]) {
+    for (const name of ["runTool", "parseArgs", "admit", "configure", "definition", "environments", "handleCall", "env"]) {
       await expect((async () => motif[name]?.({ tool: "garden.beds" }))(), name).rejects.toThrow();
     }
   });

@@ -43,5 +43,8 @@ tasks:
 ## Intent
 Find the least manual, least risky way for the Owner's agents, in the cloud and on the Owner's machine, to hold a Grant that can read, keep Sketches and propose, but never publish.
 
+## Notes
+- The agents' set is `repertoire:read`, `repertoire:shelf` and `repertoire:propose`, and from FER-0025 also the Public reads `tonic:read` and `fugue:read` (D-461). The report describes the set as it is on the day of the trial.
+
 ## Out of scope
 Building anything in Fermata; if the spike shows Fermata must change, that is a new story.
