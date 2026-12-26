@@ -7,8 +7,7 @@
 // Worker's own OWNER_SUBJECT_ID, with no Groups until REP-0011; the Viewer
 // it gives is worked out in Rust, never here (plan drift 4, FU-789).
 import { type CallerWire, framedLessons, framedLookup, indexRow, searchScope, searchWords, themes } from "@polyphony/repertoire";
-import type { CallInput } from "../domain/input.ts";
-import type { Served } from "../domain/config.ts";
+import type { CallInput, Served } from "@polyphony/motif/domain";
 import { type ToolOutcome, failure, readAnswer, searchAnswer, themesAnswer } from "../domain/tools.ts";
 import { type Audiences, type LogWho, READ_INCOMING_CAP, type RepertoireStore, SEARCH_INCOMING_CAP } from "./storage.ts";
 

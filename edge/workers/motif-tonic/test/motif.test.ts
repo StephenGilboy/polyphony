@@ -73,4 +73,13 @@ describe("the log line's order", () => {
     const { raw } = await callLogged(tonicWith(), "tonic.profile", {}, "garbage");
     expect(Object.keys(JSON.parse(raw) as object)).toEqual(["request_id", "worker", "environment", "outcome", "subject", "grant_id", "motif", "tool", "profile_version", "reason", "kid", "duration_ms"]);
   });
+
+  it("names the draft's version on the Owner's Tools' lines", async () => {
+    const document = ownerDoc();
+    const version = await versionOf(canonical(document));
+    for (const [tool, args] of [["tonic.draft_profile", { document }], ["tonic.show_draft", {}]] as const) {
+      const { line } = await callLogged(tonicWith(), tool, args, ownerClaims());
+      expect(line, tool).toMatchObject({ outcome: "ok", tool, profile_version: version });
+    }
+  });
 });
