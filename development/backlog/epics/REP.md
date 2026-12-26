@@ -43,17 +43,18 @@ every Visitor's agent ──repertoire:read──▶ published Lessons + framing
 | REP-0002 | `repertoire-wasm` and the TS binding | mid | REP-0001, CTR-0003, MOT-0001 |
 | REP-0003 | Worker: reading Tools, Scope policy rows, full-text search | top | REP-0002, CTR-0005, MOT-0001 |
 | REP-0005 | The Owner's curation: list, view, Approval of exact text, decline, Withdrawal, import | top | REP-0003, CTR-0005, CTR-0010 |
-| REP-0004 | The Reading room and Proposals, with caps | top | REP-0007, REP-0006 PR 1, FER-0007, REP-0014 |
-| REP-0011 | Audiences: Groups, one-person Audiences, Invites, members, Forget me | top | REP-0004 |
+| REP-0004 | The Owner's agents propose Lessons, with caps | top | REP-0007, REP-0006 PR 1, FER-0007, REP-0014 |
+| REP-0022 | The Reading room: Shelves and Sketches, with caps (split from REP-0004, not planned yet) | top | REP-0004 |
+| REP-0011 | Audiences: Groups, one-person Audiences, Invites, members, Forget me | top | REP-0004, REP-0022 |
 | REP-0013 | The app-only Proposal view (withdrawn, D-434) | top | nothing: not built |
 | REP-0006 | The poisoning and privacy eval set, and canary Lessons | top | REP-0003, REP-0007, REP-0014, OVT-0014 |
 | REP-0007 | Repertoire on staging, live checks | top | REP-0005, CAD-0012, FUG-0011, CAD-0005, OPS-0003 |
 | REP-0008 | Spike: how an agent session holds the Agent Grant | top | FER-0007 |
-| REP-0009 | The story process consults the library and proposes Lessons | mid | REP-0007, REP-0008, REP-0004, OVT-0015 |
+| REP-0009 | The story process consults the library and proposes Lessons | mid | REP-0007, REP-0008, REP-0004 |
 | REP-0010 | Production with an empty library | top | REP-0007 |
 | REP-0012 | The Owner's seed Lessons and the seed runbook | top | REP-0010, REP-0009, REP-0014 |
 | REP-0014 | Themes grow from published Lessons | top | REP-0005, REP-0007 |
-| REP-0019 | The Shelf Tools open on production (not planned yet) | top | REP-0004, REP-0006 |
+| REP-0019 | The Shelf Tools open on production (not planned yet) | top | REP-0022, REP-0006 |
 | REP-0020 | Source labels grow from published Lessons | top | REP-0005, REP-0007, REP-0014 |
 | REP-0021 | Evidence sites grow from published Lessons | top | REP-0020 |
 
