@@ -14,7 +14,8 @@ import { TEST_CONFIG, TEST_OWNER, TEST_VISITOR } from "./config.ts";
 
 export const DB = (env as unknown as { DB: D1Database }).DB;
 export const store = new RepertoireStore(DB);
-export const TOOLS = repertoireManifest(CONTRACT_VERSION).tools.map((t) => t.name);
+/** Every Tool, the one agents hand Lessons in with included. */
+export const TOOLS = repertoireManifest(CONTRACT_VERSION, true).tools.map((t) => t.name);
 export const TABLES = ["lessons", "links", "lesson_themes", "lesson_search", "lesson_search_public"] as const;
 /** The curation tables a test may empty (REP-0005); curation_log is append-only, so tests count its rows from a mark. */
 export const CURATION_TABLES = ["proposals", "approval_requests", "write_guard", "propose_days"] as const;
@@ -211,9 +212,10 @@ async function openAs(specs: readonly { label: string; links: readonly string[] 
 export const AGENT_GRANT = "g-owner-agents";
 
 /**
- * Puts a Proposal in the store as an agent's repertoire.propose will (REP-0004
- * PR 3): made by the core for an agent, its row marked with who made it, its
- * Grant and its two keys. Its reference.
+ * Puts a Proposal in the store as an agent's repertoire.propose does, on any
+ * day and past any cap: made by the core for an agent, its row marked with who
+ * made it, its Grant and its two keys (propose.test.ts compares the two rows).
+ * Its reference.
  */
 export async function handIn(spec: ImportSpec = {}, n = 0, day = TODAY): Promise<string> {
   const made = ok(propose(TEST_CONFIG, importText(spec), [], NOTHING_USED, context(0xa9e00 + n, "propose")));
@@ -221,6 +223,11 @@ export async function handIn(spec: ImportSpec = {}, n = 0, day = TODAY): Promise
     .bind(made.reference, made.stored, made.security_change ? 1 : 0, day, AGENT_GRANT, made.title_key, made.learned_key)
     .run();
   return made.reference;
+}
+
+/** An agent's claims: the Owner's Subject with the Scopes of an Agent Grant that Repertoire has Tools for (`over` changes them). */
+export function agentClaims(over: Partial<TestClaims> = {}): Partial<TestClaims> {
+  return { subject: TEST_OWNER, scopes: ["repertoire:propose", "repertoire:read"], grant: AGENT_GRANT, ...over };
 }
 
 /** Every value of every row of every table, as one text: where a deleted text must not be. */
