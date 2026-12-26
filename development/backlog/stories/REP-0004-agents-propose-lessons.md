@@ -13,6 +13,15 @@ paths:
   - crates/repertoire-core/**
   - crates/repertoire-wasm/**
   - edge/packages/repertoire/**
+  - edge/workers/cadence/test/**
+  - development/scripts/deploy/**
+  - development/scripts/environments/parity-allowed.json
+  - development/review/abuse-cases.md
+  - development/runbooks/deploy.md
+  - development/runbooks/owner-sign-in.md
+  - development/threat-model.md
+  - development/threat-proofs.toml
+  - GLOSSARY.md
 depends_on: [REP-0007, FER-0007, REP-0014]
 decisions: [D-06, D-34, D-72, D-345, D-346, D-347, D-401, D-420, D-432, D-434, D-450, D-451, D-465]
 blocked_by_oq: []
