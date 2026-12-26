@@ -39,6 +39,8 @@ security:
   - "Given a yes with a requestState that is unknown, used, expired, from another Grant or Subject, or for another Tool or other arguments, then nothing changes"
   - "Given two retries with one yes at the same moment, then at most one of them changes anything"
   - "Given arguments, a title or a slug that try to add an answer, an address or an instruction to the question, then the fixed words come first, no address from the draft shows as one, and the title is cut to a fixed length"
+  - "Given any title a stored draft can have, then the question passes Counterpoint's form check, so no draft is impossible to publish"
+  - "Given the threat model and the runbooks, then they say that a yes proves the connected app's answer and not the Owner's, and what to do before Fugue is rolled back to a version that doesn't ask"
   - "Given the manifest, then every Tool that needs fugue:write is either in the list that asks or in the list that doesn't, and a new one in neither fails a test"
 tasks:
   - a form with no fields in Counterpoint
@@ -48,7 +50,7 @@ tasks:
 ---
 
 ## Intent
-The Owner asks an agent for something on the blog and the agent does it. What the public sees changes only when the Owner says yes in their own chat, and Fugue enforces that itself.
+The Owner asks an agent for something on the blog and the agent does it. What the public sees changes only after the app has asked the Owner and answered yes, and Fugue enforces the asking itself.
 
 ## Notes
 - The Owner picked this on 2026-12-26: "Give me a link to the draft to read and let me click publish in the chat."
