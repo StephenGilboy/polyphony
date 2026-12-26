@@ -17,7 +17,7 @@ import { BACKUP_FACTS } from "./backup-fixture.mjs";
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 const D1 = "11111111-2222-4333-8444-555555555555";
 const KV = "0123456789abcdef0123456789abcdef";
-const SITE = { description: "A fixture site for the deploy's tests.", examples: ["What does Robin build?"], jurisdiction: "Fixture County", contact: "https://contact.example.net/robin", links: [{ label: "Code", href: "https://code.example.net/robin" }], hsts: "on" };
+const SITE = { jurisdiction: "Fixture County", contact: "https://contact.example.net/robin", links: [{ label: "Code", href: "https://code.example.net/robin" }], hsts: "on" };
 
 /** Storage ids for every component (each kind), so any bound id fills. */
 function storageFor(components) {

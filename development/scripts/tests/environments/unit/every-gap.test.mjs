@@ -19,7 +19,7 @@ test("given Overture's production config with no site config and no site name, e
   assert.ok(Array.isArray(r.reasons) && r.reasons.length >= 2, JSON.stringify(r.reasons));
   assert.deepEqual(deployConfigFor("overture", "production", configs.overture, SAMPLE_HOSTS, facts), { ok: false, reason: r.reasons[0] });
   assert.ok(r.reasons.some((x) => /POLYPHONY_SITE_NAME/.test(x)), "the site name gap");
-  assert.ok(r.reasons.some((x) => /\{\{site-description\}\}/.test(x)), "a site var gap");
+  assert.ok(r.reasons.some((x) => /\{\{contact-href\}\}/.test(x)), "a site var gap");
   assert.ok(r.reasons.some((x) => /\{\{owner-jurisdiction\}\}/.test(x)), "another site var gap");
 });
 

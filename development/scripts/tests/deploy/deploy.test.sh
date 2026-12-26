@@ -209,9 +209,10 @@ gh_routes() {
       {"url":"/repos/example-owner/example-repo/deployments/[0-9]+/statuses","body":[{"state":"success","creator":{"login":"github-actions[bot]"}}]},
       %s,
       {"url":"/accounts/[^/]+/alerting/v3/policies$","status":%s,"body":{"success":true,"result":[]}},
+      {"url":"%s/polyphony-overture-production/deployments$","status":404,"body":{"success":false}},
       {"url":"^https://example\\\\.net/","status":404,"headers":{"content-type":"text/html"}},
       %s]' \
-        "$drift_state" "${NIGHTLY_STATE:-active}" "$runs" "$jobs" "$SHA_NEW" "$SHA_OLD" "$SHA_NEW" "$SHA_OLD" "$PAGE_RULES" "${NOTIFY_STATUS:-200}" "$(sender_dns)"
+        "$drift_state" "${NIGHTLY_STATE:-active}" "$runs" "$jobs" "$SHA_NEW" "$SHA_OLD" "$SHA_NEW" "$SHA_OLD" "$PAGE_RULES" "${NOTIFY_STATUS:-200}" "$CF_SCRIPTS" "$(sender_dns)"
 }
 
 # sender_dns: the public resolver's answers for the production host's Email
@@ -438,7 +439,7 @@ FERMATA_OAUTH_LIMIT='{"limit":43,"period":60}'
 TONIC_FRAME='{"owner":"Fixture Owner","about":"Tonic answers questions about the published work of Fixture Owner.","source":"https://forge.example.net/fixture/polyphony"}'
 # FUG-0011 PR 3: Fugue's own members, made up; the deploy composes the rest.
 FUGUE_CONFIG='{"notes":{"note_max_chars":281},"frame":{"about":"Fugue answers with the published Posts of Fixture Owner.","licence":{"url":"https://licence.example.net/fixture-1.0","notice":"Free to read and share; other uses need permission."}},"readers":{"response_max_chars":601,"display_name_max_chars":41,"featured_max_chars":121},"limits":{"post_per_hour":3,"post_per_day":7,"total_per_hour":5,"total_per_day":11,"ip_per_hour":13,"ip_per_day":17,"tally_per_hour":19,"daily_stored_cap":23},"moderation":{"drop_set":["S1","S2","S3","S4","S10"],"spam_drop_at":80,"spam_collect_below":30,"on_topic_min":60,"constructive_min":50,"mute_after_drops":3,"daily_call_cap":29,"sorter_harassment_drops":true},"flood":{"flood_on":31,"flood_off":20},"feed":{"page_size":4,"cursor_lifetime_secs":3601,"cursor_future_skew_secs":61,"push_edits_default":false},"retention":{"held_days":30,"collected_days":60,"handled_days":10,"duplicate_key_hours":24,"drop_count_days":7},"owner":{"date_skew_secs":301}}'
-OVERTURE_SITE='{"description":"A fixture site.","examples":["What does Fixture Owner build?"],"jurisdiction":"Fixture County","contact":"https://forge.example.net/fixture","links":[{"label":"Forge","href":"https://forge.example.net/fixture"}],"hsts":"on"}'
+OVERTURE_SITE='{"jurisdiction":"Fixture County","contact":"https://forge.example.net/fixture","links":[{"label":"Forge","href":"https://forge.example.net/fixture"}],"hsts":"on"}'
 # OVT-0007 PR 3: Overture's chat config, made up (every callable model capped; distinct numbers so a wrong fill shows).
 # REP-0007 PR 3: staging's Library config, made up, with no source_labels (REP-0020), and a private term
 # that must never be printed (D-347). content_licence is composed from POLYPHONY_CONTENT_LICENCE.
@@ -682,6 +683,50 @@ security_given_a_config_gap_before_the_approval_then_production_plan_fails_namin
     then_ "it fails before any approval could be asked, naming the variable, and writes no digest or fingerprint output"
     grep -q 'POLYPHONY_OVERTURE_SITE' <<<"$out" || { show "$out"; fail "the gap isn't named"; }
     if grep -q '^\(digest\|config\)=' "$GITHUB_OUTPUT"; then show "$(cat "$GITHUB_OUTPUT")"; fail "it passed something on to approve"; fi
+    no_sentinel "$out"
+}
+
+# OVT-0011 PR 7: the live Overture is of an unknown commit, and / answers with home source $1.
+live_home() {
+    printf '{"url":"%s/polyphony-overture-production/deployments$","body":{"success":true,"result":{"deployments":[{"versions":[{"version_id":"00000009-0000-4000-8000-000000000000","percentage":100}]}]}}}' "$CF_SCRIPTS"
+    printf ',{"url":"%s/polyphony-overture-production/versions/","body":{"success":true,"result":{"metadata":{"annotations":{}}}}}' "$CF_SCRIPTS"
+    printf ',{"url":"^https://example\\\\.net/$","body":"home","headers":{"content-type":"text/html","polyphony-home-source":"%s"}}' "$1"
+}
+
+security_given_a_home_page_whose_words_this_release_would_take_away_then_both_production_jobs_refuse_before_anything_changes() {
+    local out digest plan_config plan_parts
+    given "production's live Overture showing the site config's words, with no home Page (OVT-0011 PR 7)"
+    job_env production-plan
+    api "[$(live_home config),$(plan_routes | sed 's/^\[//')"
+    when "production-plan.sh runs"
+    if out="$(run "$DEPLOY/production-plan.sh")"; then show "$out"; fail "it passed"; fi
+    then_ "it refuses before any approval could be asked, says what to publish, shows it in the summary, and passes nothing on"
+    grep -q '^home-words: refused: / still shows the site config.s words.*Publish the home Page on production first' <<<"$out" || { show "$out"; fail "the refusal isn't said"; }
+    grep -q '^home-words: refused: ' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "the summary doesn't say it"; }
+    if grep -q '^\(digest\|config\)=' "$GITHUB_OUTPUT"; then show "$(cat "$GITHUB_OUTPUT")"; fail "it passed something on to approve"; fi
+    grep -q 'GET https://example.net/ auth=no' "$STUB_API_LOG" || { show "$(cat "$STUB_API_LOG")"; fail "/ was asked with a credential, or not at all"; }
+    no_sentinel "$out"
+    given "the home Page published, so that production-plan passes"
+    job_env production-plan
+    api "[$(live_home page),$(plan_routes | sed 's/^\[//')"
+    out="$(run "$DEPLOY/production-plan.sh")" || { show "$out"; fail "production-plan failed"; }
+    grep -q '^home-words: / comes from the home Page' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "the summary doesn't say it passed"; }
+    digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
+    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")"
+    given "the approved production job, with the Page taken back since"
+    job_env production
+    use_fake_pnpm
+    api "[$(live_home config),$(production_routes),$(gh_routes | sed '1s/^\[//; $s/\]$//')]"
+    export EXPECTED_DIGEST="$digest" EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts"
+    production_outputs
+    when "production.sh runs"
+    if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
+    then_ "it refuses after the digest matches, and nothing is applied or deployed"
+    grep -q 'production: the plan matches the one approved' <<<"$out" || { show "$out"; fail "it refused before the digest check"; }
+    grep -q '^home-words: refused: ' <<<"$out" || { show "$out"; fail "the refusal isn't said"; }
+    grep -q 'production: refused before any apply or deploy' <<<"$out" || { show "$out"; fail "no refusal line"; }
+    if grep -q '^apply ' "$STUB_LOG"; then show "$(cat "$STUB_LOG")"; fail "it applied"; fi
+    if grep -qv -- '--dry-run' < <(grep 'argv=exec wrangler \(deploy\|secret bulk\|secret put\|d1 migrations\) ' "$FAKE_PNPM_LOG"); then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was deployed, migrated or given a secret"; fi
     no_sentinel "$out"
 }
 
@@ -1637,6 +1682,7 @@ scenarios=(
     given_a_parity_check_that_fails_then_production_plan_fails_before_planning
     security_given_drift_yml_disabled_then_production_plan_fails
     security_given_a_config_gap_before_the_approval_then_production_plan_fails_naming_it_and_passes_nothing_on
+    security_given_a_home_page_whose_words_this_release_would_take_away_then_both_production_jobs_refuse_before_anything_changes
     security_given_a_production_variable_changed_after_the_plan_then_production_refuses_before_any_apply_naming_it
     security_given_a_token_that_cant_read_notification_policies_then_both_production_jobs_refuse_before_tofu
     security_given_live_nightly_yml_disabled_then_production_plan_fails

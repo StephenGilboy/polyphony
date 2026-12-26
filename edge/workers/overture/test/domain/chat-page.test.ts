@@ -109,14 +109,21 @@ describe("given a visitor opens /chat with the chat configured", () => {
     const owner = `Owner "Q" <b>&amp; 'x'`;
     const h = htmlOf({ ownerName: owner, links: [{ label: "L", href: `https://example.org/a?b="<&>'` }] });
     expect(JSON.parse(attrOf(h, "data-tool-phrases"))["tonic.profile"]).toBe(`Looked up ${owner}'s profile`);
+    expect(attrOf(h, "data-fill")).toBe(`What is ${owner} working on right now?`);
     expect(JSON.parse(attrOf(h, "data-link-places"))).toContainEqual({ origin: "https://example.org", prefix: "/a" });
     expect(h).not.toContain("<b>");
   });
 
-  it("then the example questions are there to fill the box, hidden until the script runs", () => {
+  it("then the example questions, about the Owner by name, are there to fill the box, hidden until the script runs", () => {
     const ex = html.slice(html.indexOf('id="chat-examples"'), html.indexOf("</ul>", html.indexOf('id="chat-examples"')));
     expect(html).toMatch(/<div class="examples" id="chat-examples" hidden>/);
-    expect(ex).toContain('data-fill="What is Example Owner working on?"');
+    expect([...ex.matchAll(/data-fill="([^"]*)"/g)].map((m) => textOf(m[1] ?? ""))).toEqual([
+      "What is Example Owner working on right now?",
+      "What projects has Example Owner built?",
+      "What are Example Owner's strongest technical skills?",
+      "Summarize Example Owner's work history.",
+      "How can I get in touch with Example Owner?",
+    ]);
   });
 
   it("then it is a page of the site: the shell's assets, the header, one h1, and the footer's links", () => {

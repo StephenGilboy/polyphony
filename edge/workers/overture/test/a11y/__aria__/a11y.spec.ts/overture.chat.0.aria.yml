@@ -26,9 +26,13 @@
   - paragraph: Try asking
   - list "Try asking":
     - listitem:
-      - button "What is Example Owner working on?"
+      - button "What is Example Owner working on right now?"
     - listitem:
-      - button "Which talks has Example Owner given?"
+      - button "What projects has Example Owner built?"
+    - listitem:
+      - button "What are Example Owner's strongest technical skills?"
+    - listitem:
+      - button "Summarize Example Owner's work history."
     - listitem:
       - button "How can I get in touch with Example Owner?"
   - paragraph: A quick check that you're human runs before your first question. The model can read only public Tools. Each model has a daily limit; when it runs out, connect your own agent. A chat session lasts 30 minutes.
