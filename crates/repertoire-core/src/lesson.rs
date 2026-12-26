@@ -20,6 +20,7 @@ use crate::audience::Audience;
 use crate::config::{RepertoireConfig, SourceLabel, Theme};
 use crate::error::{Problems, RepertoireError, Rule, field, index};
 use crate::flags::security_change;
+use crate::handed_in::MadeBy;
 use crate::ids::{LessonId, SketchRef};
 use crate::injection::{injection_net, joined_injection_net};
 use crate::json::{J, Obj, array, object, parsed, read, word};
@@ -236,6 +237,16 @@ pub struct ApprovedText {
 }
 
 impl ApprovedText {
+    /// The three texts that say what a Lesson teaches, by which two are
+    /// compared: title, What we learned and Applies when.
+    pub(crate) fn compared(&self) -> [&str; 3] {
+        [
+            self.title.as_str(),
+            self.what_we_learned.as_str(),
+            self.applies_when.as_str(),
+        ]
+    }
+
     /// The SHA-256 of the canonical JSON of every field.
     pub fn hash(&self) -> Sha256Digest {
         // Serialising these types can't fail: every field is a string, an
@@ -455,12 +466,14 @@ impl Record {
     }
 }
 
-/// What [`publish`] needs beside the text: for the security-change flag, the
+/// What [`publish`] needs beside the text: who made the Proposal; for the security-change flag, the
 /// config's security Themes and the stored Lessons a `contradicts` link may
 /// name; for the Source label (D-450) and the Evidence sites (D-451), those in
 /// use; and the Owner's boxes.
 #[derive(Debug, Clone, Copy)]
 pub struct FlagInput<'a> {
+    /// Which Tool made the Proposal, from its row.
+    pub made_by: MadeBy,
     /// The config.
     pub config: &'a RepertoireConfig,
     /// Stored Lessons (more is harmless).
@@ -483,7 +496,8 @@ pub struct FlagInput<'a> {
 }
 
 /// Publishes `proposal` with the `audience` the Owner chose, if
-/// `confirmed` is the hash of exactly that text. Anything the Owner didn't
+/// `confirmed` is the hash of exactly that text. One an agent handed in is
+/// `handed_in_by_agent`, whatever was confirmed (D-465). Anything the Owner didn't
 /// see, a Supersede link or an Audience included, is a `hash_mismatch`.
 /// The security-change flag is computed here from the approved text, the
 /// config and the stored Lessons, and stored; when it is set and the
@@ -503,6 +517,7 @@ pub fn publish(
     date: Date,
     flags: FlagInput<'_>,
 ) -> Result<Lesson, Rule> {
+    flags.made_by.approvable()?;
     let (text, hash) = proposal.approval(audience);
     if &hash != confirmed {
         return Err(Rule::HashMismatch);
@@ -601,10 +616,55 @@ pub fn check_proposal(
     config: &RepertoireConfig,
     nets: &NetInput<'_>,
 ) -> Result<Proposal, Vec<RepertoireError>> {
+    checked(bytes, config, nets, MadeBy::Import)
+}
+
+/// What an agent hands in, once nothing else is wrong with it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentProposal {
+    /// The Proposal. Never stored when `private_term` is set.
+    pub proposal: Proposal,
+    /// Whether it holds one of the Owner's private terms.
+    pub private_term: bool,
+}
+
+/// [`check_proposal`] for a Proposal an agent hands in (D-465). An Audience
+/// other than `owner` is `audience_not_yours`. The private terms are judged
+/// last: the whole check runs without them, and one with any other problem is
+/// told that problem in the same words, with a private term in it or not. Only
+/// one with none is checked against them, and the answer says no more than yes
+/// or no.
+pub fn check_agent_proposal(
+    bytes: &[u8],
+    config: &RepertoireConfig,
+    nets: &NetInput<'_>,
+) -> Result<AgentProposal, Vec<RepertoireError>> {
+    let proposal = checked(
+        bytes,
+        &config.without_private_terms(),
+        nets,
+        MadeBy::Propose,
+    )?;
+    let private_term = checked(bytes, config, nets, MadeBy::Propose).is_err();
+    Ok(AgentProposal {
+        proposal,
+        private_term,
+    })
+}
+
+fn checked(
+    bytes: &[u8],
+    config: &RepertoireConfig,
+    nets: &NetInput<'_>,
+    made_by: MadeBy,
+) -> Result<Proposal, Vec<RepertoireError>> {
     let v = read(bytes, MAX_PROPOSAL_BYTES, KNOWN)?;
     let mut p = Problems::new();
     let proposal = proposal(&mut p, &v, config);
     if let Some(x) = &proposal {
+        if made_by == MadeBy::Propose && x.text.audience != Audience::Owner {
+            p.push(RepertoireError::new("$.audience", Rule::AudienceNotYours));
+        }
         injection(&mut p, x, nets);
         shareable(&mut p, x, config);
         link_nets(&mut p, &x.text.evidence, config, nets);

@@ -78,7 +78,18 @@ const ENTRIES: Record<string, Entry> = {
     good: "a proposal",
     call: (a) => repertoire.propose(t(a[0]), t(a[1]), w(a[2]), w(a[3]), w(a[4])),
   },
-  my_proposal: { names: ["stored", "environment"], kinds: ["text", "text"], good: "my proposal", call: (a) => repertoire.myProposal(t(a[0]), e(a[1])) },
+  my_proposal: {
+    names: ["config", "stored", "used", "environment"],
+    kinds: ["text", "text", "wire", "text"],
+    good: "my proposal",
+    call: (a) => repertoire.myProposal(t(a[0]), t(a[1]), w(a[2]), e(a[3])),
+  },
+  close_to_agents: {
+    names: ["proposals", "agents", "environment"],
+    kinds: ["wire", "wire", "text"],
+    good: "an import close to an agent's proposal",
+    call: (a) => repertoire.closeToAgents(w(a[0]), w(a[1]), e(a[2])),
+  },
   proposal_summary: {
     names: ["config", "stored", "records", "duplicates", "used", "beside", "environment"],
     kinds: ["text", "text", "wire", "wire", "wire", "wire", "text"],
@@ -104,10 +115,10 @@ const ENTRIES: Record<string, Entry> = {
     call: (a) => repertoire.decline(t(a[0]), w(a[1]), e(a[2])),
   },
   approval_form: {
-    names: ["config", "proposals", "records", "used", "public", "environment"],
-    kinds: ["text", "wire", "wire", "wire", "wire", "text"],
+    names: ["config", "proposals", "records", "used", "public", "origin", "environment"],
+    kinds: ["text", "wire", "wire", "wire", "wire", "wire", "text"],
     good: "an approval form for one proposal",
-    call: (a) => repertoire.approvalForm(t(a[0]), w(a[1]), w(a[2]), w(a[3]), w(a[4]), e(a[5])),
+    call: (a) => repertoire.approvalForm(t(a[0]), w(a[1]), w(a[2]), w(a[3]), w(a[4]), w(a[5]), e(a[6])),
   },
   audience_change: {
     names: ["config", "record", "audience", "public", "environment"],
@@ -298,7 +309,7 @@ describe("security: errors never echo what they were given", () => {
       repertoire.lookup(CHAT, marker, RECORDS, LOCAL),
       repertoire.sketches([(SKETCHES[0] ?? "").replace("S-0000000001", marker)], LOCAL),
       repertoire.sketchExpired(marker, TODAY),
-      repertoire.myProposal(STORED_PROPOSAL.replace('"P-000000007z"', `"${marker}"`), LOCAL),
+      repertoire.myProposal(CONFIG, STORED_PROPOSAL.replace('"P-000000007z"', `"${marker}"`), IN_USE, LOCAL),
       repertoire.proposalView(STORED_PROPOSAL.replace("{", `{"${marker}":1,`), LOCAL),
       repertoire.approval(CONFIG, STORED_PROPOSAL, marker, [], LABELS, LOCAL),
       repertoire.publish(CONFIG, STORED_PROPOSAL, "public", { hash: marker, security: false, source: false, sites: [] }, [], LABELS, CONTEXT),

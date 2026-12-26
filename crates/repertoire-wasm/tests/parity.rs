@@ -41,12 +41,16 @@ mod parity {
         check_proposal, publish as core_publish,
     };
     use repertoire_wasm::{
-        add_sketch, approval, approval_form, audience_change, check_config, decline,
-        duplicate_words, framed_lessons, framed_lookup, framed_proposal, index_row, lessons,
-        limits, lookup, my_proposal, oversized, proposal_summary, proposal_view, propose, publish,
-        rewiden, search_scope, search_words, sketch_expired, sketches, themes, withdraw,
+        add_sketch, approval, approval_form, audience_change, check_config, close_to_agents,
+        decline, duplicate_words, framed_lessons, framed_lookup, framed_proposal, index_row,
+        lessons, limits, lookup, my_proposal, oversized, proposal_summary, proposal_view, propose,
+        publish, rewiden, search_scope, search_words, sketch_expired, sketches, themes, withdraw,
     };
     use serde_json::{Value, json};
+
+    /// The Owner's own import, with no agent's Proposal beside it, as an
+    /// `OriginWire`.
+    const IMPORTED: &str = r#"{"made_by":"import","agents":[]}"#;
 
     const CONFIG: &str = include_str!("../../repertoire-core/tests/fixtures/config.synthetic.json");
 
@@ -107,6 +111,7 @@ mod parity {
         let p = check_proposal(v.to_string().as_bytes(), &config, &NetInput::default()).unwrap();
         let (_, hash) = p.approval(audience);
         let flags = FlagInput {
+            made_by: repertoire_core::MadeBy::Import,
             config: &config,
             published: &[],
             security_confirmed: true,
@@ -145,6 +150,23 @@ mod parity {
 
     const SKETCH: &str = r#"{"shelf":"gate-work","title":"Gate timings","text":"The suites step takes most of the time.","themes":["ci"]}"#;
 
+    /// The same context for a Proposal an agent hands in.
+    fn by_agent(context: &str) -> String {
+        context.replace(r#""made_by":"import""#, r#""made_by":"propose""#)
+    }
+
+    /// An agent's Proposal with the texts [`PROPOSAL`] is compared by.
+    fn agent_texts() -> String {
+        let p: Value = serde_json::from_str(PROPOSAL).unwrap();
+        json!([[
+            "P-0000000001",
+            p["title"],
+            p["what_we_learned"],
+            p["applies_when"]
+        ]])
+        .to_string()
+    }
+
     fn context(random: &str, env: &str) -> String {
         json!({
             "tool_names": ["antiphon.send"],
@@ -153,6 +175,7 @@ mod parity {
             "random": random,
             "today": TODAY,
             "environment": env,
+            "made_by": "import",
         })
         .to_string()
     }
@@ -910,18 +933,82 @@ mod parity {
             (
                 "my proposal",
                 "my_proposal",
-                vec![t(stored_proposal(PROPOSAL)), t("local")],
+                vec![
+                    t(CONFIG),
+                    t(stored_proposal(PROPOSAL)),
+                    t(IN_USE),
+                    t("local"),
+                ],
+            ),
+            (
+                "my proposal with its text deleted",
+                "my_proposal",
+                vec![
+                    t(CONFIG),
+                    t(r#"{"reference":"P-000000007z","proposed":"2026-12-21"}"#),
+                    t(IN_USE),
+                    t("local"),
+                ],
+            ),
+            (
+                "an import close to an agent's proposal",
+                "close_to_agents",
+                vec![
+                    t(json!([stored_proposal(PROPOSAL)]).to_string()),
+                    t(agent_texts()),
+                    t("local"),
+                ],
+            ),
+            (
+                "agents' proposals over their cap",
+                "close_to_agents",
+                vec![
+                    t("[]"),
+                    Arg::OverCap("close_to_agents.agents", "[".to_owned()),
+                    t("local"),
+                ],
+            ),
+            (
+                "a proposal an agent hands in",
+                "propose",
+                vec![
+                    t(CONFIG),
+                    t(PROPOSAL.replace("\"public\"", "\"owner\"")),
+                    t("[]"),
+                    t(IN_USE),
+                    t(by_agent(&context("00000000000000ff", "local"))),
+                ],
+            ),
+            (
+                "an approval form for an agent's proposal",
+                "approval_form",
+                vec![
+                    t(CONFIG),
+                    t(json!([stored_proposal(PROPOSAL)]).to_string()),
+                    t("[]"),
+                    t(IN_USE),
+                    t(IN_USE),
+                    t(r#"{"made_by":"propose","agents":[]}"#),
+                    t("local"),
+                ],
             ),
             (
                 "my proposal off its spelling",
                 "my_proposal",
-                vec![t(format!(" {}", stored_proposal(PROPOSAL))), t("local")],
+                vec![
+                    t(CONFIG),
+                    t(format!(" {}", stored_proposal(PROPOSAL))),
+                    t(IN_USE),
+                    t("local"),
+                ],
             ),
             (
                 "my proposal over its cap",
                 "my_proposal",
                 vec![
+                    t(CONFIG),
                     Arg::OverCap("my_proposal.stored", "{".to_owned()),
+                    t(IN_USE),
                     t("local"),
                 ],
             ),
@@ -1054,6 +1141,7 @@ mod parity {
                     t("[]"),
                     t(r#"{"themes":["gate"],"labels":[],"sites":[]}"#),
                     t(IN_USE),
+                    t(IMPORTED),
                     t("local"),
                 ],
             ),
@@ -1076,6 +1164,7 @@ mod parity {
                     t("[]"),
                     t(IN_USE),
                     t(IN_USE),
+                    t(IMPORTED),
                     t("local"),
                 ],
             ),
@@ -1088,6 +1177,7 @@ mod parity {
                     t("[]"),
                     t(IN_USE),
                     t(IN_USE),
+                    t(IMPORTED),
                     t("local"),
                 ],
             ),
@@ -1380,6 +1470,7 @@ mod parity {
                     t("[]"),
                     t(r#"{"themes":[],"labels":["Harbour map"],"sites":[]}"#),
                     t(IN_USE),
+                    t(IMPORTED),
                     t("local"),
                 ],
             ),
@@ -1392,6 +1483,7 @@ mod parity {
                     t("[]"),
                     t(r#"{"themes":[],"labels":["Harbor map"],"sites":[]}"#),
                     t(IN_USE),
+                    t(IMPORTED),
                     t("local"),
                 ],
             ),
@@ -1461,6 +1553,7 @@ mod parity {
                     t("[]"),
                     t(r#"{"themes":[],"labels":[],"sites":["docs.example.net"]}"#),
                     t(IN_USE),
+                    t(IMPORTED),
                     t("local"),
                 ],
             ),
@@ -1473,6 +1566,7 @@ mod parity {
                     t("[]"),
                     t(r#"{"themes":[],"labels":[],"sites":["githib.com"]}"#),
                     t(IN_USE),
+                    t(IMPORTED),
                     t("local"),
                 ],
             ),
@@ -1664,15 +1758,16 @@ mod parity {
             }
             ("add_sketch", [c, d, x]) => add_sketch(s(c), s(d), s(x)),
             ("propose", [c, p, r, l, x]) => propose(s(c), s(p), s(r), s(l), s(x)),
-            ("my_proposal", [st, e]) => my_proposal(s(st), s(e)),
+            ("my_proposal", [c, st, u, e]) => my_proposal(s(c), s(st), s(u), s(e)),
+            ("close_to_agents", [ps, a, e]) => close_to_agents(s(ps), s(a), s(e)),
             ("proposal_summary", [c, st, r, d, u, b, e]) => {
                 proposal_summary(s(c), s(st), s(r), s(d), s(u), s(b), s(e))
             }
             ("duplicate_words", [st, e]) => duplicate_words(s(st), s(e)),
             ("framed_proposal", [c, st, r, u, e]) => framed_proposal(s(c), s(st), s(r), s(u), s(e)),
             ("decline", [st, why, e]) => decline(s(st), s(why), s(e)),
-            ("approval_form", [c, ps, r, u, p, e]) => {
-                approval_form(s(c), s(ps), s(r), s(u), s(p), s(e))
+            ("approval_form", [c, ps, r, u, p, o, e]) => {
+                approval_form(s(c), s(ps), s(r), s(u), s(p), s(o), s(e))
             }
             ("audience_change", [c, rec, a, p, e]) => {
                 audience_change(s(c), s(rec), s(a), s(p), s(e))

@@ -20,6 +20,10 @@
       "description": "The Worker's own environment word (D-349).",
       "type": "string"
     },
+    "made_by": {
+      "description": "Which Tool made the Proposal, as its row says and never as a caller\ndoes: `import` or `propose` (D-465). Any other word is refused. Not\nread for a Sketch, which an agent always writes: `propose`.",
+      "type": "string"
+    },
     "random": {
       "description": "16 lower-case hex digits from `crypto.getRandomValues`, for the new\nid.",
       "type": "string"
@@ -42,6 +46,7 @@
     "client_id",
     "random",
     "today",
-    "environment"
+    "environment",
+    "made_by"
   ]
 }

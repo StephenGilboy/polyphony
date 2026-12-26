@@ -26,7 +26,7 @@ function ok(step, n, r) {
 export function seedRecords(repertoire, config, samples) {
   const made = [];
   for (const [n, sample] of samples.lessons.entries()) {
-    const context = { client_id: "staging-seed", client_name: "Staging seed", environment: ENVIRONMENT, random: sample.random, today: samples.today, tool_names: [] };
+    const context = { client_id: "staging-seed", client_name: "Staging seed", environment: ENVIRONMENT, made_by: "import", random: sample.random, today: samples.today, tool_names: [] };
     const links = sample.supersedes ?? [];
     const linked = links.map((l) => made[l.lesson].record);
     const text = JSON.stringify({ ...sample.proposal, supersedes: links.map((l) => ({ id: made[l.lesson].id, kind: l.kind })) });

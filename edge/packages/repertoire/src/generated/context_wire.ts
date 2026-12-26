@@ -19,6 +19,12 @@ export interface ContextWire {
    */
   environment: string;
   /**
+   * Which Tool made the Proposal, as its row says and never as a caller
+   * does: `import` or `propose` (D-465). Any other word is refused. Not
+   * read for a Sketch, which an agent always writes: `propose`.
+   */
+  made_by: string;
+  /**
    * 16 lower-case hex digits from `crypto.getRandomValues`, for the new
    * id.
    */

@@ -106,6 +106,7 @@ mod support {
             "random": random,
             "today": TODAY,
             "environment": env,
+            "made_by": "import",
         })
     }
 
@@ -139,6 +140,7 @@ mod support {
         let p = check_proposal(v.to_string().as_bytes(), &config, &NetInput::default()).unwrap();
         let (_, hash) = p.approval(Audience::Public);
         let flags = FlagInput {
+            made_by: repertoire_core::MadeBy::Import,
             config: &config,
             published: &[],
             security_confirmed: true,
@@ -309,6 +311,7 @@ mod behaviour {
         let config = check_config(CONFIG.as_bytes()).unwrap();
         let (_, hash) = p.proposal().approval(Audience::Public);
         let flags = FlagInput {
+            made_by: repertoire_core::MadeBy::Import,
             config: &config,
             published: &[],
             security_confirmed: false,

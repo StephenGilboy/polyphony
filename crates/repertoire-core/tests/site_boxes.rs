@@ -83,6 +83,10 @@ fn form(p: &StoredProposal, all: &[Site], public: &[Site]) -> ApprovalForm {
         ThemesInUse::default(),
         LabelsInUse::default(),
         SitesInUse { all, public },
+        repertoire_core::Origin {
+            made_by: repertoire_core::MadeBy::Import,
+            agents: &[],
+        },
     )
     .unwrap_or_else(|e| unreachable!("a form: {e:?}"))
 }
@@ -151,6 +155,7 @@ fn publish_ticked(
         LessonId::from_random(3),
         day(),
         FlagInput {
+            made_by: repertoire_core::MadeBy::Import,
             config: &ours(),
             published: &[],
             security_confirmed: false,
@@ -482,6 +487,7 @@ fn owners_from(label: &str, hosts: &[&str]) -> Record {
     let p = stored_as(hosts, label, &["testing"], "owner");
     let (_, hash) = p.proposal().approval(Audience::Owner);
     let flags = FlagInput {
+        made_by: repertoire_core::MadeBy::Import,
         config: &config(hosts, label),
         published: &[],
         security_confirmed: false,

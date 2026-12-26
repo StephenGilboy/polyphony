@@ -574,6 +574,21 @@
           "description": "An Audience curation doesn't offer yet: only `public` and `owner`\nuntil REP-0011 adds Groups.",
           "type": "string",
           "const": "audience_not_offered"
+        },
+        {
+          "description": "An Audience other than `owner` on a Proposal an agent hands in: an\nagent leaves it out (D-465).",
+          "type": "string",
+          "const": "audience_not_yours"
+        },
+        {
+          "description": "A Proposal an agent handed in, which can't be approved until a page\nshows the Owner all of it (D-465).",
+          "type": "string",
+          "const": "handed_in_by_agent"
+        },
+        {
+          "description": "A number that isn't a whole one from 1 up, or that doesn't fit the\nothers beside it.",
+          "type": "string",
+          "const": "out_of_range"
         }
       ]
     }

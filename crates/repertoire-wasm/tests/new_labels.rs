@@ -15,7 +15,8 @@ fn context() -> String {
         "client_id": "client-1",
         "random": "00000000000000ff",
         "today": "2026-12-20",
-        "environment": "local"
+        "environment": "local",
+        "made_by": "import"
     })
     .to_string()
 }

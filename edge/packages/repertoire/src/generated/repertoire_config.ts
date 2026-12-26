@@ -19,6 +19,7 @@ export type Line60 = string;
  * out the private terms, so a log line never holds them.
  */
 export interface RepertoireConfig {
+  agent_caps?: AgentCaps | null;
   content_licence: Line200;
   evidence_hosts: Host[];
   private_terms: Line80[];
@@ -26,4 +27,27 @@ export interface RepertoireConfig {
   source_labels: Line60[];
   synthetic?: boolean;
   themes: Theme[];
+}
+/**
+ * The Owner's caps on what agents hand in (D-420, D-451), counted over all
+ * the Owner's Grants. Only the config holds them, and its `Debug` leaves them
+ * out. Without them `repertoire.propose` is closed.
+ */
+export interface AgentCaps {
+  /**
+   * Agents' Proposals open at once.
+   */
+  open_proposals: number;
+  /**
+   * Refusals for a private term in a day.
+   */
+  private_refusals_per_day: number;
+  /**
+   * Proposals in a day.
+   */
+  proposals_per_day: number;
+  /**
+   * Tries in a day, refused ones too.
+   */
+  tries_per_day: number;
 }

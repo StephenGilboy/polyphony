@@ -8,7 +8,7 @@ group: "2026-12-26 Agents hand in Lessons (REP-0004)"
 - **An import isn't a way round.** An import with the title or the "What we learned" of an agent's Proposal, open or turned down, is refused. One that is only close to it carries a warning on the form's first line. The exception is a Proposal turned down as `not_shareable`: its text is deleted, so there is nothing left to compare, and even an exact copy can be imported with no warning.
 - **An agent can't choose an Audience.** Any other than the Owner's is refused.
 - **Private terms are named last.** An agent hears of one only when nothing else is wrong, in one fixed answer, and each such answer costs one of the day's Proposals.
-- Unchanged: both waits stand for the Shelf Tools as D-432 has them, and only the Owner publishes (D-345).
+- Unchanged: the wait for a current live report stands for the Shelf Tools as D-432 has it, and only the Owner publishes (D-345).
 
 *Accepted risks (the Owner's to accept with the merge; in full in `development/threat-model.md`):* a copy of an agent's text with a word changed in both compared fields counts as the Owner's import, and can be approved, for everyone too, from a form that shows its title and none of its text; so can an exact copy of one turned down as `not_shareable`, with no warning; private terms can be guessed at slowly; and the risk accepted with D-345 and D-434, that an opened Proposal steers the Owner's own model, weighs more, since the text may be some that nobody asked for.
 *Why:* the approval form in Claude Code shows a title and none of the Lesson (FU-892), and the nets refused 0 of 21 pieces of harmful advice in our own set. So approving needs the page. Handing in publishes nothing, and waiting for the page would only lose the Lessons.

@@ -147,7 +147,7 @@ pub fn read_sketch(bytes: &[u8]) -> Result<Sketch, Vec<RepertoireError>> {
 
 /// The value, if it was read without a problem and writes back to exactly
 /// `bytes`.
-fn canonical<T>(
+pub(crate) fn canonical<T>(
     p: Problems,
     value: Option<T>,
     bytes: &[u8],

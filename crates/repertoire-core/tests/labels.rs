@@ -78,6 +78,10 @@ fn form(stored: &StoredProposal, all: &[SourceLabel], public: &[SourceLabel]) ->
         ThemesInUse::default(),
         in_use,
         SitesInUse::default(),
+        repertoire_core::Origin {
+            made_by: repertoire_core::MadeBy::Import,
+            agents: &[],
+        },
     )
     .unwrap_or_else(|e| unreachable!("a form: {e:?}"))
 }
@@ -121,6 +125,7 @@ fn publish_as(
         LessonId::from_random(3),
         day(),
         FlagInput {
+            made_by: repertoire_core::MadeBy::Import,
             config: &ours(),
             published: &[],
             security_confirmed: false,
