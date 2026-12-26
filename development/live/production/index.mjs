@@ -22,8 +22,8 @@
 //   home-page       / and its twin /index.md answer 200 (D-369), and
 //                   /connect is not served (it waits for OVT-0004)
 //   home-doors      every link on / to the site itself answers 200, and a
-//                   fragment names an id on its page (OVT-0017). It says
-//                   whether the home Page and its doors were seen
+//                   fragment names an id on its page (OVT-0017). The home
+//                   Page must fill /, and it says how many doors it saw
 //   robots          /robots.txt answers 200 with exactly Overture's text
 //                   (FU-909): a crawler reads a 5xx there as "stay away"
 //   chat            /chat answers 200 with the question box, a sitekey that
@@ -121,8 +121,7 @@ export const scenarios = [
     }
     return report(bad, good);
   }),
-  // Passes on the config's home too, until the first home Page is published here (OVT-0017 PR 4 then requires it).
-  scenario("home-doors", "Given production, when each link on / to the site itself is requested, then it answers 200 and a fragment names an id on its page, and the result says whether a home Page and its doors were seen, or that the site is paused", "B25", deployed("overture"), (ctx) => checkDoors(ctx, { withAccess: false, pageRequired: false })),
+  scenario("home-doors", "Given production's home Page, when each link on / to the site itself is requested, then it answers 200 and a fragment names an id on its page; while the site is paused, the result says so", "B25", deployed("overture"), (ctx) => checkDoors(ctx, { withAccess: false, pageRequired: true })),
   scenario("robots", "Given production, when a crawler requests /robots.txt, then it answers 200 with exactly Overture's text, and nothing put in front of it", "B19", deployed("overture"), (ctx) => checkRobots(ctx)),
   scenario("chat", "Given production, when /chat is requested, a turn is posted with no session and the dummy Turnstile token is posted for a session, then the page is the configured chat with a real sitekey, and both posts are refused before any model call", "B17", deployed("overture"), async (ctx) => {
     const bad = [];

@@ -236,7 +236,8 @@ function doorWorld(home, others = {}) {
 const PAGE = { source: "page", body: NEWCOMERS };
 const FROM_CONFIG = { source: "config", body: CONFIG };
 const STAGING_DOORS = { withAccess: true, pageRequired: true };
-const PRODUCTION_DOORS = { withAccess: false, pageRequired: false };
+const PRODUCTION_DOORS = { withAccess: false, pageRequired: true };
+const NOT_REQUIRED = { withAccess: false, pageRequired: false };
 
 test("given a home Page with three doors, the check asks for each link to the site once, through Access on staging and with no credential on production", async () => {
   assert.deepEqual([doors.environments, doors.needs, doors.boundary, productionDoors.boundary], [["staging"], ["access"], "B25", "B25"]);
@@ -268,16 +269,26 @@ test("given a gateway that was asleep, the check asks for / until the home Page 
   assert.deepEqual([r.ok, w.count("/"), c.now()], [true, 3, 10_000]);
 });
 
-test("given a home Page that never shows, the check fails on staging, and passes on production saying that no door was checked", async () => {
+test("given a home Page that never shows, the check fails on staging and on production", async () => {
+  for (const [s, access] of [[doors, true], [productionDoors, false]]) {
+    // / names no source at all, so the check fails without waiting.
+    const w = doorWorld([{ body: CONFIG }]);
+    assert.deepEqual(await s.run(ctxOf(w)), { ok: false, detail: "/ didn't come from the home Page (is one published here?)" }, s.id);
+    assert.equal(w.count("/chat"), 0);
+    assert.equal(Object.keys(w.seen[0].headers).some((h) => /^cf-access-client/i.test(h)), access, s.id);
+  }
+});
+
+test("given a home Page that never shows, the check waits its time out, and where no Page is required it passes saying that no door was checked", async () => {
   const c = clock();
   assert.deepEqual(await checkDoors(ctxOf(doorWorld([FROM_CONFIG])), STAGING_DOORS, c), { ok: false, detail: "/ didn't come from the home Page (is one published here?)" });
   assert.equal(c.now(), ASK_FOR_MS);
   const w = doorWorld([FROM_CONFIG]);
-  const r = await checkDoors(ctxOf(w), PRODUCTION_DOORS, clock());
+  const r = await checkDoors(ctxOf(w), NOT_REQUIRED, clock());
   assert.equal(r.ok, true, r.detail);
   assert.match(r.detail, /^\/ didn't come from a home Page, so no door was checked; each of its \d links /);
   assert.equal(w.count("/chat"), 1, "the config's own links are checked all the same");
-  assert.equal((await checkDoors(ctxOf(doorWorld([FROM_CONFIG], { "/chat": [{ status: 404 }] })), PRODUCTION_DOORS, clock())).ok, false);
+  assert.equal((await checkDoors(ctxOf(doorWorld([FROM_CONFIG], { "/chat": [{ status: 404 }] })), NOT_REQUIRED, clock())).ok, false);
   // Composed pages switched off: / names no source, and waiting wouldn't change that.
   const off = clock();
   assert.equal((await checkDoors(ctxOf(doorWorld([{ body: CONFIG }])), STAGING_DOORS, off)).ok, false);
