@@ -23,25 +23,24 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 3 | OVT-0004 The connection page (layout A, picked) | round 2 | #516 | D-422, FU-919 | nothing for PRs 1 and 2; a plan fix and its review (D-425, below) for PR 3; OVT-0011 PR 5 is on `main` (#659) | 5302f9dd |
 | 4 | INFRA-0009 Tokens are checked against their specs | round 3 | #521 | D-424 | nothing for PR 1: OPS-0005 PR 5 is on `main` (#537); a green drift run and OPS-0007 PRs 1 to 3 for PR 2 | 5302f9dd |
 | 5 | TON-0006 Public GitHub projects in Tonic | round 3 | #521 | D-423 | nothing | 5302f9dd |
-| 6 | **(coming off in #676, with KIT-0002 to KIT-0006)** KIT-0001 The Release file, judged by Counterpoint | epic, round 3 | #506 | D-405 to D-408, FU-896 to FU-898 | its own plan and plan review; then nothing | 5302f9dd |
-| 7 | OVT-0002 Agent discovery: llms.txt, AI Catalog, MCP Server Card | round 3 | #515 | D-413 | nothing for PRs 1 to 4, but PR 4 waits until PR 3 is live on production and PR 5 until PR 4 is; OVT-0011's /pages routes, on `main` (#659), for PR 6 | 5302f9dd |
-| 8 | ACC-0005 The accessibility page (layout B, picked) | round 3 | #520 | D-427, FU-925 | OVT-0002 PR 1 | 5302f9dd |
-| 9 | REP-0016 Search Lessons by meaning (also writes REP-0017 and REP-0018, which have no plan of their own yet) | round 3 | #526 | D-411, D-412, FU-920 | nothing for PR 1 (FU-894 merged in #529); OPS-0008's limits, and Stephen's spend cap for `repertoire-search`, for PR 2 | 5302f9dd |
-| 10 | **(coming off in #680, with OVT-0018)** OVT-0017 The home page welcomes newcomers, with three ways in (also adds OVT-0018, which has no plan yet) | round 2 | #671 | D-455 | the coordinator's word that Stephen's work in hand is done; nothing on the shelf | dbba8876 |
-| 11 | OVT-0016 Every public page says what it is to search engines and link previews | round 4 | #667 | D-453, FU-1032, FU-1033 | nothing for PRs 1, 2 and 4a; FUG-0010 PR 1 for PRs 3 and 4b | ae383d4e |
-| 12 | FUG-0010 The blog's reading pages and feeds | round 3 | #522 | D-438 to D-440, FU-931 to FU-935 | OVT-0016 PR 1; FUG-0017 on production for PR 4 | 5302f9dd |
-| 13 | FER-0013 The Owner's sign-in in the browser, and a code that confirms what was shown | round 3 | #509 | D-426 | nothing | 1d622358 |
-| 14 | FER-0019 A mailed code before a new authenticator or backup codes | round 3 | #509 | D-441, FU-939 | FER-0013 PR 4 | 1d622358 |
-| 15 | FER-0018 Every app the Owner connects waits for a code (chosen by Stephen) | round 3 | #531 | D-443, closes OQ-25 | FER-0019 (FER-0017 is done) | 5302f9dd |
-| 16 | CAD-0014 The Tools the Owner's own pages may use | round 2 | #509 | D-429 | FER-0013. Can run beside FER-0019 | 1d622358 |
-| 17 | REP-0015 Repertoire keeps the Owner's review and publishes the confirmed list | round 3 | #509 | D-435 | CAD-0014, and a short plan review for its label and site boxes, below | 1d622358 |
-| 18 | OVT-0015 Your Lessons, the approval page (design picked) | round 3 | #509 | D-436 | a plan fix and its review (D-425 and D-450, below); REP-0015; FER-0019 live on production for PR 6; REP-0004, and a live report from REP-0006's harness, which is built, for PR 8 | 1d622358 |
-| 19 | CTR-0012 The rules for approving a Motif from another repository | round 3 | #528 | D-416 to D-418 | KIT-0001 (CTR-0011 is done) | 1d622358 |
-| 20 | FER-0020 Your Motifs: look one up and approve one version | round 2 | #528 | D-414, D-415, FU-914, FU-916, FU-917 | FER-0013, CTR-0012 | 1d622358 |
-| 21 | FER-0021 Pause, start again and remove a Motif | round 2 | #528 | D-419, FU-918 | FER-0020 | 1d622358 |
-| 22 | FER-0022 A Motif's updates: wait, tell, install, go back | round 3 | #528 | D-417 | FER-0021; a plan change and its review (D-456, below) | 1d622358 |
-| 23 | FER-0023 Which added Motifs each app may use | round 3 | #528 | D-418 | FER-0022; **a question for Stephen first**, below | 1d622358 |
-| 24 | ACC-0004 The daily live sweep: **not ready to build** | round 2 | #520 | D-427 | OVT-0002 PR 6, FUG-0010 PR 4, Pages and Posts published on production, FU-724 | 5302f9dd |
+| 6 | OVT-0002 Agent discovery: llms.txt, AI Catalog, MCP Server Card | round 3 | #515 | D-413 | nothing for PRs 1 to 4, but PR 4 waits until PR 3 is live on production and PR 5 until PR 4 is; OVT-0011's /pages routes, on `main` (#659), for PR 6 | 5302f9dd |
+| 7 | ACC-0005 The accessibility page (layout B, picked) | round 3 | #520 | D-427, FU-925 | OVT-0002 PR 1 | 5302f9dd |
+| 8 | REP-0016 Search Lessons by meaning (also writes REP-0017 and REP-0018, which have no plan of their own yet) | round 3 | #526 | D-411, D-412, FU-920 | nothing for PR 1 (FU-894 merged in #529); OPS-0008's limits, and Stephen's spend cap for `repertoire-search`, for PR 2 | 5302f9dd |
+| 9 | **(coming off in #680, with OVT-0018)** OVT-0017 The home page welcomes newcomers, with three ways in (also adds OVT-0018, which has no plan yet) | round 2 | #671 | D-455 | the coordinator's word that Stephen's work in hand is done; nothing on the shelf | dbba8876 |
+| 10 | OVT-0016 Every public page says what it is to search engines and link previews | round 4 | #667 | D-453, FU-1032, FU-1033 | nothing for PRs 1, 2 and 4a; FUG-0010 PR 1 for PRs 3 and 4b | ae383d4e |
+| 11 | FUG-0010 The blog's reading pages and feeds | round 3 | #522 | D-438 to D-440, FU-931 to FU-935 | OVT-0016 PR 1; FUG-0017 on production for PR 4 | 5302f9dd |
+| 12 | FER-0013 The Owner's sign-in in the browser, and a code that confirms what was shown | round 3 | #509 | D-426 | nothing | 1d622358 |
+| 13 | FER-0019 A mailed code before a new authenticator or backup codes | round 3 | #509 | D-441, FU-939 | FER-0013 PR 4 | 1d622358 |
+| 14 | FER-0018 Every app the Owner connects waits for a code (chosen by Stephen) | round 3 | #531 | D-443, closes OQ-25 | FER-0019 (FER-0017 is done) | 5302f9dd |
+| 15 | CAD-0014 The Tools the Owner's own pages may use | round 2 | #509 | D-429 | FER-0013. Can run beside FER-0019 | 1d622358 |
+| 16 | REP-0015 Repertoire keeps the Owner's review and publishes the confirmed list | round 3 | #509 | D-435 | CAD-0014, and a short plan review for its label and site boxes, below | 1d622358 |
+| 17 | OVT-0015 Your Lessons, the approval page (design picked) | round 3 | #509 | D-436 | a plan fix and its review (D-425 and D-450, below); REP-0015; FER-0019 live on production for PR 6; REP-0004, and a live report from REP-0006's harness, which is built, for PR 8 | 1d622358 |
+| 18 | CTR-0012 The rules for approving a Motif from another repository | round 3 | #528 | D-416 to D-418 | KIT-0001, being built (CTR-0011 is done) | 1d622358 |
+| 19 | FER-0020 Your Motifs: look one up and approve one version | round 2 | #528 | D-414, D-415, FU-914, FU-916, FU-917 | FER-0013, CTR-0012 | 1d622358 |
+| 20 | FER-0021 Pause, start again and remove a Motif | round 2 | #528 | D-419, FU-918 | FER-0020 | 1d622358 |
+| 21 | FER-0022 A Motif's updates: wait, tell, install, go back | round 3 | #528 | D-417 | FER-0021; a plan change and its review (D-456, below) | 1d622358 |
+| 22 | FER-0023 Which added Motifs each app may use | round 3 | #528 | D-418 | FER-0022; **a question for Stephen first**, below | 1d622358 |
+| 23 | ACC-0004 The daily live sweep: **not ready to build** | round 2 | #520 | D-427 | OVT-0002 PR 6, FUG-0010 PR 4, Pages and Posts published on production, FU-724 | 5302f9dd |
 
 ### Reviewed, waiting for Stephen's choice
 
@@ -53,17 +52,7 @@ Nothing here starts until Stephen has chosen.
 
 ### Reviewed as an epic, each story still to be planned
 
-#506's review covers the Motif kit's design and the order of its stories, not a plan for any one of them. Each gets its own plan and plan review before a build. They are coming off together in #676.
-
-| Story | Waits for |
-| --- | --- |
-| KIT-0002 One shared call pipeline | nothing but its own plan: CTR-0011 is done |
-| KIT-0003 The Motif kit package | KIT-0001, KIT-0002 |
-| KIT-0004 `motif check` and `motif release` | KIT-0003 |
-| KIT-0006 `motif dev` | KIT-0003 |
-| KIT-0005 Publish the kit: **not ready to build** | KIT-0004; a plan that settles the four points in its Notes; the Owner's yes to a trial on the repository's settings |
-
-#675's review (round 3, APPROVE, 2026-12-26) covers phases 3 to 5 of the same epic: running, installing and the first install of added Motifs. It brings D-456 to D-460 and FU-1038 to FU-1040. Again no story has a plan of its own. They come off together, in #675's one commit, after #676 and after the stories of #528 they build on.
+#675's review (round 3, APPROVE, 2026-12-26) covers phases 3 to 5 of epic KIT: running, installing and the first install of added Motifs. It brings D-456 to D-460 and FU-1038 to FU-1040. It is not a plan for any one story: each gets its own plan and plan review before a build. They come off together, in #675's one commit, after the stories of #528 they build on. Phase 1, KIT-0001 to KIT-0006, is on `main` (#676).
 
 | Story | Waits for |
 | --- | --- |
@@ -88,12 +77,11 @@ Nothing here starts until Stephen has chosen.
 - **REP-0008** also gained `depends_on: OPS-0005` here: both edit the leaked Grant page, and `runbook-check.py` wants an order. #512 lacks that line and fails the backlog step without it.
 - **D-424** (INFRA-0009) was claimed on the ledger under TON-0006, the ID in #521's title. Use that ID with `numbers.sh check-claims`.
 - **INFRA-0009's** plan changed after its approval where round 3 asked for it (expired tokens are replaced, never renewed). Its PR 1's code review checks those points one by one.
-- **#506** takes the number B27 in the threat model. A plan that says "the next free number" (OPS-0008, TON-0006) takes the one after whatever is on `main` by then, and adds its entries to `development/threat-proofs.toml`, with the file in the story's `paths:`. Neither plan says so yet.
+- **B27** in the threat model is the Motif kit's. A plan that says "the next free number" (OPS-0008, TON-0006) takes the one after whatever is on `main` by then, and adds its entries to `development/threat-proofs.toml`, with the file in the story's `paths:`. Neither plan says so yet.
 - **OVT-0002 comes off before #520's commit**, whose texts cite D-413. Published Pages are listed by default, which Stephen decided on 2026-12-23. The rest of D-413 is proposed.
 - **OVT-0004, OVT-0002 and ACC-0005** each add rows to Overture's routes, page list and handler. The later build rebases.
 - **OPS-0008** has two commits here: the plan, and notes for its PR 3 from PLAT-0025's review.
 - **OVT-0004** has two commits here: the plan, and Stephen's pick of layout A. The pick covers the layout only. D-422 is still proposed.
-- **KIT-0001** has three commits here: the epic's plan, one hand-written line in `readiness.md` that `--write` doesn't make, and B27's entries in `development/threat-proofs.toml` with FU-993, which `main`'s lint asks of every boundary since #577.
 - **FER-0011 needs Stephen's own merge**, because it carries D-410. *Passkey first, then codes off:* FER-0015 (three PRs) comes after FER-0013, FER-0014 and FER-0019, whose mailed code adding a passkey must also need; FER-0016 follows once Stephen has used passkeys on production for a while. *A passkey beside codes:* FER-0016 drops out and D-410 changes before it goes to `main`. *Codes only:* both stories and D-410 drop out. FER-0015 and FER-0016 each still need a plan and a plan review.
 - **FU-904** (where Polyphony uses 256-bit elliptic curves) is in FER-0011's commit and doesn't depend on that choice. It can come off alone.
 - **REP-0016: three choices Stephen hasn't confirmed.** The Librarian runs on a Cloudflare model inside Repertoire, not as an agent with a Grant (D-412). Only public Lessons go into the index (D-411). Search words, Visitors' included, go to Workers AI (D-411). What Stephen did decide is to add search by meaning and then a Librarian that writes plainly.
@@ -137,7 +125,7 @@ Nothing here starts until Stephen has chosen.
   - Someone with the Owner's inbox but no code can see the names of added Motifs (D-418).
   - D-419's listed risks, such as a bad version that isn't noticed in time, also when its email was lost or deleted.
   - Changes to D-10 and D-379 (D-418), and an exception to D-381 (D-415).
-- **#528's five stories** share one commit, which comes off after KIT-0001's: it edits the KIT epic page, and CTR-0012 depends on KIT-0001. That dependency, D-406 in two `decisions:` lists and the KIT line were added here, at the author's request. In the CTR and FER epic pages, take only its own lines.
+- **#528's five stories** share one commit. It edits the KIT epic page, and CTR-0012 depends on KIT-0001, whose plan is on `main`. That dependency, D-406 in two `decisions:` lists and the KIT line were added here, at the author's request. In the CTR and FER epic pages, take only its own lines.
 - **FER-0022's plan needs a change before its build.** #675 narrows going back (D-456, D-417) to the last five versions that ran and the newest one approved with a code that ran. The story and D-417 say so here; the plan still goes back to any version that was approved or ran.
 - **What Stephen accepts by merging #675's epic:**
   - One taken-over Segue (the Worker that runs added Motifs) reaches every added Motif's data (D-456).

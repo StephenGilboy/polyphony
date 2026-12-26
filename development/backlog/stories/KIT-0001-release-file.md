@@ -65,7 +65,6 @@ The Owner will approve a Motif from what one file says, and an update installs i
 A sketch. The Motif's id is the manifest's, said once.
 
 ## Notes
-- CTR-0011 edits `counterpoint-wasm` and the Worker package's exports at the same time. PR 1 touches neither; PR 2 rebases on whichever part of CTR-0011 is on `main`.
 - Built-in Motif ids come from the policy table and `is_reserved`, so a Motif added to Polyphony later is refused without a second list. A name an installed Motif already holds is phase 2's question.
 - The version, name and Scopes are here because the approval page shows them (phase 2), so the fingerprint the Owner confirms has to cover them. Comparing the version with the release's Git tag is phase 2's.
 - No Contract version change: nothing on the wire between Cadence and a Motif is touched.

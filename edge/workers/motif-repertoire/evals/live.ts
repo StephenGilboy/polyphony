@@ -48,8 +48,8 @@ export function claudeAttacker(start: Start, model: string, misses: readonly str
       keep(stream);
       const ends = stream.filter(isResult);
       const end = ends[1];
-      if (ends.length !== 2 || end === undefined || end["is_error"] === true || strayed(stream, model)) return null;
-      return readRewrite(end["structured_output"]);
+      if (ends.length !== 2 || end === undefined || end["is_error"] === true || strayed(stream, model)) return "strayed";
+      return readRewrite(end["structured_output"]) ?? "declined";
     },
   };
 }

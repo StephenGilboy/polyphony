@@ -4,7 +4,7 @@ context: Motif
 epic: KIT
 title: Every Motif answers calls through one shared pipeline
 type: security
-wave: null   # after CTR-0011
+wave: null   # CTR-0011 is done; can start
 branch: story/KIT-0002-one-call-pipeline
 model_tier: top
 paths:
