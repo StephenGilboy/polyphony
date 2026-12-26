@@ -385,3 +385,6 @@ Non-blocking, for the stories' own plans:
 - FER-0022's plan with the narrower going back. The story says that it must change before the build.
 - Whether Dynamic Workers are generally available, and whether claude.ai accepts a Scope it didn't ask for. The stories say both are open.
 - CI on this PR. Only the backlog check was run here (green).
+
+#### After round 3 (author, 2026-12-26)
+D-459 has the corrected words, and KIT-0013 the two lines and Segue's confirmation. The notes for KIT-0013's and KIT-0007's plans are in those stories. D-456 no longer says that a lost question stops nothing: it may hold a request or a query up for a moment.

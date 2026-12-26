@@ -48,6 +48,8 @@ security:
   - "Given a deletion that was undone, or whose seven days haven't passed, when any set is restored, then no row is lost"
   - "Given data that was kept through a removal and an adding, and deleted later, when a set from before the removal is restored, then that data is left out too"
   - "Given an order that is final, when an undo is posted, then it is refused, and no later copy holds that database"
+  - "Given an order that is final, when Segue can't reach Fermata or hasn't confirmed that it copies that database no more and that no copy of it is running, then no entry is written and nothing is emptied"
+  - "Given a copy of an added Motif whose signed time is within a few days of the 90-day limit, also one whose entry has just expired, when it is restored, then it is refused, however new the stored object is"
   - "Given an entry in the safety log, then it holds the pool number and never the Motif's name or installation"
   - "Given Segue reports that data is gone, when Fermata didn't order it or the seven days haven't passed, then it is refused and the id isn't freed"
 tasks:
@@ -65,13 +67,21 @@ POST /oauth/motifs/m/<id>/delete-data   reference, code
 POST /oauth/motifs/m/<id>/keep-data
 AddedMotifs.list()   also names each installation whose data is waiting to go, is final (stop copying) or is to be emptied (the entry is written);
                      an undo takes it off while it waits
-AddedMotifs.report() gains the pool number, a number only, and data_gone(installation), which frees the id only if Fermata ordered it
+AddedMotifs.report() gains the pool number, a number only;
+                     copying_stopped(installation), without which Fermata writes no entry;
+                     data_gone(installation), which frees the id only if Fermata ordered it
 ```
 
 ## Notes
 - Fermata keeps the time and Segue only asks. The order is waiting for seven days, then final, then to be emptied (D-459 says why in that order). Segue asks once more right before it empties, and reports.
 - `SafetyFact` is a closed list of kinds. The new one changes the Glossary's row and how the restore reads the log. The hourly run writes a missing entry again while Fermata's database still has the order.
 - A pool number that Fermata already has for another Motif is refused, and one that changed for the same Motif too.
+- **For the plan** (from the epic's third review):
+  - It picks the few days before the 90-day limit in which a copy is refused, and uses the signed time, never the stored object's age.
+  - A retired number's copies always stay for the whole 90 days, because an old set goes only when each component has a newer copy. The page says 90 days, or the Worker drops them after 30.
+  - A Fermata restored from before the order would say "Removed, data kept". The restore puts the entry into its record, so that the id is freed and adding the Motif again works.
+  - A number the safety log names, or a database that isn't empty, is never given out, also when Segue's records come back from an earlier day.
+  - The hourly run writes only facts younger than 89 days again (`REFILL_SECONDS`). Say which holds for this kind.
 - Closes FU-918. The page's design is picked (D-414, sixth).
 - Segue can't delete a database, only empty it. D1's own history still holds the rows for 30 days, reachable only with the deploy's token. The page's sentence about copies covers that too.
 

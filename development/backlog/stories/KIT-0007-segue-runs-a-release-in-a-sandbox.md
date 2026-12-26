@@ -64,6 +64,7 @@ port Files       read(sha256) -> bytes | none                                   
 - Price, read 2026-12-26: 1,000 different sandboxes a month are included, then $0.002 each a day. A Motif used daily takes about 60 a month, because reading and writing are apart.
 - **This story makes the Durable Object for each Motif.** It knows what is running, so that it can be ended. KIT-0009 adds the budget to it and KIT-0010 the alarm.
 - What "ended" means, and why the code itself may run on, is in D-456. A Durable Object facet has an `abort` that Cloudflare says shuts it down (docs read 2026-12-26). The plan may try it, but no line here rests on it.
+- **For the plan:** when one question is lost, the last yes runs out just before the next answer comes. Let the gate wait for the answer on its way, or ask a little more often.
 - On staging the stand-in always says no, so the bound is tested here with a clock and measured on Cloudflare in KIT-0014.
 - The entrypoint rule is for calls only: KIT-0012 lets the `backup` Worker bind another entrypoint.
 - `worker_loaders` isn't a key the environment check knows. Allow it for Segue alone.
