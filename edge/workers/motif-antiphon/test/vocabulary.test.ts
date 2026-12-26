@@ -2,11 +2,11 @@
 // Vocabulary's Tools, whose wording anyone can read (D-446). Through a real
 // AntiphonMotif over local D1; a chosen environment runs in process.
 import { CONTRACT_VERSION } from "@polyphony/counterpoint";
+import { handleCall } from "@polyphony/motif";
 import { beforeEach, describe, expect, it } from "vitest";
 import { antiphonManifest } from "../src/domain/manifest.ts";
 import { isPublicTool, parseOwnerArgs } from "../src/domain/owner.ts";
-import { antiphonDomain } from "../src/shell/domain.ts";
-import { type Env, handleCall } from "../src/shell/motif.ts";
+import { type Env, definition } from "../src/shell/motif.ts";
 import { AntiphonStore, type D1Database } from "../src/shell/storage.ts";
 import { TEST_OWNER } from "./fixtures/config.ts";
 import { direct, envWith } from "./fixtures/direct.ts";
@@ -74,8 +74,8 @@ describe("security: who may call an Owner Tool", () => {
 
   it("given a Tool added to the manifest and listed nowhere else, refuses a Visitor who holds its Scope (FU-788)", async () => {
     let ran = 0;
-    const domain = {
-      ...antiphonDomain,
+    const widened = {
+      ...definition,
       manifest: (contract: string) => {
         const m = antiphonManifest(contract);
         return { ...m, tools: [...m.tools, { name: "antiphon.new_tool", description: "New.", input_schema: { type: "object" }, required_scope: "antiphon:send" }] };
@@ -86,7 +86,7 @@ describe("security: who may call an Owner Tool", () => {
       },
     };
     const sent = received("antiphon.new_tool", "{}");
-    expect(result(await handleCall(domain, envWith(), await sign(antiphonClaims(), sent), sent, () => undefined))).toEqual(REFUSED);
+    expect(result(await handleCall(widened, envWith(), await sign(antiphonClaims(), sent), sent, () => undefined))).toEqual(REFUSED);
     expect(ran).toBe(0);
   });
 });

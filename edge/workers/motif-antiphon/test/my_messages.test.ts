@@ -2,14 +2,14 @@
 // security lines, through the Worker's pipeline over local D1
 // (test/fixtures/direct.ts for chosen bindings).
 import { RECENT } from "./fixtures/inbox.ts";
+import { handleCall } from "@polyphony/motif";
 import { OTHER_TEST_KEY, TEST_KEY, TEST_SUBJECT } from "@polyphony/testkit/claims";
 import { beforeEach, describe, expect, it } from "vitest";
 import { REFUSED, logsOf, nowSeconds, received, result, sign } from "./helpers.ts";
 import { TEST_SEND_LIMITS } from "./fixtures/config.ts";
 import { FakeQueue, direct, envWith } from "./fixtures/direct.ts";
 import { DB, antiphonClaims, body, reset, written } from "./fixtures/world.ts";
-import { antiphonDomain } from "../src/shell/domain.ts";
-import { handleCall } from "../src/shell/motif.ts";
+import { definition } from "../src/shell/motif.ts";
 
 beforeEach(() => reset());
 
@@ -136,7 +136,7 @@ describe("security: claims (B3)", () => {
         await sign(antiphonClaims(), sent, OTHER_TEST_KEY, "unknown-kid"),
         await sign(antiphonClaims(), sent, TEST_KEY, OTHER_TEST_KEY.kid),
       ];
-      for (const signed of cases) expect(result(await handleCall(antiphonDomain, e, signed, sent, () => undefined))).toEqual(REFUSED);
+      for (const signed of cases) expect(result(await handleCall(definition, e, signed, sent, () => undefined))).toEqual(REFUSED);
     }
     expect(spy.calls).toEqual([]);
     expect(await written()).toBe(0);

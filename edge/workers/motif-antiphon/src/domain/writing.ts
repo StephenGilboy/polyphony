@@ -3,7 +3,7 @@
 // shape, names what changed, and lays out the answers. A refused write is an
 // ok answer that says why, because Cadence replaces an error's text.
 import type { InEffect } from "@polyphony/antiphon";
-import type { ParsedArgs } from "./call.ts";
+import type { ParsedArgs } from "@polyphony/motif/domain";
 import { MARKS, type MarkName, STATES, type State, TOOL_SENDER_SET, TOOL_STATE_SET, TOOL_TRIAGE_SET } from "./names.ts";
 import { type ToolOutcome, okAnswer } from "./tools.ts";
 

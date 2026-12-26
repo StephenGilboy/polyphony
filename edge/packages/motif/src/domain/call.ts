@@ -6,6 +6,20 @@ import { type CounterpointError, type LoggableKid, type ToolManifest, type ToolR
 /** The largest arguments a Tool takes: 64 KiB of UTF-8 (structural, like Counterpoint's manifest bound). */
 export const MAX_ARGS_BYTES = 64 * 1024;
 
+/** A Motif's own bounds, in bytes of UTF-8: for every Tool, and for the Tools that need another. */
+export type ArgBytes = { readonly every: number; readonly tools?: Readonly<Record<string, number>> };
+
+/**
+ * The bound for `tool`'s arguments. Read before the claims, with whatever
+ * name the caller sent, so only the Motif's own entries count: not a name
+ * every object has. Tool names are public (the manifest), so it reveals nothing.
+ */
+export function maxArgsBytes(bounds: ArgBytes | undefined, tool: unknown): number {
+  if (bounds === undefined) return MAX_ARGS_BYTES;
+  const { every, tools } = bounds;
+  return typeof tool === "string" && tools !== undefined && Object.hasOwn(tools, tool) ? (tools[tool] as number) : every;
+}
+
 /** The one message every refusal carries: it names no reason, so it is no oracle. */
 export const REFUSED = "refused";
 
@@ -44,25 +58,26 @@ export function utf8Length(s: string): number {
 
 /**
  * Whether a call's inputs can be looked at all: three strings, and arguments
- * within MAX_ARGS_BYTES. Checked before the claims, so it needs none and
+ * within `max` bytes. Checked before the claims, so it needs none and
  * reveals nothing but the bound.
  */
-export function callShapeOk(signedClaims: unknown, tool: unknown, argsJson: unknown): boolean {
+export function callShapeOk(signedClaims: unknown, tool: unknown, argsJson: unknown, max: number = MAX_ARGS_BYTES): boolean {
   return (
     typeof signedClaims === "string" &&
     typeof tool === "string" &&
     typeof argsJson === "string" &&
-    argsJson.length <= MAX_ARGS_BYTES &&
-    utf8Length(argsJson) <= MAX_ARGS_BYTES
+    argsJson.length <= max &&
+    utf8Length(argsJson) <= max
   );
 }
 
 /**
- * The JSON object `argsJson` holds, or undefined: well-formed text, an
- * object (not an array or null), no __proto__ key, no lone surrogate.
+ * The JSON object `argsJson` holds, or undefined: well-formed text within
+ * `max` bytes, an object (not an array or null), no __proto__ key, no lone
+ * surrogate.
  */
-export function argsObject(argsJson: string): Readonly<Record<string, unknown>> | undefined {
-  if (!argsJson.isWellFormed() || utf8Length(argsJson) > MAX_ARGS_BYTES) return undefined;
+export function argsObject(argsJson: string, max: number = MAX_ARGS_BYTES): Readonly<Record<string, unknown>> | undefined {
+  if (!argsJson.isWellFormed() || utf8Length(argsJson) > max) return undefined;
   let value: unknown;
   try {
     value = JSON.parse(argsJson);
@@ -74,9 +89,16 @@ export function argsObject(argsJson: string): Readonly<Record<string, unknown>> 
   return value as Record<string, unknown>;
 }
 
+/** The names of the Tools a manifest lists. What isn't a list, or has no name, is left out: Counterpoint refuses such a manifest, and its call still needs a log line. */
+export function listedTools(manifest: ToolManifest | null | undefined): string[] {
+  const tools: unknown = manifest?.tools;
+  if (!Array.isArray(tools)) return [];
+  return tools.map((t: { readonly name?: unknown } | null | undefined) => t?.name).filter((n) => typeof n === "string");
+}
+
 /** Whether `tool` is one of the manifest's Tools (only those are named in the log). */
 export function isListedTool(manifest: ToolManifest, tool: unknown): tool is string {
-  return typeof tool === "string" && manifest.tools.some((t) => t.name === tool);
+  return typeof tool === "string" && listedTools(manifest).includes(tool);
 }
 
 /** A refusal with a fixed reason of the Motif's own (configuration, environment). */
