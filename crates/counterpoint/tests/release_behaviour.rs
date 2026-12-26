@@ -166,6 +166,8 @@ mod acceptance {
                 &["scope", "effect", "title", "says"],
             ),
             ("/timers/1", "$.timers[1]", &["name", "every_hours"]),
+            ("/packages/1", "$.packages[1]", &["name", "version"]),
+            ("/files/1", "$.files[1]", &["path", "bytes", "sha256"]),
         ] {
             for key in keys {
                 assert_eq!(
@@ -173,16 +175,6 @@ mod acceptance {
                     at(&format!("{place}.{key}"), ReleaseRefusal::Missing)
                 );
             }
-        }
-    }
-
-    #[test]
-    fn given_a_part_no_rule_judges_yet_when_read_then_only_an_empty_list_passes() {
-        for key in ["packages", "files"] {
-            assert_eq!(
-                refused(&with(&format!("/{key}"), json!(["anything"]))),
-                at(&format!("$.{key}"), ReleaseRefusal::NotJudgedYet)
-            );
         }
     }
 
@@ -208,12 +200,41 @@ mod acceptance {
     #[test]
     fn given_a_motif_that_asks_for_nothing_when_read_then_empty_lists_say_so_and_pass() {
         let mut file = garden();
-        for key in ["storage", "timers", "addresses", "links"] {
+        for key in ["storage", "timers", "addresses", "links", "packages"] {
             file[key] = json!([]);
         }
+        file["files"].as_array_mut().unwrap().truncate(1);
         let release = Release::read(file.to_string().as_bytes()).unwrap();
         assert!(release.storage().is_empty() && release.timers().is_empty());
         assert!(release.addresses().is_empty() && release.links().is_empty());
+        assert!(release.packages().is_empty());
+    }
+
+    #[test]
+    fn given_what_a_motif_is_made_of_when_read_then_the_release_holds_it_as_written() {
+        let release = Release::read(garden().to_string().as_bytes()).unwrap();
+        let packages: Vec<_> = release
+            .packages()
+            .iter()
+            .map(|p| (p.name(), p.version()))
+            .collect();
+        assert_eq!(
+            packages,
+            [("@garden/soil", "2.1.0-beta.1"), ("example", "1.0.0")]
+        );
+        let files: Vec<_> = release
+            .files()
+            .iter()
+            .map(|f| (f.path(), f.bytes(), f.sha256().as_str().to_owned()))
+            .collect();
+        assert_eq!(
+            files,
+            [
+                ("motif.js", 48_213, "a".repeat(64)),
+                ("sql/0001_beds.sql", 312, "b".repeat(64)),
+                ("sql/0002_waterings.sql", 97, "c".repeat(64)),
+            ]
+        );
     }
 
     #[test]
@@ -293,6 +314,24 @@ mod acceptance {
             ),
             ("/addresses/0", "$.addresses[0]", ReleaseRefusal::NotText),
             ("/links/0", "$.links[0]", ReleaseRefusal::NotText),
+            ("/packages/0", "$.packages[0]", ReleaseRefusal::NotAnObject),
+            (
+                "/packages/0/name",
+                "$.packages[0].name",
+                ReleaseRefusal::NotText,
+            ),
+            (
+                "/packages/0/version",
+                "$.packages[0].version",
+                ReleaseRefusal::NotText,
+            ),
+            ("/files/0", "$.files[0]", ReleaseRefusal::NotAnObject),
+            ("/files/0/path", "$.files[0].path", ReleaseRefusal::NotText),
+            (
+                "/files/0/sha256",
+                "$.files[0].sha256",
+                ReleaseRefusal::NotText,
+            ),
             ("/scopes", "$.scopes", ReleaseRefusal::NotAList),
             ("/scopes/0", "$.scopes[0]", ReleaseRefusal::NotAnObject),
             (
@@ -316,17 +355,21 @@ mod acceptance {
     #[test]
     fn given_two_broken_rules_when_read_then_the_earlier_step_answers() {
         let mut file = garden();
-        // Last first: a Scope no Tool needs.
+        // Last first: tables with no database to hold them, then a Scope no
+        // Tool needs.
+        file["storage"] = json!([]);
+        let mut answers = vec![refused(&file.to_string())];
         file["scopes"].as_array_mut().unwrap().push(json!({
             "scope": "garden:zeal", "effect": "read", "title": "Zeal", "says": "Zeal."
         }));
-        let mut answers = vec![refused(&file.to_string())];
-        let steps: [(&str, Value); 11] = [
-            ("/files", json!({})),
+        answers.push(refused(&file.to_string()));
+        let steps: [(&str, Value); 12] = [
+            ("/files/0/bytes", json!(0)),
+            ("/packages/0/version", json!("*")),
             ("/links/0", json!("")),
             ("/addresses/0", json!("")),
             ("/timers/0/name", json!("")),
-            ("/storage/0", json!("")),
+            ("/storage", json!([""])),
             ("/scopes/0/says", json!("")),
             ("/manifest/tools/1/description", json!("")),
             ("/manifest/contract", json!("one")),
@@ -351,8 +394,10 @@ mod acceptance {
         assert_eq!(
             answers,
             [
+                at("$.files[1].path", ReleaseRefusal::TablesWithoutADatabase),
                 at("$.scopes[2]", ReleaseRefusal::ScopeUnused),
-                at("$.files", ReleaseRefusal::NotAList),
+                at("$.files[0].bytes", ReleaseRefusal::NotAFileSize),
+                at("$.packages[0].version", ReleaseRefusal::NotAPackageVersion),
                 at("$.links[0]", ReleaseRefusal::Empty),
                 at("$.addresses[0]", ReleaseRefusal::Empty),
                 at("$.timers[0].name", ReleaseRefusal::NotATimerName),

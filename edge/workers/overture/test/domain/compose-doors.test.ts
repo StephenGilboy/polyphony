@@ -111,6 +111,8 @@ describe("given sections that are one paragraph and one button", () => {
     ["a list", [h(2, "X"), ul("Words."), button()]],
     ["a button first", [h(2, "X"), button(), p("Words.")]],
     ["two buttons and no words", [h(2, "X"), button(), button()]],
+    ["a paragraph after the button", [h(2, "X"), p("Words."), button(), p("More.")]],
+    ["words with a link in place of the button", [h(2, "X"), p("Words."), p("Or see ", linkTo("the chat", "https://example.com/chat"), " first.")]],
     ["words only", [h(2, "X"), p("Words.")]],
     ["a deeper heading", [h(2, "X"), h(3, "Y"), p("Words."), button()]],
   ])("then one with %s is no door", (_, nodes) => {
@@ -154,6 +156,16 @@ describe("security: given a hostile headline or door", () => {
       expect(s.md.replace(/\\[^]/g, "")).not.toMatch(/^#+ .*(https:\/\/evil|www\.evil)/m);
       expect((await checkMarkup(s.html)).filter((f) => f.rule !== "unique-landmark"), x).toEqual([]);
     }
+  });
+});
+
+describe("security: given a site's name that holds markup", () => {
+  it("then above the headline it is text, in the HTML and in the twin", () => {
+    const s = show([textItem(h(2, HEAD), p("Lead."))], { siteName: "A & <b>B</b> [c](https://evil.example)" });
+    expect(s.html).toContain('<p class="name">A &amp; &lt;b&gt;B&lt;/b&gt; [c](https://evil.example)</p>');
+    const name = s.md.slice(0, s.md.indexOf(`# ${HEAD.slice(0, 11)}`));
+    expect(name).toContain("A \\& \\<b\\>B");
+    expect(name.replace(/\\[^]/g, "")).not.toMatch(/[<[\]]/);
   });
 });
 

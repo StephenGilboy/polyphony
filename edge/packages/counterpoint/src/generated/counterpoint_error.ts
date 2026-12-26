@@ -667,7 +667,14 @@ export type CounterpointError =
           | "not_a_host"
           | "private_host"
           | "not_a_path"
-          | "not_judged_yet";
+          | "not_a_package_name"
+          | "not_a_package_version"
+          | "not_a_release_path"
+          | "no_motif_js"
+          | "table_file_gap"
+          | "not_a_file_size"
+          | "not_a_digest"
+          | "tables_without_a_database";
       };
       type: "InvalidRelease";
     }

@@ -13,8 +13,8 @@ import { fail, pass } from "../fermata/scenarios.mjs";
  * asks nobody for `retrySecs`, so a shorter wait could fail a good deploy (the unit test compares the two).
  */
 export const ASK_FOR_MS = 60_000;
-const PAUSE_MS = 5_000;
-const CLOCK = { now: () => Date.now(), sleep: (ms) => new Promise((done) => setTimeout(done, ms)) };
+export const PAUSE_MS = 5_000;
+export const CLOCK = { now: () => Date.now(), sleep: (ms) => new Promise((done) => setTimeout(done, ms)) };
 
 /** A slug Fugue takes, which no Page has. */
 export const NO_SUCH_PAGE = "/pages/live-check-no-such-page";

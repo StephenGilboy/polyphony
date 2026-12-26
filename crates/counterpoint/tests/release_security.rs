@@ -9,9 +9,9 @@ mod security {
     use counterpoint::refused::{REFUSED, is_refused};
     use counterpoint::{
         CounterpointError, MAX_ADDRESS_CHARS, MAX_RELEASE_ADDRESSES, MAX_RELEASE_BYTES,
-        MAX_RELEASE_LINKS, MAX_RELEASE_NAME_CHARS, MAX_RELEASE_SCOPES, MAX_RELEASE_TIMERS,
-        MAX_SCOPE_SAYS_CHARS, MAX_SCOPE_TITLE_CHARS, Release, ReleaseFieldProblem, ReleaseRefusal,
-        SCOPE_POLICY,
+        MAX_RELEASE_FILES, MAX_RELEASE_LINKS, MAX_RELEASE_NAME_CHARS, MAX_RELEASE_PACKAGES,
+        MAX_RELEASE_SCOPES, MAX_RELEASE_TIMERS, MAX_SCOPE_SAYS_CHARS, MAX_SCOPE_TITLE_CHARS,
+        Release, ReleaseFieldProblem, ReleaseRefusal, SCOPE_POLICY,
     };
     use serde_json::{Value, json};
 
@@ -334,6 +334,8 @@ mod security {
             ),
             ("/scopes/1", "$.scopes[1]"),
             ("/timers/1", "$.timers[1]"),
+            ("/packages/1", "$.packages[1]"),
+            ("/files/1", "$.files[1]"),
         ] {
             assert_eq!(
                 refused(&adding(pointer, "secrets", json!([]))),
@@ -480,6 +482,8 @@ mod security {
             ("timers", MAX_RELEASE_TIMERS),
             ("addresses", MAX_RELEASE_ADDRESSES),
             ("links", MAX_RELEASE_LINKS),
+            ("packages", MAX_RELEASE_PACKAGES),
+            ("files", MAX_RELEASE_FILES),
         ] {
             let list = |n: usize| with(&format!("/{key}"), json!(vec![7; n]));
             let place = format!("$.{key}");
@@ -599,6 +603,8 @@ mod security {
             "private",
             "test",
             "home.arpa",
+            "localdomain",
+            "mail",
         ] {
             assert_eq!(
                 host_refused(&format!("vault.{ending}")),
@@ -610,6 +616,7 @@ mod security {
             "internal.example.com",
             "a.example",
             "local.dev",
+            "mail.example.com",
             "x--y.co",
             "1.a1",
         ] {
@@ -805,6 +812,11 @@ mod security {
             "/manifest/tools/0/annotations",
             "/manifest/tools/0/input_schema",
             "/manifest/tools",
+            "/packages/0/name",
+            "/packages/0/version",
+            "/files/1/path",
+            "/files/1/bytes",
+            "/files/1/sha256",
         ] {
             let error = refused(&with(pointer, json!("hush\u{0} ")));
             assert!(!format!("{error} {error:?}").contains("hush"), "{pointer}");
