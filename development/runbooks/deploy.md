@@ -237,7 +237,7 @@ REP-0007 PR 3 takes Repertoire off `held.json` and puts it on `staging-only.json
 
 **If the run stops halfway.** Stopped before Cadence: nothing reaches Repertoire yet (the old Cadence has no binding to it), and the claims pair may be half written, so Motif calls can fail until a re-run: re-run the job. Stopped at the seed: nothing deployed; re-run, which repairs the seed.
 
-**Your reconnect, on staging.** Repertoire's Owner Tools need `repertoire:curate`, a Private Scope that only Grants made after it was live hold (D-379). Claude Code pins the Scopes it asks for, so signing in again isn't enough: first add `repertoire:read`, `repertoire:join` and `repertoire:curate` to `oauth.scopes` on `polyphony-staging`'s entry, then sign in (`development/runbooks/owner-sign-in.md`, "Reconnecting when a new Scope goes live"). Use Claude Code: approving and widening ask you in the client's own form (elicitation), which claude.ai doesn't offer.
+**Your reconnect, on staging.** Repertoire's Owner Tools need `repertoire:curate`, a Private Scope that only Grants made after it was live hold (D-379). Claude Code pins the Scopes it asks for, so signing in again isn't enough: first add `repertoire:read`, `repertoire:join` and `repertoire:curate` to `oauth.scopes` on `polyphony-staging`'s entry, then sign in (`development/runbooks/owner-sign-in.md`, "Reconnecting when a new Scope goes live"). Use Claude Code: approving and widening ask you in the client's own form (elicitation), and the claude.ai connector your agents share must never hold `repertoire:curate`.
 
 **Your check, once CAD-0012 is on staging (HUMAN).** The exact steps, with a sample Lesson to paste, are in REP-0007's PR notes (Blockers, "HUMAN check: approve on staging"). In short: `repertoire.import` one synthetic Lesson, never a private term; `repertoire.approve` it, setting every field of the form yourself (Claude Code won't submit an untouched required box) and leaving it readable by "Only me", so the sample stays out of what a Visitor and the public chat can find; then `repertoire.read` it back. The result goes in the same notes.
 
@@ -276,7 +276,7 @@ REP-0010 PR 3 takes Repertoire off `staging-only.json`, binds it to Cadence (`MO
 2. `repertoire.themes` answers the Themes in your config.
 3. `repertoire.proposals` answers no open Proposal and `Nothing to review.`
 
-**Your first Lesson**, in Claude Code (claude.ai shows no form, so `repertoire.approve` refuses there):
+**Your first Lesson**, in Claude Code (not claude.ai: the connector your agents share there must never hold `repertoire:curate`, so it has no `repertoire.approve`):
 
 1. `repertoire.import` one real Lesson. A Theme or a Source label your config doesn't name is new, and the form says so; a new Source label has a box of its own to tick (D-450). It answers a reference (`P-` and ten characters), and nothing is published.
 2. Ask for `repertoire.proposal` with that reference and read the exact text in its own answer: Claude Code shows only the first three lines of a form. Then `repertoire.approve` it, one Proposal at a time, and set every field yourself: Publish to Yes, and "Who may read" to "Public". This publishes it to the internet.
