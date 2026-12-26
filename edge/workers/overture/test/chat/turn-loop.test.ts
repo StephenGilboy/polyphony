@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import { connectHint, refusal } from "../../src/domain/chat/answers.ts";
 import { capDay } from "../../src/domain/chat/cap.ts";
-import { CUT } from "../../src/domain/chat/loop.ts";
+import { CUT } from "../../src/domain/chat/shorten.ts";
 import { DEFAULT_MODEL } from "../../src/domain/chat/models.ts";
 import { unlookedText } from "../../src/domain/chat/public.ts";
 import { SAMPLE_CAPS, SAMPLE_LIMITS, chatVar } from "../fixtures/chat.ts";

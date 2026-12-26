@@ -2,13 +2,13 @@
 // The shell (PR 4) asks `decide` what to do with each model answer, and
 // this module builds every message the model sees. Tools come from
 // PublicChat's list only; a name the model invents is never passed on
-// (B5). Tool results go back under the `tool` role as data, cut to their
-// limit before the model sees them. Past the per-turn Tool limit the model
+// (B5). Tool results go back under the `tool` role as data, shortened to
+// their limit (shorten.ts) before the model sees them. Past the per-turn Tool limit the model
 // is asked once more with no Tools, so it answers with what it has. A model
 // that answers before any Tool has answered is asked again with a Tool call
 // required, once a turn at most, and text it still writes from nothing is never shown (FU-828).
 import { reportedUsage } from "./cap.ts";
-import { codePoints } from "./limits.ts";
+import { shorten } from "./shorten.ts";
 
 /**
  * A Tool call a model wrote into its text, in its own markup, where Workers
@@ -62,8 +62,6 @@ export const ARGS_MAX_BYTES = 256 * 1024;
 /** What the model is told when a call it made can't run. PublicChat's own fixed texts. */
 export const UNKNOWN_TOOL = "Unknown tool.";
 export const TOOL_FAILED = "The tool failed.";
-/** Marks a Tool result cut to its limit, so the model knows it saw only part. */
-export const CUT = " [cut]";
 
 /** Workers AI's form of the Tools offered to the model. */
 export function modelTools(tools: readonly McpTool[]): { type: "function"; function: { name: string; description: string; parameters: Readonly<Record<string, unknown>> } }[] {
@@ -195,7 +193,7 @@ export function toolAnswered(resultJson: string): boolean {
   }
 }
 
-/** The text of an MCP call result PublicChat answered (JSON), cut to `maxChars` code points. Anything unreadable is the fixed failure text. */
+/** The text of an MCP call result PublicChat answered (JSON), shortened to `maxChars` code points (shorten.ts). Anything unreadable is the fixed failure text. */
 export function toolResultText(resultJson: string, maxChars: number): string {
   let r: unknown;
   try {
@@ -213,9 +211,7 @@ export function toolResultText(resultJson: string, maxChars: number): string {
       .join("\n");
   } else if (typeof o["error"] === "string") text = o["error"];
   else return TOOL_FAILED;
-  text = text.normalize("NFC");
-  if (codePoints(text) <= maxChars) return text;
-  return Array.from(text).slice(0, maxChars).join("") + CUT;
+  return shorten(text, maxChars);
 }
 
 /**

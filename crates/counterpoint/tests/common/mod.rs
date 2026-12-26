@@ -49,10 +49,13 @@ pub(crate) fn garden() -> Value {
                 "says": "Notes what you planted and watered."
             }
         ],
-        "storage": [],
-        "timers": [],
-        "addresses": [],
-        "links": [],
+        "storage": ["database"],
+        "timers": [
+            { "name": "remind", "every_hours": 24 },
+            { "name": "tidy", "every_hours": 6 }
+        ],
+        "addresses": ["api.weather.example/v1/", "seeds.example.com/"],
+        "links": ["example.com"],
         "packages": [],
         "files": []
     })

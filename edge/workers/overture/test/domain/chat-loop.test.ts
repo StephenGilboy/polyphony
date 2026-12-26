@@ -3,7 +3,8 @@
 // shell's part with a fake PublicChat, so the loop is tested from a model's
 // first answer to the turn's end.
 import { describe, expect, it } from "vitest";
-import { CUT, type McpTool, type Message, TOOL_FAILED, UNKNOWN_TOOL, answerOf, asciiJson, boundParts, decide, modelTools, opening, toolAnswered, toolResultText, usageOf, vetCall, withToolResults } from "../../src/domain/chat/loop.ts";
+import { type McpTool, type Message, TOOL_FAILED, UNKNOWN_TOOL, answerOf, asciiJson, boundParts, decide, modelTools, opening, toolAnswered, toolResultText, usageOf, vetCall, withToolResults } from "../../src/domain/chat/loop.ts";
+import { CUT } from "../../src/domain/chat/shorten.ts";
 import { type Step, scriptedAi } from "../fixtures/fake-ai.ts";
 
 const TOOLS: McpTool[] = [

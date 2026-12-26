@@ -116,6 +116,10 @@ export interface Section {
   readonly byMotif?: true;
   /** A Page's text after a Panel, with no heading of its own (OVT-0011): no id, heading or landmark. */
   readonly continues?: true;
+  /** The site's name, shown above an h1 that is the Page's headline (OVT-0017). */
+  readonly name?: string;
+  /** One of a run of short sections shown side by side, each a way in (OVT-0017). The twin takes no notice of it. */
+  readonly door?: true;
 }
 
 /** Any page as both renderers take it: its title, the site's name, the accent set, the shell's assets and its sections. */
@@ -125,7 +129,7 @@ export interface PageView {
   readonly accents: readonly string[];
   readonly assets: PageAssets;
   readonly sections: readonly Section[];
-  /** The Home page's h1 is the site's name, so it leaves out the header that repeats it and uses the wide layout. */
+  /** The Home page's h1 is the site's name, or has it above, so it leaves out the header that repeats it and uses the wide layout. */
   readonly layout?: "home" | "chat";
   /** Scripts this page loads after the shell's own: a module of the shell's, with its SRI, or a third party's async script that can't carry one. */
   readonly scripts?: readonly PageScript[];

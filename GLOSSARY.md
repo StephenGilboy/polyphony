@@ -193,6 +193,8 @@ Overture's words (D-31, D-80 to D-89).
 | Term | Code identifier | Meaning |
 | --- | --- | --- |
 | **Home page** | `homePage` | `/`. Leads with who the site is about, and offers the chat, connecting an AI app and plain reading (D-455). Its model and renderers are in `edge/workers/overture/src/domain/`. |
+| **Headline** | `Section.name` | The words a home Page starts with as a level 2 heading. They are the top heading of `/`, with the site's name small above them (D-455). |
+| **Door** | `Section.door` | One of two or more neighbouring sections that each hold one paragraph and one button. The HTML shows them side by side as ways in; the Markdown twin shows ordinary sections (D-455). |
 | **Connection page** | | `/connect`. The MCP URL, per-client steps, the Scopes that exist and how the lockdown works, with the Public Tools read live (OVT-0004). |
 | **Markdown twin** | `renderMarkdown` | The same page as Markdown, for agents, built from the same page model as the HTML (D-80): at the page's path with `.md` (`/index.md` for `/`, D-260) or for `Accept: text/markdown`. |
 | **Page shell** | `@polyphony/site-shell` | The markup and asset contract Overture's and Fermata's pages share: the stylesheets and scripts at `/connect/assets/`, their SRI manifest and the skip link, header, main and footer every page has (D-87, D-261). |

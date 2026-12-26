@@ -1,7 +1,8 @@
 // The sample composed pages (OVT-0010) for the a11y testkit and the markup
 // check: each Panel kind as a fresh answer, as a stale Copy and as its
 // note, a page that shows the general line (D-395), and a home page from a
-// Fugue Page, with every presentation rule (OVT-0011).
+// Fugue Page, with every presentation rule (OVT-0011), and one with a
+// headline and doors (OVT-0017).
 // A page's title names its sample, since titles must differ.
 import type { PanelOutcome } from "@polyphony/counterpoint";
 import { linkPlaces } from "../../src/domain/chat/places.ts";
@@ -11,7 +12,7 @@ import { panelKinds } from "../../src/domain/compose/panels/index.ts";
 import type { PageAssets, PageView } from "../../src/domain/home.ts";
 import { NOW, pageInput, planned } from "./compose.ts";
 import { SAMPLE_LATEST, SAMPLE_POST } from "./fugue.ts";
-import { SAMPLE_HOME, panelItem, textItem, p } from "./fugue-page.ts";
+import { SAMPLE_HOME, SAMPLE_NEWCOMERS, panelItem, textItem, p } from "./fugue-page.ts";
 import { SAMPLE_LINKS, sampleConfig } from "./site.ts";
 import { SAMPLE_PROFILE } from "./tonic.ts";
 
@@ -38,6 +39,8 @@ function sample(name: string, assets: PageAssets, outcome: PanelOutcome, over: P
   return p.view;
 }
 
+const NUMBERS = [{ value: "12", label: "changes merged" }, { value: "1,234", label: "automatic tests on the core rules" }, { value: "56", label: "decisions written down, with reasons" }];
+
 /** The sample home Page, with a Panel and text that goes on after it. */
 function home(assets: PageAssets): PageView {
   const places = linkPlaces(sampleConfig());
@@ -48,9 +51,24 @@ function home(assets: PageAssets): PageView {
     head: { origin: "config", title, heading: title, blocks: [] },
     links: SAMPLE_LINKS,
     own: page.own.map((items) => ({ origin: "motif", items })),
-    numbers: [{ value: "12", label: "changes merged" }, { value: "1,234", label: "automatic tests on the core rules" }, { value: "56", label: "decisions written down, with reasons" }],
+    numbers: NUMBERS,
     answer: planned(["own", "site.numbers", "own", { kind: "fugue.latest", read: { type: "answered", items: 1 }, value: SAMPLE_LATEST }, "own"]),
   });
 }
 
-export const composedSamples = (assets: PageAssets): PageView[] => [sample("A fresh page", assets, { type: "fresh" }), sample("A page from copies", assets, { type: "stale", age_seconds: HOURS_3 }), sample("A page with parts missing", assets, { type: "note" }), sample("A page nobody could plan", assets, { type: "note" }, { answer: { type: "unplanned" } }), home(assets)];
+/** The newcomers' home Page: the site's name over a headline, three doors, and the MCP URL lower down. */
+function newcomers(assets: PageAssets): PageView {
+  const page = readPageText(SAMPLE_NEWCOMERS, linkPlaces(sampleConfig()));
+  if (page === null) throw new Error("the newcomers' sample is not a Page");
+  // The testkit wants the h1's words in the title, so this Page is titled after its headline. The Owner's own is titled with the site's name (D-455).
+  const title = "Look around, or ask me something. - Example Site";
+  return sample(title, assets, { type: "fresh" }, {
+    head: { origin: "motif", title, heading: "Example Site", blocks: [] },
+    links: SAMPLE_LINKS,
+    own: page.own.map((items) => ({ origin: "motif", items })),
+    numbers: NUMBERS,
+    answer: planned(["own", "site.numbers", "own", "site.mcp_url"]),
+  });
+}
+
+export const composedSamples = (assets: PageAssets): PageView[] => [sample("A fresh page", assets, { type: "fresh" }), sample("A page from copies", assets, { type: "stale", age_seconds: HOURS_3 }), sample("A page with parts missing", assets, { type: "note" }), sample("A page nobody could plan", assets, { type: "note" }, { answer: { type: "unplanned" } }), home(assets), newcomers(assets)];

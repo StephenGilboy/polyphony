@@ -59,7 +59,7 @@ describe("given SITE_NUMBERS", () => {
 
 describe("given a Page with site.numbers", () => {
   it("then the numbers join the section before them, which gets the frame, and what follows stays in it", async () => {
-    const s = show([textItem(h(2, "Built here"), p("Words.")), FACTS, textItem(p("More."), h(2, "Next"))]);
+    const s = show([textItem(p("Who I am."), h(2, "Built here"), p("Words.")), FACTS, textItem(p("More."), h(2, "Next"))]);
     expect(s.view.sections.map((x) => `${x.id} ${x.place}`)).toEqual(["intro main", "connect panel", "page-1 showcase", "page-2 main", "about-site footer"]);
     expect(s.html).toContain('<section class="showcase" aria-labelledby="page-1">\n<h2 id="page-1">Built here</h2>\n<p>Words.</p>\n<ul class="facts">\n<li><span class="fact-value">12</span>');
     expect(s.html).toContain("</ul>\n<p>More.</p>\n</section>");
@@ -74,7 +74,7 @@ describe("given a Page with site.numbers", () => {
   it("then before any section they are in the intro, and after another part of the site they stand by themselves, with no frame", async () => {
     const first = show([textItem(p("Who I am.")), FACTS]);
     expect(first.view.sections[0]?.blocks.map((b) => b.kind)).toEqual(["paragraph", "facts"]);
-    const after = show([textItem(h(2, "A")), panelItem("site.chat"), FACTS]);
+    const after = show([textItem(p("Who I am."), h(2, "A")), panelItem("site.chat"), FACTS]);
     expect(after.view.sections[4]).toMatchObject({ continues: true, place: "main" });
     for (const s of [first, after]) {
       expect(s.html).not.toContain('class="showcase"');

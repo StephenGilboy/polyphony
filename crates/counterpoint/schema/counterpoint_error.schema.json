@@ -2298,6 +2298,46 @@
           "const": "writes_under_a_read_scope"
         },
         {
+          "description": "Storage the format doesn't have.",
+          "type": "string",
+          "const": "not_a_storage"
+        },
+        {
+          "description": "Not a timer's name.",
+          "type": "string",
+          "const": "not_a_timer_name"
+        },
+        {
+          "description": "Not a whole number of hours within a week.",
+          "type": "string",
+          "const": "not_hours"
+        },
+        {
+          "description": "An address or link starts with a scheme.",
+          "type": "string",
+          "const": "has_a_scheme"
+        },
+        {
+          "description": "An address doesn't end in a slash.",
+          "type": "string",
+          "const": "no_closing_slash"
+        },
+        {
+          "description": "A host is an address in numbers, a single label, or holds something a\nplain name doesn't: a port, a user name, a wildcard, a capital, a\ncharacter outside ASCII or its `xn--` form.",
+          "type": "string",
+          "const": "not_a_host"
+        },
+        {
+          "description": "A host's last label is one only local and private networks use.",
+          "type": "string",
+          "const": "private_host"
+        },
+        {
+          "description": "An address's path could be read in more than one way.",
+          "type": "string",
+          "const": "not_a_path"
+        },
+        {
           "description": "The field's rules are not built yet, so only an empty list passes.",
           "type": "string",
           "const": "not_judged_yet"

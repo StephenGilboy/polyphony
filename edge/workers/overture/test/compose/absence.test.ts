@@ -8,7 +8,7 @@ import { type PageAnswer, type PanelResult, composePage } from "../../src/domain
 import { renderPage } from "../../src/domain/render-html.ts";
 import { renderMarkdownPage } from "../../src/domain/render-markdown.ts";
 import { NOW, own, pageInput } from "../fixtures/compose.ts";
-import { type PageItem, codeItem, codeSpan, h, linkTo, ol, p, pageAnswer, panelItem, quoteItem, textItem, ul } from "../fixtures/fugue-page.ts";
+import { type PageItem, codeItem, codeSpan, door, h, linkTo, ol, p, pageAnswer, panelItem, quoteItem, textItem, ul } from "../fixtures/fugue-page.ts";
 
 const POLICY = { copy_fresh_secs: 60, copy_stale_secs: 3_600 };
 const outcomeOf = (input: PanelOutcomeInput) => {
@@ -92,6 +92,7 @@ describe("security: given a Fugue Page whose Panels leave no trace of their own 
     textItem(p("Words."), h(2, "Another section")),
     codeItem("x = 1"),
     quoteItem(null, h(2, "Quoted"), p("Words.")),
+    textItem(...door("A door", "Its words.", "https://example.com/door")),
   ];
   const SHOWN = [panelItem("fugue.latest"), panelItem("site.chat"), panelItem("site.mcp_url")];
   /** The first three go by the plan; `tonic.profile` is planned, read, and shows nothing; the site has no numbers here. */
@@ -114,6 +115,18 @@ describe("security: given a Fugue Page whose Panels leave no trace of their own 
     const [plain, section, deeper, list] = WORDS as [PageItem, PageItem, PageItem, PageItem];
     const pages = [[plain, section], [section, plain], [section, section], [section, deeper], [section, list, list], [list, list], []];
     for (const gone of GONE) for (const items of pages) for (let at = 0; at <= items.length; at++) for (const read of NOTHING) expect(compose([...items.slice(0, at), gone, ...items.slice(at)], "home", read), `${JSON.stringify(gone)} at ${at}`).toEqual(compose(items, "home", read));
+  });
+
+  it("then before, between and after a headline and doors, each leaves the same bytes as none (OVT-0017)", () => {
+    const [head, one, two] = [textItem(h(2, "The headline"), p("Its words.")), textItem(...door("One", "Words.", "https://example.com/1")), textItem(...door("Two", "Words.", "https://example.com/2"))];
+    const pages = [[head, one, two], [head], [one, two], [head, one, two, textItem(h(2, "A section"), p("Its words."))]];
+    for (const read of NOTHING) {
+      const whole = compose([head, one, two], "home", read);
+      if (whole.page === "not_found") throw new Error("the home page is never not found");
+      expect(whole.html).toContain("<h1>The headline</h1>");
+      expect(whole.html).toContain('<div class="doors">');
+      for (const gone of GONE) for (const items of pages) for (let at = 0; at <= items.length; at++) expect(compose([...items.slice(0, at), gone, ...items.slice(at)], "home", read), `${JSON.stringify(gone)} at ${at}`).toEqual(compose(items, "home", read));
+    }
   });
 
   it("then the same holds for any Page (seeded)", () => {

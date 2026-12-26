@@ -94,6 +94,31 @@ impl Spot {
         }
     }
 
+    /// The list here, at most `most` items, each read by `one`, its `key`
+    /// above the one before it.
+    pub(super) fn ascending<T, K: Ord>(
+        &self,
+        value: &Json,
+        most: usize,
+        one: impl Fn(&Json, &Spot) -> Result<T, CounterpointError>,
+        key: impl Fn(&T) -> K,
+    ) -> Result<Vec<T>, CounterpointError> {
+        let items = self.list(value)?;
+        if items.len() > most {
+            return Err(self.refuse(ReleaseRefusal::TooMany));
+        }
+        let mut read: Vec<T> = Vec::new();
+        for (i, item) in items.iter().enumerate() {
+            let at = self.item(i);
+            let item = one(item, &at)?;
+            if read.last().is_some_and(|last| key(last) >= key(&item)) {
+                return Err(at.refuse(ReleaseRefusal::OutOfOrder));
+            }
+            read.push(item);
+        }
+        Ok(read)
+    }
+
     /// The text here.
     pub(super) fn text<'a>(&self, value: &'a Json) -> Result<&'a str, CounterpointError> {
         match value {
