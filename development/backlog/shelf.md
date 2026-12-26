@@ -63,7 +63,7 @@ Nothing here starts until Stephen has chosen.
 | KIT-0006 `motif dev` | KIT-0003 |
 | KIT-0005 Publish the kit: **not ready to build** | KIT-0004; a plan that settles the four points in its Notes; the Owner's yes to a trial on the repository's settings |
 
-#675's review (round 3, APPROVE, 2026-12-26, at bbdf9e56 on this branch) covers phases 3 to 5 of the same epic: running, installing and the first install of added Motifs. It brings D-456 to D-460 and FU-1038 to FU-1040. Again no story has a plan of its own. They come off together, in #675's one commit, after #676 and after the stories of #528 they build on.
+#675's review (round 3, APPROVE, 2026-12-26) covers phases 3 to 5 of the same epic: running, installing and the first install of added Motifs. It brings D-456 to D-460 and FU-1038 to FU-1040. Again no story has a plan of its own. They come off together, in #675's one commit, after #676 and after the stories of #528 they build on.
 
 | Story | Waits for |
 | --- | --- |
