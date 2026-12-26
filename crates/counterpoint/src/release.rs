@@ -8,6 +8,7 @@
 
 mod access;
 mod json;
+mod reach;
 mod reader;
 
 use std::fmt;
@@ -23,6 +24,10 @@ use crate::version::ContractVersion;
 
 pub use access::{MAX_RELEASE_SCOPES, MAX_SCOPE_SAYS_CHARS, MAX_SCOPE_TITLE_CHARS, ReleaseScope};
 use json::Json;
+pub use reach::{
+    MAX_ADDRESS_CHARS, MAX_RELEASE_ADDRESSES, MAX_RELEASE_LINKS, MAX_RELEASE_TIMERS,
+    MAX_TIMER_HOURS, ReleaseAddress, ReleaseHost, ReleaseStorage, ReleaseTimer,
+};
 use reader::Spot;
 
 /// The one Release file format this build reads.
@@ -55,14 +60,7 @@ const FIELDS: &[&str] = &[
 
 /// The fields no rule judges yet, in their order. Only an empty list passes,
 /// so nothing is accepted that wasn't judged.
-const NOT_JUDGED_YET: &[&str] = &[
-    "storage",
-    "timers",
-    "addresses",
-    "links",
-    "packages",
-    "files",
-];
+const NOT_JUDGED_YET: &[&str] = &["packages", "files"];
 
 /// Why a value in a Release file was refused: a fixed reason, never any of
 /// the file's text. Printed, each is a sentence an author can act on.
@@ -153,6 +151,34 @@ pub enum ReleaseRefusal {
     /// A Tool not marked read-only needs a Scope whose effect is `read`.
     #[error("this Tool may write, but its Scope's effect is read")]
     WritesUnderAReadScope,
+    /// Storage the format doesn't have.
+    #[error("the only storage to ask for is \"database\"")]
+    NotAStorage,
+    /// Not a timer's name.
+    #[error("it must be 1 to 32 lower-case letters, digits and _, starting with a letter")]
+    NotATimerName,
+    /// Not a whole number of hours within a week.
+    #[error("it must be a whole number of hours, 1 to 168")]
+    NotHours,
+    /// An address or link starts with a scheme.
+    #[error("it is always https; leave out everything before the host")]
+    HasAScheme,
+    /// An address doesn't end in a slash.
+    #[error("it must end in a slash, so that /v1/ can't also mean /v10")]
+    NoClosingSlash,
+    /// A host is an address in numbers, a single label, or holds something a
+    /// plain name doesn't: a port, a user name, a wildcard, a capital, a
+    /// character outside ASCII or its `xn--` form.
+    #[error(
+        "the host must be a plain public name in lower case, such as api.example.com, with no port"
+    )]
+    NotAHost,
+    /// A host's last label is one only local and private networks use.
+    #[error("the host is a name for local or private networks")]
+    PrivateHost,
+    /// An address's path could be read in more than one way.
+    #[error("the path may hold only letters, digits, -, ., _ and ~, with no empty, . or .. part")]
+    NotAPath,
     /// The field's rules are not built yet, so only an empty list passes.
     #[error("this Polyphony can't judge this yet; only an empty list passes")]
     NotJudgedYet,
@@ -191,6 +217,10 @@ pub struct Release {
     pub(crate) name: String,
     pub(crate) manifest: ToolManifest,
     pub(crate) scopes: Vec<ReleaseScope>,
+    pub(crate) storage: Vec<ReleaseStorage>,
+    pub(crate) timers: Vec<ReleaseTimer>,
+    pub(crate) addresses: Vec<ReleaseAddress>,
+    pub(crate) links: Vec<ReleaseHost>,
 }
 
 impl Release {
@@ -246,6 +276,10 @@ impl Release {
         let manifest = access::read_manifest(manifest, &at_manifest, manifest_text)?;
         let (scopes, at_scopes) = top.required("scopes")?;
         let scopes = access::read_scopes(scopes, &at_scopes)?;
+        let storage = reach::read_storage(top.required("storage")?)?;
+        let timers = reach::read_timers(top.required("timers")?)?;
+        let addresses = reach::read_addresses(top.required("addresses")?)?;
+        let links = reach::read_links(top.required("links")?)?;
         for field in NOT_JUDGED_YET {
             let (value, at) = top.required(field)?;
             if !at.list(value)?.is_empty() {
@@ -261,6 +295,10 @@ impl Release {
             name,
             manifest,
             scopes,
+            storage,
+            timers,
+            addresses,
+            links,
         })
     }
 
@@ -298,6 +336,28 @@ impl Release {
     /// The Scopes, exactly those the Tools need, in ascending order.
     pub fn scopes(&self) -> &[ReleaseScope] {
         &self.scopes
+    }
+
+    /// The storage it asks for.
+    pub fn storage(&self) -> &[ReleaseStorage] {
+        &self.storage
+    }
+
+    /// Its timers, in ascending order of name.
+    pub fn timers(&self) -> &[ReleaseTimer] {
+        &self.timers
+    }
+
+    /// The addresses it may call, in ascending order. A public name can
+    /// still lead to a private place, today or later: whoever makes the call
+    /// checks where it goes.
+    pub fn addresses(&self) -> &[ReleaseAddress] {
+        &self.addresses
+    }
+
+    /// The sites it may link to, in ascending order.
+    pub fn links(&self) -> &[ReleaseHost] {
+        &self.links
     }
 }
 

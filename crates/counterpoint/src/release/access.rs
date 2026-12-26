@@ -185,20 +185,9 @@ fn at_mark(tool: &Spot) -> Spot {
 
 /// The list of Scopes, each alone.
 pub(super) fn read_scopes(value: &Json, at: &Spot) -> Result<Vec<ReleaseScope>, CounterpointError> {
-    let items = at.list(value)?;
-    if items.len() > MAX_RELEASE_SCOPES {
-        return Err(at.refuse(ReleaseRefusal::TooMany));
-    }
-    let mut scopes: Vec<ReleaseScope> = Vec::new();
-    for (i, item) in items.iter().enumerate() {
-        let at = at.item(i);
-        let scope = read_scope(item, &at)?;
-        if scopes.last().is_some_and(|last| last.scope >= scope.scope) {
-            return Err(at.refuse(ReleaseRefusal::OutOfOrder));
-        }
-        scopes.push(scope);
-    }
-    Ok(scopes)
+    at.ascending(value, MAX_RELEASE_SCOPES, read_scope, |listed| {
+        listed.scope.clone()
+    })
 }
 
 fn read_scope(value: &Json, at: &Spot) -> Result<ReleaseScope, CounterpointError> {

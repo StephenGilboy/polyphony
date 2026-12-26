@@ -1880,6 +1880,11 @@ rust = "crates/counterpoint/tests/release_security.rs"
 name = "given_a_tool_or_scope_of_another_motif_when_checked_then_it_is_refused"
 
 [[B27]]
+guard = "a Release file with a misleading address is refused: numbers, a port, a user name, a wildcard, punycode"
+rust = "crates/counterpoint/tests/release_security.rs"
+name = "given_a_host_that_is_not_a_plain_public_name_when_checked_then_it_is_refused"
+
+[[B27]]
 guard = "a kit release can't be changed once it is published, and comes only from the merged commit the Owner approved"
 unproven = "FU-993"
 

@@ -8,7 +8,8 @@ mod common;
 mod security {
     use counterpoint::refused::{REFUSED, is_refused};
     use counterpoint::{
-        CounterpointError, MAX_RELEASE_BYTES, MAX_RELEASE_NAME_CHARS, MAX_RELEASE_SCOPES,
+        CounterpointError, MAX_ADDRESS_CHARS, MAX_RELEASE_ADDRESSES, MAX_RELEASE_BYTES,
+        MAX_RELEASE_LINKS, MAX_RELEASE_NAME_CHARS, MAX_RELEASE_SCOPES, MAX_RELEASE_TIMERS,
         MAX_SCOPE_SAYS_CHARS, MAX_SCOPE_TITLE_CHARS, Release, ReleaseFieldProblem, ReleaseRefusal,
         SCOPE_POLICY,
     };
@@ -332,6 +333,7 @@ mod security {
                 "$.manifest.tools[1].annotations",
             ),
             ("/scopes/1", "$.scopes[1]"),
+            ("/timers/1", "$.timers[1]"),
         ] {
             assert_eq!(
                 refused(&adding(pointer, "secrets", json!([]))),
@@ -473,6 +475,23 @@ mod security {
     }
 
     #[test]
+    fn given_a_list_longer_than_its_bound_when_checked_then_it_is_refused_before_any_is_read() {
+        for (key, most) in [
+            ("timers", MAX_RELEASE_TIMERS),
+            ("addresses", MAX_RELEASE_ADDRESSES),
+            ("links", MAX_RELEASE_LINKS),
+        ] {
+            let list = |n: usize| with(&format!("/{key}"), json!(vec![7; n]));
+            let place = format!("$.{key}");
+            assert_eq!(
+                refused(&list(most + 1)),
+                at(&place, ReleaseRefusal::TooMany)
+            );
+            assert_ne!(refused(&list(most)), at(&place, ReleaseRefusal::TooMany));
+        }
+    }
+
+    #[test]
     fn given_more_scopes_than_the_bound_when_checked_then_they_are_refused_before_any_is_read() {
         let many = vec![Value::Null; MAX_RELEASE_SCOPES + 1];
         assert_eq!(
@@ -483,6 +502,264 @@ mod security {
             refused(&with("/scopes", json!(many[1..]))),
             at("$.scopes[0]", ReleaseRefusal::NotAnObject)
         );
+    }
+
+    // ------------------------------------------ misleading addresses
+
+    /// The refusal of `host`, the same as an address and as a link.
+    fn host_refused(host: &str) -> ReleaseRefusal {
+        let [address, link] = [
+            ("addresses", format!("{host}/")),
+            ("links", host.to_owned()),
+        ]
+        .map(|(key, text)| {
+            let place = format!("$.{key}[0]");
+            match refused(&with(&format!("/{key}"), json!([text]))) {
+                CounterpointError::InvalidRelease { at, why } if at == place => why,
+                error => panic!("{host}: {error:?}"),
+            }
+        });
+        assert_eq!(address, link, "{host}");
+        address
+    }
+
+    fn passes(host: &str) {
+        for text in [
+            with("/addresses", json!([format!("{host}/")])),
+            with("/links", json!([host])),
+        ] {
+            Release::read(text.as_bytes()).unwrap();
+        }
+    }
+
+    #[test]
+    fn given_a_host_that_is_not_a_plain_public_name_when_checked_then_it_is_refused() {
+        for host in [
+            // IPv4 as browsers read it, and IPv6.
+            "127.0.0.1",
+            "10.1",
+            "127.1",
+            "0x7f.1",
+            "0177.0.0.1",
+            "2130706433",
+            "1.1.1.1.",
+            "a.0x7f",
+            "a.1",
+            "[::1]",
+            "[::ffff:7f00:1]",
+            "::1",
+            // One label, a port, a user name, a wildcard.
+            "localhost",
+            "weather",
+            "api.example.com:8443",
+            "user@example.com",
+            "user:pass@example.com",
+            "example.com@evil.org",
+            "*.example.com",
+            "*",
+            // Not ASCII, punycode, capitals.
+            "api.ex\u{430}mple.com",
+            "xn--80ak6aa92e.com",
+            "api.xn--p1ai",
+            "API.example.com",
+            "example\u{3002}com",
+            // Empty labels, hyphens at an edge, other characters.
+            ".example.com",
+            "example..com",
+            "example.com.",
+            "-a.example.com",
+            "a-.example.com",
+            "api_v1.example.com",
+            "api example.com",
+            " example.com",
+            "example.com\t",
+            "example%2ecom",
+            "example.com\\evil.org",
+            "example.com?x",
+            "example.com#x",
+        ] {
+            assert_eq!(host_refused(host), ReleaseRefusal::NotAHost, "{host}");
+        }
+    }
+
+    #[test]
+    fn given_a_host_under_a_private_ending_when_checked_then_it_is_refused() {
+        for ending in [
+            "alt",
+            "arpa",
+            "corp",
+            "home",
+            "internal",
+            "intranet",
+            "invalid",
+            "lan",
+            "local",
+            "localhost",
+            "onion",
+            "private",
+            "test",
+            "home.arpa",
+        ] {
+            assert_eq!(
+                host_refused(&format!("vault.{ending}")),
+                ReleaseRefusal::PrivateHost,
+                "{ending}"
+            );
+        }
+        for host in [
+            "internal.example.com",
+            "a.example",
+            "local.dev",
+            "x--y.co",
+            "1.a1",
+        ] {
+            passes(host);
+        }
+    }
+
+    #[test]
+    fn given_labels_and_hosts_at_their_longest_when_checked_then_one_more_is_refused() {
+        let label = |n: usize| "a".repeat(n);
+        passes(&format!("{}.com", label(63)));
+        assert_eq!(
+            host_refused(&format!("{}.com", label(64))),
+            ReleaseRefusal::NotAHost
+        );
+        let long = format!("{0}.{0}.{0}", label(63));
+        passes(&format!("{long}.{}", label(61)));
+        assert_eq!(
+            host_refused(&format!("{long}.{}", label(62))),
+            ReleaseRefusal::NotAHost
+        );
+    }
+
+    fn address_refused(address: &str) -> ReleaseRefusal {
+        match refused(&with("/addresses", json!([address]))) {
+            CounterpointError::InvalidRelease { at, why } if at == "$.addresses[0]" => why,
+            error => panic!("{address}: {error:?}"),
+        }
+    }
+
+    #[test]
+    fn given_an_address_with_a_scheme_when_checked_then_it_is_refused() {
+        for address in [
+            "https://api.example.com/",
+            "http://api.example.com/",
+            "//api.example.com/",
+        ] {
+            assert_eq!(
+                address_refused(address),
+                ReleaseRefusal::HasAScheme,
+                "{address}"
+            );
+        }
+        assert_eq!(
+            refused(&with("/links/0", json!("https://example.com"))),
+            at("$.links[0]", ReleaseRefusal::HasAScheme)
+        );
+    }
+
+    #[test]
+    fn given_an_address_that_does_not_end_in_a_slash_when_checked_then_it_is_refused() {
+        for address in [
+            "api.example.com",
+            "api.example.com/v1",
+            "api.example.com/v1/?q=1",
+            "api.example.com/v1/#top",
+        ] {
+            assert_eq!(
+                address_refused(address),
+                ReleaseRefusal::NoClosingSlash,
+                "{address}"
+            );
+        }
+    }
+
+    #[test]
+    fn given_a_path_a_server_could_read_another_way_when_checked_then_it_is_refused() {
+        for path in [
+            "../", "v1/../", "./", "v1/./", "%2e%2e/", "v1%2f/", "%/", "a\\b/", "/", "v1//",
+            "?q=/", "#a/", "a;b/", "a:b/", "a@b/", "a b/", "\u{e9}/", "*/", "a+b/", "v1\n/",
+        ] {
+            assert_eq!(
+                address_refused(&format!("api.example.com/{path}")),
+                ReleaseRefusal::NotAPath,
+                "{path}"
+            );
+        }
+        for path in ["", "v1/", "v1.2/a-b_c~d/", ".../", ".well-known/"] {
+            let text = with("/addresses", json!([format!("api.example.com/{path}")]));
+            Release::read(text.as_bytes()).unwrap();
+        }
+    }
+
+    #[test]
+    fn given_an_address_at_its_longest_when_checked_then_one_more_character_is_refused() {
+        let address = |n: usize| {
+            let host = "api.example.com/";
+            format!("{host}{}/", "a".repeat(n - host.len() - 1))
+        };
+        let text = with("/addresses", json!([address(MAX_ADDRESS_CHARS)]));
+        Release::read(text.as_bytes()).unwrap();
+        assert_eq!(
+            address_refused(&address(MAX_ADDRESS_CHARS + 1)),
+            ReleaseRefusal::TooLong
+        );
+    }
+
+    #[test]
+    fn given_what_a_motif_reaches_repeated_or_out_of_order_when_checked_then_it_is_refused() {
+        let timer = |name: &str| json!({"name": name, "every_hours": 1});
+        for (key, one, two) in [
+            ("addresses", json!("a.example/"), json!("b.example/")),
+            ("links", json!("a.example"), json!("b.example")),
+            ("timers", timer("a"), timer("b")),
+        ] {
+            for list in [json!([two, one]), json!([one, one])] {
+                assert_eq!(
+                    refused(&with(&format!("/{key}"), list)),
+                    at(&format!("$.{key}[1]"), ReleaseRefusal::OutOfOrder)
+                );
+            }
+        }
+        assert_eq!(
+            refused(&with("/storage", json!(["database", "database"]))),
+            at("$.storage[1]", ReleaseRefusal::OutOfOrder)
+        );
+    }
+
+    #[test]
+    fn given_storage_or_a_timer_the_format_does_not_have_when_checked_then_it_is_refused() {
+        for storage in ["files", "Database", "secrets", ""] {
+            assert_eq!(
+                refused(&with("/storage", json!([storage]))),
+                at("$.storage[0]", ReleaseRefusal::NotAStorage)
+            );
+        }
+        for name in ["", "Tidy", "ti-dy", "1tidy", "tidy up"] {
+            assert_eq!(
+                refused(&with("/timers/0/name", json!(name))),
+                at("$.timers[0].name", ReleaseRefusal::NotATimerName)
+            );
+        }
+        for hours in [
+            json!(0),
+            json!(169),
+            json!(-1),
+            json!(1.5),
+            json!(6.0),
+            json!("6"),
+            json!(null),
+        ] {
+            assert_eq!(
+                refused(&with("/timers/0/every_hours", hours)),
+                at("$.timers[0].every_hours", ReleaseRefusal::NotHours)
+            );
+        }
+        for hours in [1, 168] {
+            let text = with("/timers/0/every_hours", json!(hours));
+            Release::read(text.as_bytes()).unwrap();
+        }
     }
 
     // ------------------------------------------------------- leakage

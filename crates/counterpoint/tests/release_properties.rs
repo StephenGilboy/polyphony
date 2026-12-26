@@ -16,7 +16,7 @@ mod properties {
 
     /// Every object of the good file that the format closes: its pointer and
     /// its place in an answer.
-    const CLOSED: [(&str, &str); 8] = [
+    const CLOSED: [(&str, &str); 9] = [
         ("", "$"),
         ("/manifest", "$.manifest"),
         ("/manifest/tools/0", "$.manifest.tools[0]"),
@@ -31,6 +31,7 @@ mod properties {
         ),
         ("/scopes/0", "$.scopes[0]"),
         ("/scopes/1", "$.scopes[1]"),
+        ("/timers/0", "$.timers[0]"),
     ];
 
     /// The members of the object at `pointer`.
@@ -162,7 +163,8 @@ mod properties {
             place in prop::sample::select(vec![
                 "/format", "/kit", "/name", "/manifest", "/manifest/tools", "/manifest/tools/0",
                 "/manifest/tools/0/input_schema", "/manifest/tools/0/annotations", "/scopes",
-                "/scopes/0", "/scopes/0/scope", "/files",
+                "/scopes/0", "/scopes/0/scope", "/storage", "/timers", "/timers/0/every_hours",
+                "/addresses", "/addresses/0", "/links/0", "/files",
             ]),
             v in value(),
         ) {

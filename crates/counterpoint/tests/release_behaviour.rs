@@ -8,7 +8,7 @@ mod common;
 mod acceptance {
     use counterpoint::{
         CounterpointError, Effect, JsonErrorCategory, MAX_RELEASE_BYTES, Release,
-        ReleaseFieldProblem, ReleaseRefusal, Sha256Digest, ToolManifest,
+        ReleaseFieldProblem, ReleaseRefusal, ReleaseStorage, Sha256Digest, ToolManifest,
     };
     use serde_json::{Value, json};
 
@@ -165,6 +165,7 @@ mod acceptance {
                 "$.scopes[1]",
                 &["scope", "effect", "title", "says"],
             ),
+            ("/timers/1", "$.timers[1]", &["name", "every_hours"]),
         ] {
             for key in keys {
                 assert_eq!(
@@ -177,6 +178,16 @@ mod acceptance {
 
     #[test]
     fn given_a_part_no_rule_judges_yet_when_read_then_only_an_empty_list_passes() {
+        for key in ["packages", "files"] {
+            assert_eq!(
+                refused(&with(&format!("/{key}"), json!(["anything"]))),
+                at(&format!("$.{key}"), ReleaseRefusal::NotJudgedYet)
+            );
+        }
+    }
+
+    #[test]
+    fn given_a_part_that_is_not_a_list_when_read_then_it_is_refused() {
         for key in [
             "storage",
             "timers",
@@ -185,18 +196,50 @@ mod acceptance {
             "packages",
             "files",
         ] {
-            let place = format!("$.{key}");
-            assert_eq!(
-                refused(&with(&format!("/{key}"), json!(["anything"]))),
-                at(&place, ReleaseRefusal::NotJudgedYet)
-            );
             for value in [json!({}), json!(null), json!("none")] {
                 assert_eq!(
                     refused(&with(&format!("/{key}"), value)),
-                    at(&place, ReleaseRefusal::NotAList)
+                    at(&format!("$.{key}"), ReleaseRefusal::NotAList)
                 );
             }
         }
+    }
+
+    #[test]
+    fn given_a_motif_that_asks_for_nothing_when_read_then_empty_lists_say_so_and_pass() {
+        let mut file = garden();
+        for key in ["storage", "timers", "addresses", "links"] {
+            file[key] = json!([]);
+        }
+        let release = Release::read(file.to_string().as_bytes()).unwrap();
+        assert!(release.storage().is_empty() && release.timers().is_empty());
+        assert!(release.addresses().is_empty() && release.links().is_empty());
+    }
+
+    #[test]
+    fn given_what_a_motif_reaches_when_read_then_the_release_holds_it_as_written() {
+        let release = Release::read(garden().to_string().as_bytes()).unwrap();
+        assert_eq!(release.storage(), [ReleaseStorage::Database]);
+        let timers: Vec<_> = release
+            .timers()
+            .iter()
+            .map(|t| (t.name(), t.every_hours()))
+            .collect();
+        assert_eq!(timers, [("remind", 24), ("tidy", 6)]);
+        let addresses: Vec<_> = release
+            .addresses()
+            .iter()
+            .map(|a| (a.as_str(), a.host()))
+            .collect();
+        assert_eq!(
+            addresses,
+            [
+                ("api.weather.example/v1/", "api.weather.example"),
+                ("seeds.example.com/", "seeds.example.com"),
+            ]
+        );
+        let links: Vec<_> = release.links().iter().map(|l| l.as_str()).collect();
+        assert_eq!(links, ["example.com"]);
     }
 
     #[test]
@@ -241,6 +284,15 @@ mod acceptance {
                 "$.manifest.tools[0].annotations.readOnlyHint",
                 ReleaseRefusal::NotTrueOrFalse,
             ),
+            ("/storage/0", "$.storage[0]", ReleaseRefusal::NotAStorage),
+            ("/timers/0", "$.timers[0]", ReleaseRefusal::NotAnObject),
+            (
+                "/timers/0/name",
+                "$.timers[0].name",
+                ReleaseRefusal::NotText,
+            ),
+            ("/addresses/0", "$.addresses[0]", ReleaseRefusal::NotText),
+            ("/links/0", "$.links[0]", ReleaseRefusal::NotText),
             ("/scopes", "$.scopes", ReleaseRefusal::NotAList),
             ("/scopes/0", "$.scopes[0]", ReleaseRefusal::NotAnObject),
             (
@@ -269,9 +321,12 @@ mod acceptance {
             "scope": "garden:zeal", "effect": "read", "title": "Zeal", "says": "Zeal."
         }));
         let mut answers = vec![refused(&file.to_string())];
-        let steps: [(&str, Value); 8] = [
+        let steps: [(&str, Value); 11] = [
             ("/files", json!({})),
-            ("/storage", json!({})),
+            ("/links/0", json!("")),
+            ("/addresses/0", json!("")),
+            ("/timers/0/name", json!("")),
+            ("/storage/0", json!("")),
             ("/scopes/0/says", json!("")),
             ("/manifest/tools/1/description", json!("")),
             ("/manifest/contract", json!("one")),
@@ -298,7 +353,10 @@ mod acceptance {
             [
                 at("$.scopes[2]", ReleaseRefusal::ScopeUnused),
                 at("$.files", ReleaseRefusal::NotAList),
-                at("$.storage", ReleaseRefusal::NotAList),
+                at("$.links[0]", ReleaseRefusal::Empty),
+                at("$.addresses[0]", ReleaseRefusal::Empty),
+                at("$.timers[0].name", ReleaseRefusal::NotATimerName),
+                at("$.storage[0]", ReleaseRefusal::NotAStorage),
                 at("$.scopes[0].says", ReleaseRefusal::Empty),
                 manifest("$.manifest.tools[1]", "invalid description: it is empty"),
                 manifest("$.manifest.contract", "invalid ContractVersion: \"one\""),
@@ -313,6 +371,20 @@ mod acceptance {
                 },
                 CounterpointError::ReleaseFormatTooNew { format: 9 },
             ]
+        );
+    }
+
+    #[test]
+    fn given_a_null_mark_and_a_bad_scope_when_read_then_the_manifest_answers_first() {
+        let mut file = garden();
+        file["manifest"]["tools"][0]["annotations"]["readOnlyHint"] = json!(null);
+        file["scopes"][0]["title"] = json!("");
+        assert_eq!(
+            refused(&file.to_string()),
+            at(
+                "$.manifest.tools[0].annotations.readOnlyHint",
+                ReleaseRefusal::NoReadOnlyMark
+            )
         );
     }
 
