@@ -32,7 +32,7 @@ paths:
   - development/runbooks/owner-sign-in.md
   - GLOSSARY.md
 depends_on: [FER-0013, FER-0019, CAD-0014, REP-0015, OVT-0010]
-decisions: [D-44, D-81, D-86, D-87, D-88, D-120, D-121, D-381, D-384, D-386, D-426, D-429, D-432, D-434, D-436, D-450]
+decisions: [D-44, D-81, D-86, D-87, D-88, D-120, D-121, D-381, D-384, D-386, D-426, D-429, D-432, D-434, D-436, D-450, D-465]
 blocked_by_oq: []
 acceptance:
   - "Given open Proposals and a signed-in Owner, when the page opens, then it says how many wait and which need care, and Start reading opens the first"
@@ -62,9 +62,13 @@ acceptance:
   - "Given the keyboard, when Enter is pressed in a reading form, then nothing is chosen for publishing"
   - "Given a list that was cut off, then the page says what was done, and Finish does the rest without a new code"
   - "Given the page is live on production, when repertoire.approve is called, then it answers how many wait and the page's link, and publishes nothing"
-  - "Given the page works on production, and REP-0006's reader harness has a current live report, then repertoire.propose opens there, and the Owner's own signed-in check after that release sees it in the Tool list, while the production live check, which holds no credential, still doesn't (moved from REP-0013)"
+  - "Given a Proposal the Owner's agents handed in, when the page works on production and REP-0006's reader harness has a live report that is current on the day the PR merges, then that PR lifts the core's refusal and the table's, and the Owner can approve it here (D-432, D-465)"
+  - "Given a published Lesson that an agent handed in, then where it came from is stored when it is approved, and still there after it is narrowed, withdrawn or restored from a backup"
+  - "Given a Proposal that would Supersede a published Lesson, when it is open, and again on the last list, then the page names the older Lesson by its title and says that it will be marked as replaced"
   - "Your Lessons and Connections share one line of links at the top, only in the Owner's view; Your Motifs joins it with the plug-in page"
 security:
+  - "Given an agent's Proposal before the PR that allows approving, when a Yes is posted for it, then no choice is kept, and the page offered none; it can still be read and turned down"
+  - "Given a published Lesson is withdrawn because it shouldn't have been shared, then the text of the Proposal it came from is emptied in the same batch, and approval requests that name it are deleted; this lands before an agent's Proposal can be approved (FU-1051)"
   - "Given anyone without an Owner session, when they open any of these paths, then the page is the same fixed sign-in page, whether or not Repertoire is live or anything waits"
   - "Given Proposal text holding HTML, a script, a link, control characters or a fake button, when it is shown, then it is plain text on the proposer's sheet and nothing in it can be pressed or loaded"
   - "Given a cross-site or cross-origin POST, then it is refused and no choice is kept"
@@ -88,6 +92,7 @@ The Owner opens one page, reads each proposed Lesson in full, decides, and confi
 - No JavaScript: each button is a form, so choices are kept on the server and survive a closed tab.
 - Links in Evidence show as host and path, in plain text.
 - A link opened from Claude Code should carry the Strict cookie, and one opened from another website won't. The signed-out page therefore also links to itself ("Already signed in? Continue"), which does carry it. A person checks this on staging in Safari and Chrome.
+- **REP-0004's plan changed this story** (2026-12-26, #693, D-465), after its approval. REP-0004's last PR opens `repertoire.propose`, not this story. This page is the first place where an agent's Proposal can be approved. The five lines about that are new, no review has seen them, and the plan needs a round of review before anyone builds from it.
 - The paths sit under `/your/`, a new prefix row.
 - Accessibility automation is paused (D-354, FU-724). The page is plain HTML with labels, headings and focus order from the start.
 
