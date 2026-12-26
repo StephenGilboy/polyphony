@@ -1,7 +1,6 @@
-// FUG-0003, in Node: the Worker against the repo's own rules. The copied
-// call rules unchanged, the first migration pinned, the
-// environments checker's conventions, and the deploy guard refusing a
-// config with Fugue's database placeholders left in.
+// FUG-0003, in Node: the Worker against the repo's own rules. The first
+// migration pinned, the environments checker's conventions, and the deploy
+// guard refusing a config with Fugue's database placeholders left in.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -20,13 +19,6 @@ type Rules = {
 };
 const rules = (await import(join(lib, "rules.mjs"))) as Rules;
 const jsonc = (await import(join(lib, "jsonc.mjs"))) as { readJsonc(text: string): { ok: true; value: unknown } | { ok: false } };
-
-describe("the copied call rules", () => {
-  it("are still the ones @polyphony/motif took over, until this Motif moves onto it (KIT-0002 PR 4)", () => {
-    const copy = readFileSync(join(worker, "src", "domain", "call.ts"));
-    expect(createHash("sha256").update(copy).digest("hex")).toBe("56a7c8a88fe2a8c7dc0b427fc7d716d999b012aaa26ecd78145c05fc418fa032");
-  });
-});
 
 describe("the first migration", () => {
   it("is pinned: a later story adds a migration, never edits this one", () => {

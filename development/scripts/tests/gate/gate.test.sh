@@ -1751,7 +1751,7 @@ given_a_hand_edit_in_the_generated_types_when_the_gate_runs_then_edge_gen_fails(
 
 security_given_domain_code_whose_imports_resolve_outside_its_domain_when_the_gate_runs_then_the_resolving_check_fails() {
     local case ws echo dom out
-    for case in index-entry reexport-entry node-through-helper type-only-entry tsconfig-paths link-dependency link-fugue tonic-deep-path motif-shell; do
+    for case in index-entry reexport-entry node-through-helper type-only-entry tsconfig-paths link-dependency link-fugue tonic-deep-path motif-shell pipeline-copy; do
         ws="$SCRATCH/resolve-$case"
         repo_copy "$ws"
         echo="$ws/edge/workers/motif-echo"
@@ -1797,6 +1797,10 @@ security_given_domain_code_whose_imports_resolve_outside_its_domain_when_the_gat
                 given "Echo's domain importing @polyphony/motif itself, the shared shell, beside its domain entry (KIT-0002)"
                 printf 'import { handleCall } from "@polyphony/motif";\nexport const h = handleCall;\n' >"$dom/bad.ts"
                 printf 'import { h } from "./bad.ts";\nexport const shell = h;\n' >>"$dom/args.ts"
+                ;;
+            pipeline-copy)
+                given "Echo's shell checking claims itself, beside the shared pipeline (KIT-0002)"
+                printf 'import * as counterpoint from "@polyphony/counterpoint";\nexport const check = counterpoint.verifyClaims;\n' >"$echo/src/shell/check.ts"
                 ;;
         esac
         commit_all "$ws" "resolve $case"

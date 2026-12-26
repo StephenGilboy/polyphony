@@ -1,5 +1,5 @@
 // The part of the Workers pool's `cloudflare:test` module these tests use
-// (declared here, as src/shell/cloudflare-workers.d.ts does for
+// (declared here, as @polyphony/motif's cloudflare-workers.d.ts does for
 // `cloudflare:workers`).
 declare module "cloudflare:test" {
   export interface D1Migration {
