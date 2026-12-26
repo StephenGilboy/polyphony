@@ -1,7 +1,6 @@
-// The call rules every Motif shares (MOT-0001, generic: the Motif template
-// carries this file unchanged). Pure. The access decision itself is
-// Counterpoint's (D-24); this file maps its answer to a Tool result without
-// deciding anything about access.
+// The call rules every Motif shares (MOT-0001, KIT-0002). Pure. The access
+// decision itself is Counterpoint's (D-24); this file maps its answer to a
+// Tool result without deciding anything about access.
 import { type CounterpointError, type LoggableKid, type ToolManifest, type ToolResult, loggableKid } from "@polyphony/counterpoint";
 
 /** The largest arguments a Tool takes: 64 KiB of UTF-8 (structural, like Counterpoint's manifest bound). */
