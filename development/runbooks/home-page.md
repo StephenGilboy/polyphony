@@ -23,7 +23,9 @@ What a visitor sees from the first deploy with it on, on staging and on producti
 
 ## Write the first Pages
 
-There are two: the plain page that the third door leads to, at `/pages/about`, and the home page. **The plain page goes first**, so that no door ever leads nowhere. Do both on staging first. Your agent needs your Owner sign-in (`owner-sign-in.md`).
+There are two: the plain page that the third door leads to, at `/pages/about`, and the home page. **The plain page goes first**, so that no door ever leads nowhere. Do both on staging first.
+
+**The sign-in.** Your agent needs your Owner sign-in with the Scopes `fugue:write` and `fugue:read_private`. Add both to the pinned list first (`owner-sign-in.md`), and answer "No, only me" on the consent page. Without them the Tools below don't show at all.
 
 **Production waits for two things.** The production release that carries OVT-0017's PRs 1 to 3 must be out: before it, `/` would show the headline and the doors as plain sections. And you have read both Pages on staging and said yes, because a visitor sees them at once.
 
@@ -32,8 +34,10 @@ For each Page:
 1. Ask `fugue.pages` for the Page index's `generation` (0 if no Page was ever published) and for the Page's last `revision`.
 2. Store the draft with `fugue.draft_page`, with the next `revision`. A refused draft lists each finding and stores nothing. The likely one is `vague_link_text`: a link must say where it goes, so "Read more" or "here" is refused.
 3. Read it back with `fugue.show_page_draft`, and for the home page with `"slot": "home"`. It says which version it is and which Slot would move.
-4. Publish with `fugue.publish_page`: the slug, that version and `replaces` (the generation from step 1). The home page also gets `"slot": "home"`.
+4. Publish with `fugue.publish_page`: the slug, that version and `replaces` (the generation from step 1). The home page also gets `"slot": "home"`. The answer `replaces_stale` means that something was published since step 1, and nothing of yours was. Ask `fugue.pages` again, do step 3 again, and publish with the new generation.
 5. Look at the result. The plain page: open it, and follow its link to `/`. The home page: open `/` on a wide screen and on a phone, and `/index.md`; press each door's button. `/` now answers with the header `polyphony-home-source: page`.
+
+**If the home page looks wrong on production,** unpublish it first ("Take words back") and look for the reason after that. Leave the plain page up: it does no harm by itself, and a visitor may have it open.
 
 **Each environment's drafts use its own address.** Write staging's with `https://<staging's host>`, and production's with production's. With the other one's address a link names no place of this site, so it has no button and there is no door.
 
@@ -78,7 +82,7 @@ On staging, add `{ "kind": "panel", "panel": "tonic.profile", "args": {} }` as t
 
 After each deploy, `overture.home-doors` on staging and `production.home-doors` on production ask for every link on `/` that stays on the site. Each must answer 200, and `/#connect` must find its place on the page. A page that answers 503 is asked again for up to a minute; a 404 fails at once. The result says how many doors were seen, or that the site is paused. The log is public, so a failure names only the start of an address, as `/pages/...`.
 
-On staging the check fails while no home Page shows. On production it passes until the first home Page is there, and says that no door was checked.
+On staging the check fails while no home Page shows. On production it passes until the first home Page is there, and says that no door was checked. Until then it waits the whole minute for that Page, so each production deploy takes that much longer.
 
 ## How a Page's text looks
 
