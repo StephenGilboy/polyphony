@@ -66,6 +66,7 @@ security:
   - "Given GitHub answers with a redirect, when it leaves the allowed hosts, or a second one follows, then it is refused, and the token is never sent past api.github.com"
   - "Given an answer over the size or time limit, or one that isn't valid text, when it is read, then reading stops and the lookup is refused"
   - "Given author text holding markup or characters outside D-416's list, when any page shows it, then it is shown as text, in its own box and in Polyphony's quotes, which it can't close"
+  - "Given a web address or a linked site on any page about an added Motif, then it is shown in full, set apart from the sentence, in a typeface where 1, l and I differ and so do 0 and O, so that paypa1.com doesn't read as paypal.com"
   - "Given a session that looks up or posts approvals over and over, then the requests that reach GitHub are bounded"
   - "Given a token that isn't a fine-grained one, when anything is deployed, then it isn't used, and the run says so"
   - "Given a look-up that was never approved, when a day has passed, then it is deleted, and no version of an added Motif ever is"
@@ -98,6 +99,7 @@ GET  /oauth/motifs/m/<motif id>    one Motif
 ## Notes
 - The pages were picked from a design board (D-414); build those, with two differences. The name is in quotes with the repository beside it also in the heading and the button, where the board has none. The board's "Nothing else in your Cloudflare account" and "nowhere else" wait until hosting can keep them (FU-916). The sample Motif everywhere, tests included, is Garden log: id `garden`, repository `fernhill/garden-log`, address `api.weather.example`.
 - **Add OVT-0015 to the shared line of Owner links** when both exist: Lessons, Motifs, Connections.
+- **The typeface line came after the plan's approval** (2026-12-26, from the review of KIT-0001's PR 2, #685). No rule can refuse an address like `paypa1.com`, so the page must let the Owner see it. The site's style sheet already uses a system monospace stack. PR 5b's browser test holds it: an address on the page has a monospace typeface, and a person looks at `paypa1.com` beside `paypal.com` once in Chromium, Firefox and Safari. FER-0021 to FER-0023 show addresses the same way. Whoever takes this off the shelf has the line read with the plan.
 - The Release file is D-406's (PR #506); add it to `decisions` once it is on `main`.
 - Nothing here installs or runs a Motif. FU-916 lists what hosting owes before production serves these pages.
 

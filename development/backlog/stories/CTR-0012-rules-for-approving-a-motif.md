@@ -34,6 +34,7 @@ acceptance:
   - "every version has a state of its own, so one can wait while a newer one asks the Owner"
   - "a version allowed or installed by code while its Motif is paused is approved, and the Motif stays paused"
   - "a Motif set to Never installs nothing by itself"
+  - "each address and linked site in a row is a piece of its own, never part of a sentence's text, so the page can set it in its own typeface (FER-0020)"
   - "a Motif with no Scopes, addresses, timers or storage is described in full sentences that say it has none"
   - "an Installed Scope is grantable to the Owner while its Motif is approved and running"
 security:
@@ -80,6 +81,7 @@ installed_scopes(approvals)         -> Installed Scopes with their effect and wo
 ## Notes
 - **Add KIT-0001 to `depends_on` once its story is on `main`** (PR #506): everything here takes its checked `Release`.
 - **Add D-406 to `decisions` then too**: the Release file, its fingerprint, and the version, name and Scopes in it.
+- **The line about addresses as pieces of their own came after the plan's approval** (2026-12-26, #685's review). In the plan's step 5 each piece of text is `Ours` or `Authors`; an address needs a third kind. Whoever takes this off the shelf has it read with the plan.
 - KIT-0001 checks that a Scope's effect agrees with its Tools' read-only marks. Whether the code keeps to it is the author's word until hosting enforces it (FU-916), and `describe` says so.
 - CTR-0011 edits the same Counterpoint files. Its PR 3 on `main` is enough if PR 4 leaves them alone.
 
