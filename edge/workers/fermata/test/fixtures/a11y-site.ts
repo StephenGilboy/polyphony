@@ -57,8 +57,8 @@ const LONG_DOCUMENT = "https://a-rather-long-subdomain.client-example-host.examp
 const REGISTERED = "fixture-registered-client";
 const DEVICE = "127.0.0.1:33418";
 
-/** The agents' three, marked for an app that asked for `asked`. */
-const agentsFor = (asked: readonly string[]) => ["repertoire:propose", "repertoire:read", "repertoire:shelf"].map((scope) => ({ scope, asked: asked.includes(scope) }));
+/** The agents' Scopes, marked for an app that asked for `asked`. */
+const agentsFor = (asked: readonly string[]) => ["fugue:read", "repertoire:propose", "repertoire:read", "repertoire:shelf", "tonic:read"].map((scope) => ({ scope, asked: asked.includes(scope) }));
 const PUBLIC_ASKED = ["fugue:read", "repertoire:read", "tonic:read"];
 const PRIVATE_ASKED = ["fugue:write", "tonic:write"];
 /** The question for an app on a website that asked for Public Scopes only. */
@@ -92,7 +92,7 @@ const rows: readonly GrantRow[] = [
   { grantId: "g1", client: "Fixture Client", scopes: ["echo:read"], grantedAt: T - 86_400, expiresAt: T + 86_400, lastUsedAt: T - 60, state: "active", endedAt: null },
   { grantId: "g2", client: "A Fixture Client With A Long Descriptive Name", scopes: ["echo:read", "tonic:read", "fugue:read"], grantedAt: T - 7 * 86_400, expiresAt: T + 86_400, lastUsedAt: null, state: "active", endedAt: null },
   { grantId: "g3", client: "Revoked Client", scopes: ["echo:read"], grantedAt: T - 9 * 86_400, expiresAt: T - 86_400, lastUsedAt: null, state: "revoked", endedAt: T - 2 * 86_400 },
-  { grantId: "g5", client: "Agents Client", scopes: ["repertoire:propose", "repertoire:read", "repertoire:shelf"], forAgents: true, grantedAt: T - 86_400, expiresAt: T + 86_400, lastUsedAt: T - 60, state: "active", endedAt: null },
+  { grantId: "g5", client: "Agents Client", scopes: ["fugue:read", "repertoire:propose", "repertoire:read", "repertoire:shelf", "tonic:read"], forAgents: true, grantedAt: T - 86_400, expiresAt: T + 86_400, lastUsedAt: T - 60, state: "active", endedAt: null },
   { grantId: "g4", client: "Old Client", scopes: ["echo:read"], grantedAt: T - 30 * 86_400, expiresAt: null, lastUsedAt: null, state: "ended", endedAt: null },
 ];
 

@@ -211,10 +211,10 @@ describe("the access policy", () => {
     expect(value(isOwner(OWNER, OWNER))).toBe(true);
   });
 
-  it("gives the agents' set, knows it exactly and in any order, and says what can publish (FER-0017)", () => {
-    expect(value(ownerAgentScopes())).toEqual(["repertoire:propose", "repertoire:read", "repertoire:shelf"]);
-    expect(value(isOwnerAgents("repertoire:shelf repertoire:read repertoire:propose"))).toBe(true);
-    for (const other of ["", "repertoire:read", "repertoire:read repertoire:shelf", "repertoire:read repertoire:shelf repertoire:propose repertoire:curate"]) {
+  it("gives the agents' set, knows it exactly and in any order, and says what can publish (FER-0017, FER-0025)", () => {
+    expect(value(ownerAgentScopes())).toEqual(["fugue:read", "repertoire:propose", "repertoire:read", "repertoire:shelf", "tonic:read"]);
+    expect(value(isOwnerAgents("tonic:read repertoire:shelf fugue:read repertoire:read repertoire:propose"))).toBe(true);
+    for (const other of ["", "repertoire:read", "repertoire:propose repertoire:read repertoire:shelf", "fugue:read repertoire:propose repertoire:read repertoire:shelf tonic:read repertoire:curate"]) {
       expect(value(isOwnerAgents(other)), other).toBe(false);
     }
     expect(value(canPublish(value(ownerAgentScopes()).join(" ")))).toBe(false);

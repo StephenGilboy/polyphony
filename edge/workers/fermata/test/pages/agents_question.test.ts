@@ -6,7 +6,7 @@ import type { AgentsOffer } from "../../src/domain/oauth/agents_offer.ts";
 import { clientIdentity } from "../../src/domain/oauth/client_identity.ts";
 import { type ConsentPage, renderConsent } from "../../src/domain/pages/pages.ts";
 
-const AGENTS = ["repertoire:propose", "repertoire:read", "repertoire:shelf"];
+const AGENTS = ["fugue:read", "repertoire:propose", "repertoire:read", "repertoire:shelf", "tonic:read"];
 const offer = (asked: readonly string[], over: Partial<AgentsOffer> = {}): AgentsOffer => ({ agents: AGENTS.map((scope) => ({ scope, asked: asked.includes(scope) })), publishes: false, beyond: true, ...over });
 
 const shell = {
@@ -35,8 +35,8 @@ describe("given the question, when the consent page renders", () => {
 
   it("then yes says what the app gets and marks what it didn't ask for, and that a code follows", () => {
     const yes = part(asking("repertoire:read"), "yes");
-    expect(yes).toContain("The app gets these three, whatever it asked for. It can read Lessons, keep notes and propose Lessons. It can't publish.");
-    expect(yes).toContain("<li><code>repertoire:propose</code> (not asked for)</li>\n<li><code>repertoire:read</code></li>\n<li><code>repertoire:shelf</code> (not asked for)</li>");
+    expect(yes).toContain("The app gets these, whatever it asked for. It can read your profile, blog and Lessons, keep notes and propose Lessons. It can't publish.");
+    expect(yes).toContain("<li><code>fugue:read</code> (not asked for)</li>\n<li><code>repertoire:propose</code> (not asked for)</li>\n<li><code>repertoire:read</code></li>\n<li><code>repertoire:shelf</code> (not asked for)</li>\n<li><code>tonic:read</code> (not asked for)</li>");
     expect(yes).toContain("After you approve, you'll be asked for a code from your authenticator app.");
   });
 
