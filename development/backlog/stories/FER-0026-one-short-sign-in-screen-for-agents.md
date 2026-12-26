@@ -21,7 +21,7 @@ paths:
   - development/threat-proofs.toml
   - GLOSSARY.md
 depends_on: [FUG-0018, FUG-0019, FER-0025, FER-0014, FER-0017]
-decisions: [D-10, D-34, D-123, D-345, D-379, D-449, D-462, D-464]
+decisions: [D-10, D-34, D-123, D-345, D-379, D-449, D-461, D-462, D-464]
 blocked_by_oq: []
 acceptance:
   - "Given the Owner connects an app that asks for Public Scopes only, as claude.ai does, then one screen shows the app's name and return address, two sentences on what it can do, a field for the code, Connect and Cancel, and no question and no list of Scopes"

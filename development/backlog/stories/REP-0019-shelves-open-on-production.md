@@ -4,14 +4,14 @@ context: Library
 epic: REP
 title: The Shelf Tools open on production
 type: edge
-wave: null   # after REP-0004 and REP-0006
+wave: null   # after REP-0022 and REP-0006
 branch: story/REP-0019-shelves-on-production
 model_tier: top
 paths:
   - edge/workers/motif-repertoire/**
   - development/live/production/**
   - development/threat-model.md
-depends_on: [REP-0004, REP-0006]
+depends_on: [REP-0022, REP-0006]
 decisions: [D-13, D-345, D-346, D-348, D-432, D-434]
 blocked_by_oq: []
 acceptance:
@@ -29,10 +29,10 @@ tasks:
 The Owner's agents can keep working notes on production, once it has been measured what a real reader does with a hostile one.
 
 ## Notes
-- **Not planned yet.** It came from PR 536's review: REP-0013 was to open both `repertoire.propose` and the Shelf Tools, and is withdrawn (D-434). OVT-0015 opens `propose`; nothing opened the Shelves.
+- **Not planned yet.** It came from PR 536's review: REP-0013 was to open both `repertoire.propose` and the Shelf Tools, and is withdrawn (D-434). REP-0004's last PR opens `propose` (D-465); nothing opened the Shelves.
 - It doesn't wait for the approval page: nobody approves a Sketch. That is why the report matters here, since one project's agents read what another's wrote (B23).
-- REP-0004 first closed only `propose` on production. REP-0006's plan closes the Shelf Tools there too, each with its own setting, and says what the report must hold (D-432).
+- REP-0006's plan closes the Shelf Tools on production too, with a setting of their own, and says what the report must hold (D-432).
 - REP-0009 doesn't wait for this: it consults Lessons and proposes them, and needs no Shelf.
 
 ## Out of scope
-Opening `repertoire.propose` (OVT-0015). The Shelf Tools themselves (REP-0004). The harness (REP-0006).
+Opening `repertoire.propose` (REP-0004). The Shelf Tools themselves (REP-0022). The harness (REP-0006).

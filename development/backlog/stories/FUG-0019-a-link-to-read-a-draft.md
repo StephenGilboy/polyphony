@@ -39,7 +39,7 @@ decisions: [D-02, D-04, D-10, D-104, D-375, D-381, D-394, D-425, D-462, D-463]
 blocked_by_oq: []
 acceptance:
   - "Given a draft is stored or restored, then the answer holds a link to it, and fugue.draft_link gives a new one for a draft that exists"
-  - "Given the question before a publish, then it holds a new link to exactly the version asked about"
+  - "Given the question before a publish, then the agent has been told to give the Owner the link first, and the question says how a real draft link starts and names the slug that the draft page shows"
   - "Given the link, when it is opened on a computer or a phone, then the page says first that this is a draft and not published, then shows the whole draft and how to publish it: go back to the chat"
   - "Given a Post or Page draft, then every word, address, date, tag and code line that publishing it would make public can be read on the page, and each Panel of a Page is named"
   - "Given the draft changed, was published or was deleted, then the old link says that and to ask for a new link, and shows nothing of any draft"
@@ -51,7 +51,7 @@ security:
   - "Given the page, then it is never kept by a browser or an edge cache, tells search engines to stay away, sends no referrer, runs no script and can't be framed"
   - "Given Lockdown, or Fugue Disabled, then no draft shows"
   - "Given a link inside a draft whose label names another address, then the page shows the real address"
-  - "Given an agent gives the Owner a false link, then the link in the question is still Fugue's own, built from the deploy's configured origin and never from an argument"
+  - "Given an agent gives the Owner a false link, then the question still says how a real one starts, from the deploy's configured origin and never from an argument, and names the slug of the draft it would publish"
 tasks:
   - the link in Fugue - secret, hash, version, end - and fugue.draft_link
   - the Page Reach, fugue:preview and the read behind a link; Cadence's readDraft

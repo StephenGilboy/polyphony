@@ -27,7 +27,7 @@ depends_on: [FUG-0014, CTR-0010, CAD-0012, KIT-0002]
 decisions: [D-24, D-30, D-92, D-376, D-383, D-393, D-462]
 blocked_by_oq: []
 acceptance:
-  - "Given a stored draft and an app that can show a form, when fugue.publish_post or fugue.publish_page is called with its version, then nothing changes and the Owner is asked, in words Fugue wrote: what would happen, whether it is new or a change, its title and its size"
+  - "Given a stored draft and an app that can show a form, when fugue.publish_post or fugue.publish_page is called with its version, then nothing changes and the Owner is asked, in words Fugue wrote: what would happen, whether it is new or a change, its slug, its title and its size, and what each button does"
   - "Given the Owner says yes, then exactly the version that was asked about is published, and the answer is today's"
   - "Given the Owner says no, closes the form or doesn't answer, then nothing changes, the draft stays, and the answer says so in one sentence that an agent can pass on"
   - "Given fugue.unpublish_post, fugue.unpublish_page or fugue.withdraw_version, or a publish_page that only moves the home Slot, then the Owner is asked in the same way before anything changes"
@@ -41,7 +41,7 @@ security:
   - "Given arguments, a title or a slug that try to add an answer, an address or an instruction to the question, then the fixed words come first, no address from the draft shows as one, and the title is cut to a fixed length"
   - "Given the manifest, then every Tool that needs fugue:write is either in the list that asks or in the list that doesn't, and a new one in neither fails a test"
 tasks:
-  - a form with no fields in Counterpoint, if the trial picks it
+  - a form with no fields in Counterpoint
   - the question's words and what it is bound to, in fugue-core
   - the stored question, claimed once, and publish_post, unpublish_post and withdraw_version
   - publish_page and unpublish_page; runbooks, threat model and Glossary

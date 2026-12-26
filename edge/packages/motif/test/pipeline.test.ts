@@ -3,7 +3,7 @@
 import { OTHER_TEST_KEY, TEST_ISSUER, TEST_KEY, type TestClaims } from "@polyphony/testkit/claims";
 import { describe, expect, it, vi } from "vitest";
 import { type MotifDefinition, type MotifEnv, handleCall } from "../src/index.ts";
-import { garden, ran, ranIn } from "./fixtures/garden.ts";
+import { CLOSED, WEEDS, garden, ran, ranIn } from "./fixtures/garden.ts";
 import { REFUSED, type Result, claimsNow, keySet, nowSeconds, received, result, sign, text } from "./testing.ts";
 
 const KEYS = keySet({ kid: TEST_KEY.kid, x: TEST_KEY.jwk.x });
@@ -48,11 +48,12 @@ describe("acceptance: one order for every call", () => {
     ["the environment", { env: { POLYPHONY_ENVIRONMENT: "production", CADENCE_VERIFYING_KEYS: undefined }, claims: null, tool: "garden.nothing", args: BAD_ARGS }, REFUSED, { outcome: "refused", reason: "environment", subject: null }, []],
     ["the configuration", { env: { CADENCE_VERIFYING_KEYS: undefined }, claims: null, tool: "garden.nothing", args: BAD_ARGS }, REFUSED, { outcome: "refused", reason: "config:missing-keys", subject: null }, []],
     ["the claims", { claims: null, tool: "garden.nothing", args: BAD_ARGS }, REFUSED, { outcome: "refused", tool: "unknown", subject: null }, []],
-    ["the Tool", { claims: { scopes: ["garden:other"] }, tool: "garden.nothing", args: BAD_ARGS }, NOT_FOUND, { outcome: "not_found", reason: "UnknownTool", tool: "unknown" }, []],
+    ["the Tool", { claims: { scopes: ["garden:other"], grant: WEEDS }, tool: "garden.nothing", args: BAD_ARGS }, NOT_FOUND, { outcome: "not_found", reason: "UnknownTool", tool: "unknown" }, []],
     // Counterpoint names no Scope that isn't Public (D-196): Echo's log test has a Public one, refused as ScopeNotGranted.
-    ["the Scope", { tool: "garden.plant", args: BAD_ARGS }, NOT_FOUND, { outcome: "not_found", reason: "UnknownTool", tool: "garden.plant" }, []],
-    ["the arguments", { tool: "garden.beds", args: BAD_ARGS }, INVALID, { outcome: "invalid_arguments", reason: null, tool: "garden.beds" }, ["parseArgs"]],
-    ["nothing", { tool: "garden.beds", args: "{}" }, text("garden.beds"), { outcome: "ok", reason: null, tool: "garden.beds" }, ["parseArgs", "runTool"]],
+    ["the Scope", { claims: { grant: WEEDS }, tool: "garden.plant", args: BAD_ARGS }, NOT_FOUND, { outcome: "not_found", reason: "UnknownTool", tool: "garden.plant" }, []],
+    ["the Motif's own refusal", { claims: { grant: WEEDS }, tool: "garden.beds", args: BAD_ARGS }, CLOSED, { outcome: "refused", reason: "weeds", tool: "garden.beds", grant_id: WEEDS }, ["admit"]],
+    ["the arguments", { tool: "garden.beds", args: BAD_ARGS }, INVALID, { outcome: "invalid_arguments", reason: null, tool: "garden.beds" }, ["admit", "parseArgs"]],
+    ["nothing", { tool: "garden.beds", args: "{}" }, text("garden.beds"), { outcome: "ok", reason: null, tool: "garden.beds" }, ["admit", "parseArgs", "runTool"]],
   ])("given a call wrong at %s and everything after it, then that is the answer and nothing later ran", async (_step, c, answer, line, did) => {
     const signed = c.claims === null ? "" : await sign(claims(c.claims), received(c.tool, c.args));
     const got = await calling(garden, envWith(c.env), signed, c.tool, c.args);
@@ -99,6 +100,10 @@ describe("security: given a Motif whose code throws", () => {
   loop["self"] = loop;
   it.each<[string, Partial<MotifDefinition<{ readonly tool: string }>>]>([
     ["its manifest", { manifest: thrower }],
+    ["its configuration", { configure: thrower }],
+    ["its own refusal, at once", { admit: thrower }],
+    ["its own refusal, later", { admit: async () => thrower() }],
+    ["its own refusal, by answering nothing", { admit: () => undefined as never }],
     ["its argument check", { parseArgs: thrower }],
     ["its Tool, at once", { runTool: thrower }],
     ["its Tool, later", { runTool: async () => thrower() }],
@@ -108,7 +113,8 @@ describe("security: given a Motif whose code throws", () => {
     const signed = await sign(claims(), received("garden.beds", "{}"));
     const got = await calling({ ...garden, ...over }, envWith(), signed, "garden.beds", "{}");
     expect(got.answer).toEqual(REFUSED);
-    expect(got.line).toMatchObject({ outcome: "error", reason: "exception", error: "TypeError", motif: "garden" });
+    // A configuration that throws is a refusal with its own reason, tried again on the next call.
+    expect(got.line).toMatchObject("configure" in over ? { outcome: "refused", reason: "config:exception" } : { outcome: "error", reason: "exception", error: "TypeError", motif: "garden" });
     expect(got.raw).not.toContain(SECRET);
   });
 });
@@ -162,6 +168,16 @@ describe("the configuration", () => {
     const { env, reads } = counted((n) => (n === 1 ? undefined : KEYS));
     expect([await beds(env), await beds(env)]).toEqual(["config:missing-keys", "config:missing-keys"]);
     expect(reads()).toBe(1);
+  });
+
+  it.each<[string, string, string | undefined, RegExp]>([
+    ["a missing issuer", "CADENCE_ISSUER", undefined, /^config:missing-issuer$/],
+    ["keys that Counterpoint refuses", "CADENCE_VERIFYING_KEYS", keySet({ kid: "weak", x: "A".repeat(43) }), /^config:(?!Internal)[A-Z]\w+$/],
+  ])("keeps %s: it is read once, and each call is refused by its name", async (_what, name, value, reason) => {
+    let reads = 0;
+    const env = Object.defineProperty(envWith(), name, { get: () => (reads++ === 0 ? value : envWith()[name as keyof MotifEnv]) });
+    for (let i = 0; i < 3; i++) expect(String(await beds(env))).toMatch(reason);
+    expect(reads).toBe(1);
   });
 
   it("builds again on the next call after one that may pass, and logs the refused call", async () => {

@@ -598,6 +598,9 @@ importers:
       '@polyphony/logging':
         specifier: workspace:*
         version: link:../../packages/logging
+      '@polyphony/motif':
+        specifier: workspace:*
+        version: link:../../packages/motif
       '@polyphony/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit
@@ -709,9 +712,9 @@ importers:
       '@polyphony/counterpoint':
         specifier: workspace:*
         version: link:../../packages/counterpoint
-      '@polyphony/logging':
+      '@polyphony/motif':
         specifier: workspace:*
-        version: link:../../packages/logging
+        version: link:../../packages/motif
       '@polyphony/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit

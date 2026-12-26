@@ -2,7 +2,7 @@
 // list, so a Tool nobody lists is the Owner's (FU-788). Whether the caller is
 // the Owner is Counterpoint's answer; this file only maps it.
 import type { Result } from "@polyphony/counterpoint";
-import { type CallAnswer, NOT_FOUND, type ParsedArgs, argsObject, refusedFor } from "./call.ts";
+import { type CallAnswer, NOT_FOUND, type ParsedArgs, argsObject, refusedFor } from "@polyphony/motif/domain";
 import { type ReadArgs, parseReadArgs } from "./inbox.ts";
 import { TOOL_VOCABULARY, TOOL_VOCABULARY_SET } from "./names.ts";
 import { type ToolOutcome, okAnswer } from "./tools.ts";

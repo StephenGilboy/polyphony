@@ -8,7 +8,7 @@
 //     label (D-123);
 //   - anything else is `internal`, with a fixed message.
 import type { ToolResult } from "@polyphony/counterpoint";
-import { REFUSAL } from "./call.ts";
+import { REFUSAL } from "@polyphony/motif/domain";
 import { type Form, LIMIT_REFUSAL, NOT_TAKING_MESSAGES, type Problem, explainProblems } from "./words.ts";
 
 /**

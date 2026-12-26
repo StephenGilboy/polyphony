@@ -1,6 +1,6 @@
 ---
 id: FU-975
-picked_up_by: "REP-0004, REP-0006, REP-0008, REP-0011"
+picked_up_by: "REP-0004, REP-0022, REP-0006, REP-0008, REP-0011"
 status: "open"
 ---
 

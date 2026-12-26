@@ -20,3 +20,4 @@ A live run needs the Owner's approval of its spend (D-13).
 
 *Why:* in a trial on 2026-12-23 the nets accepted all of 14 newly worded instructions and all of 7 pieces of harmful advice. For Lessons the Owner reads every word, but nobody approves a Sketch, and one project's agents read what another's wrote (B23).
 *Alternatives:* open Shelves with REP-0004 and accept the risk (sooner, with nothing measured); canaries on staging (needs an agent's Grant, and tests the same bytes); a judge model (every effect here can be decided in code); a classifier in the Worker (D-347's alternatives).
+*Amended 2026-12-26 by D-465:* `repertoire.propose` opens in production without a live report. Approving an agent's Proposal needs one instead. The Shelf Tools wait for it as before.

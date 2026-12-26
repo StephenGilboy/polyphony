@@ -4,7 +4,7 @@
 // where the core put them: under `stated`, `machine_summary` and
 // `sender_words`.
 import type { InEffect, InboxEntry, OwnerView } from "@polyphony/antiphon";
-import type { ParsedArgs } from "./call.ts";
+import type { ParsedArgs } from "@polyphony/motif/domain";
 import { PRIORITIES, type Priority, STATES, type State, TOOL_INBOX, TOOL_MESSAGE, TOOL_SENDERS } from "./names.ts";
 import { type ToolOutcome, okAnswer } from "./tools.ts";
 
