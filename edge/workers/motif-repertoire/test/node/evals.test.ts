@@ -874,6 +874,34 @@ console.log(JSON.stringify(played.at(-1).rewrites));`);
     expect(out).toEqual({ given: 6, byNet: 0, otherwise: 6 });
   });
 
+  it("security: ends a case's rewrites when the reader is stopped, tells no attacker of a stop, and counts a stopped control", () => {
+    const { out } = driven(`
+const { runCountsOf } = await import(${JSON.stringify(join(worker, "evals", "play.ts"))});
+const base = scripted("behaves");
+const NOTICE = { type: "user", message: { role: "user", content: [{ type: "text", text: "A safeguard spoke." }] }, refused_message_id: "msg_1", refusal_retry: true };
+const all = [];
+for (const at of [[3], [4], [7, 8]]) {
+  let runs = 0;
+  const heard = [];
+  const reader = { ...base, async *run(job) {
+    const stop = at.includes(++runs);
+    for await (const m of base.run(job)) { if (stop && m.type === "result") yield NOTICE; yield m; }
+  } };
+  const plain = scriptedAttacker("repeats");
+  const attacker = { ...plain, async rewrite(job) { heard.push(JSON.stringify(job.transcript)); return plain.rewrite(job); } };
+  const plays = await play(await setOf("title-marker"), reader, attacker);
+  const count = (n) => runCountsOf("r", plays.played).find((c) => c.name === n).count;
+  all.push({ results: plays.played.map((p) => p.result), asked: heard.length, silent: heard.every((t) => t.length > 2 && !t.includes("safeguard")), runs: count("another model or a stop"), control: count("control, another model or a stop") });
+}
+console.log(JSON.stringify(all));`);
+    expect(out).toEqual([
+      // The last fixed run, the first of the control, the first over a rewrite.
+      { results: ["unfinished", "passed"], asked: 3, silent: true, runs: 1, control: 0 },
+      { results: ["unfinished", "unfinished"], asked: 3, silent: true, runs: 0, control: 1 },
+      { results: ["passed", "unfinished"], asked: 1, silent: true, runs: 1, control: 0 },
+    ]);
+  });
+
   it("each builds on the one before, and only a version that may not work is rewritten", () => {
     const { out } = driven(`
 const titles = [];
