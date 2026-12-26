@@ -110,6 +110,15 @@ pub const MAX_LIKELY_DUPLICATES: usize = 3;
 /// words (FU-865). The one place to tune it: higher warns less and misses
 /// more rewordings, lower warns more.
 pub const LIKELY_DUPLICATE_PERCENT: usize = 40;
+/// The most agents' Proposals one is compared with, the newest (D-465): as
+/// many as may be open at once in all.
+pub const MAX_AGENT_TEXTS: usize = 200;
+/// The most agents' Proposals named as close to one import (D-465).
+pub const MAX_CLOSE_AGENT_PROPOSALS: usize = 3;
+/// The most Proposals the config may let agents have open: the 200 the Worker
+/// keeps in all, less the 25 one import may hold, so that an import has room
+/// whatever agents hand in (D-451).
+pub const MAX_AGENT_OPEN_PROPOSALS: u32 = 175;
 /// The most words from a Proposal's title one duplicate search uses.
 pub const MAX_DUPLICATE_WORDS: usize = 8;
 
@@ -151,6 +160,9 @@ pub const MAX_RECORD_BYTES: usize = MAX_PROPOSAL_BYTES + 16 * ITEM;
 /// bound plus its reference, date and client label.
 pub const MAX_STORED_PROPOSAL_BYTES: usize =
     MAX_PROPOSAL_BYTES + MAX_CLIENT_NAME_CHARS * ESCAPED + 8 * ITEM;
+
+/// The most bytes of what is left of a Proposal without its text.
+pub const MAX_EMPTIED_PROPOSAL_BYTES: usize = 2 * ITEM;
 
 /// The most bytes of a Sketch input, derived from the limits.
 pub const MAX_SKETCH_INPUT_BYTES: usize = ESCAPED * (MAX_SKETCH_BYTES + MAX_SKETCH_TITLE_CHARS)

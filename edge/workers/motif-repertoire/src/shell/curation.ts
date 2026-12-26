@@ -50,7 +50,7 @@ import { type ToolContext, dayOf } from "./reading.ts";
 import type { Audiences, NewProposal } from "./storage.ts";
 
 import { approveTool, widenTool } from "./approval.ts";
-import { contextFor, linkedRecords } from "./curation-context.ts";
+import { IMPORTED, contextFor, linkedRecords } from "./curation-context.ts";
 
 /**
  * The others of `all` than the one at `i`, each reference once and never its
@@ -96,7 +96,7 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
     // that could never be shown in an approval form is refused now, not left
     // for the Owner to find only when approving. It is given what the real
     // form will be, so the two can't answer differently.
-    const form = approvalForm(ctx.config, [stored], linked.records, used, inPublic, ctx.environment);
+    const form = approvalForm(ctx.config, [stored], linked.records, used, inPublic, IMPORTED, ctx.environment);
     if (!form.ok) {
       const one = refusedByForm(i, form.error);
       if (one === undefined) return failure(form.error);

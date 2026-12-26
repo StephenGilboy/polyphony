@@ -155,6 +155,15 @@ pub enum Rule {
     /// An Audience curation doesn't offer yet: only `public` and `owner`
     /// until REP-0011 adds Groups.
     AudienceNotOffered,
+    /// An Audience other than `owner` on a Proposal an agent hands in: an
+    /// agent leaves it out (D-465).
+    AudienceNotYours,
+    /// A Proposal an agent handed in, which can't be approved until a page
+    /// shows the Owner all of it (D-465).
+    HandedInByAgent,
+    /// A number that isn't a whole one from 1 up, or that doesn't fit the
+    /// others beside it.
+    OutOfRange,
 }
 
 impl Rule {
@@ -217,6 +226,9 @@ impl Rule {
             Self::NotCanonical => "not_canonical",
             Self::AlreadyWithdrawn => "already_withdrawn",
             Self::AudienceNotOffered => "audience_not_offered",
+            Self::AudienceNotYours => "audience_not_yours",
+            Self::HandedInByAgent => "handed_in_by_agent",
+            Self::OutOfRange => "out_of_range",
         }
     }
 }

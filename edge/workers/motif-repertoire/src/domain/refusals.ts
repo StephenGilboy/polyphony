@@ -84,6 +84,9 @@ export const FIXES: Readonly<Record<Rule, string>> = Object.freeze({
   not_canonical: "This isn't stored as the Library writes it. Import the Proposal again from its source.",
   already_withdrawn: "This Lesson is withdrawn. Use one that isn't.",
   audience_not_offered: "This Audience isn't offered yet. Use owner or public.",
+  audience_not_yours: "An agent doesn't choose who may read a Lesson. Leave audience out; if everyone could read it, say so in review_note.",
+  handed_in_by_agent: "An agent handed this in. It can't be approved until a page shows the Owner all of its text.",
+  out_of_range: "This number isn't a whole one from 1 up, or doesn't fit the others beside it.",
 });
 
 /** One problem as the answer names it. Only `use_known_label` has `known`: the label to use, one the caller may see already or the config names. */

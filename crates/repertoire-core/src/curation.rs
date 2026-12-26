@@ -34,6 +34,7 @@ use crate::config::{RepertoireConfig, SourceLabel, Theme};
 use crate::error::Rule;
 use crate::flags::security_change;
 use crate::framing::{basis_word, field, links};
+use crate::handed_in::{Origin, close_to_agents};
 use crate::ids::{LessonId, ProposalRef};
 use crate::labels::{LabelsInUse, close_labels, known_labels, shown_publicly};
 use crate::lesson::{ApprovedText, Evidence, Record};
@@ -810,7 +811,11 @@ pub struct ApprovalForm {
 /// names it, `site_1` on, after the Source label's. The marks are not part of
 /// what is confirmed: the item's hash is of the stored bytes alone.
 ///
-/// Refused: no Proposal (`too_few`), more than one (`too_many`), or one
+/// When the Proposal is close to one of the agents' (`origin`, D-465), the
+/// first line opens with that, and the message names them after the flag.
+///
+/// Refused: no Proposal (`too_few`), more than one (`too_many`), one an agent
+/// handed in (`handed_in_by_agent`, naming it, D-465), or one
 /// whose message fails [`link_free`], CTR-0010's form link check
 /// (`link_outside_evidence`, naming the Proposal). The nets already refuse
 /// `://` and `www.`, but not a scheme such as `data:` at a token start, so
@@ -822,6 +827,7 @@ pub fn approval_form(
     in_use: ThemesInUse<'_>,
     labels: LabelsInUse<'_>,
     sites: SitesInUse<'_>,
+    origin: Origin<'_>,
 ) -> Result<ApprovalForm, FormRefusal> {
     let Some(stored) = proposals.first() else {
         return Err(Rule::TooFew.into());
@@ -829,6 +835,10 @@ pub fn approval_form(
     if proposals.len() > MAX_FORM_PROPOSALS {
         return Err(Rule::TooMany.into());
     }
+    origin.made_by.approvable().map_err(|rule| FormRefusal {
+        index: Some(0),
+        rule,
+    })?;
     let reference = stored.reference();
     let text = stored.proposal().text();
     let flag = security_change(text, config, records);
@@ -840,9 +850,16 @@ pub fn approval_form(
     };
     let source_mark = SourceMark::of(config, &text.source_label, labels);
     let marked_sites = MarkedSite::for_form(config, &text.evidence, sites);
+    let close = close_to_agents(&[text], origin.agents).concat();
+    // The warning comes first, and what follows it is cut to fit the line.
+    let (warning, change, security) = if close.is_empty() {
+        ("", " (yours to change)", "Security change")
+    } else {
+        ("Close to an agent's. ", "", "Security")
+    };
     let mut message = first_lines(
         &format!(
-            "Audience: {} (yours to change). Security change: {}{}",
+            "{warning}Audience: {}{change}. {security}: {}{}",
             audience_title(suggested),
             if flag { "YES" } else { "no" },
             first_line_end(source_mark.as_ref(), &marked_sites)
@@ -862,6 +879,14 @@ pub fn approval_form(
     } else {
         "\nSecurity change: no"
     });
+    if !close.is_empty() {
+        let names: Vec<String> = close.iter().map(ToString::to_string).collect();
+        let _ = write!(
+            message,
+            "\nClose to what an agent handed in: {}. Read all of this one before you publish it.",
+            names.join(", ")
+        );
+    }
     let known = known_themes(config, in_use.all);
     let new = new_themes::<usize>(&text.themes, &known, &[]);
     let mut marks = Marks {

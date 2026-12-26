@@ -8,21 +8,23 @@
 //! (REP-0002 plan, PR 3b and 3c).
 
 use repertoire_core::{
-    ApprovedText, Basis, ClientLabel, Date, Environment, LabelRefusal, LessonId, ProposalRef,
-    Record, RepertoireConfig, Site, SourceLabel, StoredProposal, Theme, Title, check_proposal,
+    AgentProposal, ApprovedText, Basis, ClientLabel, Date, Environment, LabelRefusal, LessonId,
+    MadeBy, ProposalRef, Record, RepertoireConfig, Site, SourceLabel, StoredProposal, Theme,
+    check_agent_proposal, check_proposal, close_to_agents as core_close_to_agents, compare_key,
     deployable, known_labels, known_sites, known_themes, new_label, new_label_fits, new_sites,
-    new_sites_fit, new_themes, read_stored_proposal, security_change, split_closest,
+    new_sites_fit, new_themes, read_emptied_proposal, read_stored_proposal, security_change,
+    split_closest,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use repertoire_core::limits::{MAX_LIKELY_DUPLICATES, MAX_THEMES};
+use repertoire_core::limits::{MAX_LIKELY_DUPLICATES, MAX_STORED_PROPOSAL_BYTES, MAX_THEMES};
 
 use crate::caps::{MAX_BESIDE, fit};
 use crate::config::read as read_config;
 use crate::envelope::{BindingError, invalid_wire, stored_invalid, too_large};
-use crate::reading::{records, records_as};
-use crate::wire::{InUse, context, environment, in_use};
+use crate::reading::{records, records_as, stored_list};
+use crate::wire::{AgentTextWire, InUse, agent_texts, context, environment, in_use};
 
 /// A new Proposal: the exact bytes to store, its reference and whether it
 /// touches a security control today.
@@ -35,18 +37,50 @@ pub struct Proposed {
     pub reference: ProposalRef,
     /// The core's `security_change` over this call's config and Records.
     pub security_change: bool,
+    /// The core's `compare_key` of its title, to keep beside it: an import
+    /// with an agent's key is refused (D-465). Empty matches nothing.
+    pub title_key: String,
+    /// The same of its What we learned.
+    pub learned_key: String,
+    /// Whether an agent's Proposal holds one of the Owner's private terms.
+    /// Then it is never stored, and the agent is told only when nothing else
+    /// is wrong with it. Always `false` for an import, whose private terms are
+    /// refused by name.
+    pub private_term: bool,
 }
 
-/// One of the proposer's own Proposals, as `my_proposals` lists it: the
-/// reference, the proposer's own title and the day.
+/// One of the agents' Proposals, as `my_proposals` lists it (D-420): never a
+/// title or other proposed text, since the list crosses projects.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct MyProposal {
     /// The reference.
     pub reference: ProposalRef,
-    /// The title the proposer wrote.
-    pub title: Title,
     /// The day it was proposed.
     pub proposed: Date,
+    /// Its Source label.
+    pub source: MySource,
+}
+
+/// What `my_proposals` says of a Proposal's Source label.
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(tag = "source", rename_all = "snake_case")]
+pub enum MySource {
+    /// One the caller may already see.
+    Known {
+        /// The label.
+        label: SourceLabel,
+    },
+    /// Any other: its words aren't given.
+    New,
+    /// The Proposal's text was deleted.
+    Deleted,
+}
+
+/// Which agents' Proposals each given one is close to.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct CloseToAgents {
+    /// For each Proposal, in the order given, up to three references.
+    pub close: Vec<Vec<ProposalRef>>,
 }
 
 /// A new Theme on a Proposal, without its words: where it is, and what it is
@@ -185,14 +219,27 @@ pub(crate) fn propose(
     let ctx = context(context_text)?;
     let config = read_config(config, ctx.environment)?;
     let nets = ctx.nets();
-    let proposal = check_proposal(proposal.as_bytes(), &config, &nets)
-        .map_err(|problems| BindingError::refused("proposal", problems))?;
+    let checked = match ctx.made_by {
+        MadeBy::Import => {
+            check_proposal(proposal.as_bytes(), &config, &nets).map(|proposal| AgentProposal {
+                proposal,
+                private_term: false,
+            })
+        }
+        MadeBy::Propose => check_agent_proposal(proposal.as_bytes(), &config, &nets),
+    };
+    let AgentProposal {
+        proposal,
+        private_term,
+    } = checked.map_err(|problems| BindingError::refused("proposal", problems))?;
     deployable(&proposal, ctx.environment).map_err(|rule| BindingError::rule("proposal", rule))?;
     let used = in_use(used, "used")?;
     new_words_fit(&config, proposal.text(), &used)?;
     let records = records(stored_records, ctx.environment)?;
     let refs: Vec<&Record> = records.iter().collect();
     let flag = security_change(proposal.text(), &config, &refs);
+    let title_key = compare_key(proposal.text().title.as_str());
+    let learned_key = compare_key(proposal.text().what_we_learned.as_str());
     let client = ClientLabel::from_name(ctx.client_name.as_deref(), &ctx.client_id, &nets);
     let stored = StoredProposal::new(
         proposal,
@@ -205,16 +252,80 @@ pub(crate) fn propose(
         stored: bytes,
         reference: stored.reference(),
         security_change: flag,
+        title_key,
+        learned_key,
+        private_term,
     })
 }
 
-pub(crate) fn my_proposal(stored: &str, env: &str) -> Result<MyProposal, BindingError> {
-    fit("my_proposal", &[("stored", stored), ("environment", env)])?;
-    let stored = stored_proposal(stored, environment(env)?)?;
+pub(crate) fn my_proposal(
+    config: &str,
+    stored: &str,
+    used: &str,
+    env: &str,
+) -> Result<MyProposal, BindingError> {
+    fit(
+        "my_proposal",
+        &[
+            ("config", config),
+            ("stored", stored),
+            ("used", used),
+            ("environment", env),
+        ],
+    )?;
+    let env = environment(env)?;
+    let config = read_config(config, env)?;
+    let used = in_use(used, "used")?;
+    if let Ok(emptied) = read_emptied_proposal(stored.as_bytes()) {
+        return Ok(MyProposal {
+            reference: emptied.reference(),
+            proposed: emptied.proposed(),
+            source: MySource::Deleted,
+        });
+    }
+    let stored = stored_proposal(stored, env)?;
+    let label = &stored.proposal().text().source_label;
+    let source = if known_labels(&config, &used.labels).contains(label) {
+        MySource::Known {
+            label: label.clone(),
+        }
+    } else {
+        MySource::New
+    };
     Ok(MyProposal {
         reference: stored.reference(),
-        title: stored.proposal().text().title.clone(),
         proposed: stored.proposed(),
+        source,
+    })
+}
+
+pub(crate) fn close_to_agents(
+    proposals: &str,
+    agents: &str,
+    env: &str,
+) -> Result<CloseToAgents, BindingError> {
+    fit(
+        "close_to_agents",
+        &[
+            ("proposals", proposals),
+            ("agents", agents),
+            ("environment", env),
+        ],
+    )?;
+    let env = environment(env)?;
+    let proposals = stored_list(
+        proposals,
+        "proposals",
+        MAX_STORED_PROPOSAL_BYTES,
+        env,
+        |b| read_stored_proposal(b).ok().map(|p| (p.reference(), p)),
+    )?;
+    let agents: Vec<AgentTextWire> =
+        serde_json::from_str(agents).map_err(|_| invalid_wire("agents"))?;
+    let agents = agent_texts(&agents, "agents")?;
+    let texts: Vec<&ApprovedText> = proposals.iter().map(|p| p.proposal().text()).collect();
+    Ok(CloseToAgents {
+        close: core_close_to_agents(&texts, &agents),
     })
 }
 

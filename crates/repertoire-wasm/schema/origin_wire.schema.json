@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OriginWire",
+  "description": "Where a Proposal came from, for its Approval form (D-465).",
+  "type": "object",
+  "properties": {
+    "agents": {
+      "description": "The agents' Proposals that still have their text ([`agent_texts`]).",
+      "type": "array",
+      "items": {
+        "type": "array",
+        "maxItems": 4,
+        "minItems": 4,
+        "prefixItems": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "string"
+          }
+        ]
+      }
+    },
+    "made_by": {
+      "description": "Which Tool made it, as its row says: `import` or `propose`.",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "made_by",
+    "agents"
+  ]
+}

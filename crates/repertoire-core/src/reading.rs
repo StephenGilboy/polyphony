@@ -284,26 +284,21 @@ fn stem(word: &str) -> String {
 }
 
 /// The words that tell what a Lesson says: its title, What we learned and
-/// Applies when, without short and common words, by [`stem`]. What happened
+/// Applies when ([`ApprovedText::compared`]), without short and common words, by [`stem`]. What happened
 /// is left out: two Lessons can say the same thing about different events.
-fn telling_words(text: &ApprovedText) -> BTreeSet<String> {
-    [
-        text.title.as_str(),
-        text.what_we_learned.as_str(),
-        text.applies_when.as_str(),
-    ]
-    .iter()
-    .flat_map(|part| uncommon_words(part))
-    .map(|w| stem(&w))
-    .collect()
+pub(crate) fn telling_words(parts: [&str; 3]) -> BTreeSet<String> {
+    parts
+        .iter()
+        .flat_map(|part| uncommon_words(part))
+        .map(|w| stem(&w))
+        .collect()
 }
 
-/// Whether two texts share at least [`LIKELY_DUPLICATE_PERCENT`] of the
-/// shorter one's telling words.
-fn likely_duplicate(a: &ApprovedText, b: &ApprovedText) -> bool {
-    let (a, b) = (telling_words(a), telling_words(b));
+/// Whether two texts, by their telling words, share at least
+/// [`LIKELY_DUPLICATE_PERCENT`] of the shorter one's.
+pub(crate) fn shares_enough(a: &BTreeSet<String>, b: &BTreeSet<String>) -> bool {
     let shorter = a.len().min(b.len());
-    shorter > 0 && a.intersection(&b).count() * 100 >= shorter * LIKELY_DUPLICATE_PERCENT
+    shorter > 0 && a.intersection(b).count() * 100 >= shorter * LIKELY_DUPLICATE_PERCENT
 }
 
 /// The published Lessons closest to a Proposal, told apart: those it likely
@@ -322,9 +317,10 @@ pub struct Closest {
 /// text and is in neither list.
 pub fn split_closest(text: &ApprovedText, found: &[&Record]) -> Closest {
     let mut out = Closest::default();
+    let words = telling_words(text.compared());
     for record in found {
         if let Record::Published(lesson) = record {
-            if likely_duplicate(text, lesson.text()) {
+            if shares_enough(&words, &telling_words(lesson.text().compared())) {
                 out.likely_duplicates.push(record.id());
             } else {
                 out.closest_lessons.push(record.id());

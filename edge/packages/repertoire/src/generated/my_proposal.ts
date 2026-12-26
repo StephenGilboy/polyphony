@@ -1,8 +1,8 @@
 // Generated from crates/repertoire-wasm/schema/my_proposal.schema.json by scripts/gen.mjs. Do not edit: run `pnpm run gen`.
 
 /**
- * One of the proposer's own Proposals, as `my_proposals` lists it: the
- * reference, the proposer's own title and the day.
+ * One of the agents' Proposals, as `my_proposals` lists it (D-420): never a
+ * title or other proposed text, since the list crosses projects.
  */
 export interface MyProposal {
   /**
@@ -14,7 +14,20 @@ export interface MyProposal {
    */
   reference: string;
   /**
-   * The title the proposer wrote.
+   * Its Source label.
    */
-  title: string;
+  source:
+    | {
+        /**
+         * The label.
+         */
+        label: string;
+        source: "known";
+      }
+    | {
+        source: "new";
+      }
+    | {
+        source: "deleted";
+      };
 }

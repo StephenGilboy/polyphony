@@ -12,11 +12,12 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::error::{Problems, RepertoireError, Rule, field, index};
+use crate::handed_in::AgentCaps;
 use crate::json::{J, array, object, read, string};
 use crate::limits::{
-    MAX_CONFIG_BYTES, MAX_EVIDENCE_HOSTS, MAX_HOST_BYTES, MAX_LICENCE_CHARS,
-    MAX_PRIVATE_TERM_CHARS, MAX_PRIVATE_TERMS, MAX_SHELF_NAME_CHARS, MAX_SOURCE_LABEL_CHARS,
-    MAX_SOURCE_LABELS, MAX_THEME_CHARS, MAX_VOCABULARY,
+    MAX_AGENT_OPEN_PROPOSALS, MAX_CONFIG_BYTES, MAX_EVIDENCE_HOSTS, MAX_HOST_BYTES,
+    MAX_LICENCE_CHARS, MAX_PRIVATE_TERM_CHARS, MAX_PRIVATE_TERMS, MAX_SHELF_NAME_CHARS,
+    MAX_SOURCE_LABEL_CHARS, MAX_SOURCE_LABELS, MAX_THEME_CHARS, MAX_VOCABULARY,
 };
 use crate::synthetic::Synthetic;
 use crate::text::Line;
@@ -126,6 +127,8 @@ pub struct RepertoireConfig {
     evidence_hosts: Vec<Host>,
     private_terms: Vec<PrivateTerm>,
     content_licence: Licence,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    agent_caps: Option<AgentCaps>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     synthetic: bool,
 }
@@ -164,6 +167,19 @@ impl RepertoireConfig {
     pub fn content_licence(&self) -> &Licence {
         &self.content_licence
     }
+    /// The caps on what agents hand in. With none, `repertoire.propose` is
+    /// closed.
+    pub fn agent_caps(&self) -> Option<&AgentCaps> {
+        self.agent_caps.as_ref()
+    }
+    /// The same config with no private terms, for a check that runs without
+    /// them first (D-465).
+    pub(crate) fn without_private_terms(&self) -> Self {
+        Self {
+            private_terms: Vec::new(),
+            ..self.clone()
+        }
+    }
 }
 
 impl std::fmt::Debug for RepertoireConfig {
@@ -178,6 +194,10 @@ impl std::fmt::Debug for RepertoireConfig {
                 &format_args!("[{} hidden]", self.private_terms.len()),
             )
             .field("content_licence", &self.content_licence)
+            .field(
+                "agent_caps",
+                &self.agent_caps.map(|_| format_args!("[hidden]")),
+            )
             .field("synthetic", &self.synthetic)
             .finish()
     }
@@ -199,10 +219,18 @@ const UNREAD: [&str; 4] = [
     "max_import_batch",
     "approval_expiry_minutes",
 ];
+/// The members of `agent_caps`, every one required.
+const AGENT_CAPS: [&str; 4] = [
+    "proposals_per_day",
+    "open_proposals",
+    "tries_per_day",
+    "private_refusals_per_day",
+];
 const OPTIONAL: &[&str] = &[
     "themes",
     "source_labels",
     "evidence_hosts",
+    "agent_caps",
     "synthetic",
     UNREAD[0],
     UNREAD[1],
@@ -216,6 +244,11 @@ const KNOWN: &[&str] = &[
     "evidence_hosts",
     "private_terms",
     "content_licence",
+    "agent_caps",
+    AGENT_CAPS[0],
+    AGENT_CAPS[1],
+    AGENT_CAPS[2],
+    AGENT_CAPS[3],
     "synthetic",
     UNREAD[0],
     UNREAD[1],
@@ -273,6 +306,10 @@ fn config(p: &mut Problems, v: &J) -> Option<RepertoireConfig> {
     let content_licence = obj
         .get("content_licence")
         .and_then(|v| one(p, v, "$.content_licence", Licence::check));
+    let agent_caps = match obj.get("agent_caps") {
+        None => Some(None),
+        Some(v) => agent_caps(p, v).map(Some),
+    };
     let synthetic = match obj.get("synthetic") {
         None => false,
         Some(J::Bool(b)) => *b,
@@ -291,8 +328,53 @@ fn config(p: &mut Problems, v: &J) -> Option<RepertoireConfig> {
         evidence_hosts: evidence_hosts?,
         private_terms: private_terms?,
         content_licence: content_licence?,
+        agent_caps: agent_caps?,
         synthetic,
     })
+}
+
+/// The caps on what agents hand in: four whole numbers from 1 up. Agents'
+/// open Proposals leave an import its room ([`MAX_AGENT_OPEN_PROPOSALS`]), and
+/// a day has at least as many tries as Proposals and as refusals for a private
+/// term. A number is never in an answer, only its place.
+fn agent_caps(p: &mut Problems, v: &J) -> Option<AgentCaps> {
+    const AT: &str = "$.agent_caps";
+    let obj = object(p, v, AT, &AGENT_CAPS, &[])?;
+    let [proposals, open, tries, refusals] = AGENT_CAPS.map(|name| {
+        let n = match obj.get(name)? {
+            J::Number(n) => n.and_then(|n| u32::try_from(n).ok()).filter(|n| *n > 0),
+            _ => {
+                p.push(RepertoireError::new(field(AT, name), Rule::WrongType));
+                return None;
+            }
+        };
+        if n.is_none() {
+            p.push(RepertoireError::new(field(AT, name), Rule::OutOfRange));
+        }
+        n
+    });
+    let caps = AgentCaps {
+        proposals_per_day: proposals?,
+        open_proposals: open?,
+        tries_per_day: tries?,
+        private_refusals_per_day: refusals?,
+    };
+    for (name, fits) in [
+        (
+            AGENT_CAPS[1],
+            caps.open_proposals <= MAX_AGENT_OPEN_PROPOSALS,
+        ),
+        (AGENT_CAPS[2], caps.tries_per_day >= caps.proposals_per_day),
+        (
+            AGENT_CAPS[3],
+            caps.private_refusals_per_day <= caps.tries_per_day,
+        ),
+    ] {
+        if !fits {
+            p.push(RepertoireError::new(field(AT, name), Rule::OutOfRange));
+        }
+    }
+    Some(caps)
 }
 
 /// A list of `min..=max` checked, distinct items.

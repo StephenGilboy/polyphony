@@ -33,6 +33,7 @@ import type { EnvironmentWire } from "./generated/environment_wire.ts";
 import type { FramedLookup } from "./generated/framed_lookup.ts";
 import type { FramedProposal } from "./generated/framed_proposal.ts";
 import type { InUseWire } from "./generated/in_use_wire.ts";
+import type { CloseToAgents } from "./generated/close_to_agents.ts";
 import type { IndexRow } from "./generated/index_row.ts";
 import type { LabelsWire } from "./generated/labels_wire.ts";
 import type { LessonSearch } from "./generated/lesson_search.ts";
@@ -40,6 +41,7 @@ import type { LessonsAnswer } from "./generated/lessons_answer.ts";
 import type { Limits } from "./generated/limits.ts";
 import type { Lookup } from "./generated/lookup.ts";
 import type { MyProposal } from "./generated/my_proposal.ts";
+import type { OriginWire } from "./generated/origin_wire.ts";
 import type { ProposalSummary } from "./generated/proposal_summary.ts";
 import type { Proposed } from "./generated/proposed.ts";
 import type { Published } from "./generated/published.ts";
@@ -59,7 +61,7 @@ import { MALFORMED, type Result, Runtime, fail } from "./runtime.ts";
 export type { AddedSketch, Approval, ContextWire, EnvironmentWire, LessonsAnswer, Limits, Lookup, MyProposal, ProposalSummary, Proposed, Published };
 export type { RepertoireConfig, RepertoireError, SketchesAnswer, StoredProposal, ThemesAnswer, ViewerWire, WithdrawnRecord };
 export type { CallerWire, ConfirmedSiteWire, ConfirmedWire, FramedLookup, InUseWire, IndexRow, LabelsWire, LessonSearch, SearchScope, SearchWordsAnswer, WideningWire };
-export type { ApprovalForm, AudienceChangeAnswer, Declined, FramedProposal, Rewidened };
+export type { ApprovalForm, AudienceChangeAnswer, CloseToAgents, Declined, FramedProposal, OriginWire, Rewidened };
 export type { BindingError, Result } from "./runtime.ts";
 
 /** Why the Owner declined a Proposal (D-345's closed set), from the generated answer so `gen:check` follows the core. */
@@ -304,7 +306,9 @@ export function sketchExpired(lastRead: string, today: string): Result<boolean> 
  * `records`. `used` is what published Lessons the caller may see use. A
  * Source label that is new must fit D-450's shape, and one of theirs or the
  * config's spelled another way is `UseKnownLabel`, naming the known spelling.
- * An Evidence link to a new site must fit D-451's shape.
+ * An Evidence link to a new site must fit D-451's shape. When `context` says
+ * an agent hands it in, it names no Audience but `owner`, and `private_term`
+ * says whether it holds a private term: such a one is never stored (D-465).
  */
 export function propose(config: string, proposal: string, records: readonly string[], used: InUseWire, context: ContextWire): Result<Proposed> {
   return run(
@@ -320,15 +324,42 @@ export function propose(config: string, proposal: string, records: readonly stri
   );
 }
 
-/** A stored Proposal as the proposer's own list shows it: reference, title and day. */
-export function myProposal(stored: string, environment: EnvironmentWire): Result<MyProposal> {
+/**
+ * One of the agents' Proposals as their own list shows it (D-420): reference,
+ * day and Source label, the label only when `used` (what published Lessons the
+ * caller may see use) or the config holds it. Never a title or other proposed
+ * text. `stored` may be what `decline` left in a deleted text's place.
+ */
+export function myProposal(config: string, stored: string, used: InUseWire, environment: EnvironmentWire): Result<MyProposal> {
   return run(
     "my_proposal",
     [
+      ["config", { text: config }],
       ["stored", { text: stored }],
+      ["used", { wire: used }],
       ["environment", { text: environment }],
     ],
-    (v) => raw.my_proposal(s(v[0]), s(v[1])),
+    (v) => raw.my_proposal(s(v[0]), s(v[1]), s(v[2]), s(v[3])),
+  );
+}
+
+/** One agent's Proposal as an import is compared with it: reference, title, What we learned and Applies when, as stored. */
+export type AgentText = OriginWire["agents"][number];
+
+/**
+ * Which agents' Proposals each of an import's stored `proposals` is close to
+ * (D-465): up to three references each, in the order given. `agents` are the
+ * newest first, at most 200.
+ */
+export function closeToAgents(proposals: readonly string[], agents: readonly AgentText[], environment: EnvironmentWire): Result<CloseToAgents> {
+  return run(
+    "close_to_agents",
+    [
+      ["proposals", { wire: proposals }],
+      ["agents", { wire: agents }],
+      ["environment", { text: environment }],
+    ],
+    (v) => raw.close_to_agents(s(v[0]), s(v[1]), s(v[2])),
   );
 }
 
@@ -449,7 +480,9 @@ export function decline(stored: string, reason: DeclineReason, environment: Envi
  * form was made from, for the Worker's approval row. The message marks each
  * Theme that is new (`used` as `proposalSummary` takes it) and each that is
  * on no public Lesson yet (`inPublic`, the same for public Lessons alone). A
- * Source label like that has its own box too, which the item names.
+ * Source label like that has its own box too, which the item names. `origin`
+ * says who made it, as its row does: one an agent handed in is refused, and one
+ * close to an agent's says so in its first line (D-465).
  */
 export function approvalForm(
   config: string,
@@ -457,6 +490,7 @@ export function approvalForm(
   records: readonly string[],
   used: InUseWire,
   inPublic: InUseWire,
+  origin: OriginWire,
   environment: EnvironmentWire,
 ): Result<ApprovalForm> {
   return run(
@@ -467,9 +501,10 @@ export function approvalForm(
       ["records", { wire: records }],
       ["used", { wire: used }],
       ["public", { wire: inPublic }],
+      ["origin", { wire: origin }],
       ["environment", { text: environment }],
     ],
-    (v) => raw.approval_form(s(v[0]), s(v[1]), s(v[2]), s(v[3]), s(v[4]), s(v[5])),
+    (v) => raw.approval_form(s(v[0]), s(v[1]), s(v[2]), s(v[3]), s(v[4]), s(v[5]), s(v[6])),
   );
 }
 

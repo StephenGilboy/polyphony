@@ -52,6 +52,7 @@ mod error;
 mod flags;
 mod fold;
 mod framing;
+mod handed_in;
 mod ids;
 mod injection;
 mod json;
@@ -86,6 +87,10 @@ pub use error::{RepertoireError, Rule};
 pub use flags::{SECURITY_WORDS, security_change, touches};
 pub use fold::fold;
 pub use framing::{LIBRARY_FRAMING, SKETCH_FRAMING, render_lessons, render_sketches};
+pub use handed_in::{
+    AgentCaps, AgentText, EmptiedProposal, MadeBy, Origin, close_to_agents, compare_key,
+    read_emptied_proposal,
+};
 pub use ids::{GroupId, ID_BITS, LessonId, ProposalRef, SketchRef};
 pub use injection::{injection_net, joined_injection_net};
 pub use labels::{
@@ -93,9 +98,9 @@ pub use labels::{
     new_label, new_label_fits,
 };
 pub use lesson::{
-    ApprovedText, Basis, Date, Evidence, FlagInput, Lesson, Month, NetInput, Proposal, Record,
-    Supersede, SupersedeKind, WithdrawalReason, Withdrawn, check_proposal, publish, read_record,
-    withdraw,
+    AgentProposal, ApprovedText, Basis, Date, Evidence, FlagInput, Lesson, Month, NetInput,
+    Proposal, Record, Supersede, SupersedeKind, WithdrawalReason, Withdrawn, check_agent_proposal,
+    check_proposal, publish, read_record, withdraw,
 };
 pub use reading::{
     Closest, IndexRow, LessonSearch, RecordState, SearchAudiences, SearchMatch, SearchScope,

@@ -159,5 +159,8 @@ export interface RepertoireError {
     | "private_term"
     | "not_canonical"
     | "already_withdrawn"
-    | "audience_not_offered";
+    | "audience_not_offered"
+    | "audience_not_yours"
+    | "handed_in_by_agent"
+    | "out_of_range";
 }

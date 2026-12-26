@@ -6,6 +6,17 @@
  */
 export interface Proposed {
   /**
+   * The same of its What we learned.
+   */
+  learned_key: string;
+  /**
+   * Whether an agent's Proposal holds one of the Owner's private terms.
+   * Then it is never stored, and the agent is told only when nothing else
+   * is wrong with it. Always `false` for an import, whose private terms are
+   * refused by name.
+   */
+  private_term: boolean;
+  /**
    * The Proposal's reference, `P-` and ten base32 characters.
    */
   reference: string;
@@ -18,4 +29,9 @@ export interface Proposed {
    * these.
    */
   stored: string;
+  /**
+   * The core's `compare_key` of its title, to keep beside it: an import
+   * with an agent's key is refused (D-465). Empty matches nothing.
+   */
+  title_key: string;
 }

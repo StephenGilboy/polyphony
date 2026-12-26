@@ -4,6 +4,16 @@
   "description": "The Library config. Only [`check_config`] makes one. Its `Debug` leaves\nout the private terms, so a log line never holds them.",
   "type": "object",
   "properties": {
+    "agent_caps": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AgentCaps"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "content_licence": {
       "$ref": "#/$defs/Line200"
     },
@@ -50,6 +60,42 @@
     "content_licence"
   ],
   "$defs": {
+    "AgentCaps": {
+      "description": "The Owner's caps on what agents hand in (D-420, D-451), counted over all\nthe Owner's Grants. Only the config holds them, and its `Debug` leaves them\nout. Without them `repertoire.propose` is closed.",
+      "type": "object",
+      "properties": {
+        "open_proposals": {
+          "description": "Agents' Proposals open at once.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "private_refusals_per_day": {
+          "description": "Refusals for a private term in a day.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "proposals_per_day": {
+          "description": "Proposals in a day.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "tries_per_day": {
+          "description": "Tries in a day, refused ones too.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "proposals_per_day",
+        "open_proposals",
+        "tries_per_day",
+        "private_refusals_per_day"
+      ]
+    },
     "Host": {
       "description": "The host of a starting Evidence site: a lowercase DNS name with at least\none dot, labels of letters, digits and `-`.",
       "type": "string"

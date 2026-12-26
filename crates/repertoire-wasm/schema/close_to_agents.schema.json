@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CloseToAgents",
+  "description": "Which agents' Proposals each given one is close to.",
+  "type": "object",
+  "properties": {
+    "close": {
+      "description": "For each Proposal, in the order given, up to three references.",
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/ProposalRef"
+        }
+      }
+    }
+  },
+  "required": [
+    "close"
+  ],
+  "$defs": {
+    "ProposalRef": {
+      "type": "string",
+      "pattern": "^P-[0-9a-hjkmnp-tv-z]{10}$"
+    }
+  }
+}

@@ -6,6 +6,12 @@
  */
 export interface Declined {
   /**
+   * For `not_shareable` alone, the bytes to keep in the Proposal's place:
+   * its reference and day, and no text (D-465). [`crate::my_proposal`]
+   * takes them.
+   */
+  emptied?: string | null;
+  /**
    * Why (D-345's closed set).
    */
   reason: "not_a_lesson" | "duplicate" | "not_shareable" | "wrong" | "not_now";

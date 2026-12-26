@@ -11,13 +11,13 @@
 use counterpoint::Sha256Digest;
 use repertoire_core::limits::MAX_STORED_PROPOSAL_BYTES;
 use repertoire_core::{
-    ApprovalForm, ApprovedText, Audience, AudienceChange, DeclineReason, Environment, FlagInput,
-    FormRefusal, LabelCheck, LabelsInUse, LessonId, ProposalRef, Record, RepertoireError, Rule,
-    SitesInUse, SourceLabel, StoredProposal, ThemesInUse, WidenForm, WithdrawalReason,
-    approval_form as core_approval_form, audience_change as core_audience_change, deployable,
-    duplicate_words as core_duplicate_words, framed_proposal as core_framed_proposal, label_check,
-    publish as core_publish, read_record, read_stored_proposal, rewiden as core_rewiden,
-    security_change, widen_form, withdraw as core_withdraw,
+    ApprovalForm, ApprovedText, Audience, AudienceChange, DeclineReason, EmptiedProposal,
+    Environment, FlagInput, FormRefusal, LabelCheck, LabelsInUse, LessonId, Origin, ProposalRef,
+    Record, RepertoireError, Rule, SitesInUse, SourceLabel, StoredProposal, ThemesInUse, WidenForm,
+    WithdrawalReason, approval_form as core_approval_form, audience_change as core_audience_change,
+    deployable, duplicate_words as core_duplicate_words, framed_proposal as core_framed_proposal,
+    label_check, publish as core_publish, read_record, read_stored_proposal,
+    rewiden as core_rewiden, security_change, widen_form, withdraw as core_withdraw,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -27,7 +27,7 @@ use crate::config::read as read_config;
 use crate::envelope::{BindingError, invalid_wire};
 use crate::proposals::stored_proposal;
 use crate::reading::{SearchWordsAnswer, records, stored_list};
-use crate::wire::{confirmed, context, day, environment, in_use, labels, widening};
+use crate::wire::{confirmed, context, day, environment, in_use, labels, origin, widening};
 
 /// What the Owner confirms at Approval: the exact text under the chosen
 /// Audience, its hash, and whether the form must ask for the security
@@ -182,6 +182,7 @@ pub(crate) fn publish(
     let refs: Vec<&Record> = records.iter().collect();
     let in_use = labels(in_use)?;
     let flags = FlagInput {
+        made_by: ctx.made_by,
         config: &config,
         published: &refs,
         security_confirmed: confirmed.security,
@@ -198,7 +199,10 @@ pub(crate) fn publish(
         ctx.today,
         flags,
     )
-    .map_err(|rule| BindingError::rule("confirmed", rule))?;
+    .map_err(|rule| match rule {
+        Rule::HandedInByAgent => BindingError::rule("stored", rule),
+        _ => BindingError::rule("confirmed", rule),
+    })?;
     let record = Record::Published(lesson);
     deployable(&record, ctx.environment).map_err(|rule| BindingError::rule("stored", rule))?;
     Ok(Published {
@@ -248,6 +252,11 @@ pub struct Declined {
     pub reference: ProposalRef,
     /// Why (D-345's closed set).
     pub reason: DeclineReason,
+    /// For `not_shareable` alone, the bytes to keep in the Proposal's place:
+    /// its reference and day, and no text (D-465). [`crate::my_proposal`]
+    /// takes them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emptied: Option<String>,
 }
 
 /// A Proposal framed for a model: `PROPOSAL_FRAMING` first, then the
@@ -319,9 +328,14 @@ pub(crate) fn decline(stored: &str, why: &str, env: &str) -> Result<Declined, Bi
     )?;
     let stored = stored_proposal(stored, environment(env)?)?;
     let reason = DeclineReason::parse(why).map_err(|rule| BindingError::rule("reason", rule))?;
+    let emptied = (reason == DeclineReason::NotShareable)
+        .then(|| String::from_utf8(EmptiedProposal::of(&stored).to_bytes()))
+        .transpose()
+        .map_err(|_| BindingError::Internal)?;
     Ok(Declined {
         reference: stored.reference(),
         reason,
+        emptied,
     })
 }
 
@@ -377,6 +391,7 @@ pub(crate) fn approval_form(
     stored_records: &str,
     used: &str,
     public: &str,
+    origin_text: &str,
     env: &str,
 ) -> Result<ApprovalForm, BindingError> {
     fit(
@@ -387,6 +402,7 @@ pub(crate) fn approval_form(
             ("records", stored_records),
             ("used", used),
             ("public", public),
+            ("origin", origin_text),
             ("environment", env),
         ],
     )?;
@@ -414,9 +430,14 @@ pub(crate) fn approval_form(
         all: &used.sites,
         public: &public.sites,
     };
+    let (made_by, agents) = origin(origin_text)?;
+    let origin = Origin {
+        made_by,
+        agents: &agents,
+    };
     let refs: Vec<&Record> = records.iter().collect();
     let list: Vec<&StoredProposal> = proposals.iter().collect();
-    core_approval_form(&config, &list, &refs, themes, labels, sites).map_err(form_refusal)
+    core_approval_form(&config, &list, &refs, themes, labels, sites, origin).map_err(form_refusal)
 }
 
 /// The core's form refusal under `proposals`: at `$[i]` when one Proposal

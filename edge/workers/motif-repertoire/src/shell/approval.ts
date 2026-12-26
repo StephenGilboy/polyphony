@@ -49,7 +49,7 @@ import { LESSON_CHANGED, NOT_OPEN, NO_LESSON, STORED_ROW, audienceAnswer, curati
 import { FORM_OPEN_MINUTES } from "../domain/limits.ts";
 import { TOOL_APPROVE, TOOL_AUDIENCE_SET } from "../domain/manifest.ts";
 import { INTERNAL, type ToolOutcome, failure, outcome } from "../domain/tools.ts";
-import { contextFor, labelsInUse, linkedRecords, randomHandle } from "./curation-context.ts";
+import { IMPORTED, contextFor, labelsInUse, linkedRecords, randomHandle } from "./curation-context.ts";
 import type { ToolContext } from "./reading.ts";
 import type { Audiences } from "./storage.ts";
 
@@ -171,7 +171,7 @@ async function askApproval(ctx: ToolContext, references: readonly string[], audi
     for (const r of linked.records) records.add(r);
   }
   if (respelled.length > 0) return approvedAnswer([], respelled);
-  const form = approvalForm(ctx.config, stored, [...records], await ctx.store.inUse(audiences), await ctx.store.inPublic(), ctx.environment);
+  const form = approvalForm(ctx.config, stored, [...records], await ctx.store.inUse(audiences), await ctx.store.inPublic(), IMPORTED, ctx.environment);
   if (!form.ok) return failure(form.error);
   const request = formRequest(form.value);
   return ask(ctx, TOOL_APPROVE, APPROVE_KEY, request, { kind: "approve", items: form.value.items, form: request });
@@ -198,7 +198,7 @@ async function approveOne(ctx: ToolContext, item: FormItem, values: Readonly<Rec
   if (!linked.ok) return linked.out;
   const labels = await labelsInUse(ctx, audiences);
   // Only the stored bytes' hash is read, which no Theme's or site's becoming known changes, so none are passed.
-  const again = approvalForm(ctx.config, [stored], linked.records, { themes: [], labels: labels.used, sites: [] }, { themes: [], labels: labels.public, sites: [] }, ctx.environment);
+  const again = approvalForm(ctx.config, [stored], linked.records, { themes: [], labels: labels.used, sites: [] }, { themes: [], labels: labels.public, sites: [] }, IMPORTED, ctx.environment);
   if (!again.ok || again.value.items[0]?.stored_sha256 !== item.stored_sha256) return "changed";
   const approved = approval(ctx.config, stored, audience, linked.records, labels, ctx.environment);
   if (!approved.ok) return failure(approved.error);

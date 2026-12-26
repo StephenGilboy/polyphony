@@ -48,14 +48,15 @@ pub use curation::{
 };
 pub use envelope::BindingError;
 pub use proposals::{
-    MyProposal, NewLabelSummary, NewSiteSummary, NewThemeSummary, ProposalSummary, Proposed,
+    CloseToAgents, MyProposal, MySource, NewLabelSummary, NewSiteSummary, NewThemeSummary,
+    ProposalSummary, Proposed,
 };
 pub use reading::{FramedLookup, LessonsAnswer, MAX_RECORDS_PER_CALL, SearchWordsAnswer};
 pub use shelves::{AddedSketch, SketchesAnswer};
 pub use wire::{
-    CallerWire, ConfirmedWire, ContextWire, EnvironmentWire, InUseWire, LabelsWire,
+    AgentTextWire, CallerWire, ConfirmedWire, ContextWire, EnvironmentWire, InUseWire, LabelsWire,
     MAX_CALLER_OWNER_CHARS, MAX_CONTEXT_CLIENT_ID_CHARS, MAX_CONTEXT_CLIENT_NAME_CHARS,
-    MAX_TOOL_NAMES, MAX_VIEWER_GROUPS, NoFields, ViewerWire, VisitorWire, WideningWire,
+    MAX_TOOL_NAMES, MAX_VIEWER_GROUPS, NoFields, OriginWire, ViewerWire, VisitorWire, WideningWire,
 };
 
 use envelope::answer;
@@ -192,18 +193,32 @@ pub fn sketch_expired(last_read: &str, today: &str) -> String {
 /// neither it nor the config holds must fit D-450's shape and not be a
 /// known one spelled another way (`UseKnownLabel`), and an Evidence link to
 /// a site that neither holds must fit D-451's. `context` is a
-/// [`ContextWire`]. A synthetic config or Proposal is refused in
+/// [`ContextWire`], and its `made_by` says whose checks these are (D-465):
+/// an agent's Proposal names no Audience but `owner`, and a private term in it
+/// is told apart (`private_term`), only when nothing else is wrong. A synthetic config or Proposal is refused in
 /// production.
 #[wasm_bindgen]
 pub fn propose(config: &str, proposal: &str, records: &str, used: &str, context: &str) -> String {
     answer(proposals::propose(config, proposal, records, used, context))
 }
 
-/// A stored Proposal as the proposer's own list shows it ([`MyProposal`]):
-/// reference, title and day. `stored` is the exact bytes [`propose`] gave.
+/// One of the agents' Proposals as their own list shows it ([`MyProposal`]):
+/// reference, day and Source label, the label only when `used` (an
+/// [`InUseWire`] of the Lessons the caller may see) or the config holds it.
+/// Never a title or other proposed text (D-420). `stored` is the exact bytes
+/// [`propose`] gave, or those [`decline`] left in their place.
 #[wasm_bindgen]
-pub fn my_proposal(stored: &str, environment: &str) -> String {
-    answer(proposals::my_proposal(stored, environment))
+pub fn my_proposal(config: &str, stored: &str, used: &str, environment: &str) -> String {
+    answer(proposals::my_proposal(config, stored, used, environment))
+}
+
+/// Which agents' Proposals each of `proposals`, a JSON array of an import's
+/// stored ones, is close to ([`CloseToAgents`], D-465). `agents` is a JSON
+/// array of `[reference, title, What we learned, Applies when]`, the newest
+/// first, at most 200.
+#[wasm_bindgen]
+pub fn close_to_agents(proposals: &str, agents: &str, environment: &str) -> String {
+    answer(proposals::close_to_agents(proposals, agents, environment))
 }
 
 /// A stored Proposal as the Owner's list shows it ([`ProposalSummary`]):
@@ -271,7 +286,8 @@ pub fn framed_proposal(
 
 /// Declines a stored Proposal ([`Declined`]): its reference and the
 /// Owner's reason, `not_a_lesson`, `duplicate`, `not_shareable`, `wrong`
-/// or `not_now`; any other word is refused under `reason`.
+/// or `not_now`; any other word is refused under `reason`. For
+/// `not_shareable` it also answers what to keep in the text's place.
 #[wasm_bindgen]
 pub fn decline(stored: &str, reason: &str, environment: &str) -> String {
     answer(curation::decline(stored, reason, environment))
@@ -287,7 +303,9 @@ pub fn decline(stored: &str, reason: &str, environment: &str) -> String {
 /// of its stored bytes. `used`
 /// (an [`InUseWire`]) and `public`, the same for public Lessons alone, are
 /// what the form marks new Themes and labels and not yet public ones by; such
-/// a label has its own box.
+/// a label has its own box. `origin` is an [`OriginWire`]: a Proposal an agent
+/// handed in is refused (`handed_in_by_agent`), and one close to an agent's
+/// says so in its first line (D-465).
 #[wasm_bindgen]
 pub fn approval_form(
     config: &str,
@@ -295,6 +313,7 @@ pub fn approval_form(
     records: &str,
     used: &str,
     public: &str,
+    origin: &str,
     environment: &str,
 ) -> String {
     answer(curation::approval_form(
@@ -303,6 +322,7 @@ pub fn approval_form(
         records,
         used,
         public,
+        origin,
         environment,
     ))
 }
@@ -399,6 +419,8 @@ pub fn approval(
 /// (`source_unconfirmed`), or is a known one spelled another way
 /// (`use_known_label`). Each site that needs its box must be among
 /// `confirmed`'s `sites`, in a box that said as much, else `site_unconfirmed` (D-451).
+/// A Proposal that `context`'s `made_by` calls an agent's is refused under
+/// `stored` (`handed_in_by_agent`, D-465).
 #[wasm_bindgen]
 pub fn publish(
     config: &str,
