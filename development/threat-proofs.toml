@@ -77,6 +77,11 @@ test = "edge/workers/fermata/test/oauth/agents_question.test.ts"
 name = "with Scopes of its own added, then only the answer counts"
 
 [[B1]]
+guard = "the agents' connection ends when a Motif it names stops being live"
+test = "edge/workers/fermata/test/oauth/agent_grant.test.ts"
+name = "%s, then its token is refused, its next refresh ends it as revoked, and it stays ended when the Motif is back"
+
+[[B1]]
 guard = "an app gets nothing until the Owner says whether agents will use it"
 test = "edge/workers/fermata/test/oauth/agents_question.test.ts"
 name = "then the page comes back with an error that names the question, and the same link works once answered"
@@ -1413,6 +1418,11 @@ name = "given an empty library, then the first Lesson of a new project is publis
 guard = "another spelling of a known Source label is refused"
 test = "edge/workers/motif-repertoire/test/new-labels.test.ts"
 name = "given a known label spelled another way, then the import is refused with the known spelling, and nothing is stored"
+
+[[B23]]
+guard = "a reader's featured words reach an agent cleaned and labelled as the reader's"
+rust = "crates/fugue-core/tests/readers.rs"
+name = "given_a_featured_response_when_its_public_form_is_built_then_it_holds_the_name_or_a_reader_kind_and_cleaned_text_labelled_as_theirs"
 
 [[B23]]
 guard = "an Agent Grant never holds the curate Scope, and an agent's Sketches and Proposals are capped"

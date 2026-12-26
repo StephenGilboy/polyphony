@@ -31,20 +31,24 @@ Repertoire is on staging and, since REP-0010, on production. Its Public scopes a
 "oauth": { "scopes": "antiphon:send arpeggio:read cadence:read echo:read fugue:read fugue:respond repertoire:join repertoire:read repertoire:curate tonic:read tonic:write" }
 ```
 
-Use Claude Code for Repertoire's Owner Tools: `repertoire.approve` and widening with `repertoire.audience_set` ask you to confirm the exact text in the client's own form (MCP elicitation). Claude Code shows only the form's first three lines, so read the whole text first, in the answer of `repertoire.proposal` (or `repertoire.read` before widening). claude.ai declares no elicitation. A Grant holds only the Scopes live when it was made (D-379), so follow the next section after Repertoire reaches the environment.
+Use Claude Code for Repertoire's Owner Tools: `repertoire.approve` and widening with `repertoire.audience_set` ask you to confirm the exact text in the client's own form (MCP elicitation). Claude Code shows only the form's first three lines, so read the whole text first, in the answer of `repertoire.proposal` (or `repertoire.read` before widening). Don't use claude.ai for them. Its documentation says that it now shows such forms in some chats, but nobody has tried that with Polyphony, and the connector there is one your agents share, which must never hold `repertoire:curate`. A Grant holds only the Scopes live when it was made (D-379), so follow the next section after Repertoire reaches the environment.
 
 ## "Will any of your agents use this app?"
 
-On the consent page Fermata asks you this, once an authenticator is set up and Repertoire is live there (FER-0017, D-449). No answer is selected, and Approve without one only shows the question again.
+On the consent page Fermata asks you this, once an authenticator is set up and Tonic, Fugue and Repertoire are all live there (FER-0017, D-449, D-461). No answer is selected, and Approve without one only shows the question again.
 
-- **Answer "Yes, even if I use it too" for every app an agent uses**, also when you use it yourself: a chat app's connector that your cloud agents share, or Claude Code. The app gets `repertoire:read`, `repertoire:shelf` and `repertoire:propose`, whatever it asked for, after a code. It can't publish.
+- **Answer "Yes, even if I use it too" for every app an agent uses**, also when you use it yourself: a chat app's connector that your cloud agents share, or Claude Code. The app can then read your public profile, your blog and your Lessons, keep notes and propose Lessons, whatever it asked for, after a code. It can't publish. Its Scopes are `fugue:read`, `repertoire:propose`, `repertoire:read`, `repertoire:shelf` and `tonic:read`.
 - **Answer "No, only me" for an app that only you use.** It gets everything it asked for, and so does anything that uses the app.
 - **Claude Code, for a sitting of your own** that needs another Private Scope, such as curating Lessons or editing your Profile: answer "No, only me". Let no agent work on its own with that sign-in, and when you are done, revoke the connection on the Grants page (`/oauth/grants`) and sign in again with "Yes".
 - **A yes when you meant no fails safely:** your own Tools are missing. Sign in again and give the other answer.
 
-You aren't asked when the app asked for exactly those three Scopes: both answers would be the same.
+You aren't asked when the app asked for exactly those five Scopes: both answers would be the same.
 
 After you sign in, open the Grants page. A connection for your agents says "For your agents: can't publish". Revoke an older, wider connection of the same app, because it works until it ends or you revoke it. If an app that agents use asks you to sign in again, answer yes again: it may be asking because an agent tried a Tool it doesn't have.
+
+### When a Motif your agents read is held back
+
+Your agents' connection needs Tonic, Fugue and Repertoire all live. If a release holds back or rolls back one of them, the whole connection is refused and ends at its next refresh, Lessons included (D-379, D-461). Once all three are live again, connect the agents again and answer yes.
 
 ### When the agents' Scopes change
 
@@ -53,6 +57,8 @@ Changing the set is a decision, and an agents' connection means exactly today's 
 1. Wait until the deploy is done and ten minutes have passed, so that no older request still waits for a code.
 2. On the Grants page, revoke every connection whose Scopes include `repertoire:propose` but not `repertoire:curate`.
 3. Connect the agents again and answer yes.
+
+Until you do, an older connection never gains the new Scopes, and may read only Lessons, so to you it looks like missing Tools. It still holds every Scope it was given until you revoke it or it ends.
 
 If a Scope is taken out because it is unsafe, revoke those connections before the deploy as well.
 
