@@ -85,7 +85,7 @@ describe("given a Page with site.numbers", () => {
   it("then beside a list, the twin keeps the two apart", () => {
     const s = show([textItem(h(2, "A"), ul("before")), FACTS, textItem(ul("after"))]);
     expect(s.md).toContain("- before\n\n* **12**");
-    expect(s.md).toContain("reason\n\n- after");
+    expect(s.md).toContain("reasons\n\n- after");
   });
 
   it("then with no numbers it is the same bytes as a Page without it", () => {

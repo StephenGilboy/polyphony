@@ -1,6 +1,6 @@
 # The home page from a Fugue Page
 
-The words of `/` come from a Fugue Page that holds the Slot `home` (OVT-0011, D-383, D-402). Your agent writes it with Fugue's Owner Tools, and changing it needs no deploy. The site's name, the connect steps, the chat link, "Elsewhere" and the legal links stay Overture's own. While no Page holds the Slot, or none can be read, `/` shows the words from `POLYPHONY_OVERTURE_SITE`, as it always has.
+The words of `/` come from a Fugue Page that holds the Slot `home` (OVT-0011, D-383, D-402). Your agent writes it with Fugue's Owner Tools, and changing it needs no deploy. The site's name, the connect steps, the chat link, "Elsewhere" and the legal links stay Overture's own. The Page's title is the browser's title, followed by the site's name unless the two are the same. While no Page holds the Slot, or none can be read, `/` shows the words from `POLYPHONY_OVERTURE_SITE`, as it always has.
 
 ## Turn composed pages on
 
