@@ -10,6 +10,8 @@ import { type Outline, type TextItem, below, outline, plain } from "./text.ts";
 export type Piece = { readonly section: Section } | { readonly text: readonly TextItem[] } | { readonly facts: readonly ShowcaseFact[] };
 
 export interface Cut {
+  /** The words a home Page starts with as a heading, in place of the site's name as its h1; null when it starts with anything else. */
+  readonly headline: string | null;
   /** What a Page says before its first section: it follows the page's h1. */
   readonly intro: readonly Block[];
   readonly sections: readonly Section[];
@@ -27,7 +29,24 @@ function withLead(intro: readonly Block[]): Block[] {
 /** A heading's words: its marks go, since the section's name is plain text. */
 const said = (inline: readonly Inline[]) => plain(inline).trim();
 
-export function cut(pieces: readonly Piece[]): Cut {
+/** Exactly one paragraph of words, then one button: the shape of a door (OVT-0017). A frame, or a section that goes on without a heading, is none. */
+function isDoor({ blocks: [words, button, ...rest], place, byMotif, continues }: Section): boolean {
+  if (place !== "main" || byMotif !== true || continues === true || rest.length > 0) return false;
+  if (words?.kind !== "paragraph" || words.role !== undefined || words.look !== undefined) return false;
+  return button?.kind === "paragraph" && button.look === "buttons" && button.inline.filter((i) => i.kind === "link").length === 1;
+}
+
+/** Two or more next to each other are doors; one alone stays a section. */
+function withDoors(sections: readonly Section[]): Section[] {
+  const could = sections.map(isDoor);
+  return sections.map((s, i) => (could[i] === true && (could[i - 1] === true || could[i + 1] === true) ? { ...s, door: true } : s));
+}
+
+/** `home` is whether the page is `/`, where the Page's first heading can be the headline. */
+export function cut(pieces: readonly Piece[], home: boolean): Cut {
+  let headline: string | null = null;
+  /** Nothing that shows has been cut yet. */
+  let start = true;
   const intro: Block[] = [];
   const sections: Section[] = [];
   let [numbered, cards] = [0, questions(pieces)];
@@ -45,11 +64,13 @@ export function cut(pieces: readonly Piece[]): Cut {
   const into = (): Block[] => open ?? add({ id: "", heading: "", continues: true });
   for (const piece of pieces) {
     if ("section" in piece) {
+      start = false;
       sections.push(piece.section);
       open = null;
       continue;
     }
     if ("facts" in piece) {
+      start = false;
       // The section they stand in gets the frame, as "Built here" has (FU-753).
       const last = sections.at(-1);
       if (open !== null && open !== intro && last?.byMotif === true) sections[sections.length - 1] = { ...last, place: "showcase" };
@@ -57,6 +78,12 @@ export function cut(pieces: readonly Piece[]): Cut {
       continue;
     }
     for (const item of piece.text) {
+      const first = start;
+      start = false;
+      if (first && home && item.kind === "raw-heading" && item.level === 2) {
+        headline = said(item.inline);
+        continue;
+      }
       // Any heading opens the Page's first section: deeper ones need one to stand under.
       if (item.kind === "raw-heading" && (item.level <= 2 || open === intro)) {
         add({ id: `page-${++numbered}`, heading: said(item.inline), byMotif: true });
@@ -71,5 +98,5 @@ export function cut(pieces: readonly Piece[]): Cut {
       into().push(block);
     }
   }
-  return { intro: withLead(intro), sections };
+  return { headline, intro: withLead(intro), sections: withDoors(sections) };
 }

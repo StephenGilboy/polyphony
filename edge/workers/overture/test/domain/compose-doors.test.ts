@@ -121,7 +121,7 @@ describe("given sections that are one paragraph and one button", () => {
   it("then each is still a section with its own name, in one plain div, and the twin is as without doors", async () => {
     const s = show([textItem(start, ...a, ...b)]);
     expect(s.html).toContain('<div class="doors">\n<section aria-labelledby="page-1">\n<h2 id="page-1">A</h2>\n<p>Words a.</p>\n<p class="actions"><a class="action primary" href="https://example.com/a">Go to A</a></p>\n</section>\n<section aria-labelledby="page-2">');
-    expect(s.md).toContain("## A\n\nWords a.\n\n[Go to A](https://example.com/a)\n\n## B\n\n");
+    expect(s.md).toMatch(/\n\n## A\n\nWords a\.\n\n\[Go to A\]\(https:\/\/example\.com\/a\)[^\n]*\n\n## B\n\nWords b\./);
     expect(await checkMarkup(s.html)).toEqual([]);
   });
 

@@ -60,9 +60,10 @@ function home(assets: PageAssets): PageView {
 function newcomers(assets: PageAssets): PageView {
   const page = readPageText(SAMPLE_NEWCOMERS, linkPlaces(sampleConfig()));
   if (page === null) throw new Error("the newcomers' sample is not a Page");
-  const title = "A home page with three doors";
+  // The testkit wants the h1's words in the title, so this Page is titled after its headline. The Owner's own is titled with the site's name (D-455).
+  const title = "Look around, or ask me something. - Example Site";
   return sample(title, assets, { type: "fresh" }, {
-    head: { origin: "config", title, heading: title, blocks: [] },
+    head: { origin: "motif", title, heading: "Example Site", blocks: [] },
     links: SAMPLE_LINKS,
     own: page.own.map((items) => ({ origin: "motif", items })),
     numbers: NUMBERS,

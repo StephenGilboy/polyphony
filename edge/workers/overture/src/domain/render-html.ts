@@ -152,12 +152,22 @@ function chatPanel(c: ChatPanel): string {
 function section(s: Section): string {
   const body = s.blocks.map(block).join("\n");
   if (s.continues === true) return `<div class="continued">\n${body}\n</div>`;
-  if (s.level === 1) return `<h1>${html(s.heading)}</h1>\n${body}`;
+  if (s.level === 1) return `${s.name === undefined ? "" : `<p class="name">${html(s.name)}</p>\n`}<h1>${html(s.heading)}</h1>\n${body}`;
   const heading = `<h2 id="${attr(s.id)}">${html(s.heading)}</h2>`;
   // The footer's links are one line; its heading is for readers and the Markdown twin, not shown.
   if (s.place === "footer") return `<nav aria-labelledby="${attr(s.id)}">\n<h2 id="${attr(s.id)}" class="visually-hidden">${html(s.heading)}</h2>\n${body}\n</nav>`;
   const cls = s.place === "panel" ? ' class="panel"' : s.place === "showcase" ? ' class="showcase"' : "";
   return `<section${cls} aria-labelledby="${attr(s.id)}">\n${heading}\n${body}\n</section>`;
+}
+
+/** The sections in order, each run of doors side by side in a box with no role: every door is a landmark of its own (OVT-0017). */
+function flow(sections: readonly Section[]): string[] {
+  return sections.flatMap((s, i) => {
+    if (s.door !== true) return [section(s)];
+    const opens = sections[i - 1]?.door !== true;
+    const closes = sections[i + 1]?.door !== true;
+    return [`${opens ? '<div class="doors">\n' : ""}${section(s)}${closes ? "\n</div>" : ""}`];
+  });
 }
 
 function picker(model: PageView): string {
@@ -179,7 +189,7 @@ export function renderPage(model: PageView): string {
   // On the Home page the intro (h1) and the connect panel open the page side by side.
   const lead = home ? inMain.filter((s) => s.level === 1 || s.place === "panel") : [];
   const rest = inMain.filter((s) => !lead.includes(s));
-  const main = [...(lead.length > 0 ? [`<div class="hero">\n${lead.map((s) => (s.level === 1 ? `<div class="intro">\n${section(s)}\n</div>` : section(s))).join("\n")}\n</div>`] : []), ...rest.map(section)].join("\n");
+  const main = [...(lead.length > 0 ? [`<div class="hero">\n${lead.map((s) => (s.level === 1 ? `<div class="intro">\n${section(s)}\n</div>` : section(s))).join("\n")}\n</div>`] : []), ...flow(rest)].join("\n");
   const footer = all.filter((s) => s.place === "footer").map(section);
   const a = model.assets;
   return `<!DOCTYPE html>

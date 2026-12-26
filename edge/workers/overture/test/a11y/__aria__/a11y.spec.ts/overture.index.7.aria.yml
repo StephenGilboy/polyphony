@@ -1,0 +1,78 @@
+- link "Skip to content":
+  - /url: "#main"
+- main:
+  - paragraph: Example Site
+  - heading "Look around, or ask me something." [level=1]
+  - paragraph: I'm Example Owner. There are plain pages about my work here, and the site can answer your questions too.
+  - navigation "Elsewhere":
+    - list:
+      - listitem:
+        - link "Blog":
+          - /url: https://example.com/blog
+  - region "Ask about my work":
+    - heading "Ask about my work" [level=2]
+    - paragraph: What have I built? Ask in plain words. Nothing to install, no account.
+    - paragraph:
+      - link "Ask a question":
+        - /url: https://example.com/chat
+  - region "Bring your own AI":
+    - heading "Bring your own AI" [level=2]
+    - paragraph: Already use an AI app? Connect it, and ask from there.
+    - paragraph:
+      - link "Connect your app":
+        - /url: https://example.com/#connect
+  - region "Just read":
+    - heading "Just read" [level=2]
+    - paragraph: My work on one plain page. No AI needed.
+    - paragraph:
+      - link "Read about my work":
+        - /url: https://example.com/pages/about
+  - region "The work itself":
+    - heading "The work itself" [level=2]
+    - paragraph: I built the server behind this page.
+    - list:
+      - listitem: 12 changes merged
+      - listitem: 1,234 automatic tests on the core rules
+      - listitem: 56 decisions written down, with reasons
+    - paragraph:
+      - link "Read the source":
+        - /url: https://example.com/source
+  - region "Four principles":
+    - heading "Four principles" [level=2]
+    - list:
+      - listitem: Build things that last.
+      - listitem: Be kind to the people who use them.
+      - listitem: Ask before you break something.
+      - listitem: Say what went wrong.
+  - region "Connect your AI app":
+    - heading "Connect your AI app" [level=2]
+    - paragraph: Ask from an app you already use, such as Claude. It connects through MCP, a standard way for AI apps to use other services.
+    - code: https://example.com/mcp
+    - button "Copy the address"
+    - status
+    - list:
+      - listitem: Open your app's connector settings. Some apps call them MCP settings.
+      - listitem: Add a custom connector with the address above.
+      - listitem: Sign in with your email when your app asks. There is no password.
+    - paragraph:
+      - text: No AI app?
+      - link "Ask in the chat":
+        - /url: /chat
+      - text: ": the same questions in your browser, with nothing to install."
+- contentinfo:
+  - navigation "About this site":
+    - heading "About this site" [level=2]
+    - list:
+      - listitem:
+        - link "Privacy notice":
+          - /url: /privacy
+      - listitem:
+        - link "Terms of use":
+          - /url: /terms
+  - group "Accent":
+    - paragraph: Accent
+    - button "Indigo" [pressed]
+    - button "Blue"
+    - button "Sky"
+    - button "Violet"
+    - button "Orange"

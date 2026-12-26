@@ -137,14 +137,15 @@ export function composePage(input: PageInput): ComposedPage {
   const head: PageHead = shown(input.head.origin) ? input.head : { origin: "config", title: input.siteName, heading: input.siteName, blocks: [] };
 
   // The last step, over what shows: a Panel left out has no part here to leave a trace of.
-  const { intro, sections } = cut(numbered(parts, input, placed));
+  const { headline, intro, sections } = cut(numbered(parts, input, placed), input.place === "home");
   const first: Section = {
     id: "intro",
     level: 1,
-    heading: head.heading,
+    heading: headline ?? head.heading,
     place: "main",
     blocks: [...head.blocks, ...intro, ...(input.place === "home" ? siteLinks(input.links) : []), ...(general ? [missing(GENERAL_LINE, flags)] : [])],
-    ...(head.origin === "motif" ? { byMotif: true as const } : {}),
+    ...(headline === null ? {} : { name: input.siteName }),
+    ...(headline !== null || head.origin === "motif" ? { byMotif: true as const } : {}),
   };
   const rest = connect === null ? sections : input.place === "home" ? [connect, ...sections] : [...sections, connect];
   const reasons = [...new Set(parts.flatMap((p) => (p.part === "panel" && p.noted !== null ? [p.noted] : [])))];

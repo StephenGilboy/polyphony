@@ -1541,6 +1541,11 @@ test = "edge/workers/overture/test/compose/absence.test.ts"
 name = "then its HTML, twin and page facts are the same, byte for byte, as without them (seeded)"
 
 [[B25]]
+guard = "a headline or a door shows no trace of a Panel left out beside it"
+test = "edge/workers/overture/test/compose/absence.test.ts"
+name = "then before, between and after a headline and doors, each leaves the same bytes as none (OVT-0017)"
+
+[[B25]]
 guard = "the home page's reads have a count no other address can use up"
 test = "edge/workers/cadence/test/page_read_security.test.ts"
 name = "given the count of every other page is used up, then the home page's Panels are still read, on a count of their own"

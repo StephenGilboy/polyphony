@@ -161,6 +161,22 @@ p.actions { margin: 1rem 0; }
 .numbered { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); gap: 1.5rem 2rem; margin: 0; padding: 0; list-style: none; counter-reset: numbered; }
 .numbered li { display: flex; align-items: baseline; overflow-wrap: anywhere; gap: 1rem; margin: 0; padding-top: 0.5rem; font-size: 1.125rem; border-top: 1px solid var(--border); counter-increment: numbered; }
 .numbered li::before { content: counter(numbered); flex: none; font-size: 1.75rem; line-height: 1.2; color: var(--accent); }
+/* A home Page's headline (OVT-0017): larger than the site's name as an h1, with that name above it. */
+.name { margin: 0 0 0.75rem; color: var(--muted); }
+.name::before { content: "~ "; content: "~ " / ""; }
+main.home .name + h1 { max-width: 20ch; font-size: clamp(2.25rem, 1.5rem + 3vw, 3.5rem); line-height: 1.1; }
+.name ~ .lead { max-width: 44rem; }
+/* Doors (OVT-0017): short sections side by side, as raised boxes of one
+   height with their buttons on one line; one column on a phone and a tablet,
+   so that no door of three stands apart. Only the first door's button is
+   filled. */
+.doors { display: grid; gap: 1rem; margin: 2.5rem 0 0; }
+@media (min-width: 60rem) { .doors { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); } }
+.doors > section { display: flex; flex-direction: column; min-width: 0; padding: 0.25rem 1.25rem 1.25rem; background: var(--raised); border: 1px solid var(--border); }
+.doors h2 { margin: 1rem 0 0.5rem; }
+.doors p { margin: 0 0 1rem; }
+.doors .actions { margin: auto 0 0; }
+.doors > section + section .action { color: var(--accent); background: transparent; }
 .site-footer.home { box-sizing: border-box; width: calc(100% - 3rem); max-width: 72rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1.5rem; margin-top: 3rem; padding: 0.5rem 0 2rem; }
 .site-footer.home .accent-picker { margin-top: 0; }
 
@@ -212,7 +228,7 @@ a, button, input, select, textarea, [tabindex] { scroll-margin-block: 0.75rem; }
   .button, .accent-choice, .copy-question { border-color: ButtonText; }
   .accent-choice[aria-pressed="true"] { border-width: 3px; }
   .swatch { forced-color-adjust: none; }
-  .panel, .prompt, .showcase { border-color: CanvasText; }
+  .panel, .prompt, .showcase, .doors > section { border-color: CanvasText; }
   .action { border-color: LinkText; }
   :focus-visible { outline-color: Highlight; }
 }
