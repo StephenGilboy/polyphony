@@ -30,9 +30,9 @@ The Owner adds, looks after and removes Motifs that live in other repositories, 
 | FER-0020 | Your Motifs: look one up, read one page, approve one version with a code | FER-0013, CTR-0012 |
 | FER-0021 | Pause, start again, remove, and what to do when an author turns hostile | FER-0020 |
 | FER-0022 | Updates: the wait, the email, asking when a version wants more, skip, install now, go back | FER-0021 |
-| FER-0023 | What each app may use, and a removed Motif leaving every app at once | FER-0022, FER-0017, CTR-0011 |
+| FER-0023 | What each app may use, and a removed Motif leaving every app at once | FER-0022, FER-0026, CTR-0011; needs a new plan round (D-464) |
 | FER-0024 | Tell Segue what may run, and show how each Motif is doing (2026-12-26, epic KIT phase 3) | FER-0022, KIT-0007 |
 
-**The order** puts the way out before anything has power: pausing and removing exist before updates install themselves, and both before any app can hold an added Motif's Scope. FER-0017, the fixed set for the Owner's agents (from REP-0008, PR #512), lands before FER-0023 and gives the consent page its first choice; FER-0023 adds the ticks for added Motifs beside it. They all change Fermata, so they run one after another.
+**The order** puts the way out before anything has power: pausing and removing exist before updates install themselves, and both before any app can hold an added Motif's Scope. FER-0026 makes connecting an app one short screen before FER-0023, whose choice of added Motifs needs a new place because of it. They all change Fermata, so they run one after another.
 
 **Nothing runs yet.** These stories record what may run. They are served on local and staging only, and FU-916 lists what hosting (phase 3) owes before production serves them.
