@@ -11,6 +11,8 @@ import {
   authorizationRefusal,
   claimsRefusal,
   isListedTool,
+  listedTools,
+  maxArgsBytes,
   utf8Length,
 } from "../src/domain/call.ts";
 import { environmentOf, key32, parseIssuer, parseKeyConfig } from "../src/domain/config.ts";
@@ -183,5 +185,32 @@ describe("isListedTool", () => {
     expect(isListedTool(manifest, "m.a")).toBe(true);
     expect(isListedTool(manifest, "m.b")).toBe(false);
     expect(isListedTool(manifest, 1)).toBe(false);
+  });
+});
+
+describe("listedTools", () => {
+  it("gives the names of what isn't quite a manifest, and never throws", () => {
+    for (const m of [undefined, null, {}, { tools: null }, { tools: "x" }, { tools: { length: 1 } }]) expect(listedTools(m as never)).toEqual([]);
+    expect(listedTools({ tools: [null, undefined, 1, {}, { name: 2 }, { name: "m.a" }] } as never)).toEqual(["m.a"]);
+  });
+});
+
+describe("a Motif's own bounds on a Tool's arguments", () => {
+  const bounds = { every: 10, tools: { "m.big": 1000 } };
+  it("are the Tool's own, else the Motif's, else 64 KiB", () => {
+    expect(maxArgsBytes(bounds, "m.big")).toBe(1000);
+    expect(maxArgsBytes(bounds, "m.small")).toBe(10);
+    expect(maxArgsBytes({ every: 10 }, "m.big")).toBe(10);
+    expect(maxArgsBytes(undefined, "m.big")).toBe(MAX_ARGS_BYTES);
+  });
+
+  it("security: a name every object has, or none at all, gets the Motif's", () => {
+    for (const tool of ["constructor", "__proto__", "toString", undefined, null, 1, ["m.big"]]) expect(maxArgsBytes(bounds, tool)).toBe(10);
+  });
+
+  it("reach the shape and the parsed object", () => {
+    const args = `{"a":"${"é".repeat(8)}"}`;
+    expect([callShapeOk("c", "t", args, 24), callShapeOk("c", "t", args, 23)]).toEqual([true, false]);
+    expect([argsObject(args, 24), argsObject(args, 23)]).toEqual([{ a: "é".repeat(8) }, undefined]);
   });
 });
