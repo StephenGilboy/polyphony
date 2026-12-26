@@ -45,16 +45,17 @@ it("given it fails once, the call is refused with its name in the log, and the n
   expect(fault.checks).toBe(2);
 });
 
-it.each<[string, string | undefined, RegExp, number]>([
-  ["missing", undefined, /^config:missing-repertoire-config$/, 0],
-  ["one the core refuses", TEST_CONFIG.replace("{", '{"secret_word":1,'), /^config:repertoire-config:(?!Internal)[A-Z]\w+$/, 1],
-])("security: given a Library config that is %s, every call is refused by the problem's name, never its value, and it is checked once", async (_what, value, reason, checks) => {
-  const env = envWith({ REPERTOIRE_CONFIG: value });
+it.each<[string, string | undefined, RegExp]>([
+  ["missing", undefined, /^config:missing-repertoire-config$/],
+  ["one the core refuses", TEST_CONFIG.replace("{", '{"secret_word":1,'), /^config:repertoire-config:(?!Internal)[A-Z]\w+$/],
+])("security: given a Library config that is %s, every call is refused by the problem's name, never its value, and it is read once", async (_what, value, reason) => {
+  let reads = 0;
+  const env = Object.defineProperty(envWith(), "REPERTOIRE_CONFIG", { get: () => (reads++, value) });
   const lines = await logsOf(async () => {
     for (let i = 0; i < 2; i++) expect(await direct(env, TOOL_THEMES, {})).toEqual(REFUSED);
   });
   expect(lines).toHaveLength(2);
   for (const r of reasonsOf(lines)) expect(r).toMatch(reason);
   expect(lines.join()).not.toContain("secret_word");
-  expect(fault.checks).toBe(checks);
+  expect(reads).toBe(1);
 });
