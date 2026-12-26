@@ -1,13 +1,13 @@
 // A page's middle cut into sections (OVT-0011). Pure. It runs once every
 // Panel's outcome is known, over only what shows, so a Panel that was left
 // out can't be told from one that was never written.
-import type { ShowcaseFact } from "../config.ts";
 import type { Block, Inline, Section } from "../home.ts";
 import { dressed } from "./look.ts";
+import type { SiteNumber } from "./numbers.ts";
 import { type Outline, type TextItem, below, outline, plain } from "./text.ts";
 
 /** A section as it stands, a run of a Page's own text, or the site's numbers, which join the text they follow. */
-export type Piece = { readonly section: Section } | { readonly text: readonly TextItem[] } | { readonly facts: readonly ShowcaseFact[] };
+export type Piece = { readonly section: Section } | { readonly text: readonly TextItem[] } | { readonly facts: readonly SiteNumber[] };
 
 export interface Cut {
   /** The words a home Page starts with as a heading, in place of the site's name as its h1; null when it starts with anything else. */
@@ -17,10 +17,7 @@ export interface Cut {
   readonly sections: readonly Section[];
 }
 
-/** How many cards with Copy the config's own sections have: the ids of a Page's cards go on from there. */
-const questions = (pieces: readonly Piece[]) => pieces.flatMap((p) => ("section" in p ? p.section.blocks : [])).reduce((n, b) => n + (b.kind === "questions" ? b.items.length : 0), 0);
-
-/** The intro's first paragraph of words, in the place the site's description has. */
+/** The intro's first paragraph of words, as the page's lead. */
 function withLead(intro: readonly Block[]): Block[] {
   const first = intro.findIndex((b) => b.kind === "paragraph" && b.role === undefined && b.look === undefined);
   return intro.map((b, i) => (i === first && b.kind === "paragraph" ? { ...b, role: "lead" } : b));
@@ -49,7 +46,7 @@ export function cut(pieces: readonly Piece[], home: boolean): Cut {
   let start = true;
   const intro: Block[] = [];
   const sections: Section[] = [];
-  let [numbered, cards] = [0, questions(pieces)];
+  let [numbered, cards] = [0, 0];
   /** Where text goes: the intro at first, then the section it opened; null after a section that isn't the Page's text. */
   let open: Block[] | null = intro;
   let at: Outline = outline(2);
@@ -71,7 +68,7 @@ export function cut(pieces: readonly Piece[], home: boolean): Cut {
     }
     if ("facts" in piece) {
       start = false;
-      // The section they stand in gets the frame, as "Built here" has (FU-753).
+      // The section they stand in gets a frame of its own (FU-753).
       const last = sections.at(-1);
       if (open !== null && open !== intro && last?.byMotif === true) sections[sections.length - 1] = { ...last, place: "showcase" };
       into().push({ kind: "facts", items: piece.facts });

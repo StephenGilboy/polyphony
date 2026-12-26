@@ -1,13 +1,14 @@
 // The Home page's model (D-80): what it says, in order, as data both
 // renderers walk, so the HTML and its Markdown twin can't say different
 // things. Pure. Fixed product sentences live here, naming nobody; the
-// Owner's name, the site's name and description, the example questions and
-// the links come from the site config (D-104).
+// names and the links come from the site config (D-104), and every other
+// word from the Page in the home Slot (D-383).
 import { ACCENTS } from "./accents.ts";
 import type { ChatPanel } from "./chat-page.ts";
 import { type PageInput, composePage } from "./compose/page.ts";
 import type { SpineFlags } from "./compose/spine.ts";
-import type { Showcase, ShowcaseFact, SiteConfig, SiteLink } from "./config.ts";
+import type { SiteNumber } from "./compose/numbers.ts";
+import type { SiteConfig, SiteLink } from "./config.ts";
 
 /** Whether /connect (OVT-0004) and /status (OVT-0012) exist yet; each story flips its flag and registers its page (FU-482). */
 export const CONNECT_PAGE = false;
@@ -34,12 +35,8 @@ export interface HomePage {
   readonly title: string;
   readonly siteName: string;
   readonly ownerName: string;
-  readonly description: string;
   readonly mcpUrl: string;
-  readonly examples: readonly string[];
   readonly links: readonly SiteLink[];
-  /** The Owner's "Built here" section, or null (FU-753). */
-  readonly showcase: Showcase | null;
   readonly connectPage: boolean;
   readonly statusPage: boolean;
   readonly accents: readonly string[];
@@ -51,11 +48,8 @@ export function homePage(config: SiteConfig, assets: PageAssets, flags: SpineFla
     title: config.siteName,
     siteName: config.siteName,
     ownerName: config.ownerName,
-    description: config.description,
     mcpUrl: config.mcpUrl,
-    examples: config.examples,
     links: config.links,
-    showcase: config.showcase,
     connectPage: flags.connectPage,
     statusPage: flags.statusPage,
     accents: ACCENTS,
@@ -90,12 +84,8 @@ export type Block =
   /** As a grid, each item under a large number (OVT-0011). */
   | { readonly kind: "steps"; readonly items: readonly (readonly Inline[])[]; readonly look?: "grid" }
   | { readonly kind: "mcp-url"; readonly url: string }
-  /** Example questions a visitor can copy into their agent, one by one. */
-  | { readonly kind: "questions"; readonly items: readonly string[] }
   /** Facts about the work: a number, then what it counts (FU-753). */
-  | { readonly kind: "facts"; readonly items: readonly ShowcaseFact[] }
-  /** Configured links shown as actions, the first the main one (FU-753). */
-  | { readonly kind: "actions"; readonly items: readonly SiteLink[] }
+  | { readonly kind: "facts"; readonly items: readonly SiteNumber[] }
   /** Links beside the intro, without a heading of their own. */
   | { readonly kind: "links"; readonly label: string; readonly items: readonly (readonly Inline[])[] }
   /** The chat panel (OVT-0006): only the chat page has one. */
@@ -137,7 +127,7 @@ export interface PageView {
 
 export type PageScript = { readonly kind: "module"; readonly ref: AssetRef } | { readonly kind: "async"; readonly href: string };
 
-/** What the Home page gives the composer (OVT-0010): the Spine, and the Owner's own words from the site config. It has no Panel yet (OVT-0011). */
+/** What the Home page gives the composer (OVT-0010): the Spine alone. Its words are the Page's (OVT-0011). */
 export function homeInput(model: HomePage): Omit<PageInput, "answer" | "kinds" | "copies" | "outcomeOf" | "now"> {
   return {
     place: "home",
@@ -146,16 +136,16 @@ export function homeInput(model: HomePage): Omit<PageInput, "answer" | "kinds" |
     accents: model.accents,
     assets: model.assets,
     flags: { connectPage: model.connectPage, statusPage: model.statusPage },
-    head: { origin: "config", title: model.title, heading: model.siteName, blocks: [{ kind: "paragraph", role: "lead", inline: [t(model.description)] }] },
+    head: { origin: "config", title: model.title, heading: model.siteName, blocks: [] },
     links: model.links,
     numbers: [],
-    own: ownSections(model).map((section) => ({ origin: "config", section })),
+    own: [],
     tier: "public",
     on: "composed",
   };
 }
 
-/** The Home page with nothing asked of Cadence, as it is while PAGES isn't set. */
+/** The Home page with nothing asked of Cadence: the Spine alone, as it is while PAGES isn't on. */
 export function homeView(model: HomePage): PageView {
   const composed = composePage({ ...homeInput(model), answer: { type: "not_asked" }, kinds: new Map(), copies: new Map(), outcomeOf: () => ({ type: "note" }), now: 0 });
   // Only a planned Page can be not found, and nothing was planned.
@@ -166,19 +156,4 @@ export function homeView(model: HomePage): PageView {
 /** Where a person sees and revokes their Grants: Fermata's page on the MCP URL's host; null if that URL doesn't parse. */
 export function grantsHref(mcpUrl: string): string | null {
   return URL.canParse(mcpUrl) ? new URL("/oauth/grants", mcpUrl).href : null;
-}
-
-const t = (text: string): Inline => ({ kind: "text", text });
-
-/** The Home page's own sections after the Spine's, in D-80's order, without the lockdown section (D-369) and each thing said once (FU-748). */
-function ownSections(model: HomePage): Section[] {
-  return [...(model.showcase === null ? [] : [showcaseSection(model.showcase)]), { id: "ask", level: 2, heading: "Then ask", place: "main", blocks: [{ kind: "questions", items: model.examples }] }];
-}
-
-/** What the Owner built, shown under the intro and the panel (FU-753); a list left empty adds nothing. */
-function showcaseSection(s: Showcase): Section {
-  const blocks: Block[] = [{ kind: "paragraph", inline: [t(s.text)] }];
-  if (s.facts.length > 0) blocks.push({ kind: "facts", items: s.facts });
-  if (s.links.length > 0) blocks.push({ kind: "actions", items: s.links });
-  return { id: "built-here", level: 2, heading: s.heading, place: "showcase", blocks };
 }

@@ -25,7 +25,7 @@ import { RECIPIENTS, RECOVERY_KEY, SIGNING_ROOT, SIGNING_ROOT_STAND_IN, VERIFYIN
 import { PRIVATE_CONFIG } from "../../environments/lib/guard.mjs";
 import { tonicFrameProblem } from "../../environments/lib/tonic.mjs";
 import { FUGUE_CONFIG_PLACEHOLDER, FUGUE_CONFIG_VAR, fugueConfigProblem } from "../../environments/lib/fugue.mjs";
-import { OVERTURE_CHAT_PLACEHOLDERS, OVERTURE_CHAT_VAR, OVERTURE_SITE_PLACEHOLDERS, OVERTURE_SITE_VAR, overtureChatProblem, overtureSiteProblem } from "../../environments/lib/overture.mjs";
+import { OVERTURE_CHAT_PLACEHOLDERS, OVERTURE_CHAT_VAR, OVERTURE_SITE_PLACEHOLDERS, OVERTURE_SITE_VAR, overtureChatProblem, overtureSiteProblem, retiredSiteNotice } from "../../environments/lib/overture.mjs";
 
 const RW = (p = "") => ({ key: `${p}TF_STATE_R2_ACCESS_KEY_ID`, secret: `${p}TF_STATE_R2_SECRET_ACCESS_KEY`, pass: `${p}TF_STATE_PASSPHRASE` });
 const RO = (p = "") => ({ key: `${p}TF_STATE_R2_READONLY_ACCESS_KEY_ID`, secret: `${p}TF_STATE_R2_READONLY_SECRET_ACCESS_KEY`, pass: `${p}TF_STATE_PASSPHRASE` });
@@ -379,6 +379,8 @@ async function main(argv) {
       const placeholders = runEnv === null ? new Set() : (await import("./workers.mjs")).placeholdersInRun(resolve(fileURLToPath(import.meta.url), "../../../../.."), runEnv);
       const p = checkJob(job, process.env, { placeholders });
       for (const x of p) console.error(`deploy: ${x}`);
+      const notice = runEnv === null ? null : retiredSiteNotice(process.env[OVERTURE_SITE_VAR]);
+      if (notice !== null) console.log(`deploy: note: ${notice}`);
       return p.length ? 1 : 0;
     }
     if (cmd === "exec") {

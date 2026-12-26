@@ -2,7 +2,7 @@
 // ones the site config already names: the site's origin as a whole (it is
 // MCP_URL's origin), and each configured link as a path prefix on its own
 // origin. A configured href that isn't absolute https without credentials
-// names no place (SITE_LINKS and SHOWCASE hrefs are only length-checked);
+// names no place (SITE_LINKS hrefs are only length-checked);
 // a query or fragment is dropped. The page's renderer (chat.js) matches a
 // link against these; one that matches none shows as text.
 import type { SiteConfig } from "../config.ts";
@@ -18,7 +18,7 @@ export interface LinkPlace {
 
 export function linkPlaces(config: SiteConfig): LinkPlace[] {
   const out: LinkPlace[] = [{ origin: config.origin, prefix: null }];
-  const hrefs = [...config.links.map((l) => l.href), ...(config.showcase?.links ?? []).map((l) => l.href), config.contactHref];
+  const hrefs = [...config.links.map((l) => l.href), config.contactHref];
   for (const href of hrefs) {
     const safe = safeHref(href);
     if (safe === null) continue;

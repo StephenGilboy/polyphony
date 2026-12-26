@@ -4,7 +4,8 @@
 # staging-live; re-plans shared and production and refuses unless the digest
 # equals the one shown ($EXPECTED_DIGEST); refuses unless the host keeps a
 # proxied record and its sign-in sender is onboarded for Email Sending
-# (production-preflight.mjs, CAD-0005) and the release dry run passes
+# (production-preflight.mjs, CAD-0005), unless / keeps its words
+# (home-words.mjs, OVT-0011) and unless the release dry run passes
 # (cli.mjs dry-run production, PLAT-0021: every Worker's config filled and
 # bundled, its generated secrets planned, nothing written); applies shared,
 # then production;
@@ -56,6 +57,9 @@ dry=${PIPESTATUS[0]}
 rm -f "$w/dry-turnstile.json" "$w/dry-storage.json"
 node "$DEPLOY_LIB/production-preflight.mjs" "$w/production.json"
 pre=$?
+# OVT-0011 PR 7: again, since the home Page can be taken back between the approval and here.
+deploy_root production production node "$DEPLOY_LIB/home-words.mjs"
+words=$?
 set -e
 # Names only: the summary gets the dry run's own lines, never a mask command.
 {
@@ -65,8 +69,8 @@ set -e
     grep '^dry-run: ' "$w/dry-run.txt" || true
     echo '```'
 } >>"$GITHUB_STEP_SUMMARY"
-if ((dry != 0 || pre != 0)); then
-    echo "production: refused before any apply or deploy: fix every gap named above (the dry run's and the pre-flight's), then re-run the deploy workflow. Nothing applied." >&2
+if ((dry != 0 || pre != 0 || words != 0)); then
+    echo "production: refused before any apply or deploy: fix every gap named above (the dry run's, the pre-flight's and the home page's), then re-run the deploy workflow. Nothing applied." >&2
     exit 1
 fi
 for root in shared production; do

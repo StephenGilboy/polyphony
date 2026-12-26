@@ -7,9 +7,9 @@ import { logger } from "@polyphony/logging";
 import { linkPlaces } from "../domain/chat/places.ts";
 import { PAGE_TIMES, type PagesConfig, pagesSwitch } from "../domain/compose/config.ts";
 import type { PageName } from "../domain/compose/source.ts";
-import { parseNumbers } from "../domain/compose/numbers.ts";
+import { parseNumbers, type SiteNumber } from "../domain/compose/numbers.ts";
 import { panelKinds } from "../domain/compose/panels/index.ts";
-import { parseSiteConfig, type ConfigResult, type ShowcaseFact } from "../domain/config.ts";
+import { parseSiteConfig, type ConfigResult } from "../domain/config.ts";
 import { chatPage, chatView } from "../domain/chat-page.ts";
 import { ALLOW, assetHeaders, errorHeaders, pageHeaders } from "../domain/headers.ts";
 import { homeInput, homePage } from "../domain/home.ts";
@@ -38,7 +38,7 @@ interface Configured {
   /** Null while composed pages are off. */
   readonly pages: PagesConfig | null;
   /** What `site.numbers` shows; none if the deploy filled nothing usable. */
-  readonly numbers: readonly ShowcaseFact[];
+  readonly numbers: readonly SiteNumber[];
 }
 
 const configs = new WeakMap<object, Configured>();

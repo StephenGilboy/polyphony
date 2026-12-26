@@ -56,6 +56,9 @@ deploy_root production-plan production "$DEPLOY_LIB/production-facts.sh" "$w/dry
     echo "production-plan: dry run: production's state facts were not read; the dry run says which it needs" >&2
 deploy_root production-plan production --with-private node "$DEPLOY_LIB/cli.mjs" dry-run production --plan "$w/production.json" --turnstile "$w/dry-turnstile.json" --storage "$w/dry-storage.json" --before-approval | tee "$w/dry-run.txt"
 dry=${PIPESTATUS[0]}
+# OVT-0011 PR 7: / must already come from the home Page, or this release would take its words away. Read only.
+deploy_root production-plan production node "$DEPLOY_LIB/home-words.mjs" 2>&1 | tee "$w/home-words.txt"
+words=${PIPESTATUS[0]}
 set -e
 rm -f "$w/dry-turnstile.json" "$w/dry-storage.json"
 config="$(deploy_root production-plan production --with-private node "$DEPLOY_LIB/cli.mjs" config-fingerprint)"
@@ -68,6 +71,7 @@ parts="$(deploy_root production-plan production --with-private node "$DEPLOY_LIB
     echo
     echo '```'
     grep '^dry-run: ' "$w/dry-run.txt" || true
+    grep '^home-words: ' "$w/home-words.txt" || true
     echo '```'
     echo
     echo "Config fingerprint: \`$config\`. Production deploys only with settings that give this fingerprint (D-373). Its parts:"
@@ -76,8 +80,8 @@ parts="$(deploy_root production-plan production --with-private node "$DEPLOY_LIB
     printf '%s\n' "$parts"
     echo '```'
 } | tee -a "$GITHUB_STEP_SUMMARY"
-if ((dry != 0)); then
-    echo "production-plan: refused: the dry run found the gaps named above; fix every one, then re-run the deploy workflow. Nothing to approve." >&2
+if ((dry != 0 || words != 0)); then
+    echo "production-plan: refused: the dry run or the home page's check found the gaps named above; fix every one, then re-run the deploy workflow. Nothing to approve." >&2
     exit 1
 fi
 {

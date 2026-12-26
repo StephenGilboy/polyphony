@@ -91,9 +91,7 @@ const sortOf = (b: Block | undefined): "bullets" | "numbers" | null => {
   switch (b?.kind) {
     case "list":
     case "links":
-    case "questions":
     case "facts":
-    case "actions":
       return "bullets";
     case "steps":
       return "numbers";
@@ -134,12 +132,8 @@ function block(b: Block, marker: Marker): string {
       return b.items.map((i, n) => `${n + 1}${marker === "first" ? "." : ")"} ${inline(i)}`).join("\n");
     case "mcp-url":
       return `\`\`\`\n${b.url}\n\`\`\``;
-    case "questions":
-      return b.items.map((q) => `- ${markdownText(q)}`).join("\n");
     case "facts":
       return b.items.map((f) => `${bullet} **${markdownText(f.value)}** ${markdownText(f.label)}`).join("\n");
-    case "actions":
-      return b.items.map((l) => `- ${inline([{ kind: "link", label: l.label, href: l.href }])}`).join("\n");
     case "links":
       return b.items.map((i) => `${bullet} ${inline(i)}`).join("\n");
     // The chat page has no Markdown twin (OVT-0006); its panel says only where to go instead.
@@ -165,7 +159,7 @@ const joinedSections = (sections: readonly Section[]): Section[] =>
     return s.continues === true && last !== undefined ? [...out.slice(0, -1), { ...last, blocks: [...last.blocks, ...s.blocks] }] : [...out, s];
   }, []);
 
-/** The Home page's twin. */
+/** Its twin. */
 export function renderMarkdown(model: HomePage): string {
   return renderMarkdownPage(homeView(model));
 }

@@ -2,8 +2,8 @@
 // data the HTML renderer walks. Pure. With the chat configured it is the
 // panel (model picker, conversation, question form, live regions) whose
 // conversation the page's script runs; without it, one sentence and the
-// way to connect an agent. Everything shown comes from the site config,
-// the chat config and the model list; nothing typed is ever part of it.
+// way to connect an agent. Everything shown comes from this file, the
+// site config, the chat config and the model list; nothing typed is ever part of it.
 import { ACCENTS } from "./accents.ts";
 import { type ChatCode, refusal } from "./chat/answers.ts";
 import type { ChatConfig } from "./chat/config.ts";
@@ -62,6 +62,15 @@ function panelTitle(ownerName: string): string {
   return `~/ask${slug === "" ? "" : `-${slug}`}`;
 }
 
+/** The questions under "Try asking": the same for every site, since only the name in them is the Owner's. Public Tools can answer each. */
+const examples = (ownerName: string): string[] => [
+  `What is ${ownerName} working on right now?`,
+  `What projects has ${ownerName} built?`,
+  `What are ${ownerName}'s strongest technical skills?`,
+  `Summarize ${ownerName}'s work history.`,
+  `How can I get in touch with ${ownerName}?`,
+];
+
 export function chatPage(config: SiteConfig, chat: ChatConfig | null, assets: PageAssets, connectPage: boolean = CONNECT_PAGE): ChatPage {
   const href = connectHref(connectPage);
   const panel: ChatPanel | null =
@@ -78,7 +87,7 @@ export function chatPage(config: SiteConfig, chat: ChatConfig | null, assets: Pa
           historyChars: chat.limits.historyChars,
           places: linkPlaces(config),
           phrases: phrasesFor(config.ownerName),
-          examples: config.examples,
+          examples: examples(config.ownerName),
           note: `A quick check that you're human runs before your first question. The model can read only public Tools. Each model has a daily limit; when it runs out, connect your own agent. ${sessionLength(chat.sessionSeconds)}`,
           connectHref: href,
           refusals: { failed: say("failed", connectPage), human: say("human", connectPage), model: say("model", connectPage), too_long: say("too_long", connectPage) },

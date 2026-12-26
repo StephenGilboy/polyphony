@@ -7,8 +7,8 @@
 // The home Page has one more Copy, in KV, for a data centre that has none
 // of its own (home-copy.ts).
 //
-// Until the site config loses the Owner's own words, `/` shows them whenever
-// it can't show the Page's.
+// Without the Page's words `/` is the Spine alone, with the general line
+// unless Fugue said there is no Page; a /pages/ page is a 404 or a 503.
 import { type ReadEnd, afterRead, readEnd } from "../../domain/compose/after.ts";
 import { type PageText, readPageText } from "../../domain/compose/own.ts";
 import { type ComposedPage, type Copy, type PageAnswer, composePage } from "../../domain/compose/page.ts";
@@ -25,7 +25,7 @@ const SOURCE = "fugue.page";
 
 export interface FuguePage extends Asked {
   readonly name: PageName;
-  /** The home page from the site config; a /pages/ page takes only its frame. */
+  /** The home page's Spine; a /pages/ page takes its frame. */
   readonly home: PageFrame;
   readonly places: readonly LinkPlace[];
   /** The KV binding with the home Page's Copy. */
@@ -157,17 +157,18 @@ const alsoIn = (kv: HomeCopy, visit: Visit, key: string): Visit => ({
 
 type NoWords = Exclude<Words, { type: "page" }> | { readonly type: "unplanned"; readonly reason: string | null };
 
-/** What goes out with none of the Page's words: on `/` the config's own home page, elsewhere a 404 or a 503. */
+/** What goes out with none of the Page's words: on `/` the Spine, which has none of its own to lose, elsewhere a 404 or a 503. */
 function without(visit: Visit, frame: PageFrame, words: NoWords, compose: (input: PageFrame, answer: PageAnswer) => ComposedPage): ServedPage | null {
   const home = frame.place === "home";
   if (!home && (words.type === "no_page" || words.type === "not_offered")) return null;
-  const answer = (): PageAnswer => {
-    if (words.type === "paused" || words.type === "unknown" || words.type === "unplanned") return { type: words.type };
-    return { type: home ? "not_asked" : "unknown" };
-  };
-  const composed = compose(home ? frame : wordless(frame), answer());
+  const composed = compose(home ? frame : wordless(frame), unanswered(words));
   if (composed.page === "not_found") return null;
   const reason = "reason" in words ? words.reason : words.type === "not_offered" ? "not_offered" : null;
-  // The config's words are all there, but they aren't what the Page would say: never kept, so the Page is back as soon as it can be.
-  return visit.serve(home && reason !== null ? { ...composed, degraded: true } : composed, reason, home ? "config" : undefined);
+  return visit.serve(composed, reason, home ? "none" : undefined);
+}
+
+/** Only Fugue's own word that there is no Page makes a whole page of the Spine. In every other case something may be missing, and the page says so (D-395). */
+function unanswered(words: NoWords): PageAnswer {
+  if (words.type === "no_page") return { type: "not_asked" };
+  return { type: words.type === "paused" || words.type === "unplanned" ? words.type : "unknown" };
 }

@@ -60,12 +60,12 @@ export function pageHeaders(format: Format, hsts: boolean, page: "chat" | "page"
 }
 
 /**
- * On `/` and its twin while composed pages are on (OVT-0011): whether what
- * shows comes from the home Page or from the site config. It says no more
- * than the body does, and the deploy that drops the config's words reads it.
+ * On `/` and its twin while composed pages are on (OVT-0011): whether
+ * something of the home Page shows. It says no more than the body does. The
+ * production pre-flight and the live checks read it.
  */
 export const HOME_SOURCE_HEADER = "polyphony-home-source";
-export type HomeSource = "page" | "config";
+export type HomeSource = "page" | "none";
 
 /** A composed page's headers (OVT-0010, D-384): one that shows less than it should is never kept, so the next request gets the whole page as soon as it can. */
 export function composedHeaders(format: Format, hsts: boolean, page: { readonly page: "ok" | "paused"; readonly degraded: boolean; readonly status: 200 | 503 }, retrySecs: number, homeSource?: HomeSource): Record<string, string> {

@@ -221,16 +221,12 @@ export const VAR_PLACEHOLDERS = {
   // Cloudflare's committed test pair (D-267).
   "{{fermata-turnstile-sitekey}}": ["production"],
   // Overture's site config (FU-480, D-104): the Owner's display name from the
-  // identity config, and the copy and links from POLYPHONY_OVERTURE_SITE.
+  // identity config, and the links and facts from POLYPHONY_OVERTURE_SITE.
   "{{owner-display-name}}": ["staging", "production"],
-  "{{site-description}}": ["staging", "production"],
-  "{{agent-examples}}": ["staging", "production"],
   "{{owner-jurisdiction}}": ["staging", "production"],
   "{{contact-href}}": ["staging", "production"],
   "{{site-links}}": ["staging", "production"],
   "{{hsts}}": ["staging", "production"],
-  // The Owner's "Built here" section on the Home page (FU-753), from the same variable; empty when left out.
-  "{{showcase}}": ["staging", "production"],
   // The three numbers Overture's composed pages show (OVT-0011), counted from
   // the deployed commit.
   "{{site-numbers}}": ["staging", "production"],
@@ -1195,7 +1191,7 @@ function fillVar(env, k, v, hosts, facts) {
     return { ok: true, value: name };
   }
   if (OVERTURE_SITE_PLACEHOLDERS.includes(v)) {
-    const site = readOvertureSite(facts?.overtureSite, facts?.repoCounts);
+    const site = readOvertureSite(facts?.overtureSite);
     if (!site.ok) return { ok: false, reason: `vars.${k}: ${v}: ${site.reason}` };
     return { ok: true, value: overtureSiteValue(site.vars, v) };
   }

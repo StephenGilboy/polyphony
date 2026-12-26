@@ -31,19 +31,19 @@ function inline(parts: readonly Inline[]): string {
     .join("");
 }
 
-/** A configured link shown as a button-like action; only an https link is live (security 2). */
+/** A link shown as a button-like action; only an https link is live (security 2). */
 function action(label: string, href: string, primary: boolean): string {
   const safe = safeHref(href);
   return safe === null ? html(label) : `<a class="action${primary ? " primary" : ""}" href="${attr(safe)}">${html(label)}</a>`;
 }
 
 /** Texts a visitor can copy, one by one, numbered over the whole page. page.js says how a copy went in the page's one status line, after the first of them. */
-function cards(items: readonly { readonly tag: "span" | "code"; readonly text: string }[], from: number): string {
+function cards(items: readonly string[], from: number): string {
   return [
     '<ul class="questions">',
-    ...items.map(({ tag, text }, i) => {
+    ...items.map((text, i) => {
       const id = `question-${from + i}`;
-      return `<li><${tag} id="${id}">${html(text)}</${tag}><button class="copy-question" type="button" data-copy-from="${id}" aria-describedby="${id}" hidden>Copy</button></li>`;
+      return `<li><code id="${id}">${html(text)}</code><button class="copy-question" type="button" data-copy-from="${id}" aria-describedby="${id}" hidden>Copy</button></li>`;
     }),
     "</ul>",
     ...(from === 1 ? ['<p class="status" id="question-status" role="status"></p>'] : []),
@@ -63,7 +63,7 @@ function block(b: Block): string {
     case "quote":
       return `<blockquote>\n${b.blocks.map(block).join("\n")}\n</blockquote>`;
     case "list":
-      if (b.cardsFrom !== undefined) return cards(b.items.map((i) => ({ tag: "code", text: i.map((c) => (c.kind === "code" ? c.text : "")).join("") })), b.cardsFrom);
+      if (b.cardsFrom !== undefined) return cards(b.items.map((i) => i.map((c) => (c.kind === "code" ? c.text : "")).join("")), b.cardsFrom);
       return `<ul>\n${b.items.map((i) => `<li>${inline(i)}</li>`).join("\n")}\n</ul>`;
     case "steps":
       return `<ol class="${b.look === "grid" ? "numbered" : "steps"}">\n${b.items.map((i) => `<li>${inline(i)}</li>`).join("\n")}\n</ol>`;
@@ -75,12 +75,8 @@ function block(b: Block): string {
         "</div>",
         '<p class="status" id="copy-status" role="status"></p>',
       ].join("\n");
-    case "questions":
-      return cards(b.items.map((text) => ({ tag: "span", text })), 1);
     case "facts":
       return `<ul class="facts">\n${b.items.map((f) => `<li><span class="fact-value">${html(f.value)}</span> <span class="fact-label">${html(f.label)}</span></li>`).join("\n")}\n</ul>`;
-    case "actions":
-      return `<ul class="actions">\n${b.items.map((l, i) => `<li>${action(l.label, l.href, i === 0)}</li>`).join("\n")}\n</ul>`;
     case "links":
       return `<nav class="links" aria-label="${attr(b.label)}">\n<ul>\n${b.items.map((i) => `<li>${inline(i)}</li>`).join("\n")}\n</ul>\n</nav>`;
     case "chat":
@@ -176,7 +172,7 @@ function picker(model: PageView): string {
   return ['<div class="accent-picker" id="accent-picker" role="group" aria-labelledby="accent-label" hidden>', '<p id="accent-label">Accent</p>', ...choices, "</div>"].join("\n");
 }
 
-/** The Home page, from its config. */
+/** The Home page with the Spine alone. */
 export function renderHtml(model: HomePage): string {
   return renderPage(homeView(model));
 }
