@@ -164,6 +164,24 @@ describe("security: a verifying-key configuration that lists the same kid twice"
   });
 });
 
+describe("given a configuration that can't be read once", () => {
+  it("refuses that call, says so in the log, and answers the next one", async () => {
+    let reads = 0;
+    const e = Object.defineProperty({ POLYPHONY_ENVIRONMENT: "staging", CADENCE_ISSUER: TEST_ISSUER } as Env, "CADENCE_VERIFYING_KEYS", {
+      get: () => {
+        if (++reads === 1) throw new Error("not yet");
+        return GOOD_KEYS;
+      },
+    });
+    const echo = new EchoMotif(ctx, e);
+    const { line } = await oneLine(async () => {
+      expect(await callAs(echo, claimsNow(), "echo.hello", "{}")).toEqual(REFUSED);
+    });
+    expect(line).toMatchObject({ outcome: "refused", reason: "config:exception" });
+    expect(await callAs(echo, claimsNow(), "echo.hello", "{}")).toEqual(text("Hello, World!"));
+  });
+});
+
 describe("security: Echo's key set comes only from its configuration", () => {
   it("refuses claims signed by a key that is not configured, even when the binding's own env has it", async () => {
     // Configured with OTHER_TEST_KEY only: TEST_KEY's claims are refused.

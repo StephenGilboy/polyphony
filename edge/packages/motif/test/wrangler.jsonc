@@ -1,0 +1,6 @@
+// For this package's tests only; nothing is deployed from here.
+{
+  "name": "motif-test",
+  "main": "./fixtures/worker.ts",
+  "compatibility_date": "2026-12-01"
+}

@@ -1,7 +1,7 @@
 // Echo's argument check (MOT-0001): each Tool's arguments, as its input
 // schema in manifest.ts describes them. Not an access decision (D-24):
 // the claims have already been checked when this runs.
-import { type ParsedArgs, argsObject } from "./call.ts";
+import { type ParsedArgs, argsObject } from "@polyphony/motif/domain";
 
 export type Args = { readonly tool: "echo.hello" } | { readonly tool: "echo.say"; readonly text: string };
 
