@@ -81,6 +81,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | CAD-0013 A write that runs past Cadence's wait finishes, and the client is told to check before trying again | CAD-0007, CAD-0012 and FER-0009 merged | yes |
 | unplaced | CAD-0014 Cadence's Owner page calls - a closed list of Tools the Owner's own pages may use | FER-0013, CAD-0011, CAD-0013 and CTR-0011 merged | no |
 | unplaced | CAD-0015 The Owner switches a Motif from a page, with a fresh code | CAD-0008 and FER-0012 merged | no |
+| unplaced | CAD-0016 Cadence lists and calls the added Motifs behind Segue, each with its own state | FER-0023 and KIT-0011 merged | no |
 | unplaced | CTR-0007 Motif health rules - states, circuit breaker and what is routable | CTR-0004 and CTR-0005 merged | yes |
 | unplaced | CTR-0008 Contract for Motif views - UI resources, _meta.ui and their checks | CTR-0004, CTR-0005 and CTR-0007 merged | yes |
 | unplaced | CTR-0009 Panel rules - the closed list of Panel kinds, planning a page for a Viewer, and each Panel's outcome | CTR-0007 merged | yes |
@@ -107,6 +108,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FER-0021 Pause, start again and remove a Motif from another repository | FER-0020 merged | no |
 | unplaced | FER-0022 A Motif's updates - wait, tell the Owner, install, and ask when a version wants more | FER-0021 merged | no |
 | unplaced | FER-0023 The Owner chooses which added Motifs each app may use | CTR-0011, FER-0017 and FER-0022 merged | no |
+| unplaced | FER-0024 Fermata tells Segue which added Motifs may run, and shows the Owner how each is doing | FER-0022 and KIT-0007 merged | no |
 | unplaced | FUG-0001 Publishing core - Blocks, the Markdown subset, Posts, Notes, the Post index and the public frame | CTR-0001 and ANT-0001 merged | yes |
 | unplaced | FUG-0002 fugue-wasm and the TS binding the Worker uses | FUG-0001, FUG-0013, CTR-0003 and MOT-0001 merged | yes |
 | unplaced | FUG-0003 Fugue Worker - reading Tools over signed Post versions and the Post index | FUG-0002 and MOT-0001 merged | yes |
@@ -133,6 +135,15 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | KIT-0004 motif check and motif release - judge a Motif as Polyphony will, then write its release | KIT-0001 and KIT-0003 merged | no |
 | unplaced | KIT-0005 Publish the Motif kit on an immutable GitHub release | KIT-0003 and KIT-0004 merged | no |
 | unplaced | KIT-0006 motif dev - use a Motif from your own agent while you write it | KIT-0003 merged | no |
+| unplaced | KIT-0007 Segue runs one approved release of an added Motif in a sandbox | CTR-0011, KIT-0001 and KIT-0003 merged | no |
+| unplaced | KIT-0008 A database for each added Motif, from a pool | KIT-0004 and KIT-0007 merged | no |
+| unplaced | KIT-0009 An added Motif reaches only the addresses, and links only to the sites, the Owner approved | KIT-0007 and CTR-0012 merged | no |
+| unplaced | KIT-0010 An added Motif's timers run on the schedule the Owner approved | KIT-0007 merged | no |
+| unplaced | KIT-0011 Segue installs what was approved, updates it and goes back, with nothing for the Owner to run | KIT-0008 and FER-0024 merged | no |
+| unplaced | KIT-0012 Added Motifs come back from the nightly copies, code and data | OPS-0005 and KIT-0011 merged | no |
+| unplaced | KIT-0013 A removed Motif's data is kept, unless the Owner deletes it, and that can be undone for seven days | FER-0021 and KIT-0012 merged | no |
+| unplaced | KIT-0014 Added Motifs open on production, after the whole path is proved on staging | CAD-0016, KIT-0005, KIT-0009, KIT-0010, KIT-0012 and KIT-0013 merged | no |
+| unplaced | KIT-0015 An added Motif can use a service that needs a key, without ever holding it | KIT-0014 merged | no |
 | unplaced | MUI-0001 The view bridge and Echo's view, the template for every Motif view | CAD-0009, MOT-0001 and ACC-0001 merged | parked |
 | unplaced | MUI-0002 The Motif status view | MUI-0001 and CAD-0008 merged | parked |
 | unplaced | OPS-0001 Rotate Cadence's claim signing key without dropping calls | CAD-0002, OPS-0006 and FER-0009 merged | no |

@@ -39,7 +39,7 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 19 | CTR-0012 The rules for approving a Motif from another repository | round 3 | #528 | D-416 to D-418 | KIT-0001 (CTR-0011 is done) | 1d622358 |
 | 20 | FER-0020 Your Motifs: look one up and approve one version | round 2 | #528 | D-414, D-415, FU-914, FU-916, FU-917 | FER-0013, CTR-0012 | 1d622358 |
 | 21 | FER-0021 Pause, start again and remove a Motif | round 2 | #528 | D-419, FU-918 | FER-0020 | 1d622358 |
-| 22 | FER-0022 A Motif's updates: wait, tell, install, go back | round 3 | #528 | D-417 | FER-0021 | 1d622358 |
+| 22 | FER-0022 A Motif's updates: wait, tell, install, go back | round 3 | #528 | D-417 | FER-0021; a plan change and its review (D-456, below) | 1d622358 |
 | 23 | FER-0023 Which added Motifs each app may use | round 3 | #528 | D-418 | FER-0022; **a question for Stephen first**, below | 1d622358 |
 | 24 | ACC-0004 The daily live sweep: **not ready to build** | round 2 | #520 | D-427 | OVT-0002 PR 6, FUG-0010 PR 4, Pages and Posts published on production, FU-724 | 5302f9dd |
 
@@ -62,6 +62,22 @@ Nothing here starts until Stephen has chosen.
 | KIT-0004 `motif check` and `motif release` | KIT-0003 |
 | KIT-0006 `motif dev` | KIT-0003 |
 | KIT-0005 Publish the kit: **not ready to build** | KIT-0004; a plan that settles the four points in its Notes; the Owner's yes to a trial on the repository's settings |
+
+#675's review (round 3, APPROVE, 2026-12-26, at bbdf9e56 on this branch) covers phases 3 to 5 of the same epic: running, installing and the first install of added Motifs. It brings D-456 to D-460 and FU-1038 to FU-1040. Again no story has a plan of its own. They come off together, in #675's one commit, after #676 and after the stories of #528 they build on.
+
+| Story | Waits for |
+| --- | --- |
+| KIT-0007 Segue runs one approved release in a sandbox | KIT-0001, KIT-0003 |
+| KIT-0008 A database for each added Motif, from a pool | KIT-0004, KIT-0007 |
+| KIT-0009 Only approved addresses and links | KIT-0007, CTR-0012 |
+| KIT-0010 Timers | KIT-0007 |
+| FER-0024 Fermata says what may run, and shows how each is doing | FER-0022, KIT-0007 |
+| KIT-0011 Install, update and go back | KIT-0008, FER-0024 |
+| CAD-0016 Cadence lists and calls the added Motifs | FER-0023, KIT-0011 |
+| KIT-0012 Nightly copies and restore of added Motifs | KIT-0011; OPS-0005 with its restore (PR 6) |
+| KIT-0013 Keep or delete a removed Motif's data | KIT-0012, FER-0021 |
+| KIT-0014 Added Motifs open on production | CAD-0016, KIT-0005, KIT-0009, KIT-0010, KIT-0012, KIT-0013 |
+| KIT-0015 Keys and request rules | KIT-0014, or sooner if the first real Motif needs one |
 
 ## Things to know before taking one off
 
@@ -122,6 +138,14 @@ Nothing here starts until Stephen has chosen.
   - D-419's listed risks, such as a bad version that isn't noticed in time, also when its email was lost or deleted.
   - Changes to D-10 and D-379 (D-418), and an exception to D-381 (D-415).
 - **#528's five stories** share one commit, which comes off after KIT-0001's: it edits the KIT epic page, and CTR-0012 depends on KIT-0001. That dependency, D-406 in two `decisions:` lists and the KIT line were added here, at the author's request. In the CTR and FER epic pages, take only its own lines.
+- **FER-0022's plan needs a change before its build.** #675 narrows going back (D-456, D-417) to the last five versions that ran and the newest one approved with a code that ran. The story and D-417 say so here; the plan still goes back to any version that was approved or ran.
+- **What Stephen accepts by merging #675's epic:**
+  - One taken-over Segue (the Worker that runs added Motifs) reaches every added Motif's data (D-456).
+  - Going back is limited to the versions named above; D-417 had no limit (D-456).
+  - One unlisted link makes a Motif's whole answer fail (D-457).
+  - A table file that does more than add is refused, with no way round (D-458).
+  - It also amends D-02, D-46, D-47 and D-60. #675's description has the full list of what differs from the first design.
+- **#675's commit** changes D-417 and FER-0022 from #528, so it comes off after #528's. In the CAD and FER epic pages, take only its own lines.
 - **Production doesn't serve the plug-in pages** until hosting meets FU-916.
 - **Overture's catch-all route is on `main`** (#548, D-425), so a missing route row no longer keeps a page off production: Overture itself must, by config. The page stories were read against it on 2026-12-23:
   - **OVT-0004 needs a fix before its PR 3.** `CONNECT_PAGE` only hides the links, so PR 3 would open `/connect` on production before PR 5 releases it. The page must answer 404 there until PR 5. PRs 1 and 2 aren't touched by this.
