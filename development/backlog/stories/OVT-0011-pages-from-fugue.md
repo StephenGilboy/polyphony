@@ -43,7 +43,7 @@ acceptance:
   - "Given /pages/<slug> with no copy and Fugue not answering, then the answer is 503 with Retry-After; given Fugue's not-found, it is 404 exactly as any unknown path"
   - "the home Page's copy is kept in KV, written when its digest changes or its date passes half the stale limit, and deleted only on a clear no from Fugue (its not-found, or opaque), so a cold isolate serves it"
   - "the route table gains /pages* for Overture (llms.txt lists them in OVT-0002)"
-  - "the first home Page holds what SITE_DESCRIPTION, AGENT_EXAMPLES and SHOWCASE say today, its counted numbers from site.numbers, and the Owner's Four Principles word for word, written through Fugue's Owner Tools on staging and production by the Owner's agent"
+  - "the first home Page holds what SITE_DESCRIPTION, AGENT_EXAMPLES and SHOWCASE say today, its counted numbers from site.numbers, and the Owner's Four Principles word for word, written through Fugue's Owner Tools on staging by the Owner's agent; production's first home Page holds OVT-0017's words instead, with the counted numbers and the Four Principles"
   - "Overture reads SITE_DESCRIPTION, AGENT_EXAMPLES and SHOWCASE no more, and a guard fails while anything still does (FU-799, closes FU-781)"
   - "PAGES is on in staging and production in Overture's wrangler config, and only the word on turns composed pages on; their times are constants in Overture's code, held to their rules by a test, and nothing is left for the Owner to set (D-452)"
   - "a staging live scenario asks for / and /index.md and finds a composed page: the spine with the MCP URL and the chat link, and a Panel, as its content under its source line or as its note; staging's home Page always holds one"
@@ -71,6 +71,7 @@ The Owner's own words on the site come from Fugue Pages he writes from his agent
 ## Notes
 - **From CAD-0011's plan (2026-12-21):** the Page comes from `readSource("fugue.page", ...)` on every request, also when its Copy is fresh, so Lockdown and a Disabled Fugue always win over the Copy (D-384). A Motif bound but not yet probed (up to a minute after a first deploy) gives `not_found`: don't cache that 404.
 - **Order in production (changed by the plan, 2026-12-22):** (1) FUG-0014 reaches production through FUG-0011, (2) Overture deploys with `PAGES` on and today's config home as the fallback, (3) the Owner's agent publishes the home Page there, after the Owner approves it, (4) Overture deploys the version that stops reading the three keys, behind the read-only pre-flight.
+- **Changed by OVT-0017's plan (2026-12-25):** step 3 is that story's: its two Pages, published on production after its PRs 1 to 3 are released there. The three keys go after that. The note to the Owner before they go also says that whenever the home Page can't show, `/` then offers no plain way to read, only the chat and the MCP URL (D-455).
 - Layout A, chosen by Stephen 2026-12-22.
 
 ## Out of scope

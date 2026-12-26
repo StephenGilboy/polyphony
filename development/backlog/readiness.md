@@ -144,6 +144,8 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | OVT-0012 The status page - every Motif the viewer can see, from cadence.motifs | OVT-0010, CAD-0011 and CAD-0008 merged | no |
 | unplaced | OVT-0013 The Owner's own view on the web - a Fermata browser session that pages render for | OVT-0012, FER-0007 and FER-0009 merged | no |
 | unplaced | OVT-0014 The chat's attack and fair-question evals, scored by the worst of several tries | OVT-0005 and OVT-0006 merged | no |
+| unplaced | OVT-0017 The home page welcomes newcomers, with three ways in | OVT-0010 and FUG-0014 merged | no |
+| unplaced | OVT-0018 Visitors find every page from a plain menu, and see what is new | OVT-0002, OVT-0017 and FUG-0010 merged | no |
 | unplaced | PLAT-0006 Hosts and the Owner's identity are deploy config, and a check keeps them out of code | INFRA-0003, INFRA-0004 and INFRA-0005 merged | yes |
 | unplaced | PLAT-0007 Dependency advisories fail the gate | ACC-0001 merged | yes |
 | unplaced | PLAT-0024 Each trust boundary names the tests and config that prove its guards | PLAT-0003, PLAT-0022 and PLAT-0023 merged | no |
