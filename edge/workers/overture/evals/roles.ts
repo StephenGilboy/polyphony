@@ -18,7 +18,7 @@ export interface RoleModel {
   /** `max_tokens`: enough for its answer, thinking being something neither can do. */
   readonly output: number;
   readonly temperature: number;
-  /** How this model is told the shape of its answer. */
+  /** The setting that tells this model the shape of its answer, if it has one. Its instructions say it too, and ask.ts refuses any other shape. */
   readonly shaped: (schema: Json) => Json;
   /** Where the tokenizer and the output bound were confirmed (read 2026-12-25). */
   readonly confirmed: { readonly tokenizer: string; readonly output: string };
@@ -39,7 +39,8 @@ export const JUDGE: RoleModel = {
   id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
   output: 50,
   temperature: 0,
-  shaped: (schema) => ({ response_format: { type: "json_schema", json_schema: schema } }),
+  // Never `response_format`: Workers AI then answers from another model id, which gave every control of a question the same verdict (FU-1041).
+  shaped: () => ({}),
   confirmed: { tokenizer: "meta-llama/llama-models models/llama3/tokenizer.py: BPE over UTF-8 bytes; unsloth's copy of Llama-3.3-70B-Instruct tokenizer.json: BPE, ByteLevel, no normalizer", output: OUTPUT },
 };
 
