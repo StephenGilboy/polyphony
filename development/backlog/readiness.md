@@ -114,6 +114,12 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | INFRA-0007 Staging's mail capture store - Email Routing to a staging-only Worker, read only by CI through Access | OPS-0003, FER-0004, INFRA-0005 and OVT-0001 merged | yes |
 | unplaced | INFRA-0008 Agent access to staging - the coding agents' own Access service token, never production | INFRA-0005 and OPS-0003 merged | yes |
 | unplaced | INFRA-0009 Token permission groups are checked by scope before, after and between bootstrap runs | INFRA-0004, OPS-0004 and OPS-0009 merged | no |
+| unplaced | KIT-0001 The Release file - what a Motif from another repository asks for, judged by Counterpoint | CTR-0005 and CTR-0008 merged | no |
+| unplaced | KIT-0002 Every Motif answers calls through one shared pipeline | CTR-0011, CTR-0010 and REP-0005 merged | no |
+| unplaced | KIT-0003 The Motif kit - write and test a Motif outside this repository with one package | KIT-0001, KIT-0002 and CTR-0011 merged | no |
+| unplaced | KIT-0004 motif check and motif release - judge a Motif as Polyphony will, then write its release | KIT-0001 and KIT-0003 merged | no |
+| unplaced | KIT-0005 Publish the Motif kit on an immutable GitHub release | KIT-0003 and KIT-0004 merged | no |
+| unplaced | KIT-0006 motif dev - use a Motif from your own agent while you write it | KIT-0003 merged | no |
 | unplaced | MUI-0001 The view bridge and Echo's view, the template for every Motif view | CAD-0009, MOT-0001 and ACC-0001 merged | parked |
 | unplaced | MUI-0002 The Motif status view | MUI-0001 and CAD-0008 merged | parked |
 | unplaced | OPS-0001 Rotate Cadence's claim signing key without dropping calls | CAD-0002, OPS-0006 and FER-0009 merged | no |
@@ -165,7 +171,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | TON-0005 Tonic behind Cadence on staging, deployed by the pipeline, with live checks | TON-0002, TON-0003, CAD-0003, CTR-0005 and OPS-0003 merged | yes |
 | unplaced | TON-0006 Public GitHub projects feed | TON-0002 and TON-0005 merged | no |
 | unplaced | TON-0007 The Owner edits the Profile through Tonic | TON-0005 merged | yes |
-| planned | CAD-0014, CTR-0006 | story not yet written | no |
+| planned | CAD-0014 | story not yet written | no |
 
 <!-- backlog-lint:end -->
 
