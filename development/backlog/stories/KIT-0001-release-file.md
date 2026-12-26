@@ -3,6 +3,7 @@ id: KIT-0001
 context: Contract
 epic: KIT
 title: The Release file - what a Motif from another repository asks for, judged by Counterpoint
+status: done
 type: security
 wave: null   # can start at once
 branch: story/KIT-0001-release-file
