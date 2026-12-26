@@ -1,6 +1,7 @@
 ---
 id: FU-896
 picked_up_by: "The first story that raises Contract's minor version after a Motif kit release, or the first that installs an outside Motif, whichever comes first"
+release: KIT-0014
 status: "open"
 ---
 

@@ -1,6 +1,6 @@
 ---
 id: FU-744
-picked_up_by: "A later story"
+picked_up_by: "KIT-0007, for added Motifs"
 status: "open"
 ---
 

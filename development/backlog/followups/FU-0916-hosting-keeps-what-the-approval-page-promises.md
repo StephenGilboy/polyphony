@@ -1,6 +1,7 @@
 ---
 id: FU-916
-picked_up_by: "The first hosting story (epic KIT, phase 3)"
+picked_up_by: "KIT-0007 to KIT-0014; the table in epics/KIT.md says which keeps what"
+release: KIT-0014
 status: "open"
 ---
 

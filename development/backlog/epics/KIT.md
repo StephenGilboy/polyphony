@@ -8,13 +8,46 @@ Phase 1, the Motif kit (D-405 to D-407, written 2026-12-23): KIT-0001 the Releas
 **Not in phase 1, and why.** The kit runs a Motif only against its stand-in, so phase 1 builds no part that installs, approves or hosts one:
 - *Phase 2, approval.* Fermata records what may run and shows it in plain words. Needs the Owner's browser session and fresh codes (FER-0013, planned in PR #509). The pages live on Fermata and read its own records, so they don't need CAD-0014's list of Tools, and FU-324's answer (Installed Scopes, Owner-only, never in the public table). Planned in CTR-0012 and FER-0020 to FER-0023 (D-414 to D-419, epics/FER.md); FU-916 lists what phase 3 owes it.
   Its pages were picked by Stephen from a design board on 2026-12-23, and phase 2's plan records them as decisions: name the repository on a "Your Motifs" page; approve on one page of plain sentences, with the author's own words in quotes and everything else written by Polyphony from the rules it enforces; approve a Motif once there, then choose what each app may use as it connects, with a code each time (the code that adds a Motif is taken only on Fermata's own page, which names the repository and version from Fermata's records); one email when a version starts its wait, none for a Motif that waits 0 days; a list in rows; and removing keeps the data unless the Owner chooses to delete it. Signed out, those pages are the same fixed page for everyone, so a Visitor can't learn that an installed Motif exists.
-- *Phase 3, hosting.* A Worker (working name Segue) loads each approved release into its own sandbox and stands between it and everything else; Cadence learns to route to it. Needs FU-744 (verifying keys an outside Motif can get) and amends D-02, D-10, D-34, D-46, D-47, D-60, D-61 and D-379 in its own decisions. Request-level address rules, secrets and private files join the Release file here, with the part that enforces them.
-- *Phase 4, installing, updates and copies.* Builds on OPS-0005.
-- *Phase 5, the first private Motif.*
+- *Phases 3 to 5, hosting, installing and the first install.* Written 2026-12-26, below.
 
 **How an outside Motif looks on the site.** A Motif with a good reason for a new Panel gets a new kind, specified and built (Stephen's decision, D-408). D-408 also proposes how: general kinds, drawn by Overture, and no UI plugins (FU-898). Its own views inside a chat client (D-62) are refused in the first Release file format: they are the author's code in the Owner's client, and Cadence doesn't serve views yet (CAD-0009). Allowing them later is a decision of its own.
 
 **The gate.** The first story that binds, installs or runs a Motif from another repository, on any deployed environment, names CTR-0011 in its `depends_on` (FU-879): until claims are good for one call only, a hostile Motif could reuse what it is sent.
+
+## Phases 3 to 5: running, installing and the first install (written 2026-12-26)
+Phase 1 lets an author build a Motif and phase 2 lets the Owner approve one. These stories make the approved one run (D-456 to D-460). Each still gets its own plan and plan review before its build.
+
+| Story | What | After |
+| --- | --- | --- |
+| KIT-0007 | Segue, the Worker that runs a release in a sandbox | KIT-0001, KIT-0003 |
+| KIT-0008 | A database for each Motif, from a pool | KIT-0007 |
+| KIT-0009 | Only approved addresses, only listed links, and a record of both | KIT-0007, CTR-0012 |
+| KIT-0010 | Timers | KIT-0007 |
+| FER-0024 | Fermata says what may run, and shows how each Motif is doing | FER-0022, KIT-0007 |
+| KIT-0011 | Fetch, start, update and go back, with nothing to run by hand | KIT-0008, FER-0024 |
+| CAD-0016 | Cadence lists and calls them, each with its own state | FER-0023, KIT-0011 |
+| KIT-0012 | Nightly copies and restore | KIT-0011, OPS-0005 |
+| KIT-0013 | Keep or delete a removed Motif's data | KIT-0012, FER-0021 |
+| KIT-0014 | The whole path on staging, then open on production | all of the above, KIT-0005 |
+| KIT-0015 | Keys a Motif uses but never holds, and rules about requests | KIT-0014, or sooner if the first real Motif needs one |
+
+**What unlocks the most** is KIT-0007. It needs only the kit, not the Owner's pages, so it and the three after it can be built beside phase 2. The two tracks meet at FER-0024. From there CAD-0016 and KIT-0012 can run side by side.
+
+**What the approval page promised (FU-916), and who keeps it**
+
+| Promise | Kept by |
+| --- | --- |
+| Asks Fermata once for each call; no answer means that nothing runs | KIT-0007, FER-0024 |
+| Only files with the approved hashes; a differing manifest is refused | KIT-0007, KIT-0011 |
+| A read Scope can't change data; storage as approved | KIT-0007, KIT-0008 |
+| Addresses, timers and links as approved | KIT-0009, KIT-0010 |
+| The Online state and "What it did" | FER-0024 |
+| The older version runs until the newer is whole; going back needs no GitHub | KIT-0011 |
+| Pause, removal, going back and Lockdown from the next call and timer | KIT-0007, KIT-0010, FER-0024 |
+
+**The first real Motif** is written in a repository of its own and planned there, so this repository doesn't name or describe it. What it needs decides one thing here: whether KIT-0015 and FU-1038 (files) come before it. If it needs only a database, open addresses and timers, neither does. The Owner is the only one who can use an added Motif (D-418).
+
+**Not planned:** adding a Motif by asking an agent (its name is typed on Your Motifs, D-414); public files; a Motif shared with other people.
 
 ## Plan review
 <!-- This PR plans an epic and has no plan file. The rounds are kept here, not in `plans/KIT-0001.md`, where an APPROVE would read as KIT-0001's own plan being approved before it is written. Each story still gets its own plan and plan review. -->
@@ -165,3 +198,6 @@ Non-blocking:
 - npm 12's behaviour and the 2026-12-22 trial: taken from the first round and the plan.
 - #503, #509 and #528 are still in review, so what the epic says of them may change. #528 was read only for how it uses the Release file.
 - CI on this PR. Only the backlog lint was run here.
+
+## Plan review: phases 3 to 5
+<!-- The rounds for KIT-0007 to KIT-0015, FER-0024, CAD-0016 and D-456 to D-460. Kept here and not in a plan file, for the reason given above. -->
