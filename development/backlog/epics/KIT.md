@@ -43,6 +43,7 @@ Phase 1 lets an author build a Motif and phase 2 lets the Owner approve one. The
 | Only files with the approved hashes; a differing manifest is refused | KIT-0007, KIT-0011 |
 | A read Scope can't change data; storage as approved | KIT-0007, KIT-0008 |
 | Addresses, timers and links as approved | KIT-0009, KIT-0010 |
+| Never a private address or one of Polyphony's own hosts, even when approved (added 2026-12-26, after the reviews below) | KIT-0009 |
 | The Online state and "What it did" | FER-0024 |
 | The older version runs until the newer is whole; going back needs no GitHub | KIT-0011 |
 | Pause, removal, going back and Lockdown from the next call and timer, and within two seconds for what is running | KIT-0007, KIT-0008, KIT-0009, KIT-0010, FER-0024; timed in KIT-0014 |
