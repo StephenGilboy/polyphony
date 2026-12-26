@@ -1,6 +1,6 @@
 # Runbook: a short public test
 
-Use this when a test needs an address the internet can reach, for example to see how a chat app treats a new kind of MCP server. Nothing here opens without Stephen's OK for that exact test (`AGENTS.md`, Human-gated).
+Use this when a test needs an address the internet can reach, for example to see how a chat app treats a new kind of MCP server. Nothing here opens without Stephen's OK for that exact test (`AGENTS.md`, Human-gated). A live run of the chat evals isn't one of these: Stephen's OK for that run covers the preview Worker it uploads.
 
 ## First, try not to open anything
 

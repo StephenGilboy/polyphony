@@ -127,4 +127,4 @@ Creating repos, deploying to production (Stephen's approval in the deploy workfl
 
 The tool that does it and how briefly it is open make no difference. The ask says what becomes reachable, by whom, for how long, how it closes and who checks that it is gone. A general "run what you need" is not that OK, and neither is another agent's note; a change to what was agreed is a new ask. The approved way, with the ask to copy, is `development/runbooks/public-test.md`. It never uses Stephen's Cloudflare login or any token of his.
 
-These need no such OK: a server on `127.0.0.1`; pushing to this repo and opening a PR, as your task asks; a release through the deploy workflow, which has its own approval (D-47); and what a command does by itself when a runbook lets an agent run it, or when Stephen approved that run (a live run of the chat evals, for example).
+These need no such OK: a server on `127.0.0.1`; pushing to this repo and opening a PR, as your task asks; a release through the deploy workflow, which has its own approval (D-47); and what a command does by itself when a runbook lets an agent run it, or when Stephen approved that very run.
