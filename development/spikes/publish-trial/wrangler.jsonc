@@ -1,0 +1,9 @@
+{
+  // Throwaway. Not part of any deploy workflow. Delete the Worker the same day.
+  "name": "publish-trial",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false }
+}
