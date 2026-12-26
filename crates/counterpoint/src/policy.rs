@@ -97,9 +97,10 @@ impl ScopeSet {
         policy_scopes(|reach, effect| reach == Reach::Public && effect == Effect::Read)
     }
 
-    /// The Scopes the Owner's agents hold: exactly `repertoire:read`,
-    /// `repertoire:shelf` and `repertoire:propose` (D-345, D-449). Never
-    /// `repertoire:curate`, so they can propose and not publish.
+    /// The Scopes the Owner's agents hold: exactly `fugue:read`,
+    /// `repertoire:propose`, `repertoire:read`, `repertoire:shelf` and
+    /// `tonic:read` (D-345, D-449, D-461). Never `repertoire:curate` or
+    /// another Scope that publishes, so they can propose and not publish.
     pub fn owner_agents() -> ScopeSet {
         OWNER_AGENT_SCOPES
             .iter()
