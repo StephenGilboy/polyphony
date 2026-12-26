@@ -82,7 +82,7 @@ On staging, add `{ "kind": "panel", "panel": "tonic.profile", "args": {} }` as t
 
 After each deploy, `overture.home-doors` on staging and `production.home-doors` on production ask for every link on `/` that stays on the site. Each must answer 200, and `/#connect` must find its place on the page. A page that answers 503 is asked again for up to a minute; a 404 fails at once. The result says how many doors were seen, or that the site is paused. The log is public, so a failure names only the start of an address, as `/pages/...`.
 
-On staging and on production the check fails while no home Page shows, after asking for a minute. While the site is paused it passes and says so. With Fugue Disabled no Page shows either. The check then fails, after the deploy itself is done.
+On staging and on production the check fails while no home Page shows, after asking for a minute. While the site is paused it passes and says so. With Fugue Disabled no Page shows either. The check then fails, after the deploy itself is done. If you Disabled Fugue on purpose, the release is live and there is nothing to fix or run again.
 
 ## How a Page's text looks
 
@@ -132,7 +132,9 @@ Revert on `main`, newest first: a pull request that later ones build on goes aft
 
 FU-852's pull request goes after PR 5, never before it: `/pages*` must not be open without a limit of its own.
 
-OVT-0017 has its own pull requests. They can go before or after those above:
+**Before PR 5 or PR 3a is reverted, or in the same pull request, both live checks of the home page go:** OVT-0017's PR 4 and PR 3 (`overture.home-doors`, `production.home-doors`), and OVT-0011's PR 6 (`overture.home-page`). Without PR 5 or PR 3a, `/` names no source, so the checks fail on staging, and a failed staging keeps the revert from production.
+
+OVT-0017 has its own pull requests. Apart from that rule, they can go before or after those above:
 
 | Reverted | What `/` shows |
 | --- | --- |

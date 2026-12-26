@@ -3,6 +3,7 @@ id: OVT-0017
 context: Site
 epic: OVT
 title: The home page welcomes newcomers, with three ways in
+status: done
 type: edge
 wave: null   # after the Owner's current work; PRs 1 to 5 of OVT-0011 are on main
 branch: story/OVT-0017-home-page-for-newcomers
