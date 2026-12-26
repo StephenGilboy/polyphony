@@ -12,4 +12,5 @@ group: "2026-12-23 The agents' Scopes on the consent page (FER-0017)"
 *Why:* an app such as a claude.ai connector can't ask for a narrow set. Where the question is shown, nothing selected means that no app gets more than it asked for, and none gets the wide set, unless the Owner said so.
 *Accepted cost:* one more press each time an app is connected.
 *Alternatives:* start with yes (gives write Scopes to an app that asked only to read, when approved unread); start with no (an agent's app gets the wide set, often with no code, when approved unread).
+*Amended 2026-12-26 by D-461:* the agent set also holds `tonic:read` and `fugue:read`, and is offered only where Tonic, Fugue and Repertoire are all live.
 *Amended 2026-12-26 by D-464 (PROPOSED):* from FER-0026 there is no question. claude.ai gets the agent set; every other app gets what it asked for.

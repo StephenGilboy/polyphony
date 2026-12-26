@@ -35,7 +35,7 @@ acceptance:
   - "Given a Visitor, then nothing changes"
 security:
   - "Given the agents' set, then every Scope in it that can publish belongs to a Motif whose Tools ask the Owner first, and a test names them one by one: fugue:write only"
-  - "Given an app that isn't claude.ai by its exact return address, whatever its name, client id or details say, then it never gets a Scope it didn't ask for"
+  - "Given an app that isn't claude.ai by its exact return address, whatever its name, client id or details say, or a request that doesn't name our resource, then it never gets a Scope it didn't ask for"
   - "Given every Private Scope in the policy table, then it has a plain phrase, and a new one without a phrase fails a test"
   - "Given fugue:write in any of these grants, then the screen, D-464 and the threat model say that the app shows the question, and never that the Owner is sure to be asked"
   - "Given an app whose details come from a web address, or that returns to a device or an unknown host, then FER-0014's warnings show as today"
