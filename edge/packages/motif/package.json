@@ -1,0 +1,27 @@
+{
+  "name": "@polyphony/motif",
+  "version": "0.0.0",
+  "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./domain": "./src/domain/index.ts",
+    "./testing": "./test/testing.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@polyphony/counterpoint": "workspace:*",
+    "@polyphony/logging": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.11.3",
+    "@polyphony/testkit": "workspace:*",
+    "@types/node": "26.6.12",
+    "vitest": "5.1.2",
+    "wrangler": "4.173.1"
+  }
+}
