@@ -340,3 +340,48 @@ Non-blocking:
 3. The entry is written after the seven days, once the order is final and the database is no longer copied, and before anything is emptied. I kept the log's 90 days: every copy with the data is older than the entry, so none outlives it. The entry names the pool number. KIT-0013 has the lines for an undone deletion, for data kept through a removal, and for the stamp, whose rule is in D-458.
 
 The non-blocking notes are taken: KIT-0013's paths, the wait for OPS-0005's PR 6, the Interface of `report()`, the note beside FER-0022's plan, `SafetyFact`, and what the caller hears when a write is ended.
+
+### Round 3 (plan): APPROVE (top tier, 2026-12-26)
+Reviewed 24600ddf on the shelf at 3250c6b4, against OPS-0005's plan, decisions and code as this branch has them (the `backup` Worker, Fermata's safety log, the buckets' rules, Backblaze's rules), phase 2's decisions, and Cloudflare's docs of today.
+
+The three findings of round 2 are closed, and the order of the stories stands. One sentence in D-459 claims more than is true. Its words are corrected below, before the shelf takes this; that needs no new round. Nothing here is a choice for Stephen.
+
+1. **What a stop promises: closed.** D-456, KIT-0007 and KIT-0010 say the same thing, KIT-0008 has its line for queries, a slow Fermata counts as silence, and KIT-0014 times all three cases on staging. A question every half second, with half a second to answer and a yes good for one second from when it was asked, keeps both bounds.
+2. **Going back: closed.** One rule in D-456, and every other place points to it. FER-0024 says how "ran" reaches Fermata, FER-0022 offers nothing until then, and both ways to get it wrong have a test. The narrower going back is in the list of what the Owner accepts, here and in the PR.
+3. **The deletion record: closed for what was asked.** It is written only once an undo is refused, before anything is emptied, and by pool number. An undone or waiting deletion loses no rows. The stamp has its rule.
+
+**D-459: does the entry outlive every copy that holds the data?** Almost, and not for the reason given. While the entry exists, a restore leaves the pool number out whatever the copy's age, so only the last days before the entry goes matter.
+
+| Copy | Older than the entry? |
+| --- | --- |
+| One already running when the order becomes final | Yes, but only by today's timetable. The night starts at 08:41 UTC and a cron run is stopped after 15 minutes; the entry is written at 17 minutes past an hour, after the order is final. Nothing in the stories holds this if KIT-0012 changes how a night runs |
+| The one at Backblaze | Yes. It is sent in the same run, and Backblaze's rule (87 days, then 1, each run daily) ends within 90 of its arrival |
+| One made while Segue hasn't heard that the order is final | **Not always.** D-459 has Fermata write the entry an hour later whether or not Segue heard. If Segue can still be copied but its questions to Fermata fail, each further night is younger than the entry |
+| One exactly as old as the 90 days | **Not surely.** Both buckets have the same 90-day rule, and Cloudflare removes objects "typically" within 24 hours after it. An entry can go hours before a copy that is older. This isn't rare: the `backup` Worker lets an old set go only when each component in it has a copy from tonight (`edge/workers/backup/src/shell/night.ts:142`), which a retired pool number never has again. So its copies always stay for the whole 90 days |
+
+I don't hold the plan up for it. What comes back is what D-459 already accepts when the log is lost (the Motif, paused, for the Owner to delete again), it takes a restore from a set about 90 days old, and KIT-0013's line that "no later copy holds that database" already refuses the third row. But a decision mustn't state it as a fact.
+
+**Correction to D-459, before the shelf takes it.** Replace "No copy that holds the data is younger than the entry, and both go after 90 days at the most (OPS-0005), so the entry outlives every such copy." with:
+
+> Fermata writes the entry only after Segue has confirmed that it copies that database no more and that no copy of it is still running. Copies and entries both go after about 90 days (OPS-0005), and not to the hour, so a restore also refuses a copy of an added Motif whose signed time is within a few days of that limit. So the entry outlives every copy a restore would use.
+
+KIT-0013 gets the same two rules as `security:` lines, one with Segue unable to reach Fermata and one with a copy whose entry has just expired, and `report()` gains the confirmation. Its plan picks the number of days. The signed time matters: an object's age starts again if someone stores the same copy anew.
+
+Non-blocking, for the stories' own plans:
+- *KIT-0013, the page.* For deleted data the copies last 90 days, not "30 days, 90 at the most" (the last row above). Say so on the page, or let the Worker drop a retired number's copies after 30.
+- *KIT-0013, after a restore.* A Fermata restored from before the order says "Removed, data kept" while the entry left the data out. The restore should put the entry into Fermata's record, so that the id is freed and adding the Motif again doesn't stop at a missing stamp.
+- *KIT-0013, numbers after a restore.* If Segue's records come back from before a Motif was added, or start empty, a retired number looks free. Used again, its old entry would make a later restore leave out the new Motif's data. Never give out a number that the safety log names, or a database that isn't empty.
+- *KIT-0013, the hourly refill.* It writes only facts younger than 89 days (`REFILL_SECONDS`), and the note says it writes the entry "while Fermata's database still has the order". Say which holds.
+- *KIT-0007, one lost question.* Asked at 0, lost at 0.5 and asked again at 1.0, the first yes has run out before the third answer arrives. So a query can be refused for a moment, though D-456 says that one lost question stops nothing. Let the gate wait for the answer on its way, or ask a little more often.
+
+**What was asked for**
+- *Private Motifs:* nothing in the diff, the commit messages or the PR body names a real Motif's subject. "Budget" there is only the limit on requests.
+- *The base:* the PR says at its top that it is never merged, and it is a draft.
+
+#### Not checked
+- Nothing was run on Cloudflare or Backblaze. The buckets' and Backblaze's rules are from the code and Cloudflare's docs; how late a rule really acts was not measured.
+- The restore's code (OPS-0005's PRs 6 to 8), which isn't built. That it leaves a pool number out whatever the copy's age is D-459's word.
+- How long a question from Segue to Fermata takes, and so whether half a second is comfortable. KIT-0014 measures it.
+- FER-0022's plan with the narrower going back. The story says that it must change before the build.
+- Whether Dynamic Workers are generally available, and whether claude.ai accepts a Scope it didn't ask for. The stories say both are open.
+- CI on this PR. Only the backlog check was run here (green).
