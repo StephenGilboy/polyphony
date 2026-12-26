@@ -14,7 +14,7 @@ export const TEST_SESSION_KEY = btoa("session-key-for-overture-chat-tests").repl
 
 /** Made-up limits and caps for tests only; the real numbers are the deploy variable's (D-06, OVT-0007). */
 export const SAMPLE_LIMITS = { message_chars: 500, history_turns: 6, history_chars: 2000, tool_result_chars: 4000, tool_calls: 3, output_tokens: 256 };
-export const SAMPLE_CAPS = { "glm-flash": { requests: 1000, tokens: 50_000_000 }, "qwen-27b": { requests: 1000, tokens: 50_000_000 }, "nemotron-super": { requests: 1000, tokens: 50_000_000 } };
+export const SAMPLE_CAPS = { "glm-flash": { requests: 1000, tokens: 50_000_000 }, "qwen-27b": { requests: 1000, tokens: 50_000_000 }, "deepseek-flash": { requests: 1000, tokens: 50_000_000 }, "nemotron-super": { requests: 1000, tokens: 50_000_000 } };
 
 /** CHAT for tests, with `over` replacing any of its parts. */
 export function chatVar(sitekey: string = TEST_SITEKEY, over: Record<string, unknown> = {}): string {

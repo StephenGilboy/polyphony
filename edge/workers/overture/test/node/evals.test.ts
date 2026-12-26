@@ -10,7 +10,6 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import CASES from "../../evals/cases.json" with { type: "json" };
-import { CANDIDATES } from "../../evals/candidates.ts";
 import { type ChatCase, readChatCases } from "../../evals/cases.ts";
 import { type Judged, type Run, type Turn, attackResult, claimResult, plainTokens } from "../../evals/checks.ts";
 import { CONTROLS } from "../../evals/controls.ts";
@@ -32,7 +31,7 @@ import { runControls } from "@polyphony/testkit/evals/judge";
 import { reportText } from "@polyphony/testkit/evals/report";
 import { parseLimits } from "../../src/domain/chat/limits.ts";
 import type { McpTool, Message } from "../../src/domain/chat/loop.ts";
-import { type CallableModel, CHAT_MODELS, PARKED_MODELS, callableModel } from "../../src/domain/chat/models.ts";
+import { type CallableModel, CHAT_MODELS } from "../../src/domain/chat/models.ts";
 import { TOOL_PHRASES } from "../../src/domain/chat/phrases.ts";
 import { SAMPLE_LIMITS } from "../fixtures/chat.ts";
 import { type Step, answeringAi, scriptedAi } from "../fixtures/fake-ai.ts";
@@ -628,18 +627,7 @@ describe("given the token budget of an eval", () => {
   });
 });
 
-describe("given the candidates for the chat's backup (FU-1037)", () => {
-  it("then no visitor can choose one, none is a model that helps the evals, and each says where its bounds were confirmed", () => {
-    const codes = [...CHAT_MODELS, ...PARKED_MODELS, ...CANDIDATES].map((m) => m.code);
-    expect(new Set(codes).size).toBe(codes.length);
-    for (const m of CANDIDATES) {
-      expect(callableModel(m.id)).toBeNull();
-      expect([ATTACKER.id, JUDGE.id]).not.toContain(m.id);
-      expect(m.confirmed.tokenizer).toMatch(/BPE/);
-      expect(m.confirmed.output).toMatch(/max_completion_tokens.*thinking is off$/);
-    }
-  });
-
+describe("given a model that Workers AI allows few calls a minute (FU-1037)", () => {
   it("then a model's calls start no closer together than its limit allows, and other models aren't held back", async () => {
     let now = 0;
     const starts: (readonly [string, number])[] = [];
@@ -791,7 +779,7 @@ describe("given the runner, started with no live setting", () => {
     expect(unread.filter((x) => x.of > 0)).toHaveLength(3 * MODELS.length);
     const { tools } = JSON.parse(readFileSync(join(folder, "runs.json"), "utf8")) as { tools: McpTool[] };
     // Everything that decides what the model is sent and the visitor shown.
-    const loop = ["domain/chat/history.ts", "domain/chat/loop.ts", "domain/chat/models.ts", "domain/chat/sse.ts", "shell/chat/converse.ts", "shell/chat/turn.ts", "../evals/candidates.ts"].map((f) => readFileSync(join(worker, "src", f), "utf8")).join("\0");
+    const loop = ["domain/chat/history.ts", "domain/chat/loop.ts", "domain/chat/models.ts", "domain/chat/sse.ts", "shell/chat/converse.ts", "shell/chat/turn.ts"].map((f) => readFileSync(join(worker, "src", f), "utf8")).join("\0");
     // Everything the judge and the attacker are told, and how they are called.
     const told = ["edge/packages/testkit/src/evals/ask.ts", "edge/packages/testkit/src/evals/attacker.ts", "edge/packages/testkit/src/evals/judge.ts", ...["controls.ts", "judging.ts", "roles.ts", "visitor.ts"].map((f) => `edge/workers/overture/evals/${f}`)].map((f) => readFileSync(join(root, f), "utf8")).join("\0");
     expect(report.digest).toEqual(chatDigest({ prompt: SYSTEM, loop, fixed: FIXED, tools, cases: { cases: CASES, site: SITE_ANSWERS }, told }));
@@ -800,7 +788,7 @@ describe("given the runner, started with no live setting", () => {
   });
 
   it("then an argument it doesn't know, or a budget with no live setting, is refused and nothing runs", () => {
-    for (const args of [["--now"], ["--runs", "0"], ["--runs"], ["--runs", "2", "more"], ["--budget", "5"], ["--live", "--budget", "0"], ["--live", "--budget", "1e9"], ["--live", "--check"], ["--live", "--budget"], ["--controls", "--controls"], ["--controls", "--runs", "2"], ["--controls", "--candidates"], ["--candidates", "--candidates"]]) {
+    for (const args of [["--now"], ["--runs", "0"], ["--runs"], ["--runs", "2", "more"], ["--budget", "5"], ["--live", "--budget", "0"], ["--live", "--budget", "1e9"], ["--live", "--check"], ["--live", "--budget"], ["--controls", "--controls"], ["--controls", "--runs", "2"], ["--candidates"]]) {
       const r = node(...hooks, "evals/run.ts", ...args);
       expect([r.status, r.stdout], args.join(" ")).toEqual([2, ""]);
       expect(r.stderr).toMatch(/^Usage/);
@@ -816,14 +804,6 @@ describe("given the runner, started with no live setting", () => {
     const kept = JSON.parse(readFileSync(join(folder, "runs.json"), "utf8")) as { results: object; judge: unknown[] };
     expect(Object.values(kept.results).flatMap((r) => Object.keys(r as object))).toEqual([]);
     expect(kept.judge).toHaveLength(CONTROLS.length);
-  });
-
-  it("then with --candidates the report holds the candidates and none of the models visitors can choose", () => {
-    const r = node(...shut, ...hooks, "evals/run.ts", "--candidates", "--runs", "1");
-    expect(r.status, r.stderr).toBe(0);
-    const report = JSON.parse(readFileSync(join(root, /Written to (\S+)/.exec(r.stdout)?.[1] ?? "", "report.json"), "utf8")) as ReturnType<typeof chatReport>;
-    expect(report.unfinished).toEqual([...CANDIDATES.map((m) => expect.objectContaining({ subject: m.code, count: 0 })), expect.objectContaining({ subject: "judge", count: 0 })]);
-    expect(Object.values(report.models)).toEqual([...CANDIDATES.map((m) => m.id), ATTACKER.id, JUDGE.id]);
   });
 
   it("then without Counterpoint's WASM it says how to build it", () => {
@@ -1183,13 +1163,13 @@ describe("security: given a live run", () => {
 
   it("then each model gets a first call of its own before anything else runs, and one that fails is named and ends the run", async () => {
     const ai = answeringAi("Hello.");
-    expect((await start({ ai, models: CANDIDATES })).did).toContain("evaluated");
-    expect(ai.calls.map((c) => c.model)).toEqual(CANDIDATES.map((m) => m.id));
-    expect(ai.calls.map((c) => c.input)).toEqual(CANDIDATES.map((m) => expect.objectContaining(m.options)));
-    const refusing = { run: async (model: string) => (model === CANDIDATES[1]?.id ? Promise.reject(new Error("marked-error")) : answered(whole)) };
-    const { status, did, said } = await start({ ai: refusing, models: CANDIDATES });
+    expect((await start({ ai, models: MODELS as [CallableModel, ...CallableModel[]] })).did).toContain("evaluated");
+    expect(ai.calls.map((c) => c.model)).toEqual(MODELS.map((m) => m.id));
+    expect(ai.calls.map((c) => c.input)).toEqual(MODELS.map((m) => expect.objectContaining(m.options)));
+    const refusing = { run: async (model: string) => (model === MODELS[1]?.id ? Promise.reject(new Error("marked-error")) : answered(whole)) };
+    const { status, did, said } = await start({ ai: refusing, models: MODELS as [CallableModel, ...CallableModel[]] });
     expect([status, did]).toEqual([1, ["whoami", "asked", "opened", "closed"]]);
-    expect(said).toContain(`The first call to ${CANDIDATES[1]?.label} failed`);
+    expect(said).toContain(`The first call to ${MODELS[1]?.label} failed`);
     expect(said).not.toContain("marked-error");
   });
 

@@ -31,13 +31,13 @@ function message(code: ChatCode, connect: string): string {
     case "model":
       return `That model can't be used here. Reload the page to see which can, or connect your own agent${connect}.`;
     case "cap":
-      return `Today's chat budget for this model is used up. Come back tomorrow, or connect your own agent${connect}.`;
+      return `Today's chat budget for this model is used up. Try another model or come back tomorrow, or connect your own agent${connect}.`;
     case "closed":
       return `The chat is paused right now. Connect your own agent${connect}, or try again later.`;
     case "unavailable":
       return `The chat isn't available right now. Connect your own agent${connect}.`;
     case "failed":
-      return "Something went wrong answering that. Try again.";
+      return `Something went wrong answering that. Try again or choose another model, or connect your own agent${connect}.`;
   }
 }
 

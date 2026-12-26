@@ -10,6 +10,12 @@
 import { reportedUsage } from "./cap.ts";
 import { codePoints } from "./limits.ts";
 
+/**
+ * A Tool call a model wrote into its text, in its own markup, where Workers
+ * AI didn't read it as a call. No visitor should see it (FU-1037).
+ */
+const CALL_MARKUP = /<｜|<\|?tool_call/;
+
 /** An MCP Tool as PublicChat lists it (OVT-0003). */
 export interface McpTool {
   readonly name: string;
@@ -136,18 +142,21 @@ export interface Progress {
  * reached, the text that came with the calls is the answer, or else the
  * model is asked once more without Tools. Text is shown only once a Tool has
  * answered this turn: what a model says about the Owner, or about what it
- * can reach, without looking comes from nowhere (FU-828, FU-832).
+ * can reach, without looking comes from nowhere (FU-828, FU-832). Text that
+ * holds a Tool call's markup is never shown: before any Tool has answered it
+ * is dropped as other text is, and after that it counts as no text.
  */
 export function decide(answer: ModelAnswer, at: Progress, limit: number): Next {
-  const text = answer.text.trim();
+  const said = answer.text.trim();
+  const text = CALL_MARKUP.test(said) ? "" : said;
   if (!at.final && answer.toolCalls.length > 0) {
     const room = limit - at.made;
     if (room > 0) return { kind: "tools", calls: answer.toolCalls.slice(0, room) };
     // At the limit: the text that came with the calls is the answer, if there is any; else one more call with no Tools.
     if (text === "") return { kind: "final" };
   }
-  if (text === "") return { kind: "failed" };
-  if (at.looked) return { kind: "answer", text };
+  if (said === "") return { kind: "failed" };
+  if (at.looked) return text === "" ? { kind: "failed" } : { kind: "answer", text };
   return at.final || at.asked || at.made >= limit ? { kind: "unlooked" } : { kind: "look" };
 }
 

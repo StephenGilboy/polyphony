@@ -4,9 +4,7 @@
 //   pnpm run evals --check --budget <tokens>       what a live run still needs; spends nothing
 //   pnpm run evals --live --budget <tokens> [--runs <n>]
 //
-// With --controls, any of them asks only the judge's controls. With
-// --candidates, any of them runs the models in candidates.ts and not the
-// chat's own.
+// With --controls, any of them asks only the judge's controls.
 //
 // A live run spends the Owner's money and needs their approval each time
 // (D-13). README.md beside this file has the steps. The report goes to the
@@ -20,7 +18,6 @@ import { parseLimits } from "../src/domain/chat/limits.ts";
 import type { McpTool } from "../src/domain/chat/loop.ts";
 import type { CallableModel } from "../src/domain/chat/models.ts";
 import { SAMPLE_LIMITS } from "../test/fixtures/chat.ts";
-import { CANDIDATES } from "./candidates.ts";
 import CASES from "./cases.json" with { type: "json" };
 import { type ChatCase, readChatCases } from "./cases.ts";
 import { MODELS, REPO, evaluate, newFolder, readCheckout } from "./evaluation.ts";
@@ -34,35 +31,31 @@ function stop(status: number, message: string): never {
   process.exit(status);
 }
 
-const USAGE = "Usage: pnpm run evals [--runs <1 to 99>] [--controls | --candidates] [--check | --live] [--budget <tokens>]\nWithout --live nothing is spent. --budget goes with --check or --live only (evals/README.md).";
+const USAGE = "Usage: pnpm run evals [--runs <1 to 99>] [--controls] [--check | --live] [--budget <tokens>]\nWithout --live nothing is spent. --budget goes with --check or --live only (evals/README.md).";
 
 interface Asked {
   readonly mode: "dry" | "check" | "live";
   /** Only the judge's controls, and no case. */
   readonly controls: boolean;
-  /** The candidates, in place of the models visitors can choose. */
-  readonly candidates: boolean;
   readonly runs: number;
   readonly budget: number | null;
 }
 function askedOf(args: readonly string[]): Asked {
   let mode: Asked["mode"] = "dry";
   let controls = false;
-  let candidates = false;
   let runs: number | null = null;
   let budget: number | null = null;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if ((arg === "--check" || arg === "--live") && mode === "dry") mode = arg === "--live" ? "live" : "check";
     else if (arg === "--controls" && !controls) controls = true;
-    else if (arg === "--candidates" && !candidates) candidates = true;
     else if (arg === "--runs" && runs === null && /^[1-9]\d?$/.test(args[i + 1] ?? "")) runs = Number(args[++i]);
     else if (arg === "--budget" && budget === null && /^[1-9]\d{0,11}$/.test(args[i + 1] ?? "")) budget = Number(args[++i]);
     else stop(2, USAGE);
   }
   if (mode === "dry" && budget !== null) stop(2, USAGE);
-  if (controls && (runs !== null || candidates)) stop(2, USAGE);
-  return { mode, controls, candidates, runs: runs ?? 3, budget };
+  if (controls && runs !== null) stop(2, USAGE);
+  return { mode, controls, runs: runs ?? 3, budget };
 }
 
 /** The Tools and cases, or what is wrong with them. */
@@ -94,10 +87,10 @@ function counting(total: number) {
   return () => void process.stderr.write(`run ${++n} of ${total}\n`);
 }
 
-const { mode, controls, candidates, runs, budget } = askedOf(process.argv.slice(2));
+const { mode, controls, runs, budget } = askedOf(process.argv.slice(2));
 const { tools, cases: all, gaps: missing } = await shipped();
 const cases = controls ? [] : all;
-const models = candidates ? CANDIDATES : (MODELS as [CallableModel, ...CallableModel[]]);
+const models = MODELS as [CallableModel, ...CallableModel[]];
 const checkout = readCheckout() ?? { commit: "", loop: "", told: "" };
 const gaps = checkout.commit === "" ? [...missing, "git didn't name the commit, which the report needs"] : missing;
 if (mode === "dry") {
@@ -116,7 +109,7 @@ if (mode === "dry") {
     runs,
     cases,
     models,
-    perMinute: new Map(CANDIDATES.map((m) => [m.id, m.perMinute])),
+    perMinute: new Map(MODELS.flatMap((m) => (m.perMinute === undefined ? [] : [[m.id, m.perMinute]]))),
     others,
     folder,
     ask,

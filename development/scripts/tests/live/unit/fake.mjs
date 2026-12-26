@@ -77,12 +77,13 @@ async function bodyOf(init) {
   return { declared: null, bytes, text: "" };
 }
 
-/** The chat's callable model as Overture lists it, and a made-up second one for the checks' two-model cases. */
+/** The chat's callable models as Overture lists them, and a made-up one for the checks' two-model cases, whatever the chat offers. */
 export const QWEN = { id: "@cf/qwen/qwen3.8-27b", code: "qwen-27b" };
+export const DEEPSEEK = { id: "@cf/deepseek-ai/deepseek-v4.1-flash-1214", code: "deepseek-flash" };
 export const SECOND = { id: "@cf/fixture/second-model", code: "second" };
 
 /** A fake world. `misbehave` names one wrong behaviour (see the cases below). */
-export function fakeWorld({ misbehave = null, accessShape = "redirect", productionWorkers = false, productionUnresolved = false, captured = [], tonicVersion = null, motifs = ["echo", "tonic"], fuguePosts = [], fugueIndex = fuguePosts.length > 0, fugueHome = false, chatModels = [QWEN] } = {}) {
+export function fakeWorld({ misbehave = null, accessShape = "redirect", productionWorkers = false, productionUnresolved = false, captured = [], tonicVersion = null, motifs = ["echo", "tonic"], fuguePosts = [], fugueIndex = fuguePosts.length > 0, fugueHome = false, chatModels = [QWEN, DEEPSEEK] } = {}) {
   const seen = [];
   const m = (k) => misbehave === k;
   // FER-0003 PR 6: Fermata is released to staging, so the honest world has it there.

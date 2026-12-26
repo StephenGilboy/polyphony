@@ -20,6 +20,8 @@ export interface CallableModel {
   readonly label: string;
   /** Sent with every call to this model (PR 4): how its thinking is turned off. */
   readonly options: { readonly chat_template_kwargs: { readonly enable_thinking: false } } | { readonly reasoning_effort: "none" };
+  /** The calls a minute Workers AI allows the account, where the model's page sets fewer than usual: the evals keep to it. */
+  readonly perMinute?: number;
   /** Where the tokenizer and the output bound were confirmed. */
   readonly confirmed: { readonly tokenizer: string; readonly output: string };
 }
@@ -44,6 +46,18 @@ export const CHAT_MODELS: readonly ChatModel[] = [
     label: "Qwen 3.8 27B",
     options: NO_THINKING,
     confirmed: { tokenizer: "Qwen/Qwen3.8-27B tokenizer.json: BPE, ByteLevel, NFC normalizer; chat_template.jinja reads enable_thinking", output: OUTPUT },
+  },
+  {
+    callable: true,
+    id: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+    code: "deepseek-flash",
+    label: "DeepSeek V4.1 Flash",
+    options: { reasoning_effort: "none" },
+    perMinute: 20,
+    confirmed: {
+      tokenizer: "deepseek-ai/DeepSeek-V4.1-Flash-1214 tokenizer.json: BPE, ByteLevel, no normalizer; chat_template.jinja turns thinking off for a reasoning_effort of none (read 2026-12-25)",
+      output: OUTPUT,
+    },
   },
   { callable: false, code: "claude", label: "Claude", provider: "Anthropic" },
   { callable: false, code: "gpt", label: "GPT", provider: "OpenAI" },

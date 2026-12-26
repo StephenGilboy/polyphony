@@ -22,7 +22,7 @@ A dry run is free and needs nothing: `pnpm run evals`, from `edge/workers/overtu
 
 **To check the judge alone,** add `--controls` to step 3 and step 4. It asks only the controls, the questions whose verdict is known, after the one short first call. Do this after any change to the judge or its questions: when one control comes out wrong, nothing the judge says in a whole run counts. It needs an approval of its own, like any live run.
 
-**To measure models that could join the chat's list,** add `--candidates` to step 3 and step 4. It runs every case on the models in `candidates.ts` and not on the chat's own. A model that Workers AI allows few calls a minute is kept under that limit, so its part takes longer. Visitors can't choose a candidate. This needs an approval of its own too.
+A model that Workers AI allows few calls a minute (`perMinute` in `models.ts`) is kept under that limit, so its part takes longer.
 
 **The budget** is in tokens, for every model call together. Each call holds the most it could use until it has answered with a usage report whose figures agree, and otherwise to the end, so leave room for one whole call at the end. The judge comes last: a budget that runs out leaves its results unfinished with the money spent, so choose it with a wide margin. The budget is only as good as what Workers AI reports, so compare a run with the account's own usage page afterwards.
 
