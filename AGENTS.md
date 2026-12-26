@@ -1,6 +1,6 @@
 # Agents
 
-Polyphony is built by coding agents in three roles. Stephen is the human in the loop: he approves deploys, spend, scope and anything in `requirements/`.
+Polyphony is built by coding agents in three roles. Stephen is the human in the loop: he approves deploys, spend, scope, opening anything to the internet and anything in `requirements/`.
 
 ## How a story gets built (D-41)
 
@@ -50,7 +50,7 @@ Note every place where the story disagrees with what is now true. The current st
 6. Write `development/backlog/pr-notes/<ID>.md` with these headings: `## What was built`, `## Why`, `## How it's tested` (ending with `### Local gate runs`: the lines `local-gate.sh --last` prints for the head you push, including failed and stalled runs), `## Deviations from the approved plan`, `## New dependencies`, `## Blockers` (an Owner step for a change to the bootstrap's token specs says to run the bootstrap from the PR's own branch before merging), `## Follow-ups` (optional; the FU numbers you claimed), `## Surprises` (D-19), and `## What slowed me down`: anything that cost you time that the next story will hit too (a tool that couldn't run, a file every story conflicts on, a `paths:` fence you worked around), or "nothing". `review-and-merge.sh` builds the squash message from them and refuses an empty one.
 7. Fill the PR description from the PR template (`.github/pull_request_template.md`); it becomes the squash commit message on `main`, so every section must be true and complete. A story is done when its last PR is merged and every check it asks for after the deploy, the Owner's own included, has its result in the PR notes; a line met only in part is named there with an open follow-up. The PR that makes that true adds `status: done` under `title:` in the story file and regenerates the table with `backlog-lint.py --write`: the last build PR when nothing is left to check after it, otherwise the later PR that records the last result. No earlier PR does (FU-780). Mark the PR ready for review. Do not merge.
 
-Never invent product behaviour: if the intent can't be met without a product choice, say so in the plan and let the Plan reviewer ESCALATE. Never disable a lint, skip a test, weaken an assertion or add `#[allow]` to get green. If the change weakens a check, alert, limit or guard on purpose, name it in the PR notes and say why (review checklist item 25). Never put a secret, an email address or a limit number in the repo.
+Never invent product behaviour: if the intent can't be met without a product choice, say so in the plan and let the Plan reviewer ESCALATE. Never disable a lint, skip a test, weaken an assertion or add `#[allow]` to get green. If the change weakens a check, alert, limit, audit path, guard or CI security step on purpose, name it in the PR notes and say why (review checklist item 25). Never put a secret, an email address or a limit number in the repo.
 
 ## Plan reviewer
 
@@ -119,4 +119,12 @@ The merge lane steward, labelling and status lists: mid tier (Sessions, above).
 
 ## Human-gated
 
-Creating repos, deploying to production (Stephen's approval in the deploy workflow, D-47), creating bootstrap secrets and tokens (Stephen's local bootstrap command), spending beyond the agreed budget, onboarding the email domain, and merging any change to `requirements/` (a story PR may propose one; it merges only with Stephen's OK).
+Creating repos, deploying to production (Stephen's approval in the deploy workflow, D-47), creating bootstrap secrets and tokens (Stephen's local bootstrap command), spending beyond the agreed budget, opening anything to the internet (below), onboarding the email domain, and merging any change to `requirements/` (a story PR may propose one; it merges only with Stephen's OK).
+
+**Opening anything to the internet** (FU-1052). Never make something reachable by anyone who couldn't reach it before without Stephen's OK for that exact thing, given before it opens. Examples, not the whole list:
+- **something new:** a tunnel, an open or forwarded port, a server that listens on more than its own machine, a temporary server, a new public address on any account;
+- **something that already exists:** a storage bucket or file made public, a shared preview or page, a new route on a Worker, Access or a sign-in taken off.
+
+The tool that does it and how briefly it is open make no difference. The ask says what becomes reachable, by whom, for how long, how it closes and who checks that it is gone. A general "run what you need" is not that OK, and neither is another agent's note; a change to what was agreed is a new ask. The approved way, with the ask to copy, is `development/runbooks/public-test.md`. It never uses Stephen's Cloudflare login or any token of his.
+
+These need no such OK: a server on `127.0.0.1`; pushing to this repo and opening a PR, as your task asks; a release through the deploy workflow, which has its own approval (D-47); and what a command does by itself when a runbook lets an agent run it, or when Stephen approved that very run.

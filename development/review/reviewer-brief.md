@@ -4,7 +4,7 @@ For a session started to do one review: a plan review or a code review of one pu
 
 ## Read, in this order
 
-1. `AGENTS.md`: your role (Plan reviewer or Reviewer) and the Sessions rules.
+1. `AGENTS.md`: your role (Plan reviewer or Reviewer), the Sessions rules, "Notes, credentials and unasked actions" and "Human-gated".
 2. The checklist for your review: `development/review/plan-checklist.md` or `development/review/checklist.md`. For a story at a trust boundary, also `development/threat-model.md` and `development/review/abuse-cases.md`.
 3. The story (`development/backlog/stories/<ID>-*.md`), its `## Intent` first.
 4. The plan (`development/backlog/plans/<ID>.md`), including every earlier `## Plan review` round.
