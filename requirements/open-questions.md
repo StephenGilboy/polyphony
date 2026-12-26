@@ -5,7 +5,7 @@ Each question has a default the plan follows until it's answered, and the storie
 | Id | Question | Default until answered | Blocks |
 | --- | --- | --- | --- |
 | OQ-01 | How does Overture's browser chat reach the Tools? Must a chat Visitor verify an email first? | **Answered by D-82 (proposed 2026-12-06):** through Cadence's `PublicChat` entrypoint, fixed to the Public scope; no email, Turnstile per session (D-83). Closes when Stephen accepts D-82. | none (D-82 is followed) |
-| OQ-02 | Which models go in the chat dropdown, and can non-Workers-AI models actually be called or only shown? | **Closed: D-85** (Stephen, 2026-12-06): two to four Workers AI models are selectable; other providers are shown, disabled. | none |
+| OQ-02 | Which models go in the chat dropdown, and can non-Workers-AI models actually be called or only shown? | **Closed: D-85** (Stephen, 2026-12-06): two to four Workers AI models are selectable; other providers are shown, disabled. D-454 (2026-12-25) makes it one to four, with the best one as the default. | none |
 | OQ-03 | How long does a Grant last? | **Owner: D-358** (Stephen, 2026-12-14): seven days. Visitors: 30 days, working value. Access tokens 1 hour; Sign-in links 15 minutes, single use. | FER-0001 |
 | OQ-04 | Which service sends the Sign-in link? | Cloudflare Email Service (Email Sending, public beta, Workers binding, needs Workers Paid). Send from `access@stephengilboy.com`; restrict the binding with `allowed_sender_addresses`. | FER-0003 |
 | OQ-05 | Where are rate limits enforced, and on what keys? | Fermata limits link requests per email and per IP; Cadence limits calls per Grant; both with the Workers Rate Limiting binding; numbers in config outside the repo (D-06). | FER-0003, CAD-0004 |

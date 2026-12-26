@@ -60,7 +60,7 @@ describe("given Lockdown (acceptance: the chat is closed)", () => {
     expect(r.status).toBe(503);
     expect(await r.json()).toEqual(refusal("closed").body);
     expect([limit.keys, ai.calls.length]).toEqual([0, 0]);
-    expect(await guardOf(env).usedOn("glm-flash", capDay(now))).toEqual({ requests: 0, tokens: 0 });
+    expect(await guardOf(env).usedOn("qwen-27b", capDay(now))).toEqual({ requests: 0, tokens: 0 });
   });
 });
 
@@ -72,7 +72,7 @@ describe("given nothing published (the empty state)", () => {
     const ev = await events(await turn(env, now));
     expect(ev).toEqual([["text", { text: "Nothing is published here yet. Check back soon, or connect your own agent (the home page shows how)." }], ["done", {}]]);
     expect(ai.calls).toHaveLength(0);
-    expect(await guardOf(env).usedOn("glm-flash", capDay(now))).toEqual({ requests: 0, tokens: 0 });
+    expect(await guardOf(env).usedOn("qwen-27b", capDay(now))).toEqual({ requests: 0, tokens: 0 });
   });
 
   it("then when the Tool says nothing is published the model answers from that and the turn ends done (FU-747)", async () => {
@@ -91,7 +91,7 @@ describe("given nothing published (the empty state)", () => {
     const r = await turn(env, now);
     expect(r.status).toBe(503);
     expect(await r.json()).toEqual(refusal("unavailable").body);
-    expect(await guardOf(env).usedOn("glm-flash", capDay(now))).toEqual({ requests: 0, tokens: 0 });
+    expect(await guardOf(env).usedOn("qwen-27b", capDay(now))).toEqual({ requests: 0, tokens: 0 });
   });
 });
 
@@ -110,16 +110,16 @@ describe("given a turn that calls Tools (acceptance: the turn streams as it goes
     expect(pc.calls).toHaveLength(1);
     expect(pc.calls[0]).toMatchObject({ tool: "tonic_work", argsJson: '{"year":2024}' });
     expect(pc.calls[0]?.requestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-    expect(await guardOf(env).usedOn("glm-flash", capDay(now))).toEqual({ requests: 2, tokens: 700 });
+    expect(await guardOf(env).usedOn("qwen-27b", capDay(now))).toEqual({ requests: 2, tokens: 700 });
     // Every call sends the model's options and the output limit; the Tools' answers go back under the tool role.
     for (const c of ai.calls) expect(c.input).toMatchObject({ max_completion_tokens: SAMPLE_LIMITS.output_tokens, chat_template_kwargs: { enable_thinking: false } });
     expect(ai.calls[0]?.input["tools"]).toHaveLength(2);
     expect(((ai.calls[1]?.input["messages"] ?? []) as unknown[]).at(-1)).toMatchObject({ role: "tool", content: "tonic_work result" });
     const all = logged(lines);
     // D-84: one line per model call with the model and the tokens counted for it, adding up to what the cap counted.
-    expect(all.filter((l) => l["outcome"] === "chat_model")).toEqual([expect.objectContaining({ reason: "glm-flash", count: 300 }), expect.objectContaining({ reason: "glm-flash", count: 400 })]);
+    expect(all.filter((l) => l["outcome"] === "chat_model")).toEqual([expect.objectContaining({ reason: "qwen-27b", count: 300 }), expect.objectContaining({ reason: "qwen-27b", count: 400 })]);
     expect(all.filter((l) => l["outcome"] === "chat_tool")).toEqual([expect.objectContaining({ tool: "tonic_work" })]);
-    expect(all.at(-1)).toMatchObject({ outcome: "chat_turn", reason: "glm-flash", status: 200, count: 1 });
+    expect(all.at(-1)).toMatchObject({ outcome: "chat_turn", reason: "qwen-27b", status: 200, count: 1 });
     expect(typeof all.at(-1)?.["duration_ms"]).toBe("number");
   });
 
@@ -160,7 +160,7 @@ describe("given a turn that calls Tools (acceptance: the turn streams as it goes
     const env = envWith({ AI: scriptedAi([{ error: "upstream" }]) });
     const now = freshDay();
     expect(await events(await turn(env, now))).toEqual([["error", refusal("failed").body]]);
-    const used = await guardOf(env).usedOn("glm-flash", capDay(now));
+    const used = await guardOf(env).usedOn("qwen-27b", capDay(now));
     expect(used.requests).toBe(1);
     expect(used.tokens).toBeGreaterThan(SAMPLE_LIMITS.output_tokens);
   });
@@ -173,7 +173,7 @@ describe("given a model that answers without looking anything up (FU-828, FU-832
     const now = freshDay();
     expect(await events(await turn(env, now))).toEqual([["tool", { tool: "tonic_profile" }], ["text", { text: "They built Polyphony." }], ["done", {}]]);
     expect(ai.calls.map((c) => c.input["tool_choice"])).toEqual([undefined, "required", undefined]);
-    expect(await guardOf(env).usedOn("glm-flash", capDay(now))).toEqual({ requests: 3, tokens: 60 });
+    expect(await guardOf(env).usedOn("qwen-27b", capDay(now))).toEqual({ requests: 3, tokens: 60 });
   });
 
   it("then a model that won't look anything up is asked twice at most, and the visitor gets the fixed text, never the guess", async () => {
@@ -218,7 +218,7 @@ describe("security: given the cap inside the loop (security 22)", () => {
       await events(await turn(env, now));
       await settled();
     });
-    const counted = await guardOf(env).usedOn("glm-flash", capDay(now));
+    const counted = await guardOf(env).usedOn("qwen-27b", capDay(now));
     const lineCounts = logged(lines).filter((l) => l["outcome"] === "chat_model").map((l) => Number(l["count"]));
     expect(lineCounts).toHaveLength(counted.requests);
     for (const c of lineCounts) expect(c).toBeGreaterThan(SAMPLE_LIMITS.output_tokens + 1024);
@@ -239,7 +239,7 @@ describe("security: given the cap inside the loop (security 22)", () => {
         await events(await turn(env, now));
         await settled();
       });
-      return { counted: await guardOf(env).usedOn("glm-flash", capDay(now)), logged: logged(lines).filter((l) => l["outcome"] === "chat_model").map((l) => l["count"]) };
+      return { counted: await guardOf(env).usedOn("qwen-27b", capDay(now)), logged: logged(lines).filter((l) => l["outcome"] === "chat_model").map((l) => l["count"]) };
     };
     const none = await count(null);
     expect(none.counted.tokens).toBeGreaterThan(0);
@@ -253,12 +253,12 @@ describe("security: given the cap inside the loop (security 22)", () => {
       await events(await turn(env, now));
       await settled();
     });
-    expect((await guardOf(env).usedOn("glm-flash", capDay(now))).tokens).toBe(9_000_100);
+    expect((await guardOf(env).usedOn("qwen-27b", capDay(now))).tokens).toBe(9_000_100);
     expect(errors.join("\n")).toContain('"reason":"over"');
   });
 
   it("then a cap reached between model calls ends the stream with the cap answer, and no further call is made", async () => {
-    const caps = { ...SAMPLE_CAPS, "glm-flash": { requests: 1, tokens: 50_000_000 } };
+    const caps = { ...SAMPLE_CAPS, "qwen-27b": { requests: 1, tokens: 50_000_000 } };
     const ai = scriptedAi([call("tonic_profile"), { text: "never" }]);
     const ev = await events(await turn(envWith({ AI: ai, CHAT: chatVar(undefined, { caps }) })));
     expect(ev).toEqual([["tool", { tool: "tonic_profile" }], ["error", refusal("cap").body]]);
@@ -285,14 +285,14 @@ describe("security: given a visitor who leaves mid-answer (security: disconnect)
     const r = await turn(env, now);
     await r.body?.cancel();
     await settled();
-    const kept = await guardOf(env).usedOn("glm-flash", capDay(now));
+    const kept = await guardOf(env).usedOn("qwen-27b", capDay(now));
     expect(kept.requests).toBe(1);
     expect(kept.tokens).toBeGreaterThan(SAMPLE_LIMITS.output_tokens);
     release();
     await settled();
     expect(inner.calls).toHaveLength(1);
     expect(pc.calls).toHaveLength(0);
-    expect(await guardOf(env).usedOn("glm-flash", capDay(now))).toEqual(kept);
+    expect(await guardOf(env).usedOn("qwen-27b", capDay(now))).toEqual(kept);
   });
 
   it("then once the request aborts during a model call, its reservation is kept at once and no Tool or model call follows", async () => {
@@ -307,14 +307,14 @@ describe("security: given a visitor who leaves mid-answer (security: disconnect)
     await turn(env, now, {}, visitor.signal);
     visitor.abort();
     await settled();
-    const kept = await guardOf(env).usedOn("glm-flash", capDay(now));
+    const kept = await guardOf(env).usedOn("qwen-27b", capDay(now));
     expect(kept.requests).toBe(1);
     expect(kept.tokens).toBeGreaterThan(SAMPLE_LIMITS.output_tokens);
     release();
     await settled();
     expect(inner.calls).toHaveLength(1);
     expect(pc.calls).toHaveLength(0);
-    expect(await guardOf(env).usedOn("glm-flash", capDay(now))).toEqual(kept);
+    expect(await guardOf(env).usedOn("qwen-27b", capDay(now))).toEqual(kept);
   });
 
   it("then once the stream is cancelled during the first of two Tool calls in one answer, the second never starts", async () => {
@@ -345,7 +345,7 @@ describe("security: given a visitor who leaves mid-answer (security: disconnect)
     release();
     await settled();
     expect(ai.calls).toHaveLength(1);
-    expect(await guardOf(env).usedOn("glm-flash", capDay(now))).toEqual({ requests: 1, tokens: 50 });
+    expect(await guardOf(env).usedOn("qwen-27b", capDay(now))).toEqual({ requests: 1, tokens: 50 });
   });
 });
 

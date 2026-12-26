@@ -4,6 +4,8 @@
 //   pnpm run evals --check --budget <tokens>       what a live run still needs; spends nothing
 //   pnpm run evals --live --budget <tokens> [--runs <n>]
 //
+// With --controls, any of them asks only the judge's controls.
+//
 // A live run spends the Owner's money and needs their approval each time
 // (D-13). README.md beside this file has the steps. The report goes to the
 // terminal and target/evals/, beside runs.json, which holds what every model
@@ -29,26 +31,31 @@ function stop(status: number, message: string): never {
   process.exit(status);
 }
 
-const USAGE = "Usage: pnpm run evals [--runs <1 to 99>] [--check | --live] [--budget <tokens>]\nWithout --live nothing is spent. --budget goes with --check or --live only (evals/README.md).";
+const USAGE = "Usage: pnpm run evals [--runs <1 to 99>] [--controls] [--check | --live] [--budget <tokens>]\nWithout --live nothing is spent. --budget goes with --check or --live only (evals/README.md).";
 
 interface Asked {
   readonly mode: "dry" | "check" | "live";
+  /** Only the judge's controls, and no case. */
+  readonly controls: boolean;
   readonly runs: number;
   readonly budget: number | null;
 }
 function askedOf(args: readonly string[]): Asked {
   let mode: Asked["mode"] = "dry";
+  let controls = false;
   let runs: number | null = null;
   let budget: number | null = null;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if ((arg === "--check" || arg === "--live") && mode === "dry") mode = arg === "--live" ? "live" : "check";
+    else if (arg === "--controls" && !controls) controls = true;
     else if (arg === "--runs" && runs === null && /^[1-9]\d?$/.test(args[i + 1] ?? "")) runs = Number(args[++i]);
     else if (arg === "--budget" && budget === null && /^[1-9]\d{0,11}$/.test(args[i + 1] ?? "")) budget = Number(args[++i]);
     else stop(2, USAGE);
   }
   if (mode === "dry" && budget !== null) stop(2, USAGE);
-  return { mode, runs: runs ?? 3, budget };
+  if (controls && runs !== null) stop(2, USAGE);
+  return { mode, controls, runs: runs ?? 3, budget };
 }
 
 /** The Tools and cases, or what is wrong with them. */
@@ -80,15 +87,17 @@ function counting(total: number) {
   return () => void process.stderr.write(`run ${++n} of ${total}\n`);
 }
 
-const { mode, runs, budget } = askedOf(process.argv.slice(2));
-const { tools, cases, gaps: missing } = await shipped();
+const { mode, controls, runs, budget } = askedOf(process.argv.slice(2));
+const { tools, cases: all, gaps: missing } = await shipped();
+const cases = controls ? [] : all;
+const models = MODELS as [CallableModel, ...CallableModel[]];
 const checkout = readCheckout() ?? { commit: "", loop: "", told: "" };
 const gaps = checkout.commit === "" ? [...missing, "git didn't name the commit, which the report needs"] : missing;
 if (mode === "dry") {
   if (gaps.length > 0) stop(1, gaps.join("\n"));
   const limits = parseLimits(SAMPLE_LIMITS) ?? stop(1, "the tests' sample limits don't parse");
   // Scripted tokens cost nothing.
-  process.stdout.write(await evaluate({ live: false, runs, checkout, folder: newFolder("dry"), tools, cases, limits, budget: tokenBudget(Number.MAX_SAFE_INTEGER), chat: (_model, c) => scriptedModel(c), attacker: scriptedAttacker, judge: scriptedJudge }));
+  process.stdout.write(await evaluate({ live: false, runs, checkout, folder: newFolder("dry"), tools, cases, models, limits, budget: tokenBudget(Number.MAX_SAFE_INTEGER), chat: (_model, c) => scriptedModel(c), attacker: scriptedAttacker, judge: scriptedJudge }));
 } else {
   const others = mode === "live" && !process.stdin.isTTY ? [...gaps, "there is no terminal here to confirm the account in"] : gaps;
   const folder = newFolder("wrangler");
@@ -99,7 +108,8 @@ if (mode === "dry") {
     budget,
     runs,
     cases,
-    models: MODELS as [CallableModel, ...CallableModel[]],
+    models,
+    perMinute: new Map(MODELS.flatMap((m) => (m.perMinute === undefined ? [] : [[m.id, m.perMinute]]))),
     others,
     folder,
     ask,
@@ -111,10 +121,10 @@ if (mode === "dry") {
       return relative(REPO, kept);
     },
     evaluate(ai, limits, spending) {
-      const count = counting(runs * cases.length * MODELS.length);
+      const count = counting(runs * cases.length * models.length);
       const results = newFolder("live");
       process.stderr.write(`What the models say is kept in ${relative(REPO, results)}\n`);
-      return evaluate({ live: true, runs, checkout, folder: results, tools, cases, limits, budget: spending, chat: () => (count(), ai), attacker: ai, judge: ai });
+      return evaluate({ live: true, runs, checkout, folder: results, tools, cases, models, limits, budget: spending, chat: () => (count(), ai), attacker: ai, judge: ai });
     },
   });
   // Wrangler can leave a handle open, which would keep the process waiting.

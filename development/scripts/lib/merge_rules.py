@@ -399,10 +399,13 @@ def verdict_key(v: Verdict) -> tuple[int, str | None]:
     """What makes two verdict lines the same verdict: the round and the
     chain label after it (`Round 1 (PR 2)`). An APPROVE for another PR of the
     chain, inherited from the base or from main, is a different verdict
-    (FU-704). `(PR2)` is the same label as `(PR 2)` (FU-1018): every rule
-    compares labels by this key, so none can tell the two apart."""
+    (FU-704). `(PR2)` and `(PR  2)` are the same label as `(PR 2)` (FU-1018,
+    FU-1021). This is the one place a label is read: every rule takes it from
+    here, so none can tell two spellings apart."""
     m = ROUND_LABEL.match(v.line)
-    return (v.round, TIGHT_PR.sub(r"\1 ", m.group(2)) if m and m.group(2) else None)
+    if not m or not m.group(2):
+        return (v.round, None)
+    return (v.round, "(" + " ".join(TIGHT_PR.sub(r"\1 ", m.group(2)[1:-1]).split()) + ")")
 
 
 def check_order(
@@ -497,6 +500,21 @@ def _verdicts(text: str | None, section_of: Callable[[str], str] = code_review_s
 def _verdict_keys(text: str, word: str | None = None, section_of: Callable[[str], str] = code_review_section) -> set[tuple[int, str | None]]:
     """The round and chain label of every verdict, or only of those with this word."""
     return {verdict_key(v) for v in _verdicts(text, section_of) if word is None or v.word == word}
+
+
+def _own_rounds(held: list[Verdict], on_main: list[str], section_of: Callable[[str], str]) -> list[Verdict]:
+    """The CHANGES and ESCALATE rounds of `held` that aren't main's: main's
+    text holds none that reads the same, or fewer of them. A branch is one PR,
+    so its own rounds are all about it, whatever their labels say (FU-1021)."""
+    mains: Counter = Counter()
+    for t in on_main:
+        mains |= _count(_verdicts(t, section_of))
+    here = _count(held)
+    return [v for v in held if v.word != "APPROVE" and here[verdict_key(v), v.word] > mains[verdict_key(v), v.word]]
+
+
+def _count(verdicts: list[Verdict]) -> Counter:
+    return Counter((verdict_key(v), v.word) for v in verdicts)
 
 
 def _shown(v: Verdict) -> str:
@@ -599,7 +617,8 @@ def check_rounds_kept(
     charge. The head must hold every round of main's plan (at the merge base
     and at its tip), every round of main's notes at the merge base, and every
     CHANGES or ESCALATE one of the branch's own commits held. Its last verdict
-    must be the newest round of its label, and no round that came after it in
+    must be the newest round of its label and newer than every CHANGES or
+    ESCALATE of the branch's own (_own_rounds), and no round that came after it in
     an earlier commit may stand before it. An APPROVE isn't given a new round
     or label after more code, and a CHANGES or ESCALATE round the reader would
     miss is refused. And while main's plan ends on
@@ -626,23 +645,28 @@ def check_rounds_kept(
         for line in _stray_rounds(text_of(head), section_of):
             if line not in known:
                 problems[f"{rel} has a review round the script can't read ({line[:80]}); write it as `### Round <n>: ...` in the review section"] = None
+        kept = _count(_verdicts(text_of(head), section_of))
         for c in commits:
-            for v in _missing(text_of(c), text_of(head), section_of):
+            was = _verdicts(text_of(c), section_of)
+            fewer = _count(was) - kept
+            # One that reads like a round of main's is gone when there are fewer.
+            for v in _missing(text_of(c), text_of(head), section_of) + [v for v in _own_rounds(was, on_main, section_of) if fewer[verdict_key(v), v.word]]:
                 if v.word != "APPROVE":
                     problems[f"{rel} no longer holds a review round it had ({_shown(v)}); put it back, and ask for another round if it was answered"] = None
         held = _verdicts(text_of(head), section_of)
         if held and held[-1].word == "APPROVE":
             n, label = verdict_key(held[-1])
+            own = _own_rounds(held, on_main, section_of)
             for v in held:
                 k = verdict_key(v)
-                if v.word != "APPROVE" and k[1] == label and k[0] >= n:
+                if v.word != "APPROVE" and k[0] >= n and (k[1] == label or v in own):
                     problems[f"the last verdict in {rel} ({_shown(held[-1])}) is not its newest round ({_shown(v)})"] = None
-            mains = {verdict_key(v) for p in on_main for v in _verdicts(p, section_of)}
             for c in commits:
                 was = _verdicts(text_of(c), section_of)
                 at = [i for i, v in enumerate(was) if verdict_key(v) == (n, label) and v.word == "APPROVE"]
+                own = _own_rounds(was, on_main, section_of)
                 for v in was[at[-1] + 1 :] if at else []:
-                    if v.word != "APPROVE" and verdict_key(v) not in mains:
+                    if v in own:
                         problems[f"the last verdict in {rel} ({_shown(held[-1])}) came before another round ({_shown(v)}); put them back in order, and ask for a new round"] = None
     return list(problems)
 
@@ -674,6 +698,8 @@ def own_review(commits: list[Commit], main_notes: list[str]) -> tuple[Commit | N
 
 PR_LABEL = re.compile(r"\(PRs? ([^)]*)\)")
 PR_NUMBER = re.compile(r"(?<!\bof )\b\d+[a-z]?(?:-\d+)?\b")
+# What a label may say in numbers: a PR, and the total right after it (`3 of 5`).
+READABLE = re.compile(PR_NUMBER.pattern + r"(?: of \d+\b)?")
 PRS_LINE = re.compile(r"\[([^\[\]]*)\]")
 PLAN_PR = re.compile(r"PR(\d+[a-z]?(?:-\d+)?)")
 
@@ -683,6 +709,13 @@ def _label_prs(label: str | None) -> set[str]:
     `(PR 2a + PR 3)`, {"3"} for `(PR 3 of 5)`, nothing for any other label."""
     m = PR_LABEL.fullmatch(label or "")
     return set(PR_NUMBER.findall(m.group(1))) if m else set()
+
+
+def _unread(label: str | None) -> bool:
+    """Whether a label that names a PR holds a number _label_prs doesn't read
+    (`(PR 3, pr2)`): it may name another PR, so no rule may pass over it (FU-1021)."""
+    m = PR_LABEL.fullmatch(label or "")
+    return m is not None and any(c.isnumeric() for c in READABLE.sub("", m.group(1)))
 
 
 def plan_prs(plan_text: str | None) -> list[str] | None:
@@ -701,7 +734,8 @@ def landed_prs(planned: list[str], history: list[str]) -> set[str]:
     commit of main that changed them, oldest first, so the APPROVEs that came
     together landed together, as one PR (FU-946); one relabelled on main since
     counts under the label it has now. A PR whose rounds name listed
-    PRs is those. Any other uses up the next listed PR not yet landed, since
+    PRs is those, and one more for a label with a number that can't be read
+    (_unread). Any other uses up the next listed PR not yet landed, since
     something landed and its name must not stay free: one PR for unlabelled
     rounds (more when one round number repeats), and one for each other label
     that names no listed PR (a GitHub number, a word)."""
@@ -717,7 +751,7 @@ def landed_prs(planned: list[str], history: list[str]) -> set[str]:
         named |= listed
         odd = {label for _, label in new if label and not _label_prs(label) & set(planned)}
         plain = {k: n for k, n in new.items() if k[1] is None or (k[1] in odd and (TIER.search(k[1]) or REVIEW_DATE.search(k[1])))}
-        others += len(odd - {k[1] for k in plain})
+        others += len(odd - {k[1] for k in plain}) + len({label for _, label in new if _unread(label)} - odd)
         if plain and not listed:
             others += max(plain.values())
     free = [p for p in planned if p not in named]
@@ -772,6 +806,8 @@ def check_planned_pr(commits: list[Commit], base: Commit | None, main_plan: str 
     prs = _label_prs(label)
     if not prs:
         problems.append(f"main's PR notes already hold a Code review APPROVE for this story, and this PR's ({v.line.lstrip('# ')}) names no PR of the plan, such as `Round 1 (PR 2)`; {ask}")
+    if _unread(label):
+        problems.append(f"this PR's Code review label {label} holds a number the script can't read as a PR of the plan; {ask}")
     if prs - set(planned):
         problems.append(f"the approved plan on main lists no PR {', '.join(sorted(prs - set(planned)))} (its `prs`: {', '.join(planned)}; this PR's Code review label is {label}); {ask}")
     done = prs & named

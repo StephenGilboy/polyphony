@@ -10,11 +10,11 @@ const TABLE = [
   ["human", 403, "We couldn't check you're human. Try again."],
   ["limited", 429, "That's a lot of questions at once. Wait a minute and try again, or connect your own agent{CONNECT}."],
   ["too_long", 413, "That question is too long. Shorten it and try again."],
-  ["model", 400, "That model can't be used here. Pick another, or connect your own agent{CONNECT}."],
+  ["model", 400, "That model can't be used here. Reload the page to see which can, or connect your own agent{CONNECT}."],
   ["cap", 429, "Today's chat budget for this model is used up. Try another model or come back tomorrow, or connect your own agent{CONNECT}."],
   ["closed", 503, "The chat is paused right now. Connect your own agent{CONNECT}, or try again later."],
   ["unavailable", 503, "The chat isn't available right now. Connect your own agent{CONNECT}."],
-  ["failed", 500, "Something went wrong answering that. Try again."],
+  ["failed", 500, "Something went wrong answering that. Try again or choose another model, or connect your own agent{CONNECT}."],
 ] as const;
 
 describe("given each chat refusal", () => {

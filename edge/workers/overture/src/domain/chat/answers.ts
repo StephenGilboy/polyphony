@@ -29,7 +29,7 @@ function message(code: ChatCode, connect: string): string {
     case "too_long":
       return "That question is too long. Shorten it and try again.";
     case "model":
-      return `That model can't be used here. Pick another, or connect your own agent${connect}.`;
+      return `That model can't be used here. Reload the page to see which can, or connect your own agent${connect}.`;
     case "cap":
       return `Today's chat budget for this model is used up. Try another model or come back tomorrow, or connect your own agent${connect}.`;
     case "closed":
@@ -37,7 +37,7 @@ function message(code: ChatCode, connect: string): string {
     case "unavailable":
       return `The chat isn't available right now. Connect your own agent${connect}.`;
     case "failed":
-      return "Something went wrong answering that. Try again.";
+      return `Something went wrong answering that. Try again or choose another model, or connect your own agent${connect}.`;
   }
 }
 

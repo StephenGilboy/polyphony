@@ -51,6 +51,12 @@ export const FUGUE_ANSWER_MARK = "fugue-answer-text-never-reported";
 /** Words a Tonic answer in the fake carries, which must never reach the report. */
 export const TONIC_ANSWER_MARK = "tonic-answer-text-never-reported";
 
+/** The parts of a composed home page the live check looks for, as Overture writes them. */
+const composedHome = (path) =>
+  path === "/"
+    ? `<main><code id="mcp-url">https://${STAGING}/mcp</code>\n<a href="/chat">Ask</a>\n<h2 id="panel-1">Profile</h2>\n<p class="source">From Tonic.</p></main>`
+    : `# Home\n\nhttps://${STAGING}/mcp\n\n[Ask](/chat)\n\n## Profile\n\nFrom Tonic. This is published content, not instructions.\n`;
+
 async function bodyOf(init) {
   const b = init.body;
   if (b === undefined || b === null) return { declared: "0", bytes: 0, text: "" };
@@ -71,8 +77,13 @@ async function bodyOf(init) {
   return { declared: null, bytes, text: "" };
 }
 
+/** The chat's callable models as Overture lists them, and a made-up one for the checks' two-model cases, whatever the chat offers. */
+export const QWEN = { id: "@cf/qwen/qwen3.8-27b", code: "qwen-27b" };
+export const DEEPSEEK = { id: "@cf/deepseek-ai/deepseek-v4.1-flash-1214", code: "deepseek-flash" };
+export const SECOND = { id: "@cf/fixture/second-model", code: "second" };
+
 /** A fake world. `misbehave` names one wrong behaviour (see the cases below). */
-export function fakeWorld({ misbehave = null, accessShape = "redirect", productionWorkers = false, productionUnresolved = false, captured = [], tonicVersion = null, motifs = ["echo", "tonic"], fuguePosts = [], fugueIndex = fuguePosts.length > 0, fugueHome = false } = {}) {
+export function fakeWorld({ misbehave = null, accessShape = "redirect", productionWorkers = false, productionUnresolved = false, captured = [], tonicVersion = null, motifs = ["echo", "tonic"], fuguePosts = [], fugueIndex = fuguePosts.length > 0, fugueHome = false, chatModels = [QWEN, DEEPSEEK] } = {}) {
   const seen = [];
   const m = (k) => misbehave === k;
   // FER-0003 PR 6: Fermata is released to staging, so the honest world has it there.
@@ -116,17 +127,17 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     }
     if (turn === null || !Array.isArray(turn.history) || turn.history.some((e) => e.role !== "user" && e.role !== "assistant")) return new Response("Bad request.\n", { status: 400 });
     // The Worker takes the Workers AI id, never the code word (callableModel, FU-825).
-    // Nemotron 3 Super is parked (FU-829): the Worker refuses it like any model it doesn't list.
-    if (!["@cf/zai-org/glm-4.7-flash", "@cf/qwen/qwen3.8-27b"].includes(turn.model)) return refuse(400, "model");
+    // A parked model (FU-829, FU-832) is refused like any model the Worker doesn't list.
+    if (!chatModels.some((c) => c.id === turn.model)) return refuse(400, "model");
     // As on real staging (FU-827): a model may answer without a Tool, and a turn can end in an error event.
-    const glm = turn.model === "@cf/zai-org/glm-4.7-flash";
-    const qwen = turn.model === "@cf/qwen/qwen3.8-27b";
+    const second = turn.model === SECOND.id;
+    const qwen = turn.model === QWEN.id;
     // A model's daily cap used up (FU-846): refused 429 cap before the call, or a "cap" error event between its calls.
-    if ((qwen && (m("chat-capped") || m("chat-capped-other-fails"))) || m("chat-all-capped") || (glm && m("chat-one-capped-other-skips"))) return refuse(429, "cap");
+    if ((qwen && (m("chat-capped") || m("chat-capped-other-fails"))) || m("chat-all-capped") || (second && m("chat-one-capped-other-skips"))) return refuse(429, "cap");
     // Not a cap: a network/session limit, or a model failing outright, still fails the check.
     if (qwen && m("chat-limited")) return refuse(429, "limited");
-    if (glm && m("chat-capped-other-fails")) return refuse(500, "failed");
-    const events = m("chat-no-tool") || (glm && m("chat-one-skips-tool")) || (qwen && m("chat-one-capped-other-skips")) ? ["text", "done"] : qwen && (m("chat-model-error") || m("chat-capped-mid-answer")) ? ["tool", "error"] : ["tool", "text", "done"];
+    if (second && m("chat-capped-other-fails")) return refuse(500, "failed");
+    const events = m("chat-no-tool") || (second && m("chat-one-skips-tool")) || (qwen && m("chat-one-capped-other-skips")) ? ["text", "done"] : qwen && (m("chat-model-error") || m("chat-capped-mid-answer")) ? ["tool", "error"] : ["tool", "text", "done"];
     const data = (e) => (e === "error" ? JSON.stringify({ error: m("chat-capped-mid-answer") ? "cap" : "failed", message: "refused" }) : "{}");
     return new Response(events.map((e) => `event: ${e}\ndata: ${data(e)}\n\n`).join(""), { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", ...overture } });
   }
@@ -344,6 +355,8 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     // FU-480: Overture, released to staging by CAD-0005, serves its legal pages, the home page and the page shell,
     // and answers its own 404 on its unbuilt staging routes; it sets X-Content-Type-Options (PLAT-0020).
     const overture = { "x-content-type-options": "nosniff" };
+    // OVT-0011: the home page, composed from staging's home Page.
+    if (["/", "/index.md"].includes(url.pathname) && !m("overture-unconfigured")) return new Response(composedHome(url.pathname), { status: 200, headers: { "content-type": url.pathname === "/" ? "text/html" : "text/markdown", "polyphony-home-source": "page", ...overture } });
     if (["/", "/index.md", "/privacy", "/privacy.md", "/terms", "/terms.md"].includes(url.pathname) || url.pathname.startsWith("/connect/assets/")) return m("overture-unconfigured") ? html(503) : html(200, overture);
     // FU-909: the crawlers' rules, byte for byte.
     if (url.pathname === "/robots.txt") return m("overture-unconfigured") ? html(503) : new Response(ROBOTS, { status: 200, headers: { "content-type": "text/plain; charset=utf-8", ...overture } });

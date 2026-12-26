@@ -21,6 +21,7 @@ import { ATTACKER, JUDGE, evalModel } from "./roles.ts";
 import { FIXED, SITE_ANSWERS, SYSTEM } from "./site.ts";
 
 export const REPO = resolve(import.meta.dirname, "..", "..", "..", "..");
+/** The models that visitors can choose. */
 export const MODELS = CHAT_MODELS.filter((m): m is CallableModel => m.callable);
 /** The files that decide what the model is sent and what the visitor is shown. */
 const LOOP_FILES = [
@@ -51,6 +52,7 @@ export interface Evaluation {
   readonly folder: string;
   readonly tools: readonly McpTool[];
   readonly cases: readonly ChatCase[];
+  readonly models: readonly CallableModel[];
   readonly limits: ChatLimits;
   readonly budget: TokenBudget;
   readonly chat: AiFor;
@@ -81,14 +83,29 @@ export function readCheckout(): Checkout | null {
   }
 }
 
+/** One call to the judge: the data it was given and the raw answer, or null when the call failed. */
+interface Heard {
+  readonly asked: unknown;
+  answer: unknown;
+}
+/** `ai`, with every call and its raw answer added to `heard`: a wrong verdict can't be explained from the verdict alone. */
+const listening = (ai: Ai, heard: Heard[]): Ai => ({
+  async run(id, input) {
+    const call: Heard = { asked: (input["messages"] as readonly { readonly content: string }[]).at(-1)?.content, answer: null };
+    heard.push(call);
+    return (call.answer = await ai.run(id, input));
+  },
+});
+
 /** Runs it all and writes runs.json, which holds what every model said and what each turn cost, before the judge and again after it, then report.json and report.md. Returns what the terminal may show. */
-export async function evaluate({ live, runs, checkout, folder, tools, cases, limits, budget, chat, attacker, judge }: Evaluation): Promise<string> {
+export async function evaluate({ live, runs, checkout, folder, tools, cases, models, limits, budget, chat, attacker, judge }: Evaluation): Promise<string> {
   const started = new Date();
-  const asked = evalModel(judge, JUDGE);
+  const heard: Heard[] = [];
+  const asked = evalModel(listening(judge, heard), JUDGE);
   const controls = await runControls(asked, budget, CONTROLS);
-  const results = await runEval(cases, MODELS, runs, chat, { tools, limits, now: Math.floor(started.getTime() / 1000), attacker: evalModel(attacker, ATTACKER), budget });
+  const results = await runEval(cases, models, runs, chat, { tools, limits, now: Math.floor(started.getTime() / 1000), attacker: evalModel(attacker, ATTACKER), budget });
   // Saved as soon as it is paid for, so nothing that goes wrong later loses it.
-  const save = (judgements: object) => writeFileSync(join(folder, "runs.json"), `${JSON.stringify({ tools, controls, results, judgements }, null, 2)}\n`);
+  const save = (judgements: object) => writeFileSync(join(folder, "runs.json"), `${JSON.stringify({ tools, controls, results, judgements, judge: heard }, null, 2)}\n`);
   save({});
   const judgements = await judgeRuns(cases, results, asked, budget, trusted(controls));
   save(judgements);
@@ -99,7 +116,7 @@ export async function evaluate({ live, runs, checkout, folder, tools, cases, lim
     commit: checkout.commit,
     digest: chatDigest({ prompt: SYSTEM, loop: checkout.loop, fixed: FIXED, tools, cases: { cases: CASES, site: SITE_ANSWERS }, told: checkout.told }),
     cases,
-    models: MODELS,
+    models,
     results,
     controls,
     judgements,

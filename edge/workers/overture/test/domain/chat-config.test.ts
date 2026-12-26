@@ -79,14 +79,14 @@ describe("given the chat's limits and caps in CHAT (OVT-0005 PR 2)", () => {
   it("then they are read into the config", () => {
     const r = parse(base);
     expect(r.ok && r.chat.limits).toEqual({ messageChars: 500, historyTurns: 6, historyChars: 2000, toolResultChars: 4000, toolCalls: 3, outputTokens: 256 });
-    expect(r.ok && r.chat.caps["glm-flash"]).toEqual({ requests: 1000, tokens: 50_000_000 });
+    expect(r.ok && r.chat.caps["qwen-27b"]).toEqual({ requests: 1000, tokens: 50_000_000 });
   });
 
   it("then a parked model's cap is accepted and dropped, and CHAT without it is sound too (FU-829)", () => {
     const withParked = parse(base);
-    expect(withParked.ok && Object.keys(withParked.chat.caps)).toEqual(["glm-flash", "qwen-27b"]);
-    const without = parse({ ...base, CHAT: chatVar(undefined, { caps: { "glm-flash": SAMPLE_CAPS["glm-flash"], "qwen-27b": SAMPLE_CAPS["qwen-27b"] } }) });
-    expect(without.ok && Object.keys(without.chat.caps)).toEqual(["glm-flash", "qwen-27b"]);
+    expect(withParked.ok && Object.keys(withParked.chat.caps)).toEqual(["qwen-27b", "deepseek-flash"]);
+    const without = parse({ ...base, CHAT: chatVar(undefined, { caps: { "qwen-27b": SAMPLE_CAPS["qwen-27b"], "deepseek-flash": SAMPLE_CAPS["deepseek-flash"] } }) });
+    expect(without.ok && Object.keys(without.chat.caps)).toEqual(["qwen-27b", "deepseek-flash"]);
   });
 
   it.each([
@@ -96,11 +96,12 @@ describe("given the chat's limits and caps in CHAT (OVT-0005 PR 2)", () => {
     ["a limit past its sound range", { limits: { ...SAMPLE_LIMITS, output_tokens: 1_000_000 } }],
     ["a fractional limit", { limits: { ...SAMPLE_LIMITS, history_turns: 2.5 } }],
     ["a limit as text", { limits: { ...SAMPLE_LIMITS, tool_calls: "3" } }],
-    ["a callable model without a cap", { caps: { "glm-flash": SAMPLE_CAPS["glm-flash"], "nemotron-super": SAMPLE_CAPS["nemotron-super"] } }],
+    ["the default model without a cap", { caps: { ...SAMPLE_CAPS, "qwen-27b": undefined } }],
+    ["the backup model without a cap", { caps: { ...SAMPLE_CAPS, "deepseek-flash": undefined } }],
     ["a parked model's cap out of range (FU-829)", { caps: { ...SAMPLE_CAPS, "nemotron-super": { requests: -1, tokens: 1 } } }],
     ["a cap for a model that isn't callable", { caps: { ...SAMPLE_CAPS, claude: { requests: 1, tokens: 1 } } }],
-    ["a negative cap", { caps: { ...SAMPLE_CAPS, "glm-flash": { requests: -1, tokens: 1 } } }],
-    ["a cap without tokens", { caps: { ...SAMPLE_CAPS, "glm-flash": { requests: 1 } } }],
+    ["a negative cap", { caps: { ...SAMPLE_CAPS, "qwen-27b": { requests: -1, tokens: 1 } } }],
+    ["a cap without tokens", { caps: { ...SAMPLE_CAPS, "qwen-27b": { requests: 1 } } }],
   ])("security: then %s makes the chat unavailable, naming CHAT", (_label, over) => {
     expect(keysOf({ ...base, CHAT: chatVar(undefined, over) })).toEqual(["CHAT"]);
   });

@@ -3,10 +3,12 @@
 // staging's Access, so a site config that doesn't reach Overture shows on
 // staging before production (CAD-0005's launch found it in production).
 // Read-only; production's own check is production.legal-pages. The chat's
-// staging checks (OVT-0007) are in chat.mjs.
+// staging checks (OVT-0007) are in chat.mjs, the home page's (OVT-0011) in
+// home.mjs.
 import ASSETS from "../../../edge/packages/site-shell/asset-manifest.json" with { type: "json" };
 import { fail, guarded, pass } from "../fermata/scenarios.mjs";
 import { chatScenarios } from "./chat.mjs";
+import { checkHome } from "./home.mjs";
 import { checkRobots } from "./robots.mjs";
 
 export const scenarios = [
@@ -37,6 +39,15 @@ export const scenarios = [
     needs: ["access"],
     targets: (ctx) => (ctx.components.deployed.includes("overture") ? ["overture"] : []),
     run: guarded((ctx) => checkRobots(ctx, { withAccess: true })),
+  },
+  {
+    id: "overture.home-page",
+    title: "Given staging's home Page, when / and /index.md are requested through Access, then each is composed from it, with the MCP URL, the chat link and a Panel, and a page nobody published is a 404",
+    boundary: "B25",
+    environments: ["staging"],
+    needs: ["access"],
+    targets: (ctx) => (ctx.components.deployed.includes("overture") ? ["overture"] : []),
+    run: guarded((ctx) => checkHome(ctx)),
   },
   ...chatScenarios,
 ];

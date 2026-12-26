@@ -55,7 +55,7 @@ export async function serveChat(request: Request, name: ChatRoute, env: Readonly
   return toResponse(answer, site.hsts);
 }
 
-/** A log line's reason: a gate refusal as gate:<word>, else the refusal code, joined with the model's code word when there is one (cap:glm-flash). */
+/** A log line's reason: a gate refusal as gate:<word>, else the refusal code, joined with the model's code word when there is one (cap:qwen-27b). */
 function reasonOf(a: Exclude<ChatAnswer, { kind: "stream" }>): string | null {
   if (a.kind === "plain") return `gate:${a.gate}`;
   const parts = [a.code, a.model].filter((p): p is string => p !== undefined);
