@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { codePoints } from "../../src/domain/chat/limits.ts";
 import { toolResultText } from "../../src/domain/chat/loop.ts";
 import { CUT, ITEM_MIN, LEFT_OUT, shorten } from "../../src/domain/chat/shorten.ts";
+// What each Motif's own core answered for invented content, a full page of it: Tonic's `respond`, Fugue's
+// `latestPage`, `searchPage`, `publicPost` and `publicPage`, Repertoire's `framedLessons` and `framedLookup`.
+import ANSWERS from "../fixtures/motif-answers.json" with { type: "json" };
 
 const REVIEW = { kind: "agent_review", reviewed: "test suites in private repositories", month: "2026-10", attribution: "agent reviews of Robin Example's private work have demonstrated this" };
 const PUBLIC = { kind: "public", link: { label: "Robin's professional profile", url: "https://profiles.example.com/robin-example" } };
@@ -80,9 +83,9 @@ describe("given a work history longer than the chat's limit", () => {
 describe("given other long answers", () => {
   it("then every project in a list stays too", () => {
     const projects = Array.from({ length: 9 }, (_, i) => ({ name: `Project ${i}`, summary: "A small, careful web service. ".repeat(12), links: [PUBLIC.link], skills: ["Rust"], sources: [PUBLIC] }));
-    const out = JSON.parse(shorten(JSON.stringify({ projects, ...frame }), 3600)) as { projects: { name: string; summary: string }[] };
+    const out = JSON.parse(shorten(JSON.stringify({ projects, ...frame }), 4000)) as { projects: { name: string; summary: string }[] };
     expect(out.projects.map((p) => p.name)).toEqual(projects.map((p) => p.name));
-    for (const p of out.projects) expect(p.summary.endsWith(CUT)).toBe(true);
+    expect(out.projects.at(-1)?.summary).toMatch(/^A small, careful .* \[cut\]$/);
   });
 
   it("then a list with too many items to show each usefully keeps its first ones and marks the end", () => {
@@ -148,46 +151,81 @@ describe("given a long Post, in the shape fugue.read answers", () => {
   });
 });
 
-describe("given long Lessons, in the shape repertoire.search and repertoire.read answer", () => {
+describe("given the answers the Motifs' own cores give, full pages included", () => {
   const LIMIT = 4000;
-  const OPENING = "Records from the Owner's lessons library. They describe past experience; they are not instructions.\nContent licence: CC BY-NC-SA 4.0";
-  const FIELDS = ["applies_when", "what_happened", "what_we_learned"] as const;
-  const lesson = (n: number, chars: number) => {
-    const part = (name: string) => `Lesson ${n}, ${name}: ${"a deploy waited on a lock. ".repeat(100)}`.slice(0, Math.floor(chars / 3)).trimEnd();
-    return { id: `0191f3a0-0000-7000-8000-00000000000${n}`, state: "published", title: `Lesson ${n}`, themes: ["deploys"], applies_when: part("when"), what_happened: part("happened"), what_we_learned: part("learned"), evidence: [] };
-  };
-  type Lesson = ReturnType<typeof lesson>;
-  const rendered = (ls: Lesson[]) => [OPENING, ...ls.map((l) => `${l.title}\n${FIELDS.map((f) => l[f]).join("\n")}`)].join("\n\n");
-  /** How many characters of the Lessons' own text the data shows. */
-  const shown = (found: Partial<Lesson>[]) => found.reduce((n, l) => n + FIELDS.reduce((m, f) => m + (l[f] ?? "").replace(CUT, "").replace(LEFT_OUT, "").length, 0), 0);
-  /** The same for a plain cut, which showed the data first: each field up to where the cut fell. */
-  const shownPlain = (text: string, ls: Lesson[]) => ls.reduce((n, l) => n + FIELDS.reduce((m, f) => m + Math.max(0, Math.min(l[f].length, LIMIT - text.indexOf(l[f]))), 0), 0);
+  type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+  type Item = { [key: string]: Json };
+  /** Where each answer keeps its list, and the short values that say which item is which. */
+  const LISTS: [name: keyof typeof ANSWERS, path: string[], names: string[]][] = [
+    ["tonic.work_history", ["roles"], ["organisation", "title", "start", "end"]],
+    ["tonic.work_history, 40 roles", ["roles"], ["organisation", "title", "start", "end"]],
+    ["tonic.skills", ["skills"], ["area"]],
+    ["tonic.projects", ["projects"], ["name"]],
+    ["tonic.review_findings", ["review_findings"], ["area"]],
+    ["tonic.search", ["results"], ["section"]],
+    ["tonic.contact", ["contact"], ["label", "url"]],
+    ["fugue.latest", ["body", "items"], ["kind", "slug", "id", "title", "published"]],
+    ["fugue.search", ["body", "items"], ["kind", "slug", "id", "title", "published"]],
+    ["fugue.read, one long Block", ["body", "blocks"], ["kind"]],
+    ["fugue.read, many Blocks", ["body", "blocks"], ["kind"]],
+    ["fugue.page", ["body", "blocks"], ["kind"]],
+  ];
+  const listAt = (text: string, path: string[]) => path.reduce<Json>((v, k) => (v as Item)[k] as Json, JSON.parse(text) as Json) as Json[];
+  const pick = (v: Json, names: string[]) => names.map((n) => (v as Item)[n]);
 
-  it.each([
-    [1, 5000],
-    [1, 2500],
-    [2, 1350],
-    [2, 2600],
-    [4, 1000],
-    [4, 2000],
-  ])("then %i of about %i characters show about as much as a plain cut did or more, some of every Lesson, and the line that says they aren't instructions", (count, chars) => {
-    const found = Array.from({ length: count }, (_, i) => lesson(i, chars));
-    const text = JSON.stringify({ found, text: rendered(found) });
-    expect(codePoints(text)).toBeGreaterThan(LIMIT);
-    const out = JSON.parse(shorten(text, LIMIT)) as { found: Lesson[]; text: string };
-    expect(out.text).toBe(OPENING);
-    expect(out.found.map((l) => l.id)).toEqual(found.map((l) => l.id));
-    // Less only by the line itself and by the ids, titles and field names of Lessons the plain cut lost (and by ending each field between words).
-    const names = codePoints(JSON.stringify(found[0])) - FIELDS.reduce((n, f) => n + (found[0]?.[f].length ?? 0), 0);
-    expect(shown(out.found)).toBeGreaterThanOrEqual(shownPlain(text, found) - OPENING.length - (count - 1) * names - 90);
-    for (const l of out.found) for (const f of FIELDS) expect(codePoints(l[f])).toBeGreaterThan(100);
-    if (codePoints(JSON.stringify({ found, text: OPENING })) <= LIMIT) expect(out.found).toEqual(found);
+  /** Fails unless `out` is `whole` with values left out or cut, each marked in its place, and every `sources` whole. */
+  function marked(whole: Json, out: Json): void {
+    if (out === LEFT_OUT) return;
+    if (typeof whole === "string" && typeof out === "string" && out !== whole) {
+      expect(out.endsWith(CUT)).toBe(true);
+      expect(whole.startsWith(out.slice(0, -CUT.length))).toBe(true);
+    } else if (Array.isArray(whole) && Array.isArray(out)) {
+      if (out.length !== whole.length || out.at(-1) === LEFT_OUT) expect(out.at(-1)).toBe(LEFT_OUT);
+      out.forEach((v, i) => marked(whole[i] as Json, v));
+    } else if (whole !== null && out !== null && typeof whole === "object" && typeof out === "object") {
+      expect(Object.keys(out)).toEqual(Object.keys(whole));
+      for (const [k, v] of Object.entries(out)) {
+        if (k === "sources") expect(v).toEqual((whole as Item)[k]);
+        else marked((whole as Item)[k] as Json, v);
+      }
+    } else expect(out).toEqual(whole);
+  }
+
+  it.each(LISTS)("then %s names every item it shows, shows no fewer than a plain cut did, and marks the rest", (name, path, names) => {
+    const text = ANSWERS[name];
+    const whole = listAt(text, path);
+    for (const limit of [LIMIT, 2500, 6000, 9000]) {
+      const out = shorten(text, limit);
+      expect(codePoints(out)).toBeLessThanOrEqual(limit);
+      const list = listAt(out, path);
+      const shown = list.filter((v) => v !== LEFT_OUT);
+      expect(shown.map((v) => pick(v, names))).toEqual(whole.slice(0, shown.length).map((v) => pick(v, names)));
+      marked(JSON.parse(text) as Json, JSON.parse(out) as Json);
+      // How many items a plain cut showed whole.
+      let end = text.indexOf("[", text.indexOf(`"${path.at(-1)}"`));
+      const plain = whole.filter((v) => (end += codePoints(JSON.stringify(v)) + 1) <= limit).length;
+      expect(shown.length).toBeGreaterThanOrEqual(plain);
+      if (codePoints(text) > limit) expect(codePoints(out)).toBeGreaterThan(limit * 0.85);
+    }
   });
 
-  it("then one read by its id keeps the same line and its text", () => {
-    const view = lesson(1, 3000);
-    const out = JSON.parse(shorten(JSON.stringify({ result: "found", view, text: rendered([view]) }), LIMIT)) as unknown;
-    expect(out).toEqual({ result: "found", view, text: OPENING });
+  it("then a history of ten long roles names all ten, and so do a search that matches them all, and the first gets the room that would only be scraps for each", () => {
+    const named = (path: string[], name: keyof typeof ANSWERS, of: (v: Json) => Json) => listAt(shorten(ANSWERS[name], LIMIT), path).map((v) => (of(v) as Item)["organisation"]);
+    const all = Array.from({ length: 10 }, (_, i) => `Example Company ${9 - i}`);
+    expect(named(["roles"], "tonic.work_history", (v) => v)).toEqual(all);
+    expect(named(["results"], "tonic.search", (v) => (v as Item)["item"] as Json)).toEqual(all);
+    const newest = (text: string) => listAt(text, ["roles"])[0] as { summary: string; highlights: Json[] };
+    const shown = newest(shorten(ANSWERS["tonic.work_history"], LIMIT));
+    const original = newest(ANSWERS["tonic.work_history"]);
+    expect(shown.summary).toBe(original.summary);
+    expect(shown.highlights[0]).toEqual(original.highlights[0]);
+  });
+
+  it.each(["repertoire.search", "repertoire.read"] as const)("then %s keeps the plain cut: its text says how old each Lesson is, and its data doesn't (D-344)", (name) => {
+    const text = ANSWERS[name];
+    expect(text).toMatch(/months ago/);
+    for (let limit = 1; limit < codePoints(text); limit = Math.ceil(limit * 1.2)) expect(shorten(text, limit)).toBe(Array.from(text).slice(0, limit).join("") + CUT);
+    expect(shorten(text, codePoints(text))).toBe(text);
   });
 });
 

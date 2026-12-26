@@ -2,13 +2,13 @@
 // answer JSON, and a plain cut keeps its start and loses its end: the last
 // roles of a work history were gone, and the model couldn't tell how many.
 // So a JSON answer is shortened by its shape instead. Every item of a list
-// stays, small values whole, and what is long shares the room evenly. A
-// list inside an item keeps its first entries, and the start of the next.
-// Whatever was left out is marked, and the result is never longer than a
-// plain cut's. The rules go by shape, but for two things. An object's
-// `sources` stay whole, or the object goes, so a claim is never shown
-// without saying where it is from (D-50). And Repertoire answers its Lessons
-// twice, as data and as text: only the text's opening stays (see oneCopy).
+// stays, with its short values (names, titles, dates) whole, and what is long
+// shares the room that is left. A list inside an item keeps its first
+// entries, and the start of the next. Whatever was left out is marked, and
+// the result is never longer than a plain cut's. The rules go by shape, but
+// for two things. An object's `sources` stay whole, or the object goes, so a
+// claim is never shown without saying where it is from (D-50). And
+// Repertoire's Lessons keep the plain cut for now (see isLessons).
 import { codePoints } from "./limits.ts";
 
 /** Marks text cut to its limit, so the model knows it saw only part. */
@@ -17,8 +17,12 @@ export const CUT = " [cut]";
 export const LEFT_OUT = "[cut]";
 /** The least room an item of a list is worth keeping in: with less for each, the last items go instead. */
 export const ITEM_MIN = 300;
+/** The least room worth adding to each of a list's items. With less, the first items get it all, since a few words of every text tell nobody anything. */
+const EXTRA_MIN = 100;
 /** The one field that is never shortened: what an item rests on. */
 const SOURCES = "sources";
+/** The most characters of a text that is taken for a name, a title or a date: it stays whole. Tonic's names have at most 100, Fugue's titles 120. */
+const NAME_MAX = 120;
 /** The fewest characters worth showing of a text that is cut. */
 const START_MIN = 20;
 /** The longest last word taken off a cut text. A longer run is taken for writing without spaces, unless it is a link. */
@@ -48,6 +52,22 @@ function size(v: Json): number {
 }
 const LEFT_OUT_SIZE = size(LEFT_OUT);
 
+/** Each object's least size, measured once. */
+const leasts = new WeakMap<object, number>();
+
+/** The size of `v` with its Sources and its short values whole, and every list and long text in it left out. */
+function least(v: Json): number {
+  const whole = size(v);
+  if (typeof v === "string") return codePoints(v) <= NAME_MAX ? whole : LEFT_OUT_SIZE;
+  if (v === null || typeof v !== "object") return whole;
+  if (Array.isArray(v)) return Math.min(whole, LEFT_OUT_SIZE);
+  const known = leasts.get(v);
+  if (known !== undefined) return known;
+  const n = Object.entries(v as { readonly [key: string]: Json }).reduce((sum, [k, e]) => sum - size(e) + (k === SOURCES ? size(e) : least(e)), whole);
+  leasts.set(v, n);
+  return n;
+}
+
 /** Splits `room` over values of these `sizes`: small ones get all they need, and the others share the rest evenly. */
 function share(sizes: readonly number[], room: number): number[] {
   const out = sizes.map(() => 0);
@@ -61,6 +81,13 @@ function share(sizes: readonly number[], room: number): number[] {
       left -= given;
     });
   return out;
+}
+
+/** Gives each value its floor, and shares the rest of `room` over what they still need. */
+function shareAbove(sizes: readonly number[], floors: readonly number[], room: number): number[] {
+  const floor = (i: number) => floors[i] ?? 0;
+  const rest = room - sizes.reduce((sum, _, i) => sum + floor(i), 0);
+  return share(sizes.map((s, i) => s - floor(i)), rest).map((extra, i) => floor(i) + extra);
 }
 
 /** The start of `s` that fits `room` as JSON, marked. It ends between words, and a text that is one long word (a link, an id) is left out whole: part of a link would be another link. */
@@ -94,16 +121,18 @@ function says(v: Json): boolean {
   return Object.entries(v).some(([k, e]) => k !== SOURCES && says(e as Json));
 }
 
-/** A list whose items all matter: each stays, sharing the room, unless that would leave them less than ITEM_MIN each. */
+/** A list whose items all matter: each stays, sharing the room, unless that would leave them less than ITEM_MIN each, or less than their names. */
 function fitItems(items: readonly Json[], room: number): Json {
   const sizes = items.map(size);
-  // How many of the first items fit when each gets what it needs, or ITEM_MIN; every one takes a comma or bracket too.
+  /** What each item gets before the rest is shared. */
+  const floors = items.map((v, i) => Math.min(sizes[i] ?? 0, Math.max(ITEM_MIN, least(v))));
+  // How many of the first items fit with that much each; every one takes a comma or bracket too.
   const ends = LEFT_OUT_SIZE + 2;
   let used = 1;
   let withMark = 0;
   let n = 0;
-  for (const s of sizes) {
-    used += Math.min(s, ITEM_MIN) + 1;
+  for (const f of floors) {
+    used += f + 1;
     if (used > room) break;
     n++;
     if (used + ends - 1 <= room) withMark = n;
@@ -119,7 +148,9 @@ function fitItems(items: readonly Json[], room: number): Json {
     return start === LEFT_OUT ? LEFT_OUT : items.length > 1 ? [start, LEFT_OUT] : [start];
   }
   const itemRoom = room - (kept + 1) - (all ? 0 : LEFT_OUT_SIZE + 1);
-  const given = share(sizes.slice(0, kept), itemRoom);
+  const start = floors.slice(0, kept);
+  const scraps = itemRoom - start.reduce((a, b) => a + b, 0) < kept * EXTRA_MIN;
+  const given = scraps ? start : shareAbove(sizes.slice(0, kept), start, itemRoom);
   const out = items.slice(0, kept).map((v, i) => fit(v, given[i] ?? 0, true));
   // Entries leave whole, so an item seldom fills its share. What is left over goes to the first items first: Motifs list the newest or the best match first.
   let spare = itemRoom - out.reduce((sum: number, v) => sum + size(v), 0);
@@ -163,9 +194,11 @@ function fitObject(o: { readonly [key: string]: Json }, room: number, inItem: bo
   const frame = 1 + entries.reduce((n, [k]) => n + size(k) + 2, 0);
   const sizes = entries.map(([, v]) => size(v));
   const sources = entries.reduce((n, [k], i) => (k === SOURCES ? n + (sizes[i] ?? 0) : n), 0);
-  const shared = share(entries.map(([k], i) => (k === SOURCES ? 0 : (sizes[i] ?? 0))), room - frame - sources);
-  const given = entries.map(([k], i) => (k === SOURCES ? (sizes[i] ?? 0) : (shared[i] ?? 0)));
   if (frame + sources > room) return LEFT_OUT;
+  // Short values come before long ones; with too little room for even those, all but the Sources share it evenly.
+  const floors = entries.map(([k, v], i) => (k === SOURCES ? (sizes[i] ?? 0) : least(v)));
+  const roomy = frame + floors.reduce((n, f) => n + f, 0) <= room;
+  const given = shareAbove(sizes, roomy ? floors : floors.map((f, i) => (entries[i]?.[0] === SOURCES ? f : 0)), room - frame);
   if (given.some((g, i) => g < (sizes[i] ?? 0) && g < LEFT_OUT_SIZE)) return LEFT_OUT;
   return Object.fromEntries(entries.map(([k, v], i) => [k, fit(v, given[i] ?? 0, inItem)]));
 }
@@ -180,27 +213,24 @@ function fit(v: Json, room: number, inItem: boolean): Json {
 }
 
 /**
- * Repertoire's answers hold the same Lessons twice: as data (`found`, or
- * `view` for one) and rendered as `text`, which opens with the lines that say
- * they aren't instructions and under what licence. When both don't fit, the
- * data and that opening stay. The rest of `text` goes without a mark: all it
- * says is in the data.
+ * Whether `v` is Repertoire's answer with Lessons: data (`found`, or `view`
+ * for one) beside the same Lessons rendered as `text`. Only the text says how
+ * old a Lesson is, which every answer must (D-344), so leaving either out by
+ * shape would lose something. They keep the plain cut they had (FU-1045).
  */
-function oneCopy(v: Json): Json {
-  if (v === null || typeof v !== "object" || Array.isArray(v)) return v;
+function isLessons(v: Json): boolean {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return false;
   const o = v as { readonly [key: string]: Json };
-  const data = o["found"] ?? o["view"];
-  const text = o["text"];
-  if (data === undefined || data === null || typeof data !== "object" || typeof text !== "string") return v;
-  return { ...o, text: text.split("\n\n", 1)[0] ?? "" };
+  return typeof o["text"] === "string" && ("found" in o || "view" in o);
 }
 
 /** `text` as JSON shortened by its shape to `max` code points, or null when it isn't a JSON list or object, or nothing of it fits. */
 function shortenJson(text: string, max: number): string | null {
   try {
     const compact = JSON.stringify(JSON.parse(text)).normalize("NFC");
+    const v = JSON.parse(compact) as Json;
+    if (isLessons(v)) return null;
     if (codePoints(compact) <= max) return compact;
-    const v = oneCopy(JSON.parse(compact) as Json);
     if (v === null || typeof v !== "object") return null;
     const fitted = fit(v, max, false);
     if (fitted === LEFT_OUT) return null;
