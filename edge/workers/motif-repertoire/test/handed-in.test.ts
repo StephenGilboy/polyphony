@@ -200,7 +200,11 @@ describe("security: an agent's Proposal can't be approved (D-465)", () => {
 
   it("can be read by the Owner, and turned down like any other", async () => {
     const reference = await handIn(SAID);
-    expect(textOf(await curate(TOOL_PROPOSAL, { reference }))).toContain(TITLE);
+    const shown = body<{ text: string; from: string }>(await curate(TOOL_PROPOSAL, { reference }));
+    expect(shown.text).toContain(TITLE);
+    expect(shown.from).toBe("your agents");
+    const own = await importOne({ title: "Another lesson entirely", learned: "Say who owns a rota." });
+    expect(body(await curate(TOOL_PROPOSAL, { reference: own }))).toMatchObject({ from: "your own import" });
     expect(body(await curate(TOOL_DECLINE, { reference, reason: "not_now" }))).toEqual({ declined: reference, reason: "not_now" });
     expect(await rowOf(reference)).toMatchObject({ state: "declined", decline_reason: "not_now", made_by: "propose", title_key: "baselinethegatefirst" });
   });
@@ -271,8 +275,10 @@ describe("security: an agent's text can't be imported instead (D-465)", () => {
   });
 
   it("given texts whose keys are empty, then they match nothing", async () => {
-    await handIn({ title: "?!", learned: "Say it once." });
+    await handIn({ title: "?!", learned: "Say it once." }, 1);
     expect((await importing({ title: "...", learned: "Another thing altogether." })).imported).toHaveLength(1);
+    await handIn({ title: "Something said elsewhere", learned: "?!" }, 2);
+    expect((await importing({ title: "A third matter", learned: "..." })).imported).toHaveLength(1);
   });
 
   it("given one word changed in the title and one in What we learned, all else the same, then it passes (accepted), and the answer and the form's first line say that it is close to an agent's", async () => {
@@ -340,6 +346,8 @@ describe("a Proposal turned down as not_shareable", () => {
 
   it.each(["import", "propose"])("security: given one made by %s, then its text is in no table: only its reference, its day and the reason are left", async (made) => {
     const reference = made === "import" ? await importOne(SECRET) : await handIn(SECRET);
+    // Which Lessons it is like says something of its text too.
+    await DB.prepare("UPDATE proposals SET duplicates = '[\"L-0000000001\"]' WHERE reference = ?").bind(reference).run();
     expect(await everyRow()).toMatch(/marmalade/i);
     expect(body(await curate(TOOL_DECLINE, { reference, reason: "not_shareable" }))).toEqual({ declined: reference, reason: "not_shareable" });
     expect(await everyRow()).not.toMatch(/marmalade/i);

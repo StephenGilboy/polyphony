@@ -94,7 +94,7 @@ export function importAnswer(summaries: readonly unknown[], open: readonly Alrea
   return outcome(okAnswer(answer), null, { items: summaries.length + open.length, hits: records, appended: summaries.length, synced: 0 });
 }
 
-/** Whose a listed Proposal is, as repertoire.proposals says it. */
+/** Whose a Proposal is, as repertoire.proposals and repertoire.proposal say it. */
 export const FROM = Object.freeze({ owner: "your own import", agents: "your agents" });
 
 /** repertoire.proposals with nothing to list: nothing open at all, or nothing from `firstDay` on. */
@@ -108,10 +108,10 @@ export function proposalsAnswer(summaries: readonly unknown[], next: string | nu
   return outcome(okAnswer(page), null, { items: summaries.length, hits: records, appended: 0, synced: 0 });
 }
 
-/** repertoire.proposal: the core's framed Proposal. */
-export function proposalAnswer(r: CoreResult, records: number): ToolOutcome {
+/** repertoire.proposal: the core's framed Proposal, and whose it is beside it. */
+export function proposalAnswer(r: { readonly ok: true; readonly value: { readonly text: string } } | Extract<CoreResult, { ok: false }>, from: string, records: number): ToolOutcome {
   if (!r.ok) return failure(r.error);
-  return outcome(okAnswer(r.value), null, { items: 1, hits: records, appended: 0, synced: 0 });
+  return outcome(okAnswer({ ...r.value, from }), null, { items: 1, hits: records, appended: 0, synced: 0 });
 }
 
 /** The most Lessons a Proposal is compared with (the core's MAX_LIKELY_DUPLICATES). */

@@ -135,6 +135,11 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
   return importAnswer(stored, open, closeTo, loaded);
 }
 
+/** Whose a Proposal is, as the Owner's Tools say it, from the word in its row. */
+function fromWhom(madeBy: string): string {
+  return madeBy === IMPORT ? FROM.owner : FROM.agents;
+}
+
 /** repertoire.proposals: one page of open Proposals, from `firstDay` on if given, as the core summarises them, and whose each is, never their text; new Themes and Source labels are compared across the page. */
 async function proposalsTool(ctx: ToolContext, after: string | null, firstDay: string | null, audiences: Audiences): Promise<ToolOutcome> {
   const rows = await ctx.store.openProposals(after, PROPOSALS_PAGE + 1, firstDay);
@@ -157,19 +162,19 @@ async function proposalsTool(ctx: ToolContext, after: string | null, firstDay: s
     const summary = proposalSummary(ctx.config, stored, records, found, used, othersThan(i, beside), ctx.environment);
     if (!summary.ok) return failure(summary.error);
     loaded += records.length + found.length;
-    summaries.push({ ...summary.value, from: madeBy === IMPORT ? FROM.owner : FROM.agents });
+    summaries.push({ ...summary.value, from: fromWhom(madeBy) });
   }
   const next = rows.length > PROPOSALS_PAGE ? (page.at(-1)?.reference ?? null) : null;
   return proposalsAnswer(summaries, next, loaded);
 }
 
-/** repertoire.proposal: one open Proposal, framed by the core for a model. */
+/** repertoire.proposal: one open Proposal, framed by the core for a model, and whose it is. */
 async function proposalTool(ctx: ToolContext, reference: string, audiences: Audiences): Promise<ToolOutcome> {
-  const stored = (await ctx.store.openProposal(reference))?.stored;
-  if (stored === undefined) return outcome(NOT_OPEN, "not_open");
-  const linked = await linkedRecords(ctx, stored, audiences);
+  const open = await ctx.store.openProposal(reference);
+  if (open === undefined) return outcome(NOT_OPEN, "not_open");
+  const linked = await linkedRecords(ctx, open.stored, audiences);
   if (!linked.ok) return linked.out;
-  return proposalAnswer(framedProposal(ctx.config, stored, linked.records, await ctx.store.inUse(audiences), ctx.environment), linked.records.length);
+  return proposalAnswer(framedProposal(ctx.config, open.stored, linked.records, await ctx.store.inUse(audiences), ctx.environment), fromWhom(open.madeBy), linked.records.length);
 }
 
 /**
