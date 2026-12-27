@@ -160,6 +160,23 @@ export function batchTooLarge(): ToolOutcome {
   return nothingStored([], `An import takes at most ${MAX_IMPORT_PROPOSALS} Proposals. Split it into smaller ones.`, "max_import_batch");
 }
 
+/** What an import says of a text that an agent handed in (D-465): the problem's sentence, and the answer's note. */
+export const AGENTS_TEXT = Object.freeze({
+  fix: "An agent handed in a Proposal with this same text, the one in reference. It waits for the page that shows the Owner all of it, and can't be imported instead.",
+  note: "Nothing was stored. Leave out the ones named here to import the others. If one is a Lesson of the Owner's own that only shares a title or a What we learned, ask the Owner to choose other words for it.",
+});
+
+/**
+ * An import with the title or the What we learned of agents' Proposals: each
+ * is named by its place in the call, with the agent's Proposal it matches at
+ * each field.
+ */
+export function agentsText(matches: readonly { readonly index: number; readonly title: string | null; readonly learned: string | null }[]): ToolOutcome {
+  const problem = (path: string, reference: string | null) => (reference === null ? [] : [{ path, rule: "handed_in_by_agent", fix: AGENTS_TEXT.fix, reference }]);
+  const refused = matches.map(({ index, title, learned }) => ({ proposal: index + 1, problems: [...problem("$.title", title), ...problem("$.what_we_learned", learned)] }));
+  return outcome(okAnswer({ imported: [], refused, note: AGENTS_TEXT.note }), "import:handed_in_by_agent");
+}
+
 /** An import whose guard found it would pass MAX_OPEN_PROPOSALS: nothing stored. */
 export function tooManyOpen(): ToolOutcome {
   return nothingStored([], `It would pass the most open Proposals, ${MAX_OPEN_PROPOSALS}. Approve or decline some first, or import fewer.`, "max_open_proposals");

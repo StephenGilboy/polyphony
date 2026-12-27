@@ -2,7 +2,7 @@
 // propose and publish need, built from the verified claims and the
 // Worker's own values only, and the Lessons a stored Proposal links to.
 import { CONTRACT_VERSION } from "@polyphony/counterpoint";
-import { type ContextWire, type LabelsWire, type OriginWire, proposalView } from "@polyphony/repertoire";
+import { type ContextWire, type LabelsWire, proposalView } from "@polyphony/repertoire";
 import { repertoireManifest } from "../domain/manifest.ts";
 import { type ToolOutcome, failure } from "../domain/tools.ts";
 import { type ToolContext, dayOf } from "./reading.ts";
@@ -24,18 +24,16 @@ function randomBits(): string {
 /**
  * The context propose needs, from the verified claims and the Worker's own
  * values only: the client is the calling Grant (Cadence sends no client
- * label yet, FU-824), never an argument.
+ * label yet, FU-824), never an argument. `madeBy` is which Tool makes the
+ * Proposal, or the word in its row when it is published, which the core judges
+ * (D-465).
  */
-export function contextFor(ctx: ToolContext): ContextWire {
-  return { client_id: ctx.who.grant, client_name: null, environment: ctx.environment, made_by: IMPORTED.made_by, random: randomBits(), today: dayOf(ctx.now), tool_names: [...NET_TOOL_NAMES] };
+export function contextFor(ctx: ToolContext, madeBy: string): ContextWire {
+  return { client_id: ctx.who.grant, client_name: null, environment: ctx.environment, made_by: madeBy, random: randomBits(), today: dayOf(ctx.now), tool_names: [...NET_TOOL_NAMES] };
 }
 
-/**
- * Where every Proposal comes from today, the Owner's own import: no Tool lets
- * an agent hand one in yet, so there is none to compare with. REP-0004's PR 2
- * reads both from the rows instead (D-465).
- */
-export const IMPORTED: OriginWire = { made_by: "import", agents: [] };
+/** The word for the Owner's own import, which repertoire.import alone says. Any other word is an agent's. */
+export const IMPORT = "import";
 
 /** What a stored Proposal needs beside it: the linked Lessons' Records, and its own Themes and Source label, to compare the others with. */
 export type Linked = { readonly ok: true; readonly records: string[]; readonly themes: readonly string[]; readonly label: string };

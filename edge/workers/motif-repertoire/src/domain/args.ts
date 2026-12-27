@@ -28,7 +28,7 @@ export type Args =
   | { readonly tool: typeof TOOL_THEMES }
   | { readonly tool: typeof TOOL_SEARCH; readonly words: string; readonly themes: readonly string[] | null }
   | { readonly tool: typeof TOOL_READ; readonly id: string }
-  | { readonly tool: typeof TOOL_PROPOSALS; readonly after: string | null }
+  | { readonly tool: typeof TOOL_PROPOSALS; readonly after: string | null; readonly firstDay: string | null }
   | { readonly tool: typeof TOOL_PROPOSAL; readonly reference: string }
   | { readonly tool: typeof TOOL_IMPORT; readonly proposals: readonly string[] }
   | { readonly tool: typeof TOOL_APPROVE; readonly references: readonly string[] }
@@ -67,6 +67,13 @@ function stringList(v: unknown, min: number, max: number, cap: number | undefine
   return Array.isArray(v) && v.length >= min && v.length <= max && v.every((x) => fits(x, cap)) && (!distinct || new Set(v).size === v.length);
 }
 
+/** A real day as `YYYY-MM-DD`: a mistyped one would list too much or nothing, and say neither. */
+function isDay(v: unknown): v is string {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const at = Date.parse(`${v}T00:00:00Z`);
+  return !Number.isNaN(at) && new Date(at).toISOString().startsWith(v);
+}
+
 /** Exactly the members `allowed`, every one in `required` among them. */
 function members(args: Readonly<Record<string, unknown>>, allowed: readonly string[], required: readonly string[]): boolean {
   const keys = Object.keys(args);
@@ -92,10 +99,12 @@ export function parseArgs(tool: string, argsJson: string, caps: ArgCaps): Parsed
       return members(args, ["id"], ["id"]) && fits(id, caps.id) ? { ok: true, value: { tool, id } } : { ok: false };
     }
     case TOOL_PROPOSALS: {
-      if (!members(args, ["after"], [])) return { ok: false };
-      if (!Object.hasOwn(args, "after")) return { ok: true, value: { tool, after: null } };
-      const after = args["after"];
-      return fits(after, MAX_WORD_BYTES) ? { ok: true, value: { tool, after } } : { ok: false };
+      if (!members(args, ["after", "first_day"], [])) return { ok: false };
+      const after = Object.hasOwn(args, "after") ? args["after"] : undefined;
+      const firstDay = Object.hasOwn(args, "first_day") ? args["first_day"] : undefined;
+      if (after !== undefined && !fits(after, MAX_WORD_BYTES)) return { ok: false };
+      if (firstDay !== undefined && !isDay(firstDay)) return { ok: false };
+      return { ok: true, value: { tool, after: after ?? null, firstDay: firstDay ?? null } };
     }
     case TOOL_PROPOSAL: {
       const reference = args["reference"];

@@ -9,6 +9,10 @@
 // that needs the caller answers unavailable. Repertoire serves every
 // environment (staging since REP-0007, production since REP-0010).
 //
+// What agents hand in (REP-0004, D-465): REPERTOIRE_PROPOSE is `open` in local
+// and staging and `closed` in production until the story's last PR. Nothing
+// reads it before PR 3; from then on only the exact word `open` opens it.
+//
 // Storage (REP-0003): D1 `DB` (migrations/). Local uses a synthetic id;
 // staging's and production's are filled from their own states.
 {
@@ -18,7 +22,7 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,
-  "vars": { "POLYPHONY_ENVIRONMENT": "local" },
+  "vars": { "POLYPHONY_ENVIRONMENT": "local", "REPERTOIRE_PROPOSE": "open" },
   "d1_databases": [{ "binding": "DB", "database_name": "polyphony-repertoire-local", "database_id": "00000000-0000-4000-8000-000000ae0003", "migrations_dir": "migrations" }],
   "env": {
     "staging": {
@@ -26,7 +30,7 @@
       "workers_dev": false,
       "preview_urls": false,
       "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
-      "vars": { "POLYPHONY_ENVIRONMENT": "staging", "BACKUP_SETTINGS": "{{backup-settings}}", "CADENCE_ISSUER": "{{mcp-url}}", "OWNER_SUBJECT_ID": "{{owner-subject-id}}" },
+      "vars": { "POLYPHONY_ENVIRONMENT": "staging", "REPERTOIRE_PROPOSE": "open", "BACKUP_SETTINGS": "{{backup-settings}}", "CADENCE_ISSUER": "{{mcp-url}}", "OWNER_SUBJECT_ID": "{{owner-subject-id}}" },
       "d1_databases": [{ "binding": "DB", "database_name": "polyphony-repertoire-staging", "database_id": "{{repertoire-d1-id-staging}}", "migrations_dir": "migrations" }]
     },
     "production": {
@@ -34,7 +38,7 @@
       "workers_dev": false,
       "preview_urls": false,
       "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
-      "vars": { "POLYPHONY_ENVIRONMENT": "production", "BACKUP_SETTINGS": "{{backup-settings}}", "CADENCE_ISSUER": "{{mcp-url}}", "OWNER_SUBJECT_ID": "{{owner-subject-id}}" },
+      "vars": { "POLYPHONY_ENVIRONMENT": "production", "REPERTOIRE_PROPOSE": "closed", "BACKUP_SETTINGS": "{{backup-settings}}", "CADENCE_ISSUER": "{{mcp-url}}", "OWNER_SUBJECT_ID": "{{owner-subject-id}}" },
       "d1_databases": [{ "binding": "DB", "database_name": "polyphony-repertoire-production", "database_id": "{{repertoire-d1-id-production}}", "migrations_dir": "migrations" }]
     }
   }

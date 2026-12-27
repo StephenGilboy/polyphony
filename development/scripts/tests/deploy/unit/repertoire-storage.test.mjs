@@ -77,7 +77,7 @@ test("given the check's lists, they are exactly what Repertoire's migrations mak
   assert.deepEqual([...REPERTOIRE_D1_CHECK.indexes].sort(), pick(/^CREATE (?:UNIQUE )?INDEX ([a-z_]+)/gm));
   const triggers = Object.fromEntries([...text.matchAll(/^CREATE TRIGGER ([a-z_]+)[\s\S]*?^END;/gm)].map((m) => [m[1], oneLine(m[0])]));
   assert.deepEqual({ ...REPERTOIRE_D1_CHECK.triggers }, triggers);
-  assert.equal(Object.keys(triggers).length, 3);
+  assert.equal(Object.keys(triggers).length, 5);
 });
 
 test("security: given a dropped table, index or trigger, or a trigger that no longer refuses, the storage check names it", async () => {
@@ -85,6 +85,9 @@ test("security: given a dropped table, index or trigger, or a trigger that no lo
     ["DROP TABLE links", /table links is missing/],
     ["DROP TABLE lesson_search_public", /table lesson_search_public is missing/],
     ["DROP INDEX links_to", /index links_to is missing/],
+    ["DROP TABLE propose_days", /table propose_days is missing/],
+    ["DROP TRIGGER proposals_agents_not_approved", /trigger proposals_agents_not_approved is missing/],
+    ["DROP TRIGGER proposals_made_by_fixed; CREATE TRIGGER proposals_made_by_fixed BEFORE UPDATE ON proposals BEGIN SELECT 1; END", /trigger proposals_made_by_fixed is not the one the migrations make/],
     ["DROP TRIGGER curation_log_no_delete", /trigger curation_log_no_delete is missing/],
     ["DROP TRIGGER curation_log_no_update; CREATE TRIGGER curation_log_no_update BEFORE UPDATE ON curation_log BEGIN SELECT 1; END", /trigger curation_log_no_update is not the one the migrations make/],
   ]) {

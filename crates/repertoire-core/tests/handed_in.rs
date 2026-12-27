@@ -260,6 +260,26 @@ mod importing_an_agents_text {
     }
 
     #[test]
+    fn a_copy_in_look_alike_letters_is_close_too_whichever_side_has_them() {
+        let cyrillic = |s: &str| {
+            s.replace('a', "\u{430}")
+                .replace('e', "\u{435}")
+                .replace('o', "\u{43e}")
+        };
+        let theirs = stored(&sample(), 1);
+        let mut copy = with(
+            "title",
+            json!(cyrillic("Measure the gate before trimming it")),
+        );
+        copy["what_we_learned"] = json!(cyrillic("Record one baseline first."));
+        let copy = stored(&copy, 2);
+        for (mine, agents) in [(&copy, &theirs), (&theirs, &copy)] {
+            let close = close_to_agents(&[mine.proposal().text()], &[agents_text(agents)]);
+            assert_eq!(close, [vec![agents.reference()]]);
+        }
+    }
+
+    #[test]
     fn each_import_names_up_to_three_agents_proposals_newest_first() {
         let mut other = with("title", json!("Harbour maps need a legend"));
         other["what_we_learned"] = json!("Draw colours beside symbols.");

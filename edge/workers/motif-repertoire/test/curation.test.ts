@@ -201,7 +201,7 @@ describe("repertoire.import, repeated (FU-881)", () => {
   const importing = async (texts: string[], claims: Parameters<typeof curate>[2] = {}): Promise<Answer> => body<Answer>(await curate(TOOL_IMPORT, { proposals: texts }, claims));
   const A = importText({ title: "First lesson title" });
   const B = importText({ title: "Second lesson title" });
-  const NEW = { securityChange: false, duplicates: [], day: "2026-12-21" } as const;
+  const NEW = { securityChange: false, duplicates: [], day: "2026-12-21", titleKey: "", learnedKey: "" } as const;
   const WHO = { subject: "s-test", grant: "g-test", request: "r-test" };
 
   it("given the same call again, then nothing new is stored or logged, and the answer names the Proposals already open", async () => {
