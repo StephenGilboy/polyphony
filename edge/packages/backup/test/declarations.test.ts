@@ -2,8 +2,9 @@
 // table, key or generated secret nobody decided about fails here.
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { MIGRATIONS_TABLE, SCHEMA_SQL, SECRETS, type SchemaRow, countRows, ownTables, undeclaredTables } from "../src/index.ts";
+import { MIGRATIONS_TABLE, SCHEMA_SQL, SECRETS, type SchemaRow, countRows, floorIn, floorSql, ownTables, undeclaredTables } from "../src/index.ts";
 import { COMPONENTS, WITH_D1, d1Of, databases, dump, fermata, fugue, rows, tonic } from "./fixtures/world.ts";
+import { INDEX_KEY, PAGE_INDEX_KEY } from "../../../workers/motif-fugue/src/domain/storage-keys.ts";
 
 /** Fermata's tables that hold a Subject: its safety log replays Forget me over them (D-396, PR 7). */
 const FORGETTABLE = ["subjects", "audit_log", "owner_totp_state", "owner_totp_enrolments", "owner_backup_sets"];
@@ -73,6 +74,25 @@ describe("Given the keys a component writes", () => {
 
   it("Fugue's database is copied before its bucket, so its floor is never above the index beside it", () => {
     expect(fugue.stores.map((s) => s.kind)).toEqual(["d1", "r2"]);
+  });
+
+  it("every signed index has a floor to miss it by, in a database copied before it, whose row a migration makes", async () => {
+    for (const d of COMPONENTS) {
+      for (const [i, s] of d.stores.entries()) {
+        for (const p of s.kind === "d1" ? [] : (s.pointers ?? [])) {
+          // Tonic has one store and no database: its KV is empty or it isn't.
+          if (d === tonic) continue;
+          const at = d.stores.slice(0, i).find((x) => x.store === p.floor?.store);
+          if (at?.kind !== "d1" || p.floor === undefined) throw new Error(`${d.component}: ${p.key} has no floor`);
+          expect(at.tables).toContain(p.floor.table);
+          expect(at.seeded).toContain(p.floor.table);
+          const { db } = await databases(d);
+          expect(await rows(db, floorSql(p.floor.table))).toEqual([{ floor: "0" }]);
+          expect(floorIn(await dump(d, db), p.floor.table)).toBe(0);
+        }
+      }
+    }
+    expect(fugue.stores.flatMap((s) => (s.kind === "d1" ? [] : (s.pointers ?? []).map((p) => [p.key, p.floor?.table])))).toEqual([[INDEX_KEY, "index_state"], [PAGE_INDEX_KEY, "page_index_state"]]);
   });
 
   it("only a store that may be empty in good health says so", () => {

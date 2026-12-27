@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  type Candidate, type CopyIndex, type Declaration, KEEP_SECONDS, acceptsSet, chooseCopy, judgeStore, missingPart, partPath, setIdAt, setTime, setsToPrune, shrunkStores,
+  type Candidate, type CopyIndex, type Declaration, KEEP_SECONDS, acceptsSet, chooseCopy, judgeStore, judgingCopy, missingPart, partPath, setIdAt, setTime, setsToPrune, shrunkStores,
 } from "../src/index.ts";
 import { NOW, SET } from "./fixtures/world.ts";
 
@@ -31,6 +31,23 @@ const choose = (...c: Candidate[]) => {
   const { chosen, passedOver } = chooseCopy(DECLARATION, c);
   return { chosen: chosen?.set ?? null, passedOver: passedOver.map((p) => p.set) };
 };
+
+describe("Which copy says whether a store was lost", () => {
+  const judging = (...c: Candidate[]) => judgingCopy(DECLARATION, c)?.set ?? null;
+  const lacksPart = (n: number, counts?: Counts): Candidate => ({ set: night(n), index: index(n, counts), refused: "db is missing" });
+
+  it("Given the newest copy lacks a part, then it still says so, though an older one is restored", () => {
+    expect(judging(good(1), lacksPart(2))).toBe(night(2));
+    expect(choose(good(1), lacksPart(2)).chosen).toBe(night(1));
+  });
+  it("Given a copy whose index didn't verify, then it says nothing", () => {
+    expect(judging(good(1), failed(2))).toBe(night(1));
+    expect(judging(failed(2))).toBeNull();
+  });
+  it("Given copies of a new, empty store after a loss, then the copy from before says so", () => {
+    expect(judging(good(1), good(2, { db: 0 }), lacksPart(3, { db: 0 }))).toBe(night(1));
+  });
+});
 
 describe("Which copy is restored", () => {
   it("Given several good copies, then the newest is chosen, whatever order they come in", () => {

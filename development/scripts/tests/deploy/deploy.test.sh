@@ -131,6 +131,7 @@ job_env() {
     mkdir -p "$STUB_DIR"
     : >"$STUB_LOG"
     : >"$STUB_API_LOG"
+    : >"$STUB_API_LOG.d1"
     : >"$GITHUB_ENV"
     : >"$GITHUB_OUTPUT"
     : >"$GITHUB_STEP_SUMMARY"
@@ -469,6 +470,7 @@ production_routes() {
     out+=",$(printf '{"url":"/accounts/[^/]+/workers/subdomain$","body":{"success":true,"result":{"subdomain":"%s"}}}' "$WORKERS_DEV_SUB")"
     out+=',{"url":"^https://[^/]+\\.workers\\.dev/","status":404,"headers":{"content-type":"text/html"}}'
     out+=",$(printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-production"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fugue-production"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-repertoire-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-tonic-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-overture-production"}}}' "$FERMATA_D1_ID" "$FUGUE_D1_ID" "$REPERTOIRE_D1_ID" "$FERMATA_KV_ID" "$TONIC_KV_ID" "$OVERTURE_KV_ID")"
+    out+=",$(stores_well production)"
     local h='https://example\\.net'
     out+=",{\"url\":\"^$h/\\\\.well-known/oauth-protected-resource/mcp$\",\"body\":{\"resource\":\"https://example.net/mcp\",\"authorization_servers\":[\"https://example.net/oauth\"],\"scopes_supported\":[\"cadence:read\",\"fugue:read\",\"fugue:respond\",\"repertoire:join\",\"repertoire:read\",\"tonic:read\"]},\"headers\":{\"content-type\":\"application/json\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"url\":\"^$h/\\\\.well-known/oauth-authorization-server/oauth$\",\"body\":{\"issuer\":\"https://example.net/oauth\",\"token_endpoint\":\"https://example.net/oauth/token\",\"scopes_supported\":[\"cadence:read\",\"fugue:read\",\"fugue:respond\",\"repertoire:join\",\"repertoire:read\",\"tonic:read\",\"offline_access\"]},\"headers\":{\"content-type\":\"application/json\"}}"
@@ -495,7 +497,27 @@ production_routes() {
 # fermata_storage: the stub API's answers for the real names of Fermata's bound D1 and KV, Fugue's and Repertoire's D1 and
 # Tonic's and Overture's KV (FU-450), and for the seed's batches on Repertoire's D1 (REP-0007 PR 2).
 fermata_storage() {
-    printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fugue-staging"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-repertoire-staging"}}},{"method":"POST","url":"/accounts/[^/]+/d1/database/%s/query$","d1Batch":true},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-tonic-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-overture-staging"}}}' "$FERMATA_D1_ID" "$FUGUE_D1_ID" "$REPERTOIRE_D1_ID" "$REPERTOIRE_D1_ID" "$FERMATA_KV_ID" "$TONIC_KV_ID" "$OVERTURE_KV_ID"
+    printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fugue-staging"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-repertoire-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-tonic-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-overture-staging"}}}' "$FERMATA_D1_ID" "$FUGUE_D1_ID" "$REPERTOIRE_D1_ID" "$FERMATA_KV_ID" "$TONIC_KV_ID" "$OVERTURE_KV_ID"
+    printf ',%s' "$(stores_well staging)"
+}
+
+# stores_well <env>: what the check for lost data reads (OPS-0005) when nothing is lost: every Worker with data
+# made once, a table in every D1, a key in every KV, an object in every bucket. started.json says these have had
+# good copies, so a run whose Worker the deployments routes call new is still not a first install.
+stores_well() {
+    local c list=""
+    for c in fermata motif-fugue motif-repertoire motif-tonic; do
+        list+="${list:+,}{\"id\":\"polyphony-$c-$1\",\"created_on\":\"2026-12-01T00:00:00Z\"}"
+    done
+    printf '{"url":"%s$","body":{"success":true,"result":[%s]}}' "$CF_SCRIPTS" "$list"
+    printf ',{"method":"POST","url":"/accounts/[^/]+/d1/database/[^/]+/query$","d1Batch":true,"rows":[{"type":"table","name":"stub","sql":"CREATE TABLE stub (a)"}]}'
+    printf ',{"url":"/storage/kv/namespaces/[^/]+/keys[?]","body":{"success":true,"result":[{"name":"stub"}]}}'
+    printf ',{"url":"/r2/buckets/[^/]+$","body":{"success":true,"result":{"creation_date":"2026-12-01T00:00:00Z"}}}'
+    printf ',{"url":"/r2/buckets/[^/]+/objects[?]","body":{"success":true,"result":[{"key":"stub","size":1}]}}'
+}
+# repertoire_lost <env>: goes before the others: Repertoire's D1 is new and empty, and there is no bucket of copies.
+repertoire_lost() {
+    printf '{"method":"POST","url":"/d1/database/%s/query$","d1Batch":true,"rows":[]},{"url":"/r2/buckets/polyphony-backup-%s$","status":404,"body":{"success":false}}' "$REPERTOIRE_D1_ID" "$1"
 }
 
 # repo_without_workers: a copy of this working tree without edge/workers/ and
@@ -527,6 +549,14 @@ repo_with_pepper_row() {
         cp -R "$ROOT/edge/packages/$pkg/wasm" "$copy/edge/packages/$pkg/"
         cp -P -R "$ROOT/edge/packages/$pkg/node_modules/@polyphony" "$copy/edge/packages/$pkg/node_modules/"
     done
+    # So does the check for lost data (OPS-0005), which reads each Worker's own declaration.
+    for pkg in packages/tonic workers/backup workers/fermata workers/motif-fugue workers/motif-repertoire workers/motif-tonic; do
+        [[ -d "$ROOT/edge/$pkg/node_modules/@polyphony" ]] || continue
+        mkdir -p "$copy/edge/$pkg/node_modules"
+        cp -P -R "$ROOT/edge/$pkg/node_modules/@polyphony" "$copy/edge/$pkg/node_modules/"
+    done
+    mkdir -p "$copy/edge/packages/backup/node_modules"
+    ln -s "$(realpath "$ROOT/edge/packages/backup/node_modules/age-encryption")" "$copy/edge/packages/backup/node_modules/age-encryption"
     printf '{\n  "workers": { "motif-echo": [{ "name": "SUBJECT_PEPPER", "kind": "subject-pepper" }] }\n}\n' >"$copy/development/scripts/deploy/secrets.json"
     printf '%s\n' "$copy"
 }
@@ -1015,9 +1045,53 @@ security_given_a_staging_library_config_missing_or_refused_then_the_staging_job_
             refused) grep -q "POLYPHONY_REPERTOIRE_CONFIG: Repertoire refuses evidence_hosts\[0\]" <<<"$out" || { show "$out"; fail "not named"; } ;;
         esac
         if grep -q "argv=exec wrangler \(deploy\|secret\|d1 migrations\) " < <(grep -v -- '--dry-run' "$FAKE_PNPM_LOG"); then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was migrated, given a secret or deployed"; fi
-        if grep -q '^POST .*/d1/' "$STUB_API_LOG"; then fail "the seed was written"; fi
+        [[ ! -s "$STUB_API_LOG.d1" ]] || fail "the seed was written"
         no_sentinel "$out" "$(cat "$FAKE_PNPM_LOG")"
     done
+}
+
+security_given_a_store_lost_with_its_data_then_staging_and_production_stop_before_a_migration_an_approval_or_an_apply() {
+    local out digest plan_config plan_parts
+    local what='motif-repertoire: its d1 store is empty, and there is no copy to compare it with, .*See development/runbooks/restore.md'
+    given "staging, where Repertoire's database is new and empty although it has had copies (OPS-0005)"
+    job_env staging
+    use_fake_pnpm
+    api "[$(repertoire_lost staging),$(hook_routes),$(workers_absent),$PAGE_RULES]"
+    when "staging.sh runs"
+    if out="$(run "$DEPLOY/staging.sh")"; then show "$out"; fail "it passed"; fi
+    then_ "it names the store and the runbook, and no Worker is migrated, given a secret or deployed"
+    grep -q "lost data (OPS-0005): nothing was migrated or deployed: $what" <<<"$out" || { show "$out"; fail "not named"; }
+    if grep -q "argv=exec wrangler " "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "wrangler ran"; fi
+    [[ ! -s "$STUB_API_LOG.d1" ]] || fail "a database was written"
+    no_sentinel "$out"
+
+    given "the same loss in production, before the approval"
+    job_env production-plan
+    api "[$(repertoire_lost production),$(production_routes),$(gh_routes | sed '1s/^\[//; $s/\]$//')]"
+    when "production-plan.sh runs"
+    if out="$(run "$DEPLOY/production-plan.sh")"; then show "$out"; fail "it passed"; fi
+    then_ "it fails naming the same, and passes nothing on to approve"
+    grep -q "^dry-run: refused: $what" <<<"$out" || { show "$out"; fail "not named"; }
+    if grep -q '^digest=.' "$GITHUB_OUTPUT"; then fail "it gave a digest to approve"; fi
+    no_sentinel "$out"
+
+    given "a loss after the plan was made and before the approved job runs"
+    job_env production-plan
+    api "$(plan_routes)"
+    run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
+    digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
+    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")"
+    job_env production
+    use_fake_pnpm
+    api "[$(repertoire_lost production),$(production_routes),$(gh_routes | sed '1s/^\[//; $s/\]$//')]"
+    export EXPECTED_DIGEST="$digest" EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts"
+    production_outputs
+    when "production.sh runs"
+    if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
+    then_ "it stops before any apply, so nothing new is in the way of Cloudflare's undelete"
+    grep -q "^dry-run: refused: $what" <<<"$out" || { show "$out"; fail "not named"; }
+    if grep -q '^apply ' "$STUB_LOG"; then fail "it applied"; fi
+    no_sentinel "$out"
 }
 
 security_given_staging_state_without_good_access_facts_when_the_staging_job_runs_then_no_worker_is_deployed() {
@@ -1248,8 +1322,9 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     then_ "Repertoire is released to staging (REP-0007 PR 3): its migrations, its storage check, then the synthetic seed as one batch a Lesson on its own D1, all before any Worker deploys; then it is deployed with its claims half and the Library config as a secret"
     grep -q "argv=exec wrangler d1 migrations apply DB --env staging --remote --config $ROOT/edge/workers/motif-repertoire/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Repertoire's migrations weren't applied"; }
     grep -q "argv=exec wrangler d1 execute DB --env staging --remote --json --command .*sqlite_master.* --config $ROOT/edge/workers/motif-repertoire/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Repertoire's storage check didn't run"; }
-    [[ "$(grep -c "^POST .*/d1/database/$REPERTOIRE_D1_ID/query auth=yes$" "$STUB_API_LOG")" == 3 ]] || { show "$(cat "$STUB_API_LOG")"; fail "the seed isn't one request for each of its three Lessons"; }
-    [[ "$(grep -c '^POST .*/d1/' "$STUB_API_LOG")" == 3 ]] || { show "$(cat "$STUB_API_LOG")"; fail "another database was written"; }
+    [[ "$(wc -l <"$STUB_API_LOG.d1")" == 3 ]] || { show "$(cat "$STUB_API_LOG")"; fail "the seed isn't one request for each of its three Lessons"; }
+    # The last requests to D1: the check for lost data reads every database before them.
+    [[ "$(grep '^POST .*/d1/' "$STUB_API_LOG" | tail -3 | grep -c "/d1/database/$REPERTOIRE_D1_ID/query auth=yes$")" == 3 ]] || { show "$(cat "$STUB_API_LOG")"; fail "another database was written"; }
     grep -q '"params":\["L-' "$STUB_API_LOG.d1" || fail "the seed's values aren't bound parameters"
     grep -q 'motif-repertoire: staging seed written (3 sample Lessons)' <<<"$out" || { show "$out"; fail "the seed's line missing"; }
     if grep -q 'motif-repertoire: held' <<<"$out"; then show "$out"; fail "Repertoire is still held"; fi
@@ -1446,7 +1521,7 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     grep -q "motif-repertoire: deployed ${SHA_NEW:0:12}; generated REPERTOIRE_CONFIG, BACKUP_SIGNING_KEY, CADENCE_VERIFYING_KEYS$" <<<"$out" || { show "$out"; fail "Repertoire's line missing, or not with its three secrets"; }
     grep -q "\"database_id\": \"$REPERTOIRE_D1_ID\"" "$FAKE_PNPM_CONFIGS" || fail "Repertoire's D1 id wasn't filled from production's storage output"
     grep -q '^dry-run: motif-repertoire: config resolved; would write .*REPERTOIRE_CONFIG' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "Repertoire's line isn't in the summary"; }
-    if grep -q '^POST .*/d1/' "$STUB_API_LOG" || grep -q 'staging seed' <<<"$out"; then fail "the synthetic seed was written to production"; fi
+    if [[ -s "$STUB_API_LOG.d1" ]] || grep -q 'staging seed' <<<"$out"; then fail "the synthetic seed was written to production"; fi
     then_ "the secret put is the job's own Library config, composed with the content licence, once"
     node -e '
       const files = require("fs").readFileSync(process.argv[1], "utf8").split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l)).filter((f) => "REPERTOIRE_CONFIG" in f);
@@ -1663,6 +1738,7 @@ scenarios=(
     given_the_live_check_hook_on_staging_when_access_admits_only_the_ci_token_then_it_passes_and_otherwise_fails
     given_the_staging_live_job_when_it_checks_then_it_runs_the_hook_with_its_selection
     security_given_a_staging_library_config_missing_or_refused_then_the_staging_job_deploys_no_worker
+    security_given_a_store_lost_with_its_data_then_staging_and_production_stop_before_a_migration_an_approval_or_an_apply
 )
 (($# > 0)) && scenarios=("$@")
 

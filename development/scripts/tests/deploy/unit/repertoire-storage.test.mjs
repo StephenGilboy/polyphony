@@ -167,18 +167,19 @@ function fakes() {
     guard: (c, args) => (calls.push(`${c} ${args.join(" ")}`), { status: 0, stdout: "[]" }),
     api: { liveTag: async () => null },
     checkNames: async (c) => (calls.push(`${c} names`), []),
+    checkLosses: async () => (calls.push("losses"), { lines: [], problems: [] }),
     checkStorage: async (c) => (calls.push(`${c} storage`), []),
     seedStorage: async (c) => (calls.push(`${c} seed`), 3),
   };
 }
 const base = (env) => ({ env, sha: SHA, manifest: { workers: {} }, configs: configs(env), storageChecked: [REPERTOIRE], seeded: [REPERTOIRE] });
 
-test("given a staging run, prepared or deployed, Repertoire is seeded after its name check, migrations and storage check and before any Worker deploys", async () => {
+test("given a staging run, prepared or deployed, Repertoire is seeded after its name check, the check for lost data, its migrations and storage check and before any Worker deploys", async () => {
   for (const lists of [{ components: ["cadence"], prepare: [REPERTOIRE], held: [REPERTOIRE] }, { components: [REPERTOIRE, "cadence"] }]) {
     const f = fakes();
     const r = await deployWorkers({ ...base("staging"), ...lists, ...f });
     const at = (re) => f.calls.findIndex((c) => re.test(c));
-    const order = [at(/repertoire names/), at(/repertoire d1 migrations apply DB --remote --env staging/), at(/repertoire storage/), at(/repertoire seed/), at(/^\S+ deploy /)];
+    const order = [at(/repertoire names/), at(/^losses$/), at(/repertoire d1 migrations apply DB --remote --env staging/), at(/repertoire storage/), at(/repertoire seed/), at(/^\S+ deploy /)];
     assert.ok(order.every((n, i) => n >= 0 && (i === 0 || n > order[i - 1])), f.calls.join("\n"));
     assert.equal(f.calls.filter((c) => c.endsWith(" seed")).length, 1);
     assert.match(r.lines.join("\n"), /motif-repertoire: staging seed written \(3 sample Lessons\)/);

@@ -30,6 +30,12 @@ export interface Pointer {
   readonly key: string;
   /** The keys it names; throws for a value it can't read. */
   readonly targets: (value: string) => readonly string[];
+  /**
+   * Where the component keeps the highest generation of this key it has ever
+   * accepted: the one row of a table in a D1 store declared before this one.
+   * Above 0, the key was once there, so a store without it has lost it.
+   */
+  readonly floor?: { readonly store: string; readonly table: string };
 }
 
 /** KV and R2 hold UTF-8 text only: every writer here writes text. R2's copy refuses anything else; KV can't tell, and would copy it changed. */

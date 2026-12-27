@@ -29,15 +29,17 @@ export const OUTSIDE_STARTS_SECONDS = 7 * 24 * 60 * 60;
 const SHRUNK_SECONDS = 3 * 24 * 60 * 60;
 
 /**
- * The environments whose nightly copies have started, and those whose copies
- * at Backblaze have. It is in the repository because nothing at either place
- * can prove it: whoever deletes the copies would delete the proof too. Listed, an environment with nothing
- * there is one that lost everything, never one that is new.
+ * The components of each environment that have had a good nightly copy, and
+ * the environments whose copies at Backblaze have started. It is in the
+ * repository because nothing at either place can prove it: whoever deletes the
+ * copies would delete the proof too. Listed, one with nothing there has lost
+ * everything, and is never new. The deploy reads it too (losses.mjs).
  */
 export const { nightly: STARTED, backblaze: STARTED_OUTSIDE } = JSON.parse(readFileSync(new URL("../started.json", import.meta.url), "utf8"));
 
-const NO_INDEX = "it has no index";
-const day = (set) => new Date(setTime(set) * 1000).toISOString().slice(0, 16).replace("T", " ");
+export const NO_INDEX = "it has no index";
+/** A set's time as people read it, in UTC. */
+export const day = (set) => new Date(setTime(set) * 1000).toISOString().slice(0, 16).replace("T", " ");
 
 /** Every copy of a component: its index verified, and its parts there in the size it signs for. */
 export async function candidatesOf(bucket, files, environment, component, verifiers) {
@@ -90,14 +92,21 @@ async function judge(bucket, files, environment, described, verifiers, now) {
  */
 export async function checkCopies({ environment, bucket, workerMadeAt, verifyingKeys, now, started = STARTED, components = COMPONENTS }) {
   const files = await bucket.list();
-  const listed = started.includes(environment);
+  const roster = started[environment] ?? [];
+  const listed = roster.length > 0;
   if (!listed && files.size === 0 && workerMadeAt === null) return { problems: [], note: "its backups haven't started" };
   if (!listed && files.size === 0 && now - workerMadeAt <= STALE_SECONDS) return { problems: [], note: "its first copies are due" };
   const verifiers = await parseVerifiers(verifyingKeys);
   const problems = workerMadeAt === null ? ["the backup Worker is gone, so no more copies are made."] : [];
-  for (const c of components) problems.push(...(await judge(bucket, files, environment, c, verifiers, now)));
-  // Until it is listed, losing everything would look like never having started.
-  if (!listed && problems.length === 0 && now - workerMadeAt > STALE_SECONDS) problems.push("its backups have started: add it to development/scripts/backup/started.json.");
+  const good = [];
+  for (const c of components) {
+    const found = await judge(bucket, files, environment, c, verifiers, now);
+    problems.push(...found);
+    if (found.length === 0) good.push(c.component);
+  }
+  // Until a component is listed, losing everything it has would look like never having started, here and to a deploy.
+  const unlisted = good.filter((c) => !roster.includes(c));
+  if (unlisted.length > 0 && workerMadeAt !== null && now - workerMadeAt > STALE_SECONDS) problems.push(`the nightly copies of ${unlisted.join(", ")} have started: add to ${environment}'s list in development/scripts/backup/started.json.`);
   return { problems, note: `${components.length} components checked` };
 }
 

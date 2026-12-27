@@ -14,6 +14,9 @@
 // Worker named in held.json's prepare_storage is prepared on staging only:
 // its migrations, then its storage check (checks/), and it is not deployed.
 //
+// Lost data (OPS-0005): before the first migration, a store or a Worker that
+// was lost with its data stops the run, instead of starting again empty.
+//
 // Staging's seed (REP-0007): on staging only, a Worker with a seed gets its
 // synthetic sample rows after its migrations and storage check, before any
 // Worker deploys; a failure stops the run.
@@ -205,7 +208,9 @@ function call(guard, component, args, what) {
  * guard(component, args) -> { status, stdout }; api.liveTag(script) -> tag,
  * "" or null (no Worker yet); checkNames(component) -> problems, run for
  * every deployed and prepared Worker before the first migration (required
- * when the run migrates or prepares anything);
+ * when the run migrates or prepares anything); checkLosses() -> { lines, problems }
+ * (OPS-0005, backup/lib/losses.mjs), run after it and before the first
+ * migration (required when the run migrates anything): a problem stops the run;
  * stagingOnly and held: the Workers componentsFor left out, named in the
  * lines (held first); prepare: held Workers whose storage this run prepares
  * (FER-0004), with configs (each Worker's parsed wrangler.jsonc, for the
@@ -221,7 +226,7 @@ function call(guard, component, args, what) {
  * staging seed, and seedStorage(component) -> how many sample Lessons it
  * wrote, or a throw (REP-0007); a list for any other environment is refused.
  */
-export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets, repertoireConfig, backupSigningRoot, backupOutsideKey, checkNames, stagingOnly = [], held = [], prepare = [], configs = {}, checkStorage, storageChecked = [], seeded = [], seedStorage, mask = () => {} }) {
+export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets, repertoireConfig, backupSigningRoot, backupOutsideKey, checkNames, checkLosses, stagingOnly = [], held = [], prepare = [], configs = {}, checkStorage, storageChecked = [], seeded = [], seedStorage, mask = () => {} }) {
   if (seeded.length && env !== "staging") throw new Error(`staging seed: refused for ${env}: only staging is seeded`);
   const lines = [
     ...held.map((c) => (prepare.includes(c) ? `${c}: held; storage prepared (migrations applied, storage check passed); not deployed to ${env}` : `${c}: held (FU-360); not deployed to ${env}`)),
@@ -241,6 +246,14 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
     const problems = [];
     for (const c of checkedNames) problems.push(...(await checkNames(c)).map((p) => `${c}: ${p}`));
     if (problems.length) throw new Error(`bound resources (FU-105, FU-450): ${problems.join("; ")}`);
+  }
+  // OPS-0005: a lost store or Worker stops the run here. A migration, a key or a Worker made after a loss
+  // would make the new, empty store look like the real one. A tree with no Worker has none to lose.
+  if (!checkLosses && targets.length) throw new Error("lost data (OPS-0005): no check for it is wired, so no migration runs");
+  if (checkLosses && components.length + prepare.length > 0) {
+    const found = await checkLosses();
+    if (found.problems.length) throw new Error(`lost data (OPS-0005): nothing was migrated or deployed: ${found.problems.join(" ")}`);
+    lines.push(...found.lines);
   }
   for (const c of targets) {
     for (const d of levelOf(configs[c], env).d1_databases ?? []) {

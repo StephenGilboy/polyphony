@@ -175,7 +175,7 @@ function generatedPart(generated) {
   return generated.length ? `would write ${generated.join(", ")}` : "writes no generated secret";
 }
 
-/** The dry run's lines: one per Worker (names only), then each left-out row, each stand-in, then each problem. */
+/** The dry run's lines: one per Worker (names only), then each left-out row, each stand-in and what the check for lost data found, then each problem. */
 export function releaseLines(env, r) {
   const lines = r.workers.map((w) =>
     w.config !== undefined

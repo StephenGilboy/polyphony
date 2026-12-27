@@ -3,7 +3,8 @@
 // Worker's live version ids (its preview URL, OPS-0003), and whether the job's
 // token can read notification policies (OPS-0004's pre-flight). For the daily
 // check of the backups (OPS-0005): when a Worker was first made, and what an R2
-// bucket holds. And its one
+// bucket holds; and for the deploy's own check for lost data, whether a store is there and
+// what is in it. And its one
 // write: a batch of bound statements on a D1 database (staging's seed, REP-0007).
 // Errors carry the status and a path with the account id redacted, never the
 // token or the id.
@@ -20,6 +21,37 @@ export function cfApi({ token, accountId, fetchImpl = globalThis.fetch }) {
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`Cloudflare API GET /accounts/<account>${path} answered ${res.status}`);
     return res.json();
+  }
+  /** The first page of a list that has anything on it: Cloudflare may give an empty page and a cursor to more. */
+  async function someOf(path) {
+    let cursor = "";
+    for (;;) {
+      const page = await get(`${path}${cursor === "" ? "" : `&cursor=${enc(cursor)}`}`);
+      if (!Array.isArray(page?.result)) throw new Error(`Cloudflare API GET /accounts/<account>${path} gave no list`);
+      const next = page.result_info?.cursor ?? "";
+      if (page.result.length > 0 || next === "") return page.result;
+      if (next === cursor) throw new Error(`Cloudflare API GET /accounts/<account>${path} gave the same page twice`);
+      cursor = next;
+    }
+  }
+  /** Asks D1's query endpoint, and throws unless each of `count` statements succeeded. */
+  async function d1Query(id, query, count) {
+    const path = `/d1/database/${enc(id)}/query`;
+    const res = await fetchImpl(`${BASE}/accounts/${enc(accountId)}${path}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(query),
+    });
+    const body = await res.json().catch(() => null);
+    const codes = (Array.isArray(body?.errors) ? body.errors : []).map((e) => e?.code).filter(Number.isInteger);
+    const said = codes.length > 0 ? ` (Cloudflare error ${codes.join(", ")})` : "";
+    if (!res.ok) throw new Error(`Cloudflare API POST /accounts/<account>${path} answered ${res.status}${said}`);
+    const results = Array.isArray(body?.result) ? body.result : [];
+    const failed = results.findIndex((r) => r?.success !== true);
+    if (body?.success !== true || results.length !== count || failed >= 0) {
+      throw new Error(`Cloudflare API POST /accounts/<account>${path} did not run every statement${failed >= 0 ? ` (statement ${failed + 1} of ${count})` : ""}${said}`);
+    }
+    return results;
   }
   return {
     async liveTag(script) {
@@ -80,6 +112,27 @@ export function cfApi({ token, accountId, fetchImpl = globalThis.fetch }) {
     async d1Name(id) {
       return (await get(`/d1/database/${enc(id)}`))?.result?.name ?? null;
     },
+    /** The names of some keys of a KV namespace under a prefix: empty only when there are none. */
+    async kvKeys(id, prefix) {
+      return (await someOf(`/storage/kv/namespaces/${enc(id)}/keys?limit=1000&prefix=${enc(prefix)}`)).map((k) => String(k.name));
+    },
+    /** The same for an R2 bucket's objects. */
+    async r2Keys(bucket, prefix) {
+      return (await someOf(`/r2/buckets/${enc(bucket)}/objects?per_page=1000&prefix=${enc(prefix)}`)).map((o) => String(o.key));
+    },
+    /** When an R2 bucket was made, in Unix seconds; null when there is none. */
+    async r2MadeAt(bucket) {
+      const path = `/r2/buckets/${enc(bucket)}`;
+      const found = await get(path);
+      if (found === null) return null;
+      const at = Date.parse(found.result?.creation_date);
+      if (Number.isNaN(at)) throw new Error(`Cloudflare API GET /accounts/<account>${path} gave no creation_date`);
+      return Math.floor(at / 1000);
+    },
+    /** One SELECT's rows. A token that may only read is enough: Cloudflare refuses it any write here. */
+    async d1Rows(id, sql) {
+      return (await d1Query(id, { sql }, 1))[0].results;
+    },
     /**
      * Runs [sql, params] pairs on a D1 database as one batch (D1's query
      * endpoint), each value bound. Throws unless every statement succeeded;
@@ -87,21 +140,7 @@ export function cfApi({ token, accountId, fetchImpl = globalThis.fetch }) {
      * codes, never its text or a value.
      */
     async d1Batch(id, statements) {
-      const path = `/d1/database/${enc(id)}/query`;
-      const res = await fetchImpl(`${BASE}/accounts/${enc(accountId)}${path}`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ batch: statements.map(([sql, params]) => ({ sql, params })) }),
-      });
-      const body = await res.json().catch(() => null);
-      const codes = (Array.isArray(body?.errors) ? body.errors : []).map((e) => e?.code).filter(Number.isInteger);
-      const said = codes.length > 0 ? ` (Cloudflare error ${codes.join(", ")})` : "";
-      if (!res.ok) throw new Error(`Cloudflare API POST /accounts/<account>${path} answered ${res.status}${said}`);
-      const results = Array.isArray(body?.result) ? body.result : [];
-      const failed = results.findIndex((r) => r?.success !== true);
-      if (body?.success !== true || results.length !== statements.length || failed >= 0) {
-        throw new Error(`Cloudflare API POST /accounts/<account>${path} did not run every statement${failed >= 0 ? ` (statement ${failed + 1} of ${statements.length})` : ""}${said}`);
-      }
+      await d1Query(id, { batch: statements.map(([sql, params]) => ({ sql, params })) }, statements.length);
     },
     /** true when the token may list notification policies; false when Cloudflare refuses it (401, 403). */
     async canReadNotificationPolicies() {

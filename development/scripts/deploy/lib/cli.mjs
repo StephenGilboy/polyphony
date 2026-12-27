@@ -246,6 +246,13 @@ const absentReason = () => {
   return absent.length ? `${absent.join(", ")} not set, so the config fingerprint would cover less than it says (D-428)` : null;
 };
 
+// Whether a component lost a store or its Worker (OPS-0005), read only. Loaded only by the jobs that need it:
+// it reads each Worker's own declaration, which needs edge/'s packages installed.
+async function lossesIn({ env, components, configOf, api, verifyingKeys }) {
+  const { findLosses } = await import("../../backup/lib/losses.mjs");
+  return findLosses({ environment: env, components, configOf, api, verifyingKeys });
+}
+
 const commands = {
   summary([root, file]) {
     for (const l of summaryLines(root, readJson(file))) console.log(l);
@@ -360,6 +367,7 @@ const commands = {
       return g.value.env[env];
     };
     const checkNames = async (c) => boundNameProblems({ config: filled(c), env, api, component: c });
+    const checkLosses = () => lossesIn({ env, components, configOf: filled, api, verifyingKeys: process.env[VERIFYING_KEYS] });
     const checkStorage = async (c, mode) => {
       const check = STORAGE_CHECKS[c];
       if (check === undefined) return [`no storage check for ${c}`];
@@ -393,7 +401,7 @@ const commands = {
     // private terms are masked one by one (deploy_init did so first; again here), then it is judged.
     for (const t of repertoireMasks(process.env[REPERTOIRE_CONFIG_VAR])) mask(t);
     const repertoireConfig = libraryConfig(process.env, env);
-    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets: turnstileSecrets(turnstile), repertoireConfig, backupSigningRoot: process.env[SIGNING_ROOT], backupOutsideKey: process.env[ADD_KEY], checkNames, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), seeded: env === "staging" ? Object.keys(STAGING_SEEDS) : [], seedStorage, mask });
+    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets: turnstileSecrets(turnstile), repertoireConfig, backupSigningRoot: process.env[SIGNING_ROOT], backupOutsideKey: process.env[ADD_KEY], checkNames, checkLosses, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), seeded: env === "staging" ? Object.keys(STAGING_SEEDS) : [], seedStorage, mask });
     for (const l of r.lines) console.log(`workers: ${l}`);
     writeFileSync(resultFile, JSON.stringify({ deployed: r.deployed, skipped: r.skipped }));
     return 0;
@@ -445,8 +453,12 @@ const commands = {
     // Read here for planGenerated alone, as the Workers step reads them; never in genv, and only names leave.
     const secretsFor = { claimsSeed: vars[CLAIMS_SEED], subjectPepper: vars.POLYPHONY_SUBJECT_PEPPER, ownerEmail: vars.POLYPHONY_OWNER_EMAIL, ownerTotpSecret: vars.POLYPHONY_OWNER_TOTP_SECRET, turnstileSecrets: turnstileSecrets(facts.turnstile), repertoireConfig: libraryConfig(vars, "production"), backupSigningRoot: vars[SIGNING_ROOT], backupOutsideKey: vars[ADD_KEY] };
     const r = await checkRelease({ env: "production", components, stagingOnly, held, manifest, fill, bundle: (c) => guard(c, ["deploy", "--env", "production", "--dry-run"]).status, existing, secretsFor });
-    const problems = [...before.problems, ...facts.problems, ...r.problems];
-    for (const l of releaseLines("production", { ...r, madeByRun: facts.madeByRun, standIns: before.lines, problems })) console.log(`dry-run: ${l}`);
+    // Before the approval, and again before the first apply: a store that is gone is still gone then, and what
+    // the apply makes in its place would be in the way of Cloudflare's undelete.
+    const complete = components.filter((c) => fill(c).ok);
+    const losses = await lossesIn({ env: "production", components: complete, configOf: (c) => fill(c).value.env.production, api, verifyingKeys: vars[VERIFYING_KEYS] }).catch((e) => ({ lines: [], problems: [`the check for lost data failed: ${e.message}`] }));
+    const problems = [...before.problems, ...facts.problems, ...r.problems, ...losses.problems];
+    for (const l of releaseLines("production", { ...r, madeByRun: facts.madeByRun, standIns: [...losses.lines, ...before.lines], problems })) console.log(`dry-run: ${l}`);
     return problems.length ? 1 : 0;
   },
   // The subdomain and each Worker's live version ids for the live checks'
