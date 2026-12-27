@@ -3,7 +3,7 @@
 // Unlike the template's Motifs, Fugue serves production (FUG-0003): it is
 // held from the deploy by held.json, not by a refusal here.
 import { beforeEach, describe, expect, it } from "vitest";
-import { READ_TOOLS, base, body, call, fugueWith, motif, now, postText, publish, reset, seedNote } from "../fixtures/world.ts";
+import { READ_TOOLS, base, body, call, confirmed, fugueWith, motif, now, postText, publish, reset, seedNote } from "../fixtures/world.ts";
 import { INDEX_KEY, OWNER_SUBJECT } from "../fixtures/config.ts";
 import { REFUSED, callAs, claimsNow, received, send, sign } from "../helpers.ts";
 import { CLOSED } from "../../src/domain/respond.ts";
@@ -54,7 +54,7 @@ describe("given the Worker running in production", () => {
     const page = { slug: "welcome", title: "Welcome", ...at, revision: 1, blocks: [{ kind: "text", text: "Words." }] };
     const drafted = await callAs(m, owner, "fugue.draft_page", JSON.stringify({ page }));
     const version = body<{ version: string }>(drafted).version;
-    const published = await callAs(m, owner, "fugue.publish_page", JSON.stringify({ slug: "welcome", version, replaces: 0, slot: "home" }));
+    const published = await confirmed(m, owner, "fugue.publish_page", { slug: "welcome", version, replaces: 0, slot: "home" });
     expect(body<{ done: boolean }>(published).done).toBe(true);
     expect(body<{ body: { slug: string } }>(await call(motif, "fugue.page", { slot: "home" })).body.slug).toBe("welcome");
   });

@@ -2,11 +2,12 @@
 //! publish it comes with the next index the core built, so the words can't
 //! be about another draft than the one to be signed.
 
-use fugue_core::{ContentHash, Post, PostSlug, stored_version};
+use fugue_core::{ContentHash, Post, PostSlug, Slot, stored_page_version, stored_version};
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::envelope::{BindingError, answer, shape};
 use crate::owner_index::NextIndex;
+use crate::pages::{NextPageIndexHandle, PageIndexHandle};
 use crate::publishing::slug;
 use crate::wire_limits::fit;
 
@@ -54,6 +55,32 @@ pub fn withdraw_question(slug: &str, version: &str, stored_text: &str) -> String
             fugue_core::withdraw_question(&slug, &version, post.as_ref())
         }),
     )
+}
+
+/// What the Owner is asked before the Page index `next` is signed. Only a
+/// publish's index has one, as for [`next_index_question`].
+#[wasm_bindgen]
+pub fn next_page_index_question(next: &NextPageIndexHandle) -> String {
+    answer(next.question())
+}
+
+/// What the Owner is asked before the Page that `index` lists under `slug`
+/// is taken down; `stored_text` is the listed version's text, or empty. One
+/// that is missing or damaged gives a question without its title.
+#[wasm_bindgen]
+pub fn unpublish_page_question(index: &PageIndexHandle, slug: &str, stored_text: &str) -> String {
+    answer((|| {
+        fit("unpublish_page_question", "slug", slug)?;
+        fit("unpublish_page_question", "stored_text", stored_text)?;
+        let slug = self::slug(slug)?;
+        let entry = index.get()?.entry(&slug).ok_or_else(|| shape("slug"))?;
+        let page = stored_page_version(&slug, entry.version(), stored_text.as_bytes()).ok();
+        Ok(fugue_core::unpublish_page_question(
+            &slug,
+            entry.slot() == Some(Slot::Home),
+            page.as_ref(),
+        ))
+    })())
 }
 
 /// Whether the Tool `tool` asks the Owner first: `true`, `false`, or `null`

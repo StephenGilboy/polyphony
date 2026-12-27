@@ -9,7 +9,8 @@
 // A publish or an unpublish follows shell/publishing.ts's seven steps:
 //   1. import the signing key;
 //   2. read the Page index once, verified against its floor, with its etag;
-//   3. the core builds the next Page index (checking the stored bytes again);
+//   3. the core builds the next Page index (checking the stored bytes again),
+//      and the Owner is asked (asking.ts, FUG-0018); a yes starts again at 1;
 //   4. sign it, and verify the result with the verifying set and the floor;
 //   5. (publish) store the version's text, always, under its hash;
 //   6. swap the Page index in only if it is still the one read;
@@ -24,12 +25,15 @@ import {
   type SlotWord,
   checkPageDraft,
   importIndexSigningKey,
+  nextPageIndexQuestion,
   pageDiff,
   publishPageIndex,
   signNextPageIndex,
   unpublishPageIndex,
+  unpublishPageQuestion,
   verifyPageIndex,
 } from "@polyphony/fugue";
+import { TOOL_PUBLISH_PAGE, TOOL_UNPUBLISH_PAGE } from "../domain/manifest.ts";
 import {
   type OwnerAnswer,
   discardedAnswer,
@@ -42,6 +46,7 @@ import {
 import { pagePublishedAnswer, pageUnpublishedAnswer, pagesAnswer } from "../domain/page-tools.ts";
 import { cannotPublish, nextRefusedAnswer, refusalAnswer, staleAnswer } from "../domain/publishing.ts";
 import { reasonOf } from "../domain/tools.ts";
+import { type Gate, asking } from "./asking.ts";
 import { MAX_DRAFTS_LISTED } from "./drafts.ts";
 import type { ToolContext } from "./reading.ts";
 import type { OwnerIndexRead } from "./storage.ts";
@@ -139,8 +144,12 @@ async function bytesFor(ctx: ToolContext, index: PageIndex | undefined, slug: st
   return (await ctx.store.draft(slug, "page")) ?? refusalAnswer("not_found");
 }
 
-/** fugue.publish_page. */
+/** fugue.publish_page: asks the Owner, then publishes or moves the Slot on a yes. */
 export async function publishPage(ctx: ToolContext, slug: string, version: string, replaces: number, slot: SlotWord | undefined): Promise<OwnerAnswer> {
+  return asking(ctx, TOOL_PUBLISH_PAGE, slug, [version, replaces, slot ?? null], (gate) => publishing(ctx, gate, slug, version, replaces, slot));
+}
+
+async function publishing(ctx: ToolContext, gate: Gate, slug: string, version: string, replaces: number, slot: SlotWord | undefined): Promise<OwnerAnswer> {
   const r = await ready(ctx);
   if ("result" in r) return r;
   const text = await bytesFor(ctx, indexOf(r.read), slug, version);
@@ -148,6 +157,8 @@ export async function publishPage(ctx: ToolContext, slug: string, version: strin
   const next = publishPageIndex(indexOf(r.read), { slug, version, text, slot, replaces }, ctx.environment, ctx.now, ctx.ownCredential, ctx.config);
   if (!next.ok) return nextRefusedAnswer(next.error, generationOf(r.read));
   if (next.value.status.unchanged) return pagePublishedAnswer(slug, version, next.value.status);
+  const stop = await gate(nextPageIndexQuestion(next.value), generationOf(r.read));
+  if (stop !== undefined) return stop;
   const done = await signAndSwap(ctx, r, next.value, () => ctx.store.putPage(version, text));
   if (typeof done !== "number") return done;
   await ctx.store.recordListed(slug, version, ctx.now, done, "page");
@@ -155,14 +166,21 @@ export async function publishPage(ctx: ToolContext, slug: string, version: strin
   return pagePublishedAnswer(slug, version, next.value.status);
 }
 
-/** fugue.unpublish_page. */
+/** fugue.unpublish_page: asks the Owner, then takes the Page down on a yes. */
 export async function unpublishPage(ctx: ToolContext, slug: string, replaces: number): Promise<OwnerAnswer> {
+  return asking(ctx, TOOL_UNPUBLISH_PAGE, slug, [replaces], (gate) => unpublishing(ctx, gate, slug, replaces));
+}
+
+async function unpublishing(ctx: ToolContext, gate: Gate, slug: string, replaces: number): Promise<OwnerAnswer> {
   const r = await ready(ctx);
   if ("result" in r) return r;
   const index = indexOf(r.read);
   if (index === undefined) return replaces === 0 ? refusalAnswer("not_listed") : staleAnswer(0);
   const next = unpublishPageIndex(index, slug, replaces, ctx.environment, ctx.now, ctx.config);
   if (!next.ok) return nextRefusedAnswer(next.error, generationOf(r.read));
+  const version = index.index.pages.find((p) => p.slug === slug)?.version ?? "";
+  const stop = await gate(unpublishPageQuestion(index, slug, await ctx.store.pageText(version)), generationOf(r.read));
+  if (stop !== undefined) return stop;
   const done = await signAndSwap(ctx, r, next.value);
   return typeof done === "number" ? pageUnpublishedAnswer(slug, next.value.status) : done;
 }

@@ -138,6 +138,12 @@ mod question {
             "Ask me at someone@example",
             "Go to example\u{3002}org",
             "See example\u{FF0E}org",
+            "See example\u{2024}org",
+            "See example\u{FE52}org",
+            "See example1\u{2488}org",
+            "See examplecafe\u{301}.com",
+            "See example\u{2764}.ws",
+            "See example-.com",
         ] {
             let q = asked(
                 None,
@@ -149,6 +155,26 @@ mod question {
             assert!(q.ends_with(ADDRESS), "{title}: {q}");
             assert!(!q.contains("example"), "{title}: {q}");
             assert!(q.contains("\"first-post\""), "{title}: {q}");
+        }
+    }
+
+    #[test]
+    fn a_title_with_ordinary_punctuation_is_shown() {
+        for title in [
+            "Wait... what?",
+            "It works. Mostly.",
+            "He said \u{2018}done.\u{2019}",
+            "One (or two.) more",
+            "Notes for @someone",
+            "Dots \u{2026} and dashes \u{2014} too.",
+        ] {
+            let q = asked(
+                None,
+                &post("first-post", 1, title),
+                PushToFeed::UseDefault,
+                false,
+            );
+            assert!(q.ends_with(&format!("\"{title}\".")), "{title}: {q}");
         }
     }
 
@@ -367,5 +393,220 @@ mod question {
                 .as_str()
             )
         );
+    }
+
+    // ----------------------------------------------------------- Pages
+
+    fn page(slug: &str, revision: u32, title: &str) -> Value {
+        json!({
+            "slug": slug, "title": title,
+            "published": "2026-01-01T10:00:00Z", "updated": "2026-01-02T09:30:00Z",
+            "revision": revision,
+            "blocks": [
+                {"kind": "text", "text": "Four words are here. [An example](https://example.org/a)."},
+                {"kind": "panel", "panel": "fugue.latest", "args": {}},
+            ],
+        })
+    }
+
+    fn page_draft(v: &Value) -> Result<PageDraft, Vec<FugueError>> {
+        check_page_draft(&serde_json::to_vec(v).unwrap(), &rules())
+    }
+
+    /// `v` published over `index` with `slot`, or none when nothing would change.
+    fn next_page(
+        index: Option<&PageIndex>,
+        v: &Value,
+        slot: SlotChoice,
+    ) -> Option<SignablePageIndex> {
+        let draft = page_draft(v).unwrap();
+        let change = PageIndexChange::Publish {
+            slug: draft.page().slug(),
+            version: draft.version(),
+            bytes: draft.bytes(),
+            slot,
+        };
+        match next_page_index(index, index.map(PageIndex::generation), change, &rules()).unwrap() {
+            NextPageIndex::Next(s) => Some(s),
+            NextPageIndex::Unchanged => None,
+        }
+    }
+
+    fn page_asked(index: Option<&PageIndex>, v: &Value, slot: SlotChoice) -> String {
+        next_page(index, v, slot)
+            .unwrap()
+            .question()
+            .unwrap()
+            .to_owned()
+    }
+
+    /// The index with `v` listed, holding `slot`.
+    fn page_listed(index: Option<&PageIndex>, v: &Value, slot: SlotChoice) -> PageIndex {
+        next_page(index, v, slot).unwrap().index().clone()
+    }
+
+    const PAGE_START: &str = "Publish this page on your site? Submit or Accept makes it public now. Decline changes nothing. ";
+
+    #[test]
+    fn a_new_page_is_named_as_new_with_its_size_and_what_happens_to_the_home_page() {
+        let welcome = page("welcome", 1, "Hello there");
+        let about = page("about", 1, "About me");
+        assert_eq!(
+            page_asked(None, &about, SlotChoice::Keep),
+            format!(
+                "{PAGE_START}It's new: 6 words, 1 link, 1 panel. Your home page stays as it is. \
+                 Its slug is \"about\" and its title is \"About me\"."
+            )
+        );
+        assert_eq!(
+            page_asked(None, &welcome, SlotChoice::Take(Slot::Home)),
+            format!(
+                "{PAGE_START}It's new: 6 words, 1 link, 1 panel. It becomes your home page. \
+                 Its slug is \"welcome\" and its title is \"Hello there\"."
+            )
+        );
+        let index = page_listed(None, &welcome, SlotChoice::Take(Slot::Home));
+        assert!(
+            page_asked(Some(&index), &about, SlotChoice::Take(Slot::Home)).contains(
+                "It becomes your home page in place of the page \"welcome\", which stays public. "
+            )
+        );
+    }
+
+    #[test]
+    fn a_changed_page_says_so_and_whether_it_is_the_home_page() {
+        let index = page_listed(
+            None,
+            &page("welcome", 1, "Hello"),
+            SlotChoice::Take(Slot::Home),
+        );
+        let v = page("welcome", 2, "Hello again");
+        let change = "It changes a page that is public now: 6 words, 1 link, 1 panel. ";
+        for (slot, words) in [
+            (SlotChoice::Keep, "It's your home page, and stays so. "),
+            (
+                SlotChoice::Take(Slot::Home),
+                "It's your home page, and stays so. ",
+            ),
+            (
+                SlotChoice::Clear,
+                "It stops being your home page, and no page takes its place. ",
+            ),
+        ] {
+            let q = page_asked(Some(&index), &v, slot);
+            assert!(
+                q.starts_with(&format!("{PAGE_START}{change}{words}")),
+                "{q}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_page_that_was_taken_down_is_named_as_coming_back() {
+        let v = page("about", 1, "About me");
+        let slug = PostSlug::try_from("about").unwrap();
+        let index = page_listed(None, &v, SlotChoice::Keep);
+        let NextPageIndex::Next(gone) = next_page_index(
+            Some(&index),
+            Some(index.generation()),
+            PageIndexChange::Unpublish { slug: &slug },
+            &rules(),
+        )
+        .unwrap() else {
+            panic!("something to sign");
+        };
+        assert_eq!(gone.question(), None);
+        assert!(
+            page_asked(Some(gone.index()), &v, SlotChoice::Keep)
+                .contains("It brings back a page you took down: 6 words, 1 link, 1 panel. ")
+        );
+    }
+
+    #[test]
+    fn a_publish_that_only_moves_the_home_slot_is_asked_as_that() {
+        let welcome = page("welcome", 1, "Hello there");
+        let about = page("about", 1, "About me");
+        let one = page_listed(None, &welcome, SlotChoice::Take(Slot::Home));
+        let two = page_listed(Some(&one), &about, SlotChoice::Keep);
+        assert!(next_page(Some(&two), &welcome, SlotChoice::Keep).is_none());
+        assert_eq!(
+            page_asked(Some(&two), &about, SlotChoice::Take(Slot::Home)),
+            "Change your home page? Submit or Accept changes it now. Decline changes nothing. \
+             This page's text stays the same. \
+             It becomes your home page in place of the page \"welcome\", which stays public. \
+             Its slug is \"about\" and its title is \"About me\"."
+        );
+        assert_eq!(
+            page_asked(Some(&two), &welcome, SlotChoice::Clear),
+            "Change your home page? Submit or Accept changes it now. Decline changes nothing. \
+             This page's text stays the same. \
+             It stops being your home page, and no page takes its place. \
+             Its slug is \"welcome\" and its title is \"Hello there\"."
+        );
+    }
+
+    #[test]
+    fn taking_a_page_down_says_whether_it_is_the_home_page() {
+        let draft = page_draft(&page("welcome", 1, "Hello there")).unwrap();
+        let slug = draft.page().slug();
+        let start = "Take this page off your site? Submit or Accept takes it down now. Decline changes nothing. ";
+        assert_eq!(
+            unpublish_page_question(slug, true, Some(draft.page())),
+            format!(
+                "{start}It's your home page, and no page takes its place. \
+                 Its slug is \"welcome\" and its title is \"Hello there\"."
+            )
+        );
+        assert_eq!(
+            unpublish_page_question(slug, false, None),
+            format!("{start}Your home page stays as it is. Its slug is \"welcome\".")
+        );
+    }
+
+    #[test]
+    fn security_a_page_s_title_can_t_show_an_address_and_its_slugs_never_stop_the_question() {
+        for slug in ["www", "tel", "file", "data", "mailto", "javascript"] {
+            let holder = page_listed(None, &page(slug, 1, "Hello"), SlotChoice::Take(Slot::Home));
+            let q = page_asked(
+                Some(&holder),
+                &page("about", 1, "See example.org"),
+                SlotChoice::Take(Slot::Home),
+            );
+            assert_eq!(check_form_text(&q), Ok(()), "{slug}");
+            assert!(q.contains(&format!("\"{slug}\"")), "{slug}");
+            assert!(q.ends_with(ADDRESS), "{q}");
+            assert!(!q.contains("example"), "{q}");
+        }
+    }
+
+    proptest! {
+        /// Whatever title a Page may hold, each of its questions passes the
+        /// form check, starts with the fixed words and is of bounded length.
+        #[test]
+        fn security_any_title_a_page_may_hold_gives_questions_that_pass(
+            title in prop_oneof![
+                "\\PC{1,120}",
+                "[a-z .@:/\"']{1,120}",
+                "[a-z ]{60,78}(tel:|file:|data:|www[.]|mailto:)[a-z ]{0,30}",
+            ],
+            slot in prop_oneof![Just(SlotChoice::Keep), Just(SlotChoice::Clear), Just(SlotChoice::Take(Slot::Home))],
+        ) {
+            let v = page("about", 1, &title);
+            if let Ok(draft) = page_draft(&v) {
+                let home = page_listed(None, &page("welcome", 1, "Hello"), SlotChoice::Take(Slot::Home));
+                let publish = page_asked(Some(&home), &v, slot);
+                prop_assert!(publish.starts_with(PAGE_START));
+                let listed = page_listed(Some(&home), &v, SlotChoice::Keep);
+                let moved = page_asked(Some(&listed), &v, SlotChoice::Take(Slot::Home));
+                prop_assert!(moved.starts_with("Change your home page? "));
+                let down = unpublish_page_question(draft.page().slug(), true, Some(draft.page()));
+                prop_assert!(down.starts_with("Take this page off your site? "));
+                for q in [publish, moved, down] {
+                    prop_assert_eq!(check_form_text(&q), Ok(()));
+                    prop_assert!(q.chars().count() < 500);
+                    prop_assert!(!q.contains('\n'));
+                }
+            }
+        }
     }
 }

@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { INDEX_KEY, OWNER_SUBJECT } from "./fixtures/config.ts";
 import { DB, PAGE_TOOLS, POSTS, type ToolResult, body, confirmed, count, fugueClaims, fugueWith, postText, putIndex, reset, sha256, signIndex } from "./fixtures/world.ts";
-import { REFUSED, callAs, logsOf } from "./helpers.ts";
+import { REFUSED, logsOf } from "./helpers.ts";
 
 beforeEach(reset);
 
@@ -16,14 +16,15 @@ const INVALID = { kind: "err", code: "invalid_arguments", message: "invalid argu
 const PAST = { published: "2026-01-01T10:00:00Z", updated: "2026-01-02T09:30:00Z" };
 const SIGNING_KEY = JSON.stringify({ ...INDEX_KEY.jwk, kid: INDEX_KEY.kid });
 
-type Caller = { call(s: string, t: string, a: string): Promise<string> };
+type Caller = Parameters<typeof confirmed>[0];
 
 function fugue(over: Record<string, unknown> = {}) {
   return fugueWith({ FUGUE_INDEX_SIGNING_KEY: SIGNING_KEY, ...over });
 }
 
 async function asOwner(m: Caller, tool: string, args: unknown, over: Record<string, unknown> = {}): Promise<ToolResult> {
-  return callAs(m, fugueClaims({ subject: OWNER_SUBJECT, scopes: OWNER_SCOPES, ...over }), tool, JSON.stringify(args));
+  // The Owner says yes to every question here; asking.test.ts holds the question itself.
+  return confirmed(m, fugueClaims({ subject: OWNER_SUBJECT, scopes: OWNER_SCOPES, ...over }), tool, args);
 }
 
 function page(slug: string, revision = 1, words = "Build things that leave power with people.", extra: unknown[] = []): Record<string, unknown> {

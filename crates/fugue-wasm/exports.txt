@@ -44,6 +44,7 @@ my_responses: rows
 next_index_generation:
 next_index_question:
 next_index_status:
+next_page_index_question:
 next_page_index_status:
 not_found:
 note_markdown: text
@@ -94,6 +95,7 @@ text_markdown: slug post_text
 unpublish_entry: slug
 unpublish_index: slug
 unpublish_page_index: slug
+unpublish_page_question: slug stored_text
 unpublish_question: slug version stored_text
 vote_change: slug post_text previous text
 withdraw_question: slug version stored_text

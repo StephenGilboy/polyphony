@@ -306,7 +306,7 @@ export function fugueManifest(contract: string): ToolManifest {
       {
         name: TOOL_PUBLISH_PAGE,
         description:
-          "Owner only. Publishes the slug's Page draft, or changes only the Slot of the version already published: the version you name must be that draft's or the published one (after reading show_page_draft). Every check runs again on the stored text, then Fugue signs the new Page index. The answer names every Slot it moved.",
+          "Owner only. Publishes the slug's Page draft, or changes only the Slot of the version already published: the version you name must be that draft's or the published one (after reading show_page_draft). Every check runs again on the stored text, then the app asks the Owner to confirm, and only on a yes Fugue signs the new Page index. The answer names every Slot it moved.",
         input_schema: {
           type: "object",
           properties: { slug: PAGE_SLUG, version: PAGE_VERSION, replaces: PAGE_REPLACES, slot: SLOT },
@@ -318,7 +318,7 @@ export function fugueManifest(contract: string): ToolManifest {
       },
       {
         name: TOOL_UNPUBLISH_PAGE,
-        description: "Owner only. Takes a Page off the list and frees its Slot; its versions stay stored.",
+        description: "Owner only. Takes a Page off the list and frees its Slot; its versions stay stored. The app asks the Owner to confirm first.",
         input_schema: { type: "object", properties: { slug: PAGE_SLUG, replaces: PAGE_REPLACES }, required: ["slug", "replaces"], additionalProperties: false },
         required_scope: "fugue:write",
         annotations: DESTROYS,
