@@ -271,6 +271,23 @@ describe("security: a yes works only for who asked, and for what", () => {
     expect(await answer(m, calls.publishPage, asked)).toMatchObject({ done: true, generation: 3, slots: [] });
   });
 
+  it("given a yes to take a Page down, when sent with another replaces, then the question stays open", async () => {
+    const { m, calls } = await world();
+    const asked = await ask(m, calls.unpublishPage);
+    const [tool, args] = calls.unpublishPage;
+    expect(await answer(m, [tool, { ...args, replaces: 1 }], asked)).toEqual(refusal("question_closed"));
+    expect(await answer(m, calls.unpublishPage, asked)).toMatchObject({ done: true });
+  });
+
+  it("given a question from each Tool, then each is stored under its own Tool's name", async () => {
+    const { m, calls } = await world();
+    for (const call of Object.values(calls)) {
+      await DB.prepare("DELETE FROM confirmations").run();
+      await ask(m, call);
+      expect(await DB.prepare("SELECT tool FROM confirmations").first()).toEqual({ tool: call[0] });
+    }
+  });
+
   it("given a Page draft swapped after the question, then the yes publishes neither text", async () => {
     const { m, calls } = await world();
     const before = await publicState();
