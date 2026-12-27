@@ -38,7 +38,6 @@ import { TOOL_PUBLISH_PAGE, TOOL_UNPUBLISH_PAGE } from "../domain/manifest.ts";
 import {
   type OwnerAnswer,
   discardedAnswer,
-  draftAnswer,
   notFoundAnswer,
   refusedDraftAnswer,
   showDraftAnswer,
@@ -48,7 +47,7 @@ import { pagePublishedAnswer, pageUnpublishedAnswer, pagesAnswer } from "../doma
 import { cannotPublish, nextRefusedAnswer, refusalAnswer, staleAnswer } from "../domain/publishing.ts";
 import { reasonOf } from "../domain/tools.ts";
 import { type Gate, asking } from "./asking.ts";
-import { MAX_DRAFTS_LISTED, draftToPublish, linkToStored } from "./drafts.ts";
+import { MAX_DRAFTS_LISTED, draftToPublish, storedAnswer } from "./drafts.ts";
 import type { ToolContext } from "./reading.ts";
 import type { OwnerIndexRead } from "./storage.ts";
 
@@ -68,7 +67,7 @@ function generationOf(read: Read): number {
  * that can't be read, or a listed version whose text is missing or
  * changed: no diff, said so (`served_unavailable`).
  */
-async function diffOf(ctx: ToolContext, draft: CheckedDraft, slot: SlotWord | undefined): Promise<{ diff: PageDiff | null; reason: string | null }> {
+export async function pageDiffOf(ctx: ToolContext, draft: CheckedDraft, slot: SlotWord | undefined): Promise<{ diff: PageDiff | null; reason: string | null }> {
   const read = await ctx.store.ownerPageIndex(ctx.indexKeys, ctx.environment);
   if (read.kind === "unavailable") return { diff: null, reason: read.reason };
   const index = indexOf(read);
@@ -88,8 +87,8 @@ export async function draftPage(ctx: ToolContext, text: string): Promise<OwnerAn
   const checked = checkPageDraft(text, ctx.environment, ctx.now, ctx.ownCredential, ctx.config);
   if (!checked.ok) return refusedDraftAnswer(checked.error);
   await ctx.store.putDraft(checked.value.slug, checked.value.text, checked.value.version, ctx.now, "page");
-  const { diff, reason } = await diffOf(ctx, checked.value, undefined);
-  return draftAnswer(checked.value, diff, reason, await linkToStored(ctx, checked.value, "page"));
+  const { diff, reason } = await pageDiffOf(ctx, checked.value, undefined);
+  return storedAnswer(ctx, checked.value, diff, reason, "page");
 }
 
 /** fugue.show_page_draft: the stored Page draft checked again, with its diff and the Slot changes `slot` would make; a row the core refuses is never echoed. */
@@ -99,7 +98,7 @@ export async function showPageDraft(ctx: ToolContext, slug: string, slot: SlotWo
   const checked = checkPageDraft(text, ctx.environment, ctx.now, ctx.ownCredential, ctx.config);
   if (!checked.ok) return unavailableAnswer(`draft:${reasonOf(checked.error)}`);
   if (checked.value.slug !== slug || checked.value.text !== text) return unavailableAnswer("draft-not-canonical");
-  const { diff, reason } = await diffOf(ctx, checked.value, slot);
+  const { diff, reason } = await pageDiffOf(ctx, checked.value, slot);
   return showDraftAnswer(checked.value, diff, reason);
 }
 

@@ -3,7 +3,7 @@
 // here: the draft check, the diff and the Owner check are fugue-core's, and
 // every answer is built by domain/owner.ts. Reached only after Counterpoint
 // granted the Tool's Scope and the core named the claims' Subject the Owner.
-import { type CheckedDraft, type DraftPage, type PostDiff, type Result, checkDraft, postDiff } from "@polyphony/fugue";
+import { type CheckedDraft, type DraftPage, type PageDiff, type PostDiff, type Result, checkDraft, postDiff } from "@polyphony/fugue";
 import { ENDED_SWEEP } from "../domain/asking.ts";
 import { type DraftLink, LINKS_PER_DRAFT, LINK_SECS, draftUrl } from "../domain/draft-link.ts";
 import {
@@ -59,7 +59,7 @@ export async function draftPost(ctx: ToolContext, text: string): Promise<OwnerAn
   if (!checked.ok) return refusedDraftAnswer(checked.error);
   await ctx.store.putDraft(checked.value.slug, checked.value.text, checked.value.version, ctx.now);
   const { diff, reason } = await diffOf(ctx, checked.value);
-  return draftAnswer(checked.value, diff, reason, await linkToStored(ctx, checked.value, "post"));
+  return storedAnswer(ctx, checked.value, diff, reason, "post");
 }
 
 /** fugue.drafts: the stored drafts, by slug, at most MAX_DRAFTS_LISTED. */
@@ -130,9 +130,19 @@ async function linkTo(ctx: ToolContext, origin: string, slug: string, w: Writing
   return { version: draft.version, link: { url: draftUrl(origin, secret), ends } };
 }
 
-/** The link for the answer to a call that just stored `draft`: none where drafts can't be read, or when another draft has taken its place since. */
-export async function linkToStored(ctx: ToolContext, draft: CheckedDraft, w: Writing): Promise<DraftLink | undefined> {
-  return ctx.siteOrigin === undefined ? undefined : (await linkTo(ctx, ctx.siteOrigin, draft.slug, w, draft.version))?.link;
+/**
+ * The answer to a call that just stored `draft`, with a link to it: none
+ * where drafts can't be read, or when another draft has taken its place
+ * since. A link that can't be made leaves the answer without one (the log
+ * says so): the draft is stored, and the agent must not think otherwise.
+ */
+export async function storedAnswer(ctx: ToolContext, draft: CheckedDraft, diff: PostDiff | PageDiff | null, reason: string | null, w: Writing): Promise<OwnerAnswer> {
+  if (ctx.siteOrigin === undefined) return draftAnswer(draft, diff, reason, undefined);
+  try {
+    return draftAnswer(draft, diff, reason, (await linkTo(ctx, ctx.siteOrigin, draft.slug, w, draft.version))?.link);
+  } catch {
+    return draftAnswer(draft, diff, reason ?? "link-failed", undefined);
+  }
 }
 
 /** fugue.draft_link: a new link to the stored draft, with the version it opens. */

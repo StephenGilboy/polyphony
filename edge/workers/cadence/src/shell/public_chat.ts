@@ -26,6 +26,7 @@
 //      no forms: the chat can't show one (CAD-0012), and never as a write:
 //      the chat's Scope set holds no write Scope (D-91).
 // readPage and readSource (CAD-0011) are Overture's page read: other rules, in page_read.ts.
+// readDraft (FUG-0019) reads the draft behind a draft link by the same rules, in draft_read.ts.
 // No last-used is written (the chat Grant is no one's). Each call writes
 // one request line, marked as chat by code (log.ts door).
 import { WorkerEntrypoint } from "cloudflare:workers";
@@ -43,6 +44,7 @@ import { keysFor } from "./keys.ts";
 import { type CadenceOutcome, type RequestLog, newRequestLog, writeRequestLog } from "./log.ts";
 import { type WaitUntil, configFor } from "./mcp.ts";
 import { breakersFor, recordCall } from "./breakers.ts";
+import { readDraft } from "./draft_read.ts";
 import { askLockdown } from "./lockdown.ts";
 import { readPage, readSource } from "./page_read.ts";
 import { snapshotFor } from "./registry/snapshot.ts";
@@ -61,6 +63,8 @@ export type PublicChatCore = {
   readPage(env: Record<string, unknown>, ctx: WaitUntil, blocksText: string, deadlineMs: number, freshKeys: readonly string[], requestId: string): Promise<Uint8Array>;
   /** A whole Page read from its source kind, under the same rules (CAD-0011, D-393): SourceReadAnswer as JSON in UTF-8. */
   readSource(env: Record<string, unknown>, ctx: WaitUntil, kind: string, argsText: string, deadlineMs: number, freshKeys: readonly string[], requestId: string): Promise<Uint8Array>;
+  /** The draft that a draft link's secret opens (FUG-0019, D-463): DraftReadAnswer as JSON in UTF-8. */
+  readDraft(env: Record<string, unknown>, ctx: WaitUntil, secret: string, deadlineMs: number, requestId: string): Promise<Uint8Array>;
 };
 
 type Refusal = { readonly outcome: CadenceOutcome; readonly reason: string };
@@ -156,6 +160,10 @@ export function createPublicChat(options: PublicChatOptions = {}): PublicChatCor
       return bytesOf(await readSource(env, ctx, kind, argsText, { deadlineMs, freshKeys, requestId }, timeoutMs));
     },
 
+    async readDraft(env, ctx, secret, deadlineMs, requestId) {
+      return bytesOf(await readDraft(env, ctx, secret, { deadlineMs, requestId }, timeoutMs));
+    },
+
     async callTool(env, tool, argsJson, requestId) {
       const result = await logged<McpCallResult>(env, "tools/call", requestId, GENERIC_FAILURE, async (log, started) => {
         log.toolSent = true;
@@ -214,5 +222,8 @@ export class PublicChat extends WorkerEntrypoint<Record<string, unknown>> {
   }
   async readSource(kind: string, argsText: string, deadlineMs: number, freshKeys: readonly string[], requestId: string): Promise<Uint8Array> {
     return core.readSource(this.env, this.ctx, kind, argsText, deadlineMs, freshKeys, requestId);
+  }
+  async readDraft(secret: string, deadlineMs: number, requestId: string): Promise<Uint8Array> {
+    return core.readDraft(this.env, this.ctx, secret, deadlineMs, requestId);
   }
 }

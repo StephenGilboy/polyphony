@@ -16,6 +16,7 @@
 //   7. raise the floor, write history, drop the draft if it is still that version.
 // Nothing is written before step 5, and a swap that loses writes no index.
 import {
+  type CheckedDraft,
   type IndexSigningKey,
   type NextPostIndex,
   type PostIndex,
@@ -32,7 +33,7 @@ import {
   withdrawQuestion,
 } from "@polyphony/fugue";
 import { TOOL_PUBLISH_POST, TOOL_UNPUBLISH_POST, TOOL_WITHDRAW_VERSION } from "../domain/manifest.ts";
-import { type OwnerAnswer, draftAnswer, notFoundAnswer, refusedDraftAnswer } from "../domain/owner.ts";
+import { type OwnerAnswer, notFoundAnswer, refusedDraftAnswer } from "../domain/owner.ts";
 import {
   cannotPublish,
   nextRefusedAnswer,
@@ -46,7 +47,7 @@ import {
 } from "../domain/publishing.ts";
 import { reasonOf } from "../domain/tools.ts";
 import { type Gate, asking } from "./asking.ts";
-import { diffOf, draftToPublish, linkToStored } from "./drafts.ts";
+import { diffOf, draftToPublish, storedAnswer } from "./drafts.ts";
 import type { ToolContext } from "./reading.ts";
 import type { OwnerIndexRead } from "./storage.ts";
 
@@ -150,11 +151,11 @@ export async function restoreVersion(ctx: ToolContext, slug: string, version: st
   const known = listedVersion(v.index, slug) === version || (await ctx.store.wasListed(slug, version));
   const text = known ? await ctx.store.postText(version) : undefined;
   if (text === undefined) return notFoundAnswer();
-  const draft: Result<Parameters<typeof draftAnswer>[0]> = restoreDraft(v.index, { slug, version, text }, ctx.environment, ctx.now, ctx.ownCredential, ctx.config);
+  const draft: Result<CheckedDraft> = restoreDraft(v.index, { slug, version, text }, ctx.environment, ctx.now, ctx.ownCredential, ctx.config);
   if (!draft.ok) return refusedDraftAnswer(draft.error);
   await ctx.store.putDraft(draft.value.slug, draft.value.text, draft.value.version, ctx.now);
   const { diff, reason } = await diffOf(ctx, draft.value);
-  return draftAnswer(draft.value, diff, reason, await linkToStored(ctx, draft.value, "post"));
+  return storedAnswer(ctx, draft.value, diff, reason, "post");
 }
 
 /**
