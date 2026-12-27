@@ -1,0 +1,64 @@
+//! The Confirmation question (FUG-0018, D-462), as the core words it: for a
+//! publish it comes with the next index the core built, so the words can't
+//! be about another draft than the one to be signed.
+
+use fugue_core::{ContentHash, Post, PostSlug, stored_version};
+use wasm_bindgen::prelude::wasm_bindgen;
+
+use crate::envelope::{BindingError, answer, shape};
+use crate::owner_index::NextIndex;
+use crate::publishing::slug;
+use crate::wire_limits::fit;
+
+/// What the Owner is asked before `next` is signed. Only a publish's index
+/// has one: an unpublish's or an unchanged one is refused.
+#[wasm_bindgen]
+pub fn next_index_question(next: &NextIndex) -> String {
+    answer(next.question())
+}
+
+/// The slug, the version and the Post `stored_text` is, if it is that
+/// version of that slug. A text that is missing (empty) or damaged gives no
+/// Post, never a refusal: the Owner must still be able to take it down.
+fn stored(
+    entry: &str,
+    slug_text: &str,
+    version: &str,
+    stored_text: &str,
+) -> Result<(PostSlug, ContentHash, Option<Post>), BindingError> {
+    fit(entry, "slug", slug_text)?;
+    fit(entry, "version", version)?;
+    fit(entry, "stored_text", stored_text)?;
+    let slug = slug(slug_text)?;
+    let version = ContentHash::try_from(version).map_err(|_| shape("version"))?;
+    let post = stored_version(&slug, &version, stored_text.as_bytes()).ok();
+    Ok((slug, version, post))
+}
+
+/// What the Owner is asked before the Post listed under `slug` as `version`
+/// is taken down; `stored_text` is that version's text, or empty.
+#[wasm_bindgen]
+pub fn unpublish_question(slug: &str, version: &str, stored_text: &str) -> String {
+    answer(
+        stored("unpublish_question", slug, version, stored_text)
+            .map(|(slug, _, post)| fugue_core::unpublish_question(&slug, post.as_ref())),
+    )
+}
+
+/// What the Owner is asked before the stored `version` of `slug` is
+/// deleted; `stored_text` is its text, or empty.
+#[wasm_bindgen]
+pub fn withdraw_question(slug: &str, version: &str, stored_text: &str) -> String {
+    answer(
+        stored("withdraw_question", slug, version, stored_text).map(|(slug, version, post)| {
+            fugue_core::withdraw_question(&slug, &version, post.as_ref())
+        }),
+    )
+}
+
+/// Whether the Tool `tool` asks the Owner first: `true`, `false`, or `null`
+/// for a Tool in neither of the core's lists.
+#[wasm_bindgen]
+pub fn asks_first(tool: &str) -> String {
+    answer(fit("asks_first", "tool", tool).map(|()| fugue_core::asks_first(tool)))
+}

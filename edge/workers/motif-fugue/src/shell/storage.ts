@@ -58,6 +58,11 @@ export interface Queue {
   send(body: unknown): Promise<unknown>;
 }
 
+/** What one Confirmation question is bound to (FUG-0018): who asked, and for what. `args` is JSON. */
+export type QuestionKey = { readonly subject: string; readonly grant: string; readonly tool: string; readonly slug: string; readonly args: string };
+/** What the Owner was shown: the words' SHA-256 and the index generation that was read. */
+export type QuestionRow = { readonly question: string; readonly generation: number };
+
 /** What the Owner writes: a Post or a Page (FUG-0014). */
 export type Writing = "post" | "page";
 
@@ -514,6 +519,53 @@ export class FugueStore {
   async withdraw(slug: string, version: string): Promise<void> {
     await this.posts.delete(postKey(version));
     await this.db.prepare("DELETE FROM post_history WHERE slug = ?1 AND version = ?2").bind(slug, version).run();
+  }
+
+  // ------------------------------------------- the Confirmation questions (FUG-0018)
+
+  /** Stores an open question in place of the one before it for the same Subject, Grant, Tool and slug, and deletes at most `sweep` ended ones. */
+  async openQuestion(key: QuestionKey, row: QuestionRow & { readonly handle: string; readonly expires: number }, now: number, sweep: number): Promise<void> {
+    await this.db.batch([
+      this.db.prepare("DELETE FROM confirmations WHERE handle_sha256 IN (SELECT handle_sha256 FROM confirmations WHERE expires <= ?1 ORDER BY expires LIMIT ?2)").bind(now, sweep),
+      this.db
+        .prepare(
+          "INSERT INTO confirmations (subject, grant_id, tool, slug, handle_sha256, args, question_sha256, generation, expires, used) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0) " +
+            "ON CONFLICT (subject, grant_id, tool, slug) DO UPDATE SET handle_sha256 = excluded.handle_sha256, args = excluded.args, " +
+            "question_sha256 = excluded.question_sha256, generation = excluded.generation, expires = excluded.expires, used = 0",
+        )
+        .bind(key.subject, key.grant, key.tool, key.slug, row.handle, key.args, row.question, row.generation, row.expires),
+    ]);
+  }
+
+  /**
+   * Claims the question `handle` (its SHA-256) for exactly this key: one
+   * conditional UPDATE, so of two retries at once only one gets the row, and
+   * a question asked for anyone or anything else is never spent.
+   */
+  async claimQuestion(key: QuestionKey, handle: string, now: number): Promise<QuestionRow | undefined> {
+    const row = await this.db
+      .prepare(
+        "UPDATE confirmations SET used = 1 WHERE handle_sha256 = ?1 AND used = 0 AND expires > ?2 AND subject = ?3 AND grant_id = ?4 AND tool = ?5 AND slug = ?6 AND args = ?7 " +
+          "RETURNING question_sha256 AS question, generation",
+      )
+      .bind(handle, now, key.subject, key.grant, key.tool, key.slug, key.args)
+      .first<QuestionRow>();
+    return row ?? undefined;
+  }
+
+  /** Why `handle` couldn't be claimed, for the log only. */
+  async unclaimedReason(key: QuestionKey, handle: string, now: number): Promise<string> {
+    const row = await this.db
+      .prepare("SELECT subject, grant_id, tool, slug, args, expires, used FROM confirmations WHERE handle_sha256 = ?1 LIMIT 1")
+      .bind(handle)
+      .first<{ subject: string; grant_id: string; tool: string; slug: string; args: string; expires: number; used: number }>();
+    if (row === null) return "question_unknown";
+    if (row.subject !== key.subject) return "question_other_subject";
+    if (row.grant_id !== key.grant) return "question_other_grant";
+    if (row.tool !== key.tool) return "question_other_tool";
+    if (row.slug !== key.slug || row.args !== key.args) return "question_other_arguments";
+    if (row.used !== 0) return "question_used";
+    return row.expires <= now ? "question_ended" : "question_raced";
   }
 
   // ------------------------------------------------- the Owner's drafts (FUG-0004)

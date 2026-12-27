@@ -344,7 +344,7 @@ FUG-0011 PR 4 takes Fugue off `held.json` and binds it to Cadence (`MOTIF_FUGUE`
 
 1. `fugue.latest` answers no items and no cursor (nothing published yet).
 2. `fugue.respond` (any slug) answers `The tool failed.`: that is Responses closed. Cadence passes no Motif's own text (CAD-0002), so the closed wording "Responses aren't open on this blog yet." shows only in Fugue's log as `tools-call:motif:unavailable` (FU-821 gives each code its own fixed text).
-3. Draft a Post with `fugue.draft_post`, publish it with `fugue.publish_post` (`replaces` 0 for the first), and `fugue.latest` lists it, for your Grant and for a Public one.
+3. Draft a Post with `fugue.draft_post`, publish it with `fugue.publish_post` (`replaces` 0 for the first; your app asks you first, and only a yes publishes, so it needs an app that shows forms, such as Claude Code), and `fugue.latest` lists it, for your Grant and for a Public one.
 
 ## The Owner check and the Subject pepper
 

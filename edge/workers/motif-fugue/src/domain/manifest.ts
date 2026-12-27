@@ -227,7 +227,7 @@ export function fugueManifest(contract: string): ToolManifest {
       {
         name: TOOL_PUBLISH_POST,
         description:
-          "Owner only. Publishes the slug's draft: the version you name must be that draft's (from draft_post or show_draft, after reading its diff). Every check runs again on the stored text, then Fugue signs the new index. Publishing the listed version again changes nothing.",
+          "Owner only. Publishes the slug's draft: the version you name must be that draft's (from draft_post or show_draft, after reading its diff). Every check runs again on the stored text, then the app asks the Owner to confirm, and only on a yes Fugue signs the new index. Publishing the listed version again changes nothing.",
         input_schema: {
           type: "object",
           properties: {
@@ -244,7 +244,7 @@ export function fugueManifest(contract: string): ToolManifest {
       },
       {
         name: TOOL_UNPUBLISH_POST,
-        description: "Owner only. Takes a Post off the list; it keeps its place in the Feed's history, and its versions stay stored.",
+        description: "Owner only. Takes a Post off the list; it keeps its place in the Feed's history, and its versions stay stored. The app asks the Owner to confirm first.",
         input_schema: { type: "object", properties: { slug: SLUG, replaces: REPLACES }, required: ["slug", "replaces"], additionalProperties: false },
         required_scope: "fugue:write",
         annotations: DESTROYS,
@@ -266,7 +266,7 @@ export function fugueManifest(contract: string): ToolManifest {
       },
       {
         name: TOOL_WITHDRAW_VERSION,
-        description: "Owner only. Deletes a stored version that isn't listed (unpublish or publish another version first).",
+        description: "Owner only. Deletes a stored version that isn't listed (unpublish or publish another version first), once the Owner confirms in the app.",
         input_schema: { type: "object", properties: { slug: SLUG, version: VERSION }, required: ["slug", "version"], additionalProperties: false },
         required_scope: "fugue:write",
         annotations: DESTROYS,

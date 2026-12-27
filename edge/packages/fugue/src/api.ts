@@ -600,6 +600,39 @@ export function unpublishIndex(previous: PostIndex, slug: string, replaces: numb
   return nextFrom(() => withRaw(new raw.OwnerRun(environment, now, "", c.get()), (run) => raw.unpublish_index(p.get(), slug, replaces, run)));
 }
 
+/**
+ * What the Owner is asked before `next`, a publish's index, is signed
+ * (FUG-0018, D-462). The core built it from the same draft and index.
+ */
+export function nextIndexQuestion(next: NextPostIndex): Result<string> {
+  const n = stateOf(nextIndexes, next);
+  return n === undefined ? fail(MALFORMED) : rt.call(() => raw.next_index_question(n.get()));
+}
+
+/** A question about a stored version. A text that is missing, too long or not that version's gives one without its title, never a refusal. */
+function storedQuestion(entry: "unpublish_question" | "withdraw_question", slug: string, version: string, text: string | undefined): Result<string> {
+  const problem = firstProblem(rt.check(slug, entry, "slug"), rt.check(version, entry, "version"));
+  if (problem) return fail(problem);
+  const shown = text === undefined || rt.check(text, entry, "stored_text") ? "" : text;
+  return rt.call(() => raw[entry](slug, version, shown));
+}
+
+/** What the Owner is asked before the Post listed under `slug` as `version` is taken down; `text` is that version's, if it could be read. */
+export function unpublishQuestion(slug: string, version: string, text: string | undefined): Result<string> {
+  return storedQuestion("unpublish_question", slug, version, text);
+}
+
+/** What the Owner is asked before the stored `version` of `slug` is deleted; `text` is its text, if it could be read. */
+export function withdrawQuestion(slug: string, version: string, text: string | undefined): Result<string> {
+  return storedQuestion("withdraw_question", slug, version, text);
+}
+
+/** Whether the Tool `tool` asks the Owner before it changes anything; null for a Tool in neither of the core's lists. */
+export function asksFirst(tool: string): Result<boolean | null> {
+  const problem = rt.check(tool, "asks_first", "tool");
+  return problem ? fail(problem) : rt.call(() => raw.asks_first(tool));
+}
+
 /** Unpadded base64url's alphabet and an Ed25519 key's 43 characters. */
 const B64URL_43 = /^[A-Za-z0-9_-]{43}$/;
 

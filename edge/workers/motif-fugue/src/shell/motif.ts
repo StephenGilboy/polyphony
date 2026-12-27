@@ -4,7 +4,7 @@
 // Tools (FUG-0003). The package checks every call before any of them runs.
 // Every decision here is a domain function's or fugue-core's (D-24, D-30),
 // and nothing before a Tool runs reads D1 or R2 or sends to the Queue.
-import { type FugueConfig, type FugueKeys, type IndexVerifyingKeys, callSender, createIndexVerifyingKeys, createKeys, isOwner, loadConfig } from "@polyphony/fugue";
+import { type FugueConfig, type FugueKeys, type IndexVerifyingKeys, asksFirst, callSender, createIndexVerifyingKeys, createKeys, isOwner, loadConfig } from "@polyphony/fugue";
 import type { MotifDefinition, MotifEnv } from "@polyphony/motif";
 import { parseKeyConfig } from "@polyphony/motif/domain";
 import { type Args, parseArgs } from "../domain/args.ts";
@@ -51,6 +51,8 @@ export const definition: MotifDefinition<Args, Env, State, never, never, ToolCon
   environments: ["local", "staging", "production"],
   manifest: fugueManifest,
   argBytes: ARG_BYTES,
+  // It asks the Owner before a public change (FUG-0018).
+  forms: true,
   // What each call read and wrote, on every line.
   fields: { counts: NO_COUNTS },
   // The config that fugue-core checks, with the Owner's SubjectId from
@@ -91,9 +93,10 @@ export const definition: MotifDefinition<Args, Env, State, never, never, ToolCon
     return called.ok ? { ok: true, value: { wire, called: called.value } } : { ok: false, ...senderRefusal(called.error) };
   },
   parseArgs,
-  async runTool(args, { now, environment, env, state, admitted, note }) {
+  async runTool(args, { now, environment, env, state, caller, input, admitted, note }) {
     // The signing key is for the Owner's Tools alone (FUG-0004).
     const signingKeyText = isOwnerTool(args.tool) ? env.FUGUE_INDEX_SIGNING_KEY : undefined;
+    const asks = asksFirst(args.tool);
     const { result, reason, counts } = await runTool(args, {
       now,
       environment,
@@ -104,6 +107,7 @@ export const definition: MotifDefinition<Args, Env, State, never, never, ToolCon
       ownCredential: ownCredentialOf(signingKeyText),
       signingKeyText,
       sender: admitted,
+      asker: asks.ok && asks.value === true ? { subject: caller.subject, grant: caller.grant, input } : undefined,
       queue: env.MODERATION,
     });
     note({ counts });
