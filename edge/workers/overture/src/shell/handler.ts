@@ -11,7 +11,6 @@ import { parseNumbers } from "../domain/compose/numbers.ts";
 import { panelKinds } from "../domain/compose/panels/index.ts";
 import { parseSiteConfig, type ConfigResult, type ShowcaseFact } from "../domain/config.ts";
 import { chatPage, chatView } from "../domain/chat-page.ts";
-import { draftLinksOpen } from "../domain/draft-answer.ts";
 import { ALLOW, assetHeaders, errorHeaders, pageHeaders } from "../domain/headers.ts";
 import { homeInput, homePage } from "../domain/home.ts";
 import { privacyPage, privacyView } from "../domain/legal/privacy.ts";
@@ -105,7 +104,7 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
     return answer(503, "This site is not configured yet.\n", errorHeaders(false), head);
   }
   const { hsts } = config.config;
-  const r = route(request.method, new URL(request.url), config.config.origin, draftLinksOpen(env["DRAFT_LINKS"]));
+  const r = route(request.method, new URL(request.url), config.config.origin);
   switch (r.kind) {
     case "not-found":
       return answer(404, "Not found.\n", errorHeaders(hsts), head);

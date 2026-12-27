@@ -111,15 +111,13 @@ function fuguePage(name: string): PageRoute | null {
 
 /**
  * `url` is the request's parsed URL (dot segments already resolved by the
- * URL parser); `origin` the configured https origin; `drafts` whether draft
- * links are open: while they aren't, /draft/ is an ordinary unknown path,
- * whatever the method or scheme.
+ * URL parser); `origin` the configured https origin.
  */
-export function route(method: string, url: { readonly protocol: string; readonly pathname: string; readonly search: string }, origin: string, drafts = false): Route {
+export function route(method: string, url: { readonly protocol: string; readonly pathname: string; readonly search: string }, origin: string): Route {
   // The chat's routes take POST, which the page routes refuse; their own gate checks the method, the scheme and the origin.
   if (Object.hasOwn(CHAT_PATHS, url.pathname)) return { kind: "chat", name: CHAT_PATHS[url.pathname as keyof typeof CHAT_PATHS] };
   const target = owned(url.pathname);
-  if (target === null || (target.kind === "draft" && !drafts)) return { kind: "not-found" };
+  if (target === null) return { kind: "not-found" };
   const readOnly = method === "GET" || method === "HEAD";
   if (!readOnly) return { kind: "method-not-allowed" };
   if (url.protocol !== "https:") return { kind: "redirect", location: `${origin}${url.pathname}${url.search}` };

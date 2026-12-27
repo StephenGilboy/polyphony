@@ -943,6 +943,10 @@ function checkLevel(component, env, level, f, refs, namespaces) {
   if (!isObject(vars) || vars.POLYPHONY_ENVIRONMENT !== env) {
     f.add(`${prefix}vars.POLYPHONY_ENVIRONMENT`, "environment-var", `${prefix}vars.POLYPHONY_ENVIRONMENT must be "${env}"`);
   }
+  // FUG-0019: without it Fugue makes no links and its question before publishing leaves out the draft code, in silence.
+  if (component === "motif-fugue" && env !== "local" && (!isObject(vars) || vars.SITE_ORIGIN !== SITE_ORIGIN_PLACEHOLDER)) {
+    f.add(`${prefix}vars.SITE_ORIGIN`, "site-origin", `${prefix}vars.SITE_ORIGIN must be ${SITE_ORIGIN_PLACEHOLDER}: where the Owner reads a draft, and the host the question before publishing names (D-463)`);
+  }
   if (isObject(vars)) {
     for (const [k, v] of Object.entries(vars)) {
       if (env === "production" && holdsTurnstileTestKey(v)) {

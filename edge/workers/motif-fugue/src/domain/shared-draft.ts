@@ -14,11 +14,6 @@ export function pageCallRefusal(caller: { readonly subject: string; readonly gra
   return caller.subject === "chat" && caller.grant === "page" ? null : refusedFor("not-a-page");
 }
 
-/** Whether drafts can be read on the site (DRAFT_LINKS): exactly `open`, or they can't. */
-export function draftLinksOpen(v: unknown): boolean {
-  return v === "open";
-}
-
 /** Whether `text` has a secret's form: 43 characters of base64url. */
 export function isLinkSecret(text: string): boolean {
   return /^[A-Za-z0-9_-]{43}$/.test(text);

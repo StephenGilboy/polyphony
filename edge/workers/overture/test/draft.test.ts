@@ -2,6 +2,7 @@
 // Cadence, and its answer.
 import { describe, expect, it } from "vitest";
 import { POST, shown } from "./fixtures/draft.ts";
+import { STAGING_MCP_URL } from "./fixtures/site.ts";
 import { captured, envWith, get } from "./helpers.ts";
 
 const SECRET = "Zm9vYmFyYmF6cXV4Zm9vYmFyYmF6cXV4Zm9vYmFyYmE";
@@ -83,7 +84,7 @@ describe("security: given a path under /draft/", () => {
   it("then plain HTTP is sent to the configured site's HTTPS, never the request's host, and nothing is asked", async () => {
     const { env, asked } = world(shown("post", POST));
     const r = await get(`/draft/${SECRET}`, { env, base: "http://crafted-host.example" });
-    expect([r.status, r.headers.get("location"), r.headers.get("cache-control")]).toEqual([301, `https://example.com/draft/${SECRET}`, "no-store"]);
+    expect([r.status, r.headers.get("location"), r.headers.get("cache-control")]).toEqual([301, `${new URL(STAGING_MCP_URL).origin}/draft/${SECRET}`, "no-store"]);
     expect(asked).toEqual([]);
   });
 });

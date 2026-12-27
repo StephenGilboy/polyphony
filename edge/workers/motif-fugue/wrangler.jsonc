@@ -16,10 +16,10 @@
 // (development/scripts/environments/lib/fugue.mjs); local takes it from
 // .dev.vars. The secrets are made by the deploy (secrets.json).
 //
-// SITE_ORIGIN (FUG-0019) is https:// and the environment's own host. Fugue
-// uses it only while DRAFT_LINKS is exactly `open`. No level names that
-// switch yet: drafts can't be read on the site, no answer has a link and no
-// question names a page. Overture reads the same switch for /draft/.
+// SITE_ORIGIN (FUG-0019) is https:// and the environment's own host: a draft's
+// link points there, and the question before publishing names it. A deployed
+// level without it is refused (development/scripts/environments/lib/rules.mjs).
+// Local has no site, so no answer there has a link.
 //
 // Storage (FUG-0003): D1 `DB` (the migrations in migrations/) and R2
 // `POSTS` (`index/current`, `posts/<sha256>`). FUG-0005 adds the producer
