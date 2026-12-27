@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { createPublicKey } from "node:crypto";
 import { DECLARATIONS } from "../../../backup/lib/copies.mjs";
-import { deployWorkers } from "../../../deploy/lib/workers.mjs";
+import { bindsOtherStores, deployWorkers } from "../../../deploy/lib/workers.mjs";
 import { KV_SETTLES_MS } from "../../../backup/lib/losses.mjs";
 import { newIdentity, recipientEntry } from "../../../backup/lib/recovery-keys.mjs";
 import { MARKER_KEY, MARKER_TABLE } from "../../../backup/lib/marker.mjs";
@@ -212,6 +212,7 @@ test("given a store lost together with the Worker, then the deploy stops for the
   const both = await lost("motif-tonic");
   both.database("fermata", "fermata-2", null);
   await both.stops();
+  assert.deepEqual((await both.losses()).restores, []);
   assert.equal(both.marker("motif-tonic"), null, "another component's loss holds this one back too");
 });
 
@@ -252,6 +253,7 @@ test("given a held Worker with a restore under way, then its marker stays for th
   w.prepared = ["motif-fugue"];
   await w.deploy();
   assert.equal(w.marker("motif-fugue")?.set, LAST);
+  assert.deepEqual((await w.losses()).restores, [], "its keys aren't handed to a run that won't use them");
   w.components = COMPONENTS;
   w.prepared = [];
   await w.deploy();
@@ -293,4 +295,29 @@ test("security: given keys given back, then no line, command or marker holds one
     for (const v of [...Object.values(OLD[component]), KEY, PEPPER]) assert.ok(!shown.includes(v));
     for (const v of Object.values(OLD[component])) assert.ok(w.seen.masked.has(v) && (!v.startsWith("{") || w.seen.masked.has(JSON.parse(v).d)), component);
   }
+});
+
+test("given a Worker's live bindings, then it is bound to other stores when any one in its config has another id, name or none", () => {
+  const config = { d1_databases: [{ binding: "DB", database_id: "d" }], kv_namespaces: [{ binding: "KV", id: "k" }], r2_buckets: [{ binding: "R2", bucket_name: "r" }] };
+  const live = [{ type: "d1", name: "DB", resource: "d" }, { type: "kv_namespace", name: "KV", resource: "k" }, { type: "r2_bucket", name: "R2", resource: "r" }, { type: "secret_text", name: "S" }];
+  assert.equal(bindsOtherStores(config, live), false);
+  assert.equal(bindsOtherStores({}, live), false);
+  for (const i of [0, 1, 2]) {
+    assert.equal(bindsOtherStores(config, live.with(i, { ...live[i], resource: "old" })), true);
+    assert.equal(bindsOtherStores(config, live.toSpliced(i, 1)), true);
+  }
+  assert.equal(bindsOtherStores(config, null), true);
+});
+
+test("given a store that holds nothing but its restore marker, then it is still empty", async () => {
+  const w = world();
+  await w.nights(1, 0);
+  w.database("motif-fugue", "fugue-1", null);
+  w.kv.get("tonic-1").clear();
+  const marker = newMarker(LAST);
+  await w.api.d1Batch("fugue-1", [["CREATE TABLE restore_marker AS SELECT ? AS marker", [JSON.stringify(marker)]]]);
+  await w.api.kvPut("tonic-1", MARKER_KEY, JSON.stringify(marker));
+  const said = (await w.losses()).lines.join("\n");
+  assert.match(said, /^motif-fugue: its d1 store is empty and is the one its copies name/m);
+  assert.match(said, /^motif-tonic: its profile store is empty and is the one its copies name/m);
 });

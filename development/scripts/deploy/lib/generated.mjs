@@ -470,12 +470,12 @@ export function planGenerated({ manifest, env, existing = {}, deployed, current 
   return problems.length ? { put: {}, problems, source: {}, masks: [] } : { put, problems, source: fps, masks };
 }
 
-/** A stored private JWK as { kid, x, d }, its public half worked out from its private one; null when it isn't one, or says another half of itself. */
+/** A stored private JWK as { kid, x, d }, its public half worked out from its private one; null when it isn't one. Node refuses one whose two halves don't belong together. */
 function pairFrom(text) {
   try {
     const { kty, crv, kid, x, d } = JSON.parse(text);
     const own = createPublicKey(createPrivateKey({ key: { kty, crv, x, d }, format: "jwk" })).export({ format: "jwk" });
-    return typeof kid === "string" && kid !== "" && own.crv === "Ed25519" && own.x === x ? { kid, x, d } : null;
+    return typeof kid === "string" && kid !== "" && own.crv === "Ed25519" ? { kid, x: own.x, d } : null;
   } catch {
     return null;
   }
