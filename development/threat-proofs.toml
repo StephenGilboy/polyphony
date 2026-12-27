@@ -893,6 +893,31 @@ unproven = "FU-974"
 guard = "a dropped Response's text is cleared"
 unproven = "FU-785"
 
+[[B15]]
+guard = "an app that can't show the question changes nothing on the blog"
+test = "edge/workers/motif-fugue/test/asking.test.ts"
+name = "given no declared forms, the Owner included, then cannot_ask from each Tool, with no question stored"
+
+[[B15]]
+guard = "a yes counts once"
+test = "edge/workers/motif-fugue/test/asking.test.ts"
+name = "given two retries with one yes at the same moment, then exactly one changes something, for each Tool"
+
+[[B15]]
+guard = "a yes works only for who asked, and for what"
+test = "edge/workers/motif-fugue/test/asking.test.ts"
+name = "given a question stored for another Subject, Grant, Tool, slug or arguments, then a yes finds nothing"
+
+[[B15]]
+guard = "a yes covers the text that was asked about"
+test = "edge/workers/motif-fugue/test/asking.test.ts"
+name = "given a Page draft swapped after the question, then the yes publishes neither text"
+
+[[B15]]
+guard = "every Tool that needs fugue:write is in the list that asks or the list that doesn't"
+test = "edge/workers/motif-fugue/test/asking.test.ts"
+name = "given the manifest, then each Tool that needs fugue:write asks or doesn't, and none is in neither"
+
 # ---- B16 Fugue → every Visitor (Posts, Notes, featured Responses, pages, feeds)
 
 [[B16]]

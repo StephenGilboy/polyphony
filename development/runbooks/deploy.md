@@ -346,6 +346,20 @@ FUG-0011 PR 4 takes Fugue off `held.json` and binds it to Cadence (`MOTIF_FUGUE`
 2. `fugue.respond` (any slug) answers `The tool failed.`: that is Responses closed. Cadence passes no Motif's own text (CAD-0002), so the closed wording "Responses aren't open on this blog yet." shows only in Fugue's log as `tools-call:motif:unavailable` (FU-821 gives each code its own fixed text).
 3. Draft a Post with `fugue.draft_post`, publish it with `fugue.publish_post` (`replaces` 0 for the first; your app asks you first, and only a yes publishes, so it needs an app that shows forms, such as Claude Code), and `fugue.latest` lists it, for your Grant and for a Public one.
 
+### Rolling Fugue back past FUG-0018
+
+From FUG-0018 on, Fugue asks in the connected app before a Post or a Page is published or taken down, the home page moves, or a stored version is deleted (D-462). Code from before it doesn't ask. The Scope `fugue:write` stays with every connection that has it, so each of them could then publish with no question. Rolling back only FUG-0018's PR 3 takes the question away from Pages alone. The steps are the same for both.
+
+**If it can't wait, Disable Fugue first** ([switch one Motif off](motif-switch.md)): that stops every call, and it lasts through deploys. Then do these in order, and switch Fugue on again after step 3. While it is off, `production.home-doors` fails at the end of a production run, after the deploy itself is done; that is expected.
+
+1. **Take the Scope out of the agents' set.** Release a revert of FER-0026's PR 2, and wait until its production run has finished. Otherwise an app that asks to connect again would get `fugue:write` back. Until FER-0026's PR 2 is on production, the set doesn't hold the Scope: skip this step.
+2. **Wait ten minutes, then revoke every connection that holds `fugue:write`** on the Grants page (`/oauth/grants`), your own included. The wait is for sign-ins that were already under way.
+3. **Roll Fugue back:** revert FUG-0018's pull requests on `main`, newest first, and approve the production run. FUG-0019's go before them, if they are released.
+
+**Until Fugue asks again,** connect no app that asks for `fugue:write` by name. If you have to publish in that time, use a sign-in of your own that no agent works with, and revoke it when you are done.
+
+**Don't drop the table `confirmations`.** Migration 0006 made it, and D1 remembers that it ran, so the revert leaves the table there and a later release goes on from it. Code from before PR 2 doesn't know the table, so Fugue's nightly copy fails with `undeclared table confirmations` until newer code runs again. Copies made before stay for their usual time. Keep such a rollback short. If it has to last, ask an agent to add `confirmations` to what the older code leaves out, in `edge/workers/motif-fugue/src/shell/backup.ts`. Rolling back PR 3 alone doesn't touch the copies.
+
 ## The Owner check and the Subject pepper
 
 The `staging` and `production` jobs hold the environment's Subject pepper (`POLYPHONY_SUBJECT_PEPPER`, made by the bootstrap, D-206) and refuse to run unless it, the stored `POLYPHONY_OWNER_EMAIL` and `POLYPHONY_OWNER_SUBJECT_ID` agree (`refusing to run: POLYPHONY_SUBJECT_PEPPER, POLYPHONY_OWNER_EMAIL and POLYPHONY_OWNER_SUBJECT_ID don't agree`). The check runs before any infrastructure is applied or Worker deployed, and names the variables, never their values. It also refuses a pepper that isn't 32 bytes of unpadded base64url and an email that isn't in its normalised form, rather than repairing either. If it refuses: someone changed the secret, the variable or the email. Don't edit the variable to match; find out which changed. Before Fermata has run, re-running the bootstrap after deleting both the pepper and the variable is safe (`bootstrap.md`, "A half-made environment"); after, it is a re-key (FU-368).
