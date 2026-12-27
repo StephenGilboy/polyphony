@@ -98,6 +98,7 @@ mod helpers {
             ScopeSet::parse_oauth_string(token).unwrap(),
             RequestId::try_from("req-marker-9Z").unwrap(),
         )
+        .unwrap()
     }
 
     pub(crate) fn used(read_at: Option<u64>, attempt: Option<u64>, now: u64) -> SnapshotUse {

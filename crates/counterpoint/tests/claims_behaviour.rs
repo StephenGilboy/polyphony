@@ -698,6 +698,53 @@ mod acceptance {
         }
     }
 
+    // FUG-0019, D-463: a page call's claims pass both verify paths; the same
+    // signed payload for a verified Subject, or with a Scope beside, doesn't.
+    #[test]
+    fn given_validly_signed_page_claims_when_verified_then_only_the_one_shape_passes() {
+        let check = |subject: &str, held: &[&str]| {
+            let mut v = payload_value();
+            v.insert("audience".into(), "fugue".into());
+            v["call"]["tool"] = "fugue.shared_draft".into();
+            v.insert("grant".into(), "page".into());
+            v.insert("scopes".into(), serde_json::json!(held));
+            v.insert("subject".into(), subject.into());
+            let text = serde_json::to_string(&v).unwrap();
+            let signed = sign_payload("k1", text.as_bytes(), 1);
+            let full = verify(&signed, fixture_set(), &motif("fugue"), secs(NOW));
+            let parts = split(&signed).unwrap();
+            let edge = check_signed_payload(&parts, fixture_set(), &motif("fugue"), secs(NOW));
+            assert_eq!(full, edge);
+            full
+        };
+        let page = check("chat", &["fugue:preview"]).unwrap();
+        assert_eq!(
+            authorized("fugue.shared_draft", "fugue:preview", &page),
+            Ok(())
+        );
+        // Claims without it learn nothing: the answer of an unknown Tool.
+        let read = check("chat", &["fugue:read"]).unwrap();
+        assert_eq!(
+            authorized("fugue.shared_draft", "fugue:preview", &read),
+            Err(CounterpointError::UnknownTool(
+                ToolName::try_from("fugue.shared_draft").unwrap()
+            ))
+        );
+        for (subject, held) in [
+            (SUBJECT, vec!["fugue:preview"]),
+            (SUBJECT, vec!["fugue:preview", "fugue:write"]),
+            ("chat", vec!["fugue:preview", "fugue:read"]),
+        ] {
+            assert_eq!(
+                check(subject, &held),
+                Err(CounterpointError::ScopesNotGrantable(scope(
+                    "fugue:preview"
+                ))),
+                "{subject} {held:?}"
+            );
+        }
+    }
+
     // CTR-0005, D-198: claims carry a Subject, a SubjectId or exactly chat,
     // and a verified Subject's canonical bytes are unchanged.
     #[test]
@@ -736,6 +783,8 @@ mod acceptance {
                 "arpeggio:write",
             ),
             ("fugue", vec!["fugue:read_private"], "fugue:read_private"),
+            // FUG-0019, D-463: the payload's Grant isn't the page's.
+            ("fugue", vec!["fugue:preview"], "fugue:preview"),
         ] {
             let mut v = payload_value();
             v.insert("audience".into(), audience.into());

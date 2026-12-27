@@ -15,6 +15,7 @@ import {
   liveScopes,
   normaliseEmail,
   ownerAgentScopes,
+  pageScopes,
   parseManifest,
   publicScopes,
   type ScopeRequest,
@@ -195,6 +196,32 @@ describe("security: oversized and malformed input", () => {
     }
     expect(errorOf(subjectIdFromDigest("AAAA" as unknown as Uint8Array)).type).toBe("MalformedInput");
     expect(errorOf(subjectIdFromDigest(new Uint8Array(31)))).toEqual({ type: "InvalidOpaqueId", detail: { kind: "SubjectDigest", len: 31 } });
+  });
+});
+
+describe("security: the Reach Page (FUG-0019, D-463)", () => {
+  const PREVIEW = "fugue:preview";
+  const SHARED = manifestJson("fugue", [...FUGUE_TOOLS, ["fugue.shared_draft", PREVIEW]]);
+
+  it("is granted to nobody, the Owner included, and held by no token or chat", () => {
+    expect(value(pageScopes())).toEqual([PREVIEW]);
+    for (const who of [OWNER, VISITOR, "chat"]) {
+      expect(value(grantableScopes(who, OWNER))).not.toContain(PREVIEW);
+      expect(value(grantScopes(`fugue:read ${PREVIEW}`, who, OWNER))).toEqual(["fugue:read"]);
+      expect(errorOf(checkHeldScopes(PREVIEW, who, OWNER))).toEqual({ type: "ScopesNotGrantable", detail: PREVIEW });
+    }
+  });
+
+  it("lists its Tool for no Scope string, and refuses it in a token's and the chat's context", () => {
+    const bound = new BoundMotifs();
+    value(bound.acceptManifest("MOTIF_FUGUE", SHARED));
+    expect(value(bound.visibleTools(`${PREVIEW} fugue:read`)).map((t) => t.name)).toEqual(["fugue.ask"]);
+    const chat = { issuer: TEST_ISSUER, grant: "page", token_scopes: PREVIEW, request: "req-1" };
+    const refused = { type: "ScopesNotGrantable", detail: PREVIEW };
+    expect(errorOf(bound.chatClaimsForCall(chat, "fugue.shared_draft", TEST_NOW))).toEqual(refused);
+    expect(errorOf(bound.claimsForCall({ ...chat, subject: OWNER }, "fugue.shared_draft", TEST_NOW))).toEqual(refused);
+    // The Tool itself is an unknown one to the Owner's token.
+    expect(errorOf(bound.claimsForCall({ ...chat, subject: OWNER, token_scopes: "fugue:write" }, "fugue.shared_draft", TEST_NOW)).type).toBe("UnknownTool");
   });
 });
 
