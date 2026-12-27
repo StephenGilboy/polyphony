@@ -4,7 +4,7 @@
 // them, signs only bytes the core built, checks the signing key against
 // the verifying set before it signs anything, and never shows the key.
 import { TEST_KEY } from "@polyphony/testkit/claims";
-import { checkDraft, importIndexSigningKey, publishIndex, restoreDraft, signNextIndex, unpublishIndex, verifyPostIndex } from "@polyphony/fugue";
+import { asksFirst, checkDraft, importIndexSigningKey, nextIndexQuestion, publishIndex, restoreDraft, signNextIndex, unpublishIndex, unpublishQuestion, verifyPostIndex, withdrawQuestion } from "@polyphony/fugue";
 import { describe, expect, it } from "vitest";
 import { FIRST_POST, INDEX_KEY, NOW, contentHash, postText } from "./fixtures/fugue";
 import { errorOf, rules, value, world } from "./helpers";
@@ -93,3 +93,30 @@ describe("acceptance: a publish or unpublish is built by the core, signed, and v
   });
 });
 
+describe("the Confirmation question (FUG-0018)", () => {
+  it("given a publish's next index, then the core's question about that draft; a forged handle or an unpublish's index has none", async () => {
+    const { config, index } = await world();
+    const d = await drafted(postText("third-post", 1));
+    const next = value(publishIndex(index, { slug: "third-post", version: d.version, text: d.text, push: "use_default", replaces: 3 }, "staging", NOW, "", config));
+    expect(value(nextIndexQuestion(next))).toMatch(/^Publish this post on your blog[?] .*"third-post"/);
+    expect(errorOf(nextIndexQuestion({ ...next })).type).toBe("MalformedInput");
+    const gone = value(unpublishIndex(index, "first-post", 3, "staging", NOW, config));
+    expect(nextIndexQuestion(gone).ok).toBe(false);
+  });
+
+  it("given a stored text that is missing, too long or another's, then a question without its title, never a refusal", async () => {
+    const d = await drafted(postText("third-post", 1));
+    for (const ask of [unpublishQuestion, withdrawQuestion]) {
+      expect(value(ask("third-post", d.version, d.text))).toContain("its title is");
+      for (const text of [undefined, "", "x".repeat(2 * 1024 * 1024), FIRST_POST]) expect(value(ask("third-post", d.version, text))).toMatch(/Its slug is "third-post"[.]$/);
+      expect(ask("Not a slug", d.version, d.text).ok).toBe(false);
+    }
+  });
+
+  it("given a Tool's name, then whether it asks first, or null", () => {
+    expect(value(asksFirst("fugue.publish_post"))).toBe(true);
+    expect(value(asksFirst("fugue.draft_post"))).toBe(false);
+    expect(value(asksFirst("fugue.new_tool"))).toBeNull();
+    expect(asksFirst("x".repeat(1000)).ok).toBe(false);
+  });
+});

@@ -2,6 +2,7 @@
 // the Owner's Tools (FUG-0004), a sender only the readers' (FUG-0005), and
 // the environment itself none. In a file of its own, because it replaces the
 // Tools.
+import { asksFirst } from "@polyphony/fugue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RESPOND_TOOLS } from "../src/domain/manifest.ts";
 import { NO_COUNTS, outcome } from "../src/domain/tools.ts";
@@ -85,7 +86,13 @@ describe("security: what a Tool is given", () => {
 
   it.each(Object.entries({ ...READING, ...READERS, ...OWNERS }))("%s gets neither the environment nor the claims", async (tool, args) => {
     const ctx = await givenTo(tool, args, tool in OWNERS ? OWNER_SUBJECT : fugueClaims().subject);
-    expect(Object.keys(ctx).sort()).toEqual(["config", "environment", "indexKeys", "keys", "now", "ownCredential", "queue", "sender", "signingKeyText", "store"]);
+    expect(Object.keys(ctx).sort()).toEqual(["asker", "config", "environment", "indexKeys", "keys", "now", "ownCredential", "queue", "sender", "signingKeyText", "store"]);
+  });
+
+  it.each(Object.entries({ ...READING, ...READERS, ...OWNERS }))("%s gets who called and what came with the call only if it asks the Owner first", async (tool, args) => {
+    const asks = asksFirst(tool);
+    const ctx = await givenTo(tool, args, tool in OWNERS ? OWNER_SUBJECT : fugueClaims().subject);
+    expect(ctx).toMatchObject({ asker: asks.ok && asks.value === true ? { subject: OWNER_SUBJECT, grant: fugueClaims().grant, input: { meta: null, requestState: null, inputResponses: null } } : undefined });
   });
 
   it.each(Object.entries(OWNERS))("%s never runs for anyone but the Owner", async (tool, args) => {
