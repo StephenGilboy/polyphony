@@ -27,6 +27,11 @@ describe("the Owner's session from TypeScript", () => {
     expect(value(lastSeenDue(T, T + 60))).toBe(true);
   });
 
+  it("security: is refused when its start or its last use lies in the future", () => {
+    expect(value(ownerSessionAlive({ ...SESSION, createdAt: T + 86_400 }, NEVER, T))).toBe(false);
+    expect(value(ownerSessionAlive({ ...SESSION, lastSeen: T + 86_400 }, NEVER, T))).toBe(false);
+  });
+
   it("security: ends at a Lockdown, also after the clear, and when a value is broken", () => {
     expect(value(ownerSessionAlive(SESSION, CLEARED, T + 1))).toBe(false);
     expect(value(ownerSessionAlive({ ...SESSION, mark: 1 }, CLEARED, T + 1))).toBe(true);

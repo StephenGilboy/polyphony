@@ -4,8 +4,9 @@
 #[cfg(test)]
 mod owner_session_behaviour {
     use counterpoint::{
-        LAST_SEEN_INTERVAL_SECS, LockdownState, OWNER_SESSION_IDLE_SECS, OWNER_SESSION_SECS,
-        OwnerSession, UnixSeconds, last_seen_due, owner_session_alive, owner_session_ends_at,
+        LAST_SEEN_INTERVAL_SECS, LockdownState, OWNER_CLOCK_SKEW_SECS, OWNER_SESSION_IDLE_SECS,
+        OWNER_SESSION_SECS, OwnerSession, UnixSeconds, last_seen_due, owner_session_alive,
+        owner_session_ends_at,
     };
 
     const T: u64 = 1_800_000_000;
@@ -43,6 +44,26 @@ mod owner_session_behaviour {
         let idle = T + 100 + OWNER_SESSION_IDLE_SECS;
         assert!(owner_session_alive(&s, t(idle - 1), &LockdownState::Never));
         assert!(!owner_session_alive(&s, t(idle), &LockdownState::Never));
+    }
+
+    #[test]
+    fn security_given_a_start_or_a_last_use_after_now_then_the_session_is_refused() {
+        assert_eq!(OWNER_CLOCK_SKEW_SECS, 5);
+        let alive = |created, seen| {
+            owner_session_alive(&session(created, seen, 0), t(T), &LockdownState::Never)
+        };
+        let ahead = T + OWNER_CLOCK_SKEW_SECS;
+        for (created, seen) in [(ahead, T), (T, ahead), (ahead, ahead)] {
+            assert!(alive(created, seen), "{created} {seen}");
+        }
+        for (created, seen) in [
+            (ahead + 1, T),
+            (T, ahead + 1),
+            (T + 86_400, T + 86_400),
+            (UnixSeconds::MAX.get(), UnixSeconds::MAX.get()),
+        ] {
+            assert!(!alive(created, seen), "{created} {seen}");
+        }
     }
 
     #[test]
