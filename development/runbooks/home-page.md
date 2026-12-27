@@ -27,6 +27,8 @@ Both environments have had theirs since 2026-12-26; a later version goes the sam
 
 **The sign-in.** Your agent needs your Owner sign-in with the Scopes `fugue:write` and `fugue:read_private`. Add both to the pinned list first (`owner-sign-in.md`), and answer "No, only me" on the consent page. Without them the Tools below don't show at all.
 
+**The app asks you before anything changes (FUG-0018).** Publishing a Page, moving the home page and taking a Page down each show a box in the app: what would happen, whether it is new or a change, its size, what happens to the home page, the slug and the title. Submit (Claude) or Accept (Claude Code) does it. Decline changes nothing, and so does leaving the box alone: the question ends after ten minutes, and the draft stays. "Always allow" doesn't skip the box, because Fugue asks, not the app. Claude Code shows only the first lines of a box, so read the draft in step 3, before you publish. So nothing can be published or taken down from an app that shows no such box, from Cowork where it is separate from the chat, or from a scheduled run with nobody there. The answer there is `cannot_ask`, or the question stays unanswered. That isn't a fault, and drafting still works.
+
 **Production waits for your yes.** Read both Pages on staging first, because on production a visitor sees them at once.
 
 For each Page:
@@ -34,7 +36,7 @@ For each Page:
 1. Ask `fugue.pages` for the Page index's `generation` (0 if no Page was ever published) and for the Page's last `revision`.
 2. Store the draft with `fugue.draft_page`, with the next `revision`. A refused draft lists each finding and stores nothing. The likely one is `vague_link_text`: a link must say where it goes, so "Read more" or "here" is refused.
 3. Read it back with `fugue.show_page_draft`, and for the home page with `"slot": "home"`. It says which version it is and which Slot would move.
-4. Publish with `fugue.publish_page`: the slug, that version and `replaces` (the generation from step 1). The home page also gets `"slot": "home"`. The answer `replaces_stale` means that something was published since step 1, and that this call published nothing. Ask `fugue.pages` again. If it lists your own version as published, the first try went through and only its answer was lost: there is nothing left to do. Otherwise do step 3 again, and publish with the new generation.
+4. Publish with `fugue.publish_page`: the slug, that version and `replaces` (the generation from step 1). The home page also gets `"slot": "home"`. The app then asks you, and only your yes publishes. The answer `replaces_stale` means that something was published since step 1, and that this call published nothing. Ask `fugue.pages` again. If it lists your own version as published, the first try went through and only its answer was lost: there is nothing left to do. Otherwise do step 3 again, and publish with the new generation.
 5. Look at the result. The plain page: open it, and follow its link to `/`. The home page: open `/` on a wide screen and on a phone, and `/index.md`; press each door's button. `/` now answers with the header `polyphony-home-source: page`.
 
 **If the home page looks wrong on production,** unpublish it first ("Take words back") and look for the reason after that. Leave the plain page up: it does no harm by itself, and a visitor may have it open.
@@ -116,6 +118,14 @@ Cadence reads only so many Panels for one page view (`MAX_PAGE_READS`). On a Pag
 - **All of the home page:** `fugue.unpublish_page`. `/` goes back to the words from `POLYPHONY_OVERTURE_SITE`, and `/pages/home` is a 404. That is also so after a second or later version: no earlier version comes back by itself. The next deploy's live checks then fail, on staging `overture.home-page` and `overture.home-doors`, on production `production.home-doors`, so publish a home Page there again before it.
 - **The plain page:** first publish `/` without the door to it, then unpublish it. The other way round, the door leads to a 404 and the live check fails.
 - **How soon.** Saved copies are used for up to a minute without asking Fugue. After that Fugue's "no" removes them. Only if Fugue then fails can a saved copy show for longer, marked "as of", for up to a day (D-384, D-452). To stop every word at once, use Lockdown or Disable Fugue: no copy shows under either.
+
+### Take something down in a hurry
+
+`fugue.unpublish_page` and `fugue.unpublish_post` ask you first too, so they need an app that shows the box. If yours doesn't, or the box doesn't come:
+
+1. **Use another app** that shows it, with your Owner sign-in. Claude Code in a terminal is one.
+2. **Or Disable Fugue** from a terminal ([switch one Motif off](motif-switch.md)): no question, no app, no deploy. Every Post and Page stops showing, and `/` goes back to the words from `POLYPHONY_OVERTURE_SITE`. Take the one thing down after you switch Fugue on again; it shows until you have.
+3. **Or use [Lockdown](lockdown.md)** if a token may be loose, or if something was published that you never said yes to. That means a connected app answered for you: after Lockdown, revoke that app's connection before you clear it.
 
 ## Undo a release
 

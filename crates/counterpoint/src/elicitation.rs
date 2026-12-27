@@ -3,8 +3,10 @@
 //! MCP 2026-07-28's Multi Round-Trip Requests and form-mode elicitation.
 //!
 //! A form is a closed, flat shape: booleans, integers, bounded strings with
-//! no format, and titled single choices, each with a title. Nested data is
-//! not representable, and every text a client shows (the message, titles,
+//! no format, and titled single choices, each with a title. It may have no
+//! fields at all: the person then only says yes or no (FUG-0018; MCP: "To ask
+//! only for approval, use `properties: {}`"). Nested data is not
+//! representable, and every text a client shows (the message, titles,
 //! descriptions, option titles, string defaults) is refused if it holds a
 //! link (MCP: servers SHOULD NOT include URLs intended to be clickable in
 //! any field of a form), a control character or a bidi control. Every
@@ -61,7 +63,7 @@ pub enum FormRefusal {
     EmptyMessage,
     /// A form's message is over [`MAX_FORM_MESSAGE_CHARS`] characters.
     MessageTooLong,
-    /// A form has no field, or more than [`MAX_FORM_FIELDS`].
+    /// A form has more than [`MAX_FORM_FIELDS`] fields.
     FieldCount,
     /// A title is empty, only whitespace or over [`MAX_FORM_TITLE_CHARS`].
     BadTitle,
@@ -366,7 +368,7 @@ pub enum FormField {
 }
 
 /// One form: the message the person reads, its fields and which of them
-/// the person must fill in.
+/// the person must fill in. With no fields it asks for a plain yes or no.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FormRequest {
     message: String,
@@ -505,7 +507,7 @@ pub(crate) enum RawFormField {
 pub(crate) struct RawFormRequest {
     /// What the person reads.
     message: String,
-    /// The fields, by name (no name twice).
+    /// The fields, by name (no name twice). None asks for a plain yes or no.
     #[serde(deserialize_with = "crate::panels::unique::unique_map")]
     fields: BTreeMap<String, RawFormField>,
     /// The fields the person must fill in.
@@ -655,7 +657,7 @@ fn form(raw: RawFormRequest) -> Result<FormRequest, FormRefusal> {
         return Err(FormRefusal::MessageTooLong);
     }
     check_form_text(&raw.message)?;
-    if raw.fields.is_empty() || raw.fields.len() > MAX_FORM_FIELDS {
+    if raw.fields.len() > MAX_FORM_FIELDS {
         return Err(FormRefusal::FieldCount);
     }
     let mut fields = BTreeMap::new();
@@ -963,6 +965,8 @@ impl JsonSchema for AnswerValue {
 pub struct ElicitResponse {
     action: ElicitAction,
     content: BTreeMap<FieldName, AnswerValue>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    other_keys: bool,
 }
 
 impl ElicitResponse {
@@ -974,11 +978,18 @@ impl ElicitResponse {
     pub fn content(&self) -> &BTreeMap<FieldName, AnswerValue> {
         &self.content
     }
+    /// Whether the content also held a key that isn't a field name. The key
+    /// and its value are dropped; that there was one is kept, because an
+    /// accept of a form with no fields may hold nothing at all.
+    pub fn other_keys(&self) -> bool {
+        self.other_keys
+    }
 
     /// One response from its JSON value: an object with `action` (accept,
     /// decline, cancel) and an optional `content` object; any other shape
     /// is not a form answer (`None`). Content keys that aren't field names
-    /// are dropped.
+    /// are dropped, and `other_keys` says so. A response read before keeps
+    /// it; a client that sends it itself only makes its own answer stricter.
     fn of(v: &Value) -> Option<Self> {
         let o = v.as_object()?;
         let action = match o.get("action")?.as_str()? {
@@ -999,7 +1010,15 @@ impl ElicitResponse {
                 .collect(),
             Some(_) => return None,
         };
-        Some(Self { action, content })
+        let other_keys = o.get("other_keys") == Some(&Value::Bool(true))
+            || o.get("content")
+                .and_then(Value::as_object)
+                .is_some_and(|c| c.len() > content.len());
+        Some(Self {
+            action,
+            content,
+            other_keys,
+        })
     }
 
     /// One response from JSON text (as the binding receives it back): at
@@ -1022,6 +1041,9 @@ struct RawElicitResponse {
     action: ElicitAction,
     /// The values sent, by field name.
     content: BTreeMap<String, AnswerValue>,
+    /// True when the content also held a key that isn't a field name, dropped here.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    other_keys: bool,
 }
 
 impl JsonSchema for ElicitResponse {
@@ -1191,6 +1213,11 @@ fn value_ok(field: &FormField, v: &AnswerValue) -> bool {
 /// Motif asks again); otherwise `Accepted` with exactly the answered
 /// fields.
 ///
+/// A form with no fields asked for a plain yes, so an accept is `Accepted`
+/// (with no values) only when it holds nothing; any value, under any key,
+/// makes it `Invalid`, since it answers something else than what was asked.
+/// `fields` names only the keys that a field could have.
+///
 /// Check against the form the Motif built from its own trusted state (its
 /// stored record), never one rebuilt from the retry's data.
 pub fn check_answers(form: &FormRequest, response: &ElicitResponse) -> Answers {
@@ -1198,6 +1225,12 @@ pub fn check_answers(form: &FormRequest, response: &ElicitResponse) -> Answers {
         ElicitAction::Decline => return Answers::Declined,
         ElicitAction::Cancel => return Answers::Cancelled,
         ElicitAction::Accept => {}
+    }
+    if form.fields().is_empty() && (!response.content().is_empty() || response.other_keys()) {
+        let fields = response.content().keys().map(|n| n.as_str().to_owned());
+        return Answers::Invalid {
+            fields: fields.collect(),
+        };
     }
     let mut values = BTreeMap::new();
     let mut invalid = Vec::new();

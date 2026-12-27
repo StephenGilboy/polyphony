@@ -5,8 +5,7 @@
 // (D-32). Every value is synthetic.
 import { beforeEach, describe, expect, it } from "vitest";
 import { INDEX_KEY, OWNER_SUBJECT } from "./fixtures/config.ts";
-import { DB, POSTS, type ToolResult, body, call, callLogged, fugueClaims, fugueWith, reset, sha256, signIndex } from "./fixtures/world.ts";
-import { callAs } from "./helpers.ts";
+import { DB, POSTS, type ToolResult, body, call, callLogged, confirmed, fugueClaims, fugueWith, reset, sha256, signIndex } from "./fixtures/world.ts";
 
 beforeEach(reset);
 
@@ -23,7 +22,7 @@ function fugue(over: Record<string, unknown> = {}) {
 }
 
 async function asOwner(m: Caller, tool: string, args: unknown): Promise<ToolResult> {
-  return callAs(m, fugueClaims({ subject: OWNER_SUBJECT, scopes: OWNER_SCOPES }), tool, JSON.stringify(args));
+  return confirmed(m, fugueClaims({ subject: OWNER_SUBJECT, scopes: OWNER_SCOPES }), tool, args);
 }
 
 function page(slug: string, words = "Build things that leave power with people.", revision = 1): Record<string, unknown> {

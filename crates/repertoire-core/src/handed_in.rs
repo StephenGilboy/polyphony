@@ -16,7 +16,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::error::{Problems, RepertoireError, Rule};
-use crate::fold::fold;
+use crate::fold::{fold, readings};
 use crate::ids::ProposalRef;
 use crate::json::{object, read};
 use crate::lesson::{ApprovedText, Date, text};
@@ -85,10 +85,18 @@ pub struct Origin<'a> {
     pub agents: &'a [AgentText],
 }
 
-/// The telling words of `parts`, folded.
-fn folded_words(parts: [&str; 3]) -> BTreeSet<String> {
-    let [title, learned, applies] = parts.map(fold);
-    telling_words([&title, &learned, &applies])
+/// The telling words of `parts`, folded, for each of their [`readings`].
+fn folded_words(parts: [&str; 3]) -> Vec<BTreeSet<String>> {
+    let words = |r: &Vec<String>| match r.as_slice() {
+        [title, learned, applies] => telling_words([title, learned, applies]),
+        _ => BTreeSet::new(),
+    };
+    readings(&parts).iter().map(words).collect()
+}
+
+/// Whether two texts share enough words, in any way to read each of them.
+fn close(a: &[BTreeSet<String>], b: &[BTreeSet<String>]) -> bool {
+    a.iter().any(|a| b.iter().any(|b| shares_enough(a, b)))
 }
 
 /// For each of `texts`, up to [`MAX_CLOSE_AGENT_PROPOSALS`] of `agents` that
@@ -96,7 +104,7 @@ fn folded_words(parts: [&str; 3]) -> BTreeSet<String> {
 /// words would be called a likely duplicate of. Both sides are folded first,
 /// as in [`compare_key`], so look-alike letters hide nothing.
 pub fn close_to_agents(texts: &[&ApprovedText], agents: &[AgentText]) -> Vec<Vec<ProposalRef>> {
-    let agents: Vec<(ProposalRef, BTreeSet<String>)> = agents
+    let agents: Vec<(ProposalRef, Vec<BTreeSet<String>>)> = agents
         .iter()
         .map(|a| {
             let parts = [
@@ -113,7 +121,7 @@ pub fn close_to_agents(texts: &[&ApprovedText], agents: &[AgentText]) -> Vec<Vec
             let words = folded_words(t.compared());
             agents
                 .iter()
-                .filter(|(_, theirs)| shares_enough(&words, theirs))
+                .filter(|(_, theirs)| close(&words, theirs))
                 .map(|(reference, _)| *reference)
                 .take(MAX_CLOSE_AGENT_PROPOSALS)
                 .collect()

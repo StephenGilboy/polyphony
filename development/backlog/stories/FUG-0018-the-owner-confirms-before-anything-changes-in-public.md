@@ -9,6 +9,10 @@ branch: story/FUG-0018-the-blog-asks-first
 model_tier: top
 paths:
   - crates/counterpoint/src/elicitation.rs
+  - crates/counterpoint/src/version.rs
+  - crates/counterpoint/Cargo.toml
+  - crates/counterpoint/schema/**
+  - Cargo.lock
   - crates/counterpoint/tests/**
   - crates/counterpoint-wasm/**
   - edge/packages/counterpoint/**
@@ -17,6 +21,8 @@ paths:
   - edge/packages/fugue/**
   - edge/workers/motif-fugue/**
   - edge/workers/cadence/test/**
+  - edge/workers/cadence/vitest.config.ts
+  - development/scripts/deploy/checks/fugue-d1.mjs
   - development/runbooks/home-page.md
   - development/runbooks/owner-sign-in.md
   - development/runbooks/deploy.md

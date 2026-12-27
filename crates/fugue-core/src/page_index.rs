@@ -33,6 +33,7 @@ use crate::limits::{
 };
 use crate::owner::{OwnerRules, no_sample};
 use crate::page::{PageDiff, SitePage, check_page_draft, page_diff};
+use crate::question::{PublishQuestion, publish_page_question};
 
 /// A named place on the site that one published Page fills. The list is
 /// closed: `home` only.
@@ -477,6 +478,7 @@ pub struct SignablePageIndex {
     index: PageIndex,
     bytes: Vec<u8>,
     slots: Vec<SlotChange>,
+    question: Option<Box<PublishQuestion>>,
 }
 
 impl SignablePageIndex {
@@ -493,6 +495,11 @@ impl SignablePageIndex {
     /// `fugue.publish_page` and `fugue.unpublish_page` say they did.
     pub fn slots(&self) -> &[SlotChange] {
         &self.slots
+    }
+    /// What the Owner is asked before this index is signed, for a publish
+    /// (FUG-0018). None for an unpublish: that Page's text isn't read here.
+    pub fn question(&self) -> Option<&PublishQuestion> {
+        self.question.as_deref()
     }
 }
 
@@ -540,7 +547,7 @@ pub fn next_page_index(
     let mut unpublished = previous
         .map(|p| p.unpublished().to_vec())
         .unwrap_or_default();
-    match change {
+    let question = match change {
         PageIndexChange::Publish {
             slug,
             version,
@@ -590,6 +597,12 @@ pub fn next_page_index(
                     .into_iter()
                     .find(|s| holder_after(previous, slug, slot, *s).as_ref() == Some(&e.slug));
             }
+            Some(Box::new(publish_page_question(
+                previous,
+                draft.page(),
+                same_version,
+                &planned,
+            )))
         }
         PageIndexChange::Unpublish { slug } => {
             let Some(at) = pages.iter().position(|e| e.slug() == slug) else {
@@ -603,8 +616,9 @@ pub fn next_page_index(
                 slug: entry.slug,
                 revision: entry.revision,
             });
+            None
         }
-    }
+    };
     let generation = match previous {
         None => Generation::FIRST,
         Some(p) => Generation::new(p.generation().get().saturating_add(1))
@@ -625,5 +639,6 @@ pub fn next_page_index(
         index: read,
         bytes,
         slots,
+        question,
     }))
 }

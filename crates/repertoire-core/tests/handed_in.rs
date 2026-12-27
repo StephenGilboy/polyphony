@@ -279,6 +279,143 @@ mod importing_an_agents_text {
         }
     }
 
+    /// `s` with each small ASCII letter as the one `to` starts its alphabet
+    /// with, or as `to`'s own.
+    fn in_letters(s: &str, to: &str) -> String {
+        s.chars()
+            .map(|c| match u32::from(c).checked_sub(u32::from('a')) {
+                Some(n) if n < 26 => match to.chars().count() {
+                    1 => char::from_u32(u32::from(to.chars().next().unwrap()) + n).unwrap(),
+                    _ => to.chars().nth(n as usize).unwrap(),
+                },
+                _ => c,
+            })
+            .collect()
+    }
+
+    /// Small letters: mathematical bold, script bold, sans-serif and
+    /// monospace; circled and in parentheses; full-width; as flags show them; outlined;
+    /// raised, as "tiny text" has them; then small capitals (with a small `q` and `x`) and Cherokee, with
+    /// letters of other scripts for those it lacks.
+    const ALPHABETS: [&str; 12] = [
+        "\u{1D41A}",
+        "\u{1D4EA}",
+        "\u{1D5BA}",
+        "\u{1D68A}",
+        "\u{24D0}",
+        "\u{249C}",
+        "\u{FF41}",
+        "\u{1F1E6}",
+        "\u{1CCD6}",
+        "ᵃᵇᶜᵈᵉᶠᵍʰᶦʲᵏˡᵐⁿᵒᵖqʳˢᵗᵘᵛʷˣʸᶻ",
+        "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘqʀꜱᴛᴜᴠᴡxʏᴢ",
+        "ᎪᏴᏟᎠᎬꓝᏀᎻᎥᎫᏦᏞᎷⲚꓳᏢԚᏒᏚᎢꓴᏙᎳⲬᎩᏃ",
+    ];
+
+    #[test]
+    fn a_copy_in_any_listed_alphabet_has_the_same_key_and_is_close_once_changed() {
+        let theirs = stored(&sample(), 1);
+        for to in ALPHABETS {
+            let letters = |s: &str| in_letters(&s.to_lowercase(), to);
+            for text in [
+                "Record a baseline first.",
+                "The quick brown fox jumps over a lazy dog",
+            ] {
+                assert_eq!(compare_key(&letters(text)), compare_key(text), "{to}");
+            }
+            let mut copy = with(
+                "title",
+                json!(letters("Measure the gate before trimming it")),
+            );
+            copy["what_we_learned"] = json!(letters("Record one baseline first."));
+            copy["applies_when"] = json!(letters(theirs.proposal().text().applies_when.as_str()));
+            let copy = stored(&copy, 2);
+            for (mine, agents) in [(&copy, &theirs), (&theirs, &copy)] {
+                let close = close_to_agents(&[mine.proposal().text()], &[agents_text(agents)]);
+                assert_eq!(close, [vec![agents.reference()]], "{to}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_changed_copy_with_only_some_letters_as_symbols_is_close_too() {
+        let theirs = stored(&sample(), 1);
+        for to in ["\u{249C}", "\u{1CCD6}", "\u{1F1E6}"] {
+            // The first letter of each word, then every second letter.
+            let first = |s: &str| {
+                let word = |w: &str| in_letters(&w[..1], to) + &w[1..];
+                let words: Vec<String> = s.to_lowercase().split(' ').map(word).collect();
+                words.join(" ")
+            };
+            let second = |s: &str| -> String {
+                let s = s.to_lowercase();
+                let letter = |(i, c): (usize, char)| match i % 2 {
+                    0 => c.to_string(),
+                    _ => in_letters(&c.to_string(), to),
+                };
+                s.chars().enumerate().map(letter).collect()
+            };
+            for letters in [&first as &dyn Fn(&str) -> String, &second] {
+                let mut copy = with(
+                    "title",
+                    json!(letters("Measure the gate before trimming it")),
+                );
+                copy["what_we_learned"] = json!(letters("Record one baseline first."));
+                copy["applies_when"] =
+                    json!(letters(theirs.proposal().text().applies_when.as_str()));
+                let copy = stored(&copy, 2);
+                for (mine, agents) in [(&copy, &theirs), (&theirs, &copy)] {
+                    let close = close_to_agents(&[mine.proposal().text()], &[agents_text(agents)]);
+                    assert_eq!(close, [vec![agents.reference()]], "{to}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_copy_is_close_whichever_way_each_side_shows_letters_as_symbols() {
+        let first = |s: &str| {
+            let word = |w: &str| in_letters(&w[..1], "\u{249C}") + &w[1..];
+            let words: Vec<String> = s.to_lowercase().split(' ').map(word).collect();
+            words.join(" ")
+        };
+        let flags = |s: &str| s.replace(' ', "🇩🇪");
+        let copy = |n: u64, shown: &dyn Fn(&str) -> String| {
+            let mut copy = with("title", json!(shown("Measure the gate before trimming it")));
+            copy["what_we_learned"] = json!(shown("Record one baseline first."));
+            let applies = stored(&sample(), 1);
+            copy["applies_when"] = json!(shown(applies.proposal().text().applies_when.as_str()));
+            stored(&copy, n)
+        };
+        let copies = [
+            copy(2, &first),
+            copy(3, &flags),
+            copy(4, &|s| flags(&first(s))),
+            copy(5, &str::to_owned),
+        ];
+        for mine in &copies {
+            for theirs in &copies {
+                let close = close_to_agents(&[mine.proposal().text()], &[agents_text(theirs)]);
+                assert_eq!(close, [vec![theirs.reference()]]);
+            }
+        }
+    }
+
+    #[test]
+    fn texts_in_other_scripts_that_differ_keep_different_keys() {
+        for (a, b) in [
+            (
+                "Сначала запишите базовое значение",
+                "Сначала запишите новое значение",
+            ),
+            ("Καταγράψτε πρώτα τη βάση", "Καταγράψτε πρώτα τον στόχο"),
+            ("سجل القياس الأول", "سجل القياس الأخير"),
+            ("先に基準を記録する", "先に目標を記録する"),
+        ] {
+            assert_ne!(compare_key(a), compare_key(b));
+        }
+    }
+
     #[test]
     fn each_import_names_up_to_three_agents_proposals_newest_first() {
         let mut other = with("title", json!("Harbour maps need a legend"));

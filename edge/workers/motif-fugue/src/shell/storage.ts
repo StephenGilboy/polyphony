@@ -29,6 +29,7 @@ export type OwnerIndexRead<I = PostIndex> =
   | { readonly kind: "none"; readonly floor: number }
   | { readonly kind: "unavailable"; readonly reason: string };
 import { INDEX_KEY, PAGE_INDEX_KEY, pageKey, postKey } from "../domain/storage-keys.ts";
+import { CODE_REST_SECS, CODE_TRIES, draftCode } from "../domain/draft-code.ts";
 import { reasonOf } from "../domain/tools.ts";
 
 /** The most rows each of fugue.read's answer reads may hold (the package's `limits().items.public_post`). */
@@ -57,6 +58,11 @@ export interface R2Bucket {
 export interface Queue {
   send(body: unknown): Promise<unknown>;
 }
+
+/** What one Confirmation question is bound to (FUG-0018): who asked, and for what. `args` is JSON. */
+export type QuestionKey = { readonly subject: string; readonly grant: string; readonly tool: string; readonly slug: string; readonly args: string };
+/** What the Owner was shown: the words' SHA-256 and the index generation that was read. */
+export type QuestionRow = { readonly question: string; readonly generation: number };
 
 /** What the Owner writes: a Post or a Page (FUG-0014). */
 export type Writing = "post" | "page";
@@ -102,9 +108,13 @@ export class FugueStore {
   #cached: Cached<PostIndex> | undefined;
   #cachedPages: Cached<PageIndex> | undefined;
 
-  constructor(db: D1Database, posts: R2Bucket) {
+  /** A random draft code (FUG-0019). */
+  readonly newCode: () => string;
+
+  constructor(db: D1Database, posts: R2Bucket, newCode: () => string = randomCode) {
     this.db = db;
     this.posts = posts;
+    this.newCode = newCode;
   }
 
   /** The stored signed index's text, or undefined if there is none. */
@@ -491,8 +501,8 @@ export class FugueStore {
   }
 
   /** Drops `slug`'s draft only if it is still `version` (a newer draft stays). */
-  async dropDraftIf(slug: string, version: string, w: Writing = "post"): Promise<void> {
-    await this.db.prepare(`DELETE FROM ${STORES[w].drafts} WHERE slug = ?1 AND body_sha256 = ?2`).bind(slug, version).run();
+  async dropDraftIf(slug: string, version: string, now: number, w: Writing = "post"): Promise<void> {
+    await this.db.batch([this.db.prepare(`DELETE FROM ${STORES[w].drafts} WHERE slug = ?1 AND body_sha256 = ?2`).bind(slug, version), this.#restCodes(now)]);
   }
 
   /** `slug`'s history rows, newest first, at most `limit`. */
@@ -516,17 +526,113 @@ export class FugueStore {
     await this.db.prepare("DELETE FROM post_history WHERE slug = ?1 AND version = ?2").bind(slug, version).run();
   }
 
+  // ------------------------------------------- the Confirmation questions (FUG-0018)
+
+  /** Stores an open question in place of the one before it for the same Subject, Grant, Tool and slug, and deletes at most `sweep` ended ones. */
+  async openQuestion(key: QuestionKey, row: QuestionRow & { readonly handle: string; readonly expires: number }, now: number, sweep: number): Promise<void> {
+    await this.db.batch([
+      this.db.prepare("DELETE FROM confirmations WHERE handle_sha256 IN (SELECT handle_sha256 FROM confirmations WHERE expires <= ?1 ORDER BY expires LIMIT ?2)").bind(now, sweep),
+      this.db
+        .prepare(
+          "INSERT INTO confirmations (subject, grant_id, tool, slug, handle_sha256, args, question_sha256, generation, expires, used) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0) " +
+            "ON CONFLICT (subject, grant_id, tool, slug) DO UPDATE SET handle_sha256 = excluded.handle_sha256, args = excluded.args, " +
+            "question_sha256 = excluded.question_sha256, generation = excluded.generation, expires = excluded.expires, used = 0",
+        )
+        .bind(key.subject, key.grant, key.tool, key.slug, row.handle, key.args, row.question, row.generation, row.expires),
+    ]);
+  }
+
+  /**
+   * Claims the question `handle` (its SHA-256) for exactly this key: one
+   * conditional UPDATE, so of two retries at once only one gets the row, and
+   * a question asked for anyone or anything else is never spent.
+   */
+  async claimQuestion(key: QuestionKey, handle: string, now: number): Promise<QuestionRow | undefined> {
+    const row = await this.db
+      .prepare(
+        "UPDATE confirmations SET used = 1 WHERE handle_sha256 = ?1 AND used = 0 AND expires > ?2 AND subject = ?3 AND grant_id = ?4 AND tool = ?5 AND slug = ?6 AND args = ?7 " +
+          "RETURNING question_sha256 AS question, generation",
+      )
+      .bind(handle, now, key.subject, key.grant, key.tool, key.slug, key.args)
+      .first<QuestionRow>();
+    return row ?? undefined;
+  }
+
+  /** Why `handle` couldn't be claimed, for the log only. */
+  async unclaimedReason(key: QuestionKey, handle: string, now: number): Promise<string> {
+    const row = await this.db
+      .prepare("SELECT subject, grant_id, tool, slug, args, expires, used FROM confirmations WHERE handle_sha256 = ?1 LIMIT 1")
+      .bind(handle)
+      .first<{ subject: string; grant_id: string; tool: string; slug: string; args: string; expires: number; used: number }>();
+    if (row === null) return "question_unknown";
+    if (row.subject !== key.subject) return "question_other_subject";
+    if (row.grant_id !== key.grant) return "question_other_grant";
+    if (row.tool !== key.tool) return "question_other_tool";
+    if (row.slug !== key.slug || row.args !== key.args) return "question_other_arguments";
+    if (row.used !== 0) return "question_used";
+    return row.expires <= now ? "question_ended" : "question_raced";
+  }
+
   // ------------------------------------------------- the Owner's drafts (FUG-0004)
 
-  /** Stores `body` (the core's canonical text) as `slug`'s draft, replacing any earlier one. */
+  /**
+   * Stores `body` (the core's canonical text) as `slug`'s draft, replacing
+   * any earlier one. Text, version and draft code change in one statement
+   * (FUG-0019), and a text stored again keeps its code.
+   */
   async putDraft(slug: string, body: string, version: string, at: number, w: Writing = "post"): Promise<void> {
-    await this.db
+    const { drafts } = STORES[w];
+    await this.#withNewCode(at, (code) => [
+      this.db.prepare(`INSERT INTO draft_codes (code) SELECT ?1 WHERE NOT EXISTS (SELECT 1 FROM ${drafts} WHERE slug = ?2 AND body_sha256 = ?3 AND code_version = ?3)`).bind(code, slug, version),
+      this.db
+        .prepare(
+          `INSERT INTO ${drafts} (slug, body, body_sha256, updated_at, code, code_version) VALUES (?1, ?2, ?3, ?4, ?5, ?3) ` +
+            "ON CONFLICT (slug) DO UPDATE SET body = excluded.body, body_sha256 = excluded.body_sha256, updated_at = excluded.updated_at, " +
+            "code = CASE WHEN body_sha256 = excluded.body_sha256 AND code_version = excluded.code_version THEN code ELSE excluded.code END, code_version = excluded.code_version",
+        )
+        .bind(slug, body, version, at, code),
+    ]);
+  }
+
+  /** Gives `slug`'s draft a code if it is still `version` and has none of its own: one stored by code from before FUG-0019. */
+  async giveCode(slug: string, version: string, now: number, w: Writing = "post"): Promise<void> {
+    const { drafts } = STORES[w];
+    const without = "slug = ?2 AND body_sha256 = ?3 AND code_version IS NOT body_sha256";
+    await this.#withNewCode(now, (code) => [
+      this.db.prepare(`INSERT INTO draft_codes (code) SELECT ?1 WHERE EXISTS (SELECT 1 FROM ${drafts} WHERE ${without})`).bind(code, slug, version),
+      this.db.prepare(`UPDATE ${drafts} SET code = ?1, code_version = body_sha256 WHERE ${without}`).bind(code, slug, version),
+    ]);
+  }
+
+  /** Runs `writes` for a new code as one transaction, again with another when a draft has that one or had it lately; throws when it finds none. */
+  async #withNewCode(now: number, writes: (code: string) => D1PreparedStatement[]): Promise<void> {
+    for (let left = CODE_TRIES; ; left--) {
+      try {
+        await this.db.batch([this.db.prepare("DELETE FROM draft_codes WHERE free_after <= ?1").bind(now), ...writes(this.newCode()), this.#restCodes(now)]);
+        return;
+      } catch (e) {
+        if (left <= 1 || !isClashOn(e, "draft_codes.code")) throw e;
+      }
+    }
+  }
+
+  /** Every code that no draft has any more starts its two days out of use. Runs in the batch of each write that can take a code from a draft. */
+  #restCodes(now: number): D1PreparedStatement {
+    return this.db
       .prepare(
-        `INSERT INTO ${STORES[w].drafts} (slug, body, body_sha256, updated_at) VALUES (?1, ?2, ?3, ?4) ` +
-          "ON CONFLICT (slug) DO UPDATE SET body = excluded.body, body_sha256 = excluded.body_sha256, updated_at = excluded.updated_at",
+        "UPDATE draft_codes SET free_after = ?1 WHERE free_after IS NULL " +
+          "AND NOT EXISTS (SELECT 1 FROM post_drafts d WHERE d.code = draft_codes.code) AND NOT EXISTS (SELECT 1 FROM page_drafts d WHERE d.code = draft_codes.code)",
       )
-      .bind(slug, body, version, at)
-      .run();
+      .bind(now + CODE_REST_SECS);
+  }
+
+  /** `slug`'s stored draft with its version and draft code, all from one read. No code: older code stored this text. */
+  async codedDraft(slug: string, w: Writing = "post"): Promise<{ readonly text: string; readonly version: string; readonly code: string | null } | undefined> {
+    const r = await this.db
+      .prepare(`SELECT body AS text, body_sha256 AS version, CASE WHEN code_version = body_sha256 THEN code END AS code FROM ${STORES[w].drafts} WHERE slug = ?1 LIMIT 1`)
+      .bind(slug)
+      .first<{ text: string; version: string; code: string | null }>();
+    return r ?? undefined;
   }
 
   /** `slug`'s stored draft text, or undefined. The stored hash is never trusted: the core hashes the text again. */
@@ -545,9 +651,9 @@ export class FugueStore {
   }
 
   /** Deletes `slug`'s draft. Whether there was one. */
-  async discardDraft(slug: string, w: Writing = "post"): Promise<boolean> {
-    const r = await this.db.prepare(`DELETE FROM ${STORES[w].drafts} WHERE slug = ?1 RETURNING slug`).bind(slug).all<{ slug: string }>();
-    return r.results.length > 0;
+  async discardDraft(slug: string, now: number, w: Writing = "post"): Promise<boolean> {
+    const [r] = await this.db.batch([this.db.prepare(`DELETE FROM ${STORES[w].drafts} WHERE slug = ?1 RETURNING slug`).bind(slug), this.#restCodes(now)]);
+    return rowsOf(r).length > 0;
   }
 
   // ------------------------------------------------- readers' words (FUG-0005)
@@ -571,7 +677,7 @@ export class FugueStore {
       ]);
       return "stored";
     } catch (e) {
-      if (isDuplicateKeyClash(e)) return "duplicate";
+      if (isClashOn(e, "duplicate_keys.key")) return "duplicate";
       throw e;
     }
   }
@@ -780,10 +886,14 @@ function grouped(rows: readonly GroupRow[], ceiling: number): TallyCounts {
   return { ...out, overCeiling: rows.length > ceiling };
 }
 
-/** Whether a D1 failure is the duplicate key's primary key refusing a second row, and nothing else. */
-function isDuplicateKeyClash(e: unknown): boolean {
+/** Whether a D1 failure is `column`'s primary key refusing a second row, and nothing else. */
+function isClashOn(e: unknown, column: "duplicate_keys.key" | "draft_codes.code"): boolean {
   const message = e instanceof Error ? `${e.message} ${e.cause instanceof Error ? e.cause.message : ""}` : "";
-  return message.includes("UNIQUE constraint failed: duplicate_keys.key");
+  return message.includes(`UNIQUE constraint failed: ${column}`);
+}
+
+function randomCode(): string {
+  return draftCode(crypto.getRandomValues(new Uint32Array(1))[0] ?? 0);
 }
 
 function rowsOf<T>(result: unknown): T[] {

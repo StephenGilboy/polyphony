@@ -135,7 +135,7 @@ export type FormField =
  */
 export interface FormRequest {
   /**
-   * The fields, by name (no name twice).
+   * The fields, by name (no name twice). None asks for a plain yes or no.
    */
   fields: {
     [k: string]: FormField;

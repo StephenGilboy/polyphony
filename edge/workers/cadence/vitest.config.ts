@@ -26,12 +26,12 @@
 // endpoint, so the real fetchTeamCerts runs in workerd (FU-561).
 import { mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { TEST_ACCESS_AUD, TEST_ACCESS_TEAM, accessCertsOutbound } from "@polyphony/testkit/access";
 import { TEST_AUTHORIZATION_SERVER, TEST_ISSUER, TEST_KEY } from "@polyphony/testkit/claims";
 import { defineConfig } from "vitest/config";
 import { dryRunBundle } from "../../../development/scripts/edge/bundle.mjs";
-import { fugueBindings } from "../motif-fugue/test/fixtures/config.ts";
+import { INDEX_KEY, fugueBindings } from "../motif-fugue/test/fixtures/config.ts";
 import { repertoireTestBindings } from "../motif-repertoire/test/fixtures/config.ts";
 import { TEST_HEALTH_POLICY_TEXT, TEST_PROBE_HEALTH_POLICY_TEXT } from "./test/registry/fixtures.ts";
 
@@ -104,14 +104,26 @@ function auxiliaries(env: "local" | "staging" | "production") {
       queueProducers: { MODERATION: `fugue-moderation-${env}` },
     },
     {
+      // Fugue with its index signing key and a store of its own, which its test
+      // migrates: the Owner is asked and answers through Cadence (FUG-0018).
+      name: "fugue-asking",
+      modulesRoot: join(fugueOut, "out"),
+      modules: modulesOf(fugueOut),
+      compatibilityDate: "2026-12-01",
+      bindings: { POLYPHONY_ENVIRONMENT: env, FUGUE_RESPONSES: "closed", CADENCE_ISSUER: TEST_ISSUER, CADENCE_VERIFYING_KEYS: keys, ...fugueBindings(), FUGUE_INDEX_SIGNING_KEY: JSON.stringify({ ...INDEX_KEY.jwk, kid: INDEX_KEY.kid }) },
+      d1Databases: { DB: "fugue-asking-db" },
+      r2Buckets: { POSTS: "fugue-asking-posts" },
+      queueProducers: { MODERATION: "fugue-asking-moderation" },
+    },
+    {
       // Repertoire as staging and production run it (REP-0007, REP-0010): its own test fixture config and Owner,
       // an empty D1 (no migrations: Cadence's tests reach only its manifest and answers that
-      // are refused before any read).
+      // are refused before any read). Handing in is closed in production as there (REP-0004).
       name: `polyphony-motif-repertoire-${env}`,
       modulesRoot: join(repertoireOut, "out"),
       modules: modulesOf(repertoireOut),
       compatibilityDate: "2026-12-01",
-      bindings: { POLYPHONY_ENVIRONMENT: env, CADENCE_ISSUER: TEST_ISSUER, CADENCE_VERIFYING_KEYS: keys, ...repertoireTestBindings },
+      bindings: { POLYPHONY_ENVIRONMENT: env, REPERTOIRE_PROPOSE: env === "production" ? "closed" : "open", CADENCE_ISSUER: TEST_ISSUER, CADENCE_VERIFYING_KEYS: keys, ...repertoireTestBindings },
       d1Databases: { DB: `repertoire-db-${env}` },
     },
     {
@@ -149,6 +161,9 @@ const PROBE_MOTIFS = {
   MOTIF_CADENCE: { name: "probe-motifs", entrypoint: "CadenceNamedMotif" },
 };
 
+/** Fugue's own migrations, for the one test that runs its publishing (FUG-0018). */
+const fugueMigrations = await readD1Migrations(join(edge, "workers", "motif-fugue", "migrations"));
+
 function workers(name: string, environment: "staging" | "production" | undefined, include: string[], probe = false) {
   const env = environment ?? "local";
   const wrangler = environment === undefined ? { configPath: "./wrangler.jsonc" } : { configPath: "./wrangler.jsonc", environment };
@@ -159,6 +174,7 @@ function workers(name: string, environment: "staging" | "production" | undefined
     CADENCE_SIGNING_KEY: signingKey,
     CADENCE_HEALTH_POLICY: probe ? TEST_PROBE_HEALTH_POLICY_TEXT : TEST_HEALTH_POLICY_TEXT,
     CADENCE_OWNER_SUBJECT_ID: TEST_OWNER_SUBJECT_ID,
+    TEST_FUGUE_MIGRATIONS: fugueMigrations,
     ...(env === "local" ? {} : { CADENCE_SERVER_NAME: TEST_SERVER_NAME }),
     ...(env === "staging" ? { ACCESS_TEAM_DOMAIN: TEST_ACCESS_TEAM, ACCESS_AUD: TEST_ACCESS_AUD } : {}),
   };
@@ -173,11 +189,12 @@ function workers(name: string, environment: "staging" | "production" | undefined
     TEST_RECORDING_PRIVATE: { name: "test-motifs", entrypoint: "RecordingPrivateMotif" },
     TEST_INSPECTING: { name: "test-motifs", entrypoint: "InspectingMotif" },
     TEST_INSPECTING_ECHO: { name: "test-motifs", entrypoint: "InspectingEchoMotif" },
+    TEST_FUGUE_ASKING: { name: "fugue-asking", entrypoint: "FugueMotif" },
     TEST_THROWING_ECHO: { name: "test-motifs", entrypoint: "ThrowingEchoMotif" },
     ...(probe ? PROBE_MOTIFS : {}),
   };
   return {
-    plugins: [cloudflareTest({ wrangler, miniflare: { bindings, serviceBindings, workers: auxiliaries(env), outboundService: accessCertsOutbound } })],
+    plugins: [cloudflareTest({ wrangler, miniflare: { bindings, serviceBindings, d1Databases: { TEST_FUGUE_ASKING_DB: "fugue-asking-db" }, workers: auxiliaries(env), outboundService: accessCertsOutbound } })],
     // CI runs every package's tests at once, so the first test in each workerd
     // project pays the runtime's cold start: 5.03 s for production's only test
     // against Vitest's 5 s default (FU-454). 20 s still shows a real hang.

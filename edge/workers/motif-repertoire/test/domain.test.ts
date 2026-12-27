@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { MAX_FILTER_THEMES, MAX_FILTER_THEME_BYTES, parseArgs } from "../src/domain/args.ts";
 import {
   CURATION_TOOLS,
+  PROPOSE_DESCRIPTION,
   READ_DESCRIPTION,
   SEARCH_DESCRIPTION,
   THEMES_DESCRIPTION,
@@ -14,6 +15,7 @@ import {
   TOOL_IMPORT,
   TOOL_PROPOSAL,
   TOOL_PROPOSALS,
+  TOOL_PROPOSE,
   TOOL_READ,
   TOOL_SEARCH,
   TOOL_THEMES,
@@ -37,15 +39,33 @@ describe("manifest", () => {
     }
   });
 
+  it("security: has repertoire.propose only when told that handing in is open, under repertoire:propose alone, last, and changes nothing else (REP-0004, D-465)", () => {
+    const closed = repertoireManifest(CONTRACT_VERSION);
+    expect(repertoireManifest(CONTRACT_VERSION, false)).toEqual(closed);
+    expect(JSON.stringify(closed)).not.toContain("repertoire:propose");
+    const open = repertoireManifest(CONTRACT_VERSION, true);
+    expect(parseManifest(JSON.stringify(open)).ok).toBe(true);
+    expect(open.tools.slice(0, -1)).toEqual(closed.tools);
+    expect(open.tools.at(-1)).toMatchObject({ name: TOOL_PROPOSE, required_scope: "repertoire:propose", description: PROPOSE_DESCRIPTION, input_schema: { additionalProperties: false, required: ["proposal"] } });
+    expect(open.tools.at(-1)?.annotations).toBeUndefined();
+  });
+
+  it("tells an agent that a Lesson it hands in waits for the Owner, what to leave out, and that it doesn't choose who reads it (D-465)", () => {
+    const tool = repertoireManifest(CONTRACT_VERSION, true).tools.at(-1);
+    expect(tool?.description).toMatch(/never published by this: it waits for the Owner/);
+    expect(tool?.description).toMatch(/leave out what even they mustn't see: a private project's real name/);
+    expect(JSON.stringify(tool?.input_schema)).toMatch(/Leave audience out/);
+  });
+
   it("marks approve, withdraw and audience_set destructive, and the two reading curation Tools read-only", () => {
     const hints = Object.fromEntries(repertoireManifest(CONTRACT_VERSION).tools.map((t) => [t.name, t.annotations ?? null]));
     for (const t of [TOOL_APPROVE, TOOL_WITHDRAW, TOOL_AUDIENCE_SET]) expect(hints[t]).toEqual({ destructiveHint: true });
     for (const t of [TOOL_PROPOSALS, TOOL_PROPOSAL]) expect(hints[t]).toEqual({ readOnlyHint: true });
   });
 
-  it("says, on both Tools that list likely duplicates and closest Lessons, that they compare words only and an empty list proves nothing (FU-865)", () => {
-    const tools = Object.fromEntries(repertoireManifest(CONTRACT_VERSION).tools.map((t) => [t.name, t.description]));
-    for (const t of [TOOL_PROPOSALS, TOOL_IMPORT]) {
+  it("says, on each Tool that lists likely duplicates and closest Lessons, that they compare words only and an empty list proves nothing (FU-865)", () => {
+    const tools = Object.fromEntries(repertoireManifest(CONTRACT_VERSION, true).tools.map((t) => [t.name, t.description]));
+    for (const t of [TOOL_PROPOSALS, TOOL_IMPORT, TOOL_PROPOSE]) {
       expect(tools[t]).toContain("likely duplicates, and the closest others");
       expect(tools[t]).toContain("compare words only: an empty one doesn't mean the Lesson is new");
     }
@@ -63,8 +83,8 @@ describe("manifest", () => {
   });
 
   it("tells an agent to use a listed Theme that fits, and otherwise to suggest one of at most three words (D-401)", () => {
-    const tools = repertoireManifest(CONTRACT_VERSION).tools;
-    for (const name of [TOOL_THEMES, TOOL_IMPORT]) expect(tools.find((t) => t.name === name)?.description, name).toMatch(/that fits?[^.]*otherwise suggest one of at most three words/);
+    const tools = repertoireManifest(CONTRACT_VERSION, true).tools;
+    for (const name of [TOOL_THEMES, TOOL_IMPORT, TOOL_PROPOSE]) expect(tools.find((t) => t.name === name)?.description, name).toMatch(/that fits?[^.]*otherwise suggest one of at most three words/);
   });
 
   it("security: has descriptions byte-equal to fixed text, so no Lesson text can appear in them (security 6)", () => {
@@ -128,6 +148,14 @@ describe("arguments", () => {
     for (const bad of ['{"proposals":[]}', "{}", '{"proposals":"x"}', '{"proposals":[{"title":"x"}]}', `{"proposals":["${"x".repeat(41)}"]}`, '{"proposals":["\\ud800"]}'])
       expect(parseArgs(TOOL_IMPORT, bad, caps).ok, bad).toBe(false);
     expect(parseArgs(TOOL_IMPORT, JSON.stringify({ proposals: [one] }), { ...caps, proposal: undefined }).ok).toBe(false);
+  });
+
+  it("propose takes exactly one Proposal text within its cap, passed on unchanged, and nothing that says who may read it (REP-0004)", () => {
+    const one = '{"title":"x"}';
+    expect(parseArgs(TOOL_PROPOSE, JSON.stringify({ proposal: one }), caps)).toEqual({ ok: true, value: { tool: TOOL_PROPOSE, proposal: one } });
+    expect(parseArgs(TOOL_PROPOSE, JSON.stringify({ proposal: "x".repeat(40) }), caps).ok).toBe(true);
+    for (const bad of [{}, { proposal: 1 }, { proposal: [one] }, { proposals: [one] }, { proposal: "x".repeat(41) }, { proposal: "\ud800" }, { proposal: one, audience: "public" }]) expect(parseArgs(TOOL_PROPOSE, JSON.stringify(bad), caps).ok, JSON.stringify(bad)).toBe(false);
+    expect(parseArgs(TOOL_PROPOSE, JSON.stringify({ proposal: one }), { ...caps, proposal: undefined }).ok).toBe(false);
   });
 
   it("approve takes exactly one reference (FU-895), as its schema says; withdraw an id and a reason; audience_set an id and an Audience word", () => {

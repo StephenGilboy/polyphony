@@ -376,7 +376,7 @@ describe("every live Tool's class (D-404), so a new Tool's is seen in review", (
       writes: [
         "antiphon.send", "antiphon.sender_set", "antiphon.state_set", "antiphon.triage_set", "antiphon.vocabulary_set",
         "fugue.discard_draft", "fugue.discard_page_draft", "fugue.draft_page", "fugue.draft_post", "fugue.publish_page", "fugue.publish_post", "fugue.react", "fugue.respond", "fugue.restore_version", "fugue.unpublish_page", "fugue.unpublish_post", "fugue.vote", "fugue.withdraw", "fugue.withdraw_version",
-        "repertoire.approve", "repertoire.audience_set", "repertoire.decline", "repertoire.import", "repertoire.withdraw",
+        "repertoire.approve", "repertoire.audience_set", "repertoire.decline", "repertoire.import", "repertoire.propose", "repertoire.withdraw",
         "tonic.draft_profile", "tonic.publish_profile", "tonic.rollback_profile", "tonic.withdraw_version",
       ],
       reads: [

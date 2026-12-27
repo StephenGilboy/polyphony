@@ -18,6 +18,7 @@ import {
   TOOL_IMPORT,
   TOOL_PROPOSAL,
   TOOL_PROPOSALS,
+  TOOL_PROPOSE,
   TOOL_READ,
   TOOL_SEARCH,
   TOOL_THEMES,
@@ -30,6 +31,7 @@ export type Args =
   | { readonly tool: typeof TOOL_READ; readonly id: string }
   | { readonly tool: typeof TOOL_PROPOSALS; readonly after: string | null; readonly firstDay: string | null }
   | { readonly tool: typeof TOOL_PROPOSAL; readonly reference: string }
+  | { readonly tool: typeof TOOL_PROPOSE; readonly proposal: string }
   | { readonly tool: typeof TOOL_IMPORT; readonly proposals: readonly string[] }
   | { readonly tool: typeof TOOL_APPROVE; readonly references: readonly string[] }
   | { readonly tool: typeof TOOL_DECLINE; readonly reference: string; readonly reason: string }
@@ -109,6 +111,10 @@ export function parseArgs(tool: string, argsJson: string, caps: ArgCaps): Parsed
     case TOOL_PROPOSAL: {
       const reference = args["reference"];
       return members(args, ["reference"], ["reference"]) && fits(reference, MAX_WORD_BYTES) ? { ok: true, value: { tool, reference } } : { ok: false };
+    }
+    case TOOL_PROPOSE: {
+      const proposal = args["proposal"];
+      return members(args, ["proposal"], ["proposal"]) && fits(proposal, caps.proposal) ? { ok: true, value: { tool, proposal } } : { ok: false };
     }
     case TOOL_IMPORT: {
       const proposals = args["proposals"];

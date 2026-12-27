@@ -387,7 +387,7 @@ impl PageDraft {
 
 /// Every string a Page shows, with its path and whether it is a link URL.
 /// A Panel shows nothing of its own: its arguments are bounded slugs.
-fn page_strings(page: &SitePage) -> Vec<(String, String, bool)> {
+pub(crate) fn page_strings(page: &SitePage) -> Vec<(String, String, bool)> {
     let mut out = vec![("$.title".to_owned(), page.title.as_str().to_owned(), false)];
     for (i, item) in page.blocks.iter().enumerate() {
         if let PageItem::Block { block } = item {
