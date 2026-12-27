@@ -55,6 +55,7 @@ describe("acceptance: the manifest", () => {
       "fugue.draft_page": "fugue:write",
       "fugue.show_page_draft": "fugue:read_private",
       "fugue.discard_page_draft": "fugue:write",
+      "fugue.draft_link": "fugue:write",
       "fugue.publish_page": "fugue:write",
       "fugue.unpublish_page": "fugue:write",
       "fugue.pages": "fugue:read_private",

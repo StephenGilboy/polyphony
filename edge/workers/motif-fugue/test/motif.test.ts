@@ -48,6 +48,7 @@ const OWNERS: Record<string, unknown> = {
   "fugue.draft_page": { page: {} },
   "fugue.show_page_draft": SLUG,
   "fugue.discard_page_draft": SLUG,
+  "fugue.draft_link": { ...SLUG, kind: "page" },
   "fugue.publish_page": { ...SLUG, version: HASH, replaces: 0 },
   "fugue.unpublish_page": { ...SLUG, replaces: 0 },
   "fugue.pages": {},

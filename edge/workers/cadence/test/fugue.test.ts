@@ -14,6 +14,7 @@ const PUBLIC_TOOLS = ["fugue.latest", "fugue.my_responses", "fugue.page", "fugue
 const OWNER_TOOLS = [
   "fugue.discard_draft",
   "fugue.discard_page_draft",
+  "fugue.draft_link",
   "fugue.draft_page",
   "fugue.draft_post",
   "fugue.drafts",
