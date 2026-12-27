@@ -11,7 +11,7 @@
 //! capitals, ligatures, and letters of other scripts that look like a Latin
 //! one, such as Cherokee. Letters shown as symbols (in parentheses, outlined,
 //! or the pairs that make a flag) fold to a word of their own, and the rules
-//! that look for words read them in two other ways too ([`readings`]).
+//! that look for words read them in other ways too ([`readings`]).
 //!
 //! It began as a copy of `fugue-core`'s fold (FU-176 covers the copies). It
 //! is a small, table-driven stand-in for Unicode normalisation (D-366). It
@@ -363,6 +363,9 @@ enum Symbols {
     Letters,
     /// As a mark, which ends a word.
     Marks,
+    /// A flag's letters as marks and any other as a letter of its word, as a
+    /// person reads a text that holds both.
+    FlagsAsMarks,
 }
 
 /// The folded form of `s`; see the module docs. Whitespace runs become one
@@ -380,8 +383,20 @@ pub(crate) fn readings(texts: &[&str]) -> Vec<Vec<String>> {
     let symbol = |c| in_runs(look_alikes::SYMBOLS, c).is_some();
     if texts.iter().any(|t| t.chars().any(symbol)) {
         all.extend([each(Symbols::Letters), each(Symbols::Marks)]);
+        let holds = |flag| {
+            let one = |c| symbol(c) && is_flag(c) == flag;
+            texts.iter().any(|t| t.chars().any(one))
+        };
+        if holds(true) && holds(false) {
+            all.push(each(Symbols::FlagsAsMarks));
+        }
     }
     all
+}
+
+/// Whether `c` is one of the letters that make a flag in pairs.
+fn is_flag(c: char) -> bool {
+    ('\u{1F1E6}'..='\u{1F1FF}').contains(&c)
 }
 
 fn fold_with(s: &str, how: Symbols) -> String {
@@ -397,6 +412,7 @@ fn fold_with(s: &str, how: Symbols) -> String {
         }
         match symbol {
             Some(_) if matches!(how, Symbols::Marks) => folded.push(c),
+            Some(_) if matches!(how, Symbols::FlagsAsMarks) && is_flag(c) => folded.push(c),
             Some(letter) => folded.push_str(letter),
             None => push_folded(&mut folded, narrow(c)),
         }
@@ -616,11 +632,21 @@ mod tests {
     }
 
     #[test]
-    fn a_text_with_letters_as_symbols_has_three_readings_and_others_one() {
+    fn a_text_has_a_reading_for_each_way_its_symbols_can_be_meant() {
         assert_eq!(readings(&["Plain", "text"]), [["plain", "text"]]);
         assert_eq!(
-            readings(&["⒮ign🇩🇪", "Text"]),
-            [["s ign de", "text"], ["signde", "text"], ["⒮ign🇩🇪", "text"]]
+            readings(&["⒮ign", "Text"]),
+            [["s ign", "text"], ["sign", "text"], ["⒮ign", "text"]]
+        );
+        assert_eq!(readings(&["Sign🇩🇪"]), [["sign de"], ["signde"], ["sign🇩🇪"]]);
+        assert_eq!(
+            readings(&["⒮ign", "Text🇩🇪"]),
+            [
+                ["s ign", "text de"],
+                ["sign", "textde"],
+                ["⒮ign", "text🇩🇪"],
+                ["sign", "text🇩🇪"]
+            ]
         );
     }
 

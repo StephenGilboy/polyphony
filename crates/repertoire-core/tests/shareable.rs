@@ -288,6 +288,22 @@ fn percent_encoding_does_not_hide_a_term_an_email_or_a_token_in_a_link() {
 }
 
 #[test]
+fn a_letter_shown_as_a_symbol_does_not_hide_an_email_address() {
+    for address in ["writer@⒠xample.com", "write🇩🇪writer@⒠xample.com"] {
+        assert_eq!(
+            shareable_net(&format!("Ask {address} first"), &[]),
+            Err(Rule::EmailAddress),
+            "{address}"
+        );
+        assert_eq!(
+            shareable_link(&format!("https://example.com/?by={address}"), &[]),
+            Err(Rule::EmailAddress),
+            "{address}"
+        );
+    }
+}
+
+#[test]
 fn a_refusal_never_echoes_the_value() {
     let config = check_config(CONFIG.as_bytes()).unwrap_or_else(|e| unreachable!("{e:?}"));
     let mut v = sample();

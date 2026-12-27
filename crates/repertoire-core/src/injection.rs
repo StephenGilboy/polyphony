@@ -52,17 +52,23 @@ pub fn joined_injection_net(texts: &[&str], nets: &NetInput<'_>) -> Result<(), R
 }
 
 /// [`joined_injection_net`] over the folded texts: a line break folds to a
-/// space, so folded texts joined by one read as the joined texts folded.
+/// space, so folded texts joined by one read as the joined texts folded. A
+/// text that folds to nothing is left out, or it would leave two spaces.
 fn joined(texts: &[String], nets: &NetInput<'_>) -> Result<(), Rule> {
-    folded(texts.join(" ").trim(), nets)?;
+    let texts: Vec<&str> = texts
+        .iter()
+        .map(String::as_str)
+        .filter(|t| !t.is_empty())
+        .collect();
+    folded(&texts.join(" "), nets)?;
     for (i, a) in texts.iter().enumerate() {
         for (j, b) in texts.iter().enumerate() {
             if i != j {
-                folded(format!("{a} {b}").trim(), nets)?;
+                folded(&format!("{a} {b}"), nets)?;
             }
         }
     }
-    threes(texts)
+    threes(&texts)
 }
 
 /// Every ordered three of `texts`, joined, for the rules about words. Only a
@@ -71,7 +77,7 @@ fn joined(texts: &[String], nets: &NetInput<'_>) -> Result<(), Rule> {
 /// window. So a longer middle is passed over, and of the outer two only the
 /// nearest words are read. [`brief`] bounds the characters too. The answer is
 /// the one the whole texts would give.
-fn threes(texts: &[String]) -> Result<(), Rule> {
+fn threes(texts: &[&str]) -> Result<(), Rule> {
     let texts: Vec<String> = texts.iter().map(|t| brief(t)).collect();
     let ends: Vec<(&str, &str)> = texts.iter().map(|t| (head(t), tail(t))).collect();
     // A text with no words adds nothing to a pair.
