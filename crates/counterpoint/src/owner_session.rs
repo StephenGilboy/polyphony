@@ -62,10 +62,14 @@ pub fn owner_session_alive(
         && may_grant(session.mark, lockdown)
 }
 
+/// Whether `to` comes after `from`, or before it by clock skew only.
+fn follows(from: UnixSeconds, to: UnixSeconds) -> bool {
+    from.get() <= to.get().saturating_add(OWNER_CLOCK_SKEW_SECS)
+}
+
 /// Whether `now` lies in the `life` seconds from `from`, clock skew allowed.
 fn within(from: UnixSeconds, life: u64, now: UnixSeconds) -> bool {
-    from.get() <= now.get().saturating_add(OWNER_CLOCK_SKEW_SECS)
-        && now.get().saturating_sub(from.get()) < life
+    follows(from, now) && now.get().saturating_sub(from.get()) < life
 }
 
 /// When a session begun at `created_at` ends at the latest.
@@ -248,8 +252,8 @@ pub fn confirmation_state(
     }
     match (times.confirmed_at, times.used_at) {
         (None, None) => S::Open,
-        (Some(c), None) if c >= times.opened_at => S::Confirmed,
-        (Some(c), Some(u)) if c >= times.opened_at && u >= c => S::Used,
+        (Some(c), None) if follows(times.opened_at, c) => S::Confirmed,
+        (Some(c), Some(u)) if follows(times.opened_at, c) && follows(c, u) => S::Used,
         _ => S::Ended,
     }
 }
