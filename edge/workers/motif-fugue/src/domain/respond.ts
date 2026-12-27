@@ -4,7 +4,7 @@
 // map its answers to a Contract ToolResult, the same way every time.
 import type { ToolResult } from "@polyphony/counterpoint";
 import type { BindingError } from "@polyphony/fugue";
-import { type CallAnswer, refusedFor } from "./call.ts";
+import { type CallAnswer, refusedFor } from "@polyphony/motif/domain";
 import { INTERNAL, okAnswer, reasonOf, rulesOf } from "./tools.ts";
 
 /**

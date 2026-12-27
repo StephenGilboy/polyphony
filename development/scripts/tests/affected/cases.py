@@ -1026,6 +1026,7 @@ LISTINGS: dict[tuple[str, str], str | tuple[int, str]] = {
     ("development/scripts/edge/bundle.mjs", "readdirSync(out)"): "a build it just made",
     ("development/scripts/edge/console-check.mjs", "readdirSync(dir)"): "the edge-lint step, which always checks the whole of edge/",
     ("development/scripts/edge/console-check.mjs", "readdirSync(top)"): "the edge-lint step, which always checks the whole of edge/",
+    ("development/scripts/edge/domain-imports.mjs", "readdirSync(src, { recursive: true })"): "a Worker's own src/; a change there runs that Worker's edge-lint step, which runs this",
     ("development/scripts/edge/test-limit-check.mjs", "readdirSync(dir, { withFileTypes: true })"): "the edge-lint step, which always checks the whole of edge/",
     ("development/scripts/environments/lib/overture.mjs", "readdirSync(dir, { withFileTypes: true })"): "counts the Rust tests for the home page; any number will do",
     ("development/scripts/environments/lib/overture.mjs", "readdirSync(join(root, \"requirements/decisions\"))"): "counts the decisions for the home page; any number will do",
