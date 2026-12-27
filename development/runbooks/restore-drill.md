@@ -21,7 +21,7 @@ Its report must end with `IT WORKED`. If the rehearsal fails, fix that before op
 
 ## The real drill
 
-It takes about a minute of the machine's time, plus the time to paste a key. The first build of the tools takes several minutes more.
+It takes under a minute of the machine's time (14 seconds on the Owner's Mac, 2026-12-27), plus the time to paste a key and an address. The first build of the tools takes several minutes more.
 
 1. **Install what it needs**, also in a clone that was installed before: the drill uses a package that older ones lack.
 
@@ -53,18 +53,26 @@ It takes about a minute of the machine's time, plus the time to paste a key. The
    node development/scripts/backup/restore-drill.mjs
    ```
 
-   It fetches the copies still sealed and checks who signed them. Then it asks for production's Owner recovery key ("Polyphony recovery key, production"), and after opening the copies for the address the Owner signs in with. **Wait for each question before you paste.** What comes earlier is thrown away. Nothing you type shows, and nothing is written down. A wrong answer is asked for again. Paste nothing after the drill has ended: from then on the shell reads it.
+   It fetches the copies still sealed and checks who signed them. Then it asks for production's Owner recovery key ("Polyphony recovery key, production"), and after opening the copies for the address the Owner signs in with. **Wait for each question before you paste.** What comes earlier is thrown away. Nothing you type shows, and nothing is written down. A wrong answer is asked for again. Paste nothing after the drill has ended: from then on the shell reads it. Don't end it with `kill -9` or `killall`. If the shell ever says the drill is stopped or suspended, don't type `fg`, because a paste would show after it: close the window.
 5. **Read the report.** It worked when every check says `ok` and the last line of the report starts with `IT WORKED`.
 6. **Look around.** It prints the scratch site's address. The pages are the site as it was when it was copied. Signing in, sending mail and the chat don't work there, because nothing can go out. A link that names the live site opens the live site.
 7. **Press Enter.** The scratch site and everything opened are deleted, and the last line says `Deleted`. Ctrl-C, Ctrl-D, closing the window, a failure and a crash of the drill delete them too. Ctrl-C can take five seconds.
 
 The report names each copy by its time and says `ok` or `FAIL` for each check. It never says what a copy holds, so it can be shared. Record the result where the drill was asked for.
 
-**If the last line wasn't `Deleted`**, because the machine stopped or both of its processes were killed, delete what it left, with no drill running. `no matches found` is good news: nothing was left.
+**If the last line wasn't `Deleted`**, because the machine stopped or both of its processes were killed, clean up by hand. When both were killed, the scratch site is still running, for this machine alone, and holds the opened data until it is ended or the machine restarts. So look for it first, and end each one the drill left with `kill` and its number (another development server of yours can be in the list too):
+
+```sh
+pgrep -fl 'workerd serve'
+```
+
+Then delete the folder, with no drill running. `no matches found` is good news: nothing was left.
 
 ```sh
 rm -rf "${TMPDIR:-/tmp}"/polyphony-drill-*
 ```
+
+If what you type no longer shows in that window, run `stty sane` or open a new one.
 
 **If the key was ever shown, or landed in the shell's history**, treat it as leaked. Clear the terminal and delete that line from the history file, then tell an agent the same day. Whoever has the key still needs the sealed copies, which only the Cloudflare account, its tokens and the Backblaze account can reach, so check those first ([a leaked token](incidents/leaked-cloudflare-or-github-token.md)). The key that signs the copies comes from the same key, so whoever has it and can write to the bucket can also sign a false copy. Replacing the key while copies exist isn't built yet: [the bootstrap](bootstrap.md#the-recovery-keys) says what is.
 
