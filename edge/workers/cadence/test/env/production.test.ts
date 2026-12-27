@@ -95,12 +95,24 @@ describe("given a reader's Grant with Fugue's Public Scopes in production (FUG-0
   });
 });
 
-describe("security: given the Owner's agents may not hand Lessons in in production yet (REP-0004, D-465)", () => {
-  it("Repertoire's manifest there has its reading and curation Tools and none that hands one in", async () => {
+describe("security: given the Owner's agents hand Lessons in in production (REP-0004, D-465)", () => {
+  const HAND_IN = ["repertoire.propose", "repertoire.my_proposals"];
+
+  it("Repertoire's manifest there has both Tools, and asks repertoire:propose for each and for nothing else", async () => {
     // After the scheduled run above, as Fugue's.
     const one = ((workerEnv as Record<string, unknown>).REGISTRY as { getByName(n: string): { snapshot(): Promise<{ manifests: Record<string, string> }> } }).getByName(REGISTRY_OBJECT);
     const { tools } = JSON.parse((await one.snapshot()).manifests["repertoire"] ?? "") as { tools: { name: string; required_scope: string }[] };
-    expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(["repertoire.read", "repertoire.import"]));
-    expect(tools.filter((t) => t.required_scope === "repertoire:propose" || ["repertoire.propose", "repertoire.my_proposals"].includes(t.name))).toEqual([]);
+    expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(HAND_IN));
+    expect(tools.filter((t) => t.required_scope === "repertoire:propose" || HAND_IN.includes(t.name)).map((t) => [t.name, t.required_scope])).toEqual(HAND_IN.map((name) => [name, "repertoire:propose"]));
+  });
+
+  it("given a reader's Grant without repertoire:propose, when it calls either by name, then the answer is the one for a Tool that doesn't exist", async () => {
+    const answer = async (name: string) => {
+      const r = await call(name, {});
+      return { status: r.status, body: await r.text() };
+    };
+    const unknown = await answer("repertoire.nobody_lists_this");
+    expect(JSON.parse(unknown.body)).toHaveProperty("error");
+    for (const name of HAND_IN) expect(await answer(name), name).toEqual(unknown);
   });
 });
