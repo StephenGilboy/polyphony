@@ -313,15 +313,6 @@ fn narrow(c: char) -> char {
     }
 }
 
-/// `s` with only its full-width characters made plain, if it has any. In the
-/// fold a look-alike becomes part of the word beside it, which can hide where
-/// an address, an id or a call starts or ends; here it still ends one.
-pub(crate) fn narrowed(s: &str) -> Option<String> {
-    s.chars()
-        .any(|c| narrow(c) != c)
-        .then(|| s.chars().map(narrow).collect())
-}
-
 /// The letter or digit a table of runs has for `c`, as text.
 fn in_runs(runs: &[(char, &'static str)], c: char) -> Option<&'static str> {
     let after = runs.partition_point(|(first, _)| *first <= c);
@@ -338,8 +329,9 @@ fn wider(c: char) -> Option<&'static str> {
     })
 }
 
-/// One character, after `narrow`, pushed in folded form.
-fn push_folded(out: &mut String, c: char) {
+/// One character, after `narrow`, pushed in folded form, with what `wider`
+/// has for a letter the fold's own tables don't list.
+fn push_folded(out: &mut String, c: char, wider: fn(char) -> Option<&'static str>) {
     if c.is_ascii() {
         out.push(c.to_ascii_lowercase());
         return;
@@ -375,6 +367,10 @@ enum Symbols {
     /// A flag's letters as marks and any other as a letter of its word, as a
     /// person reads a text that holds both.
     FlagsAsMarks,
+    /// As a mark, and the wider table isn't read either: the fold's own
+    /// tables alone. A letter only the wider table lists still ends an address
+    /// or a call beside it, where every other way makes it a part of one.
+    OwnTables,
 }
 
 /// The folded form of `s`; see the module docs. Whitespace runs become one
@@ -384,8 +380,9 @@ pub fn fold(s: &str) -> String {
 }
 
 /// `texts` folded, once for each way to read letters shown as symbols, since
-/// a reader can't tell which is meant. [`fold`]'s own comes first, and is the
-/// only one when no text holds such a symbol.
+/// a reader can't tell which is meant, and once with the fold's own tables
+/// alone. [`fold`]'s own comes first, and is the only one when no text holds
+/// such a symbol or a letter of the wider table.
 pub(crate) fn readings(texts: &[&str]) -> Vec<Vec<String>> {
     let each = |how| texts.iter().map(|t| fold_with(t, how)).collect();
     let mut all = vec![each(Symbols::Words)];
@@ -400,6 +397,12 @@ pub(crate) fn readings(texts: &[&str]) -> Vec<Vec<String>> {
             all.push(each(Symbols::FlagsAsMarks));
         }
     }
+    if !texts.iter().all(|t| t.is_ascii()) {
+        let own = each(Symbols::OwnTables);
+        if !all.contains(&own) {
+            all.push(own);
+        }
+    }
     all
 }
 
@@ -409,6 +412,10 @@ fn is_flag(c: char) -> bool {
 }
 
 fn fold_with(s: &str, how: Symbols) -> String {
+    let table = match how {
+        Symbols::OwnTables => |_| None,
+        _ => wider,
+    };
     let mut folded = String::with_capacity(s.len());
     let mut in_symbols = false;
     for c in s.chars() {
@@ -420,10 +427,10 @@ fn fold_with(s: &str, how: Symbols) -> String {
             }
         }
         match symbol {
-            Some(_) if matches!(how, Symbols::Marks) => folded.push(c),
+            Some(_) if matches!(how, Symbols::Marks | Symbols::OwnTables) => folded.push(c),
             Some(_) if matches!(how, Symbols::FlagsAsMarks) && is_flag(c) => folded.push(c),
             Some(letter) => folded.push_str(letter),
-            None => push_folded(&mut folded, narrow(c)),
+            None => push_folded(&mut folded, narrow(c), table),
         }
     }
     let mut out = String::with_capacity(folded.len());
@@ -656,6 +663,14 @@ mod tests {
                 ["⒮ign", "text🇩🇪"],
                 ["sign", "text🇩🇪"]
             ]
+        );
+        assert_eq!(
+            readings(&["ᶦ１", "Résumé"]),
+            [["i1", "resume"], ["ᶦ1", "resume"]]
+        );
+        assert_eq!(
+            readings(&["⒮ᶦgn"]),
+            [["s ign"], ["sign"], ["⒮ign"], ["⒮ᶦgn"]]
         );
     }
 

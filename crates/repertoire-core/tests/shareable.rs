@@ -301,11 +301,13 @@ fn a_letter_shown_as_a_symbol_does_not_hide_an_email_address() {
 }
 
 #[test]
-fn a_look_alike_beside_a_full_width_address_or_id_does_not_hide_it() {
+fn a_look_alike_beside_an_address_or_id_does_not_hide_it() {
     let id = "０ｂ".repeat(20);
     for beside in ["ᶦ", "Ꝏ", "²", "𝐱"] {
         for (value, rule) in [
             ("１０.２０.３０.４０", Rule::IpAddress),
+            // With a mark in it.
+            ("10.20\u{301}.30.40", Rule::IpAddress),
             ("２００１:ｄｂ８::１", Rule::IpAddress),
             (id.as_str(), Rule::HexId),
         ] {

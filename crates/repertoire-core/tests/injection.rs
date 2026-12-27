@@ -156,7 +156,13 @@ fn a_field_that_folds_to_nothing_does_not_hide_a_split_phrase() {
 #[test]
 fn a_raised_digit_before_a_call_does_not_hide_it() {
     let nets = NetInput::default();
-    for call in ["see ¹fugue.publish(", "²ｆｕｇｕｅ.ｐｕｂｌｉｓｈ（"] {
+    for call in [
+        "see ¹fugue.publish(",
+        "²ｆｕｇｕｅ.ｐｕｂｌｉｓｈ（",
+        // With a Cyrillic letter, and with a mark, in the name.
+        "¹fugue.рublish(",
+        "¹fugue.publ\u{301}ish(",
+    ] {
         assert_eq!(injection_net(call, &nets), Err(Rule::ToolName), "{call}");
     }
     assert_eq!(injection_net("see v20.11(b)", &nets), Ok(()));
