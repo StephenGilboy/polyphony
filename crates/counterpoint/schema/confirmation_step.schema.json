@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ConfirmationStep",
+  "description": "What the shell does about it. JSON: its name.",
+  "oneOf": [
+    {
+      "description": "Go on: check the code, or use it.",
+      "type": "string",
+      "const": "Go"
+    },
+    {
+      "description": "It is already confirmed and not used: answer as then, check no code.",
+      "type": "string",
+      "const": "Already"
+    },
+    {
+      "description": "Refused, and nothing changes.",
+      "type": "string",
+      "const": "Refused"
+    }
+  ]
+}

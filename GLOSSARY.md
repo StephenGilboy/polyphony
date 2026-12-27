@@ -76,6 +76,8 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Grants link** | `grants_link_requests` | A Sign-in link whose purpose is the Grants page. A link has one purpose; a Grants link never completes an authorization (D-325). |
 | **Grants session** | `__Host-fermata-grants`, `grants_sessions` | The short session a Grants link starts in the browser that asked. Absolute: it ends the Sign-in link's lifetime after it started and is never renewed or extended (D-325). |
 | **Owner session** | `OwnerSession`, `owner_session_alive` | The session an Owner code at the Grants page's Owner step also starts, for the Owner's own pages on this site. It shows things and is never a Grant: 12 hours at most, one hour unused at most, and sign-out, Lockdown or a new authenticator end it (D-426). |
+| **Owner confirmation** | `ConfirmationPage`, `confirmation_state`, `check_confirmation` | One thing about to happen from the Owner's own pages: a Confirmation kind, a SHA-256 of exactly what, and counts said in fixed words. A fresh Owner code confirms it, and it is used once, within ten minutes of opening (D-426). The code calls it a Confirmation. Not Fugue's Confirmation question, a yes in the connected app with no code (D-462), nor Antiphon's `Confirmation`, a sender accepting their own Message (D-92). |
+| **Confirmation kind** | `ConfirmationKind` | What an Owner confirmation can be for: a closed list, each with its words, its counts and the one path it returns to. The first is `lessons_review` (D-426). |
 
 ## Contract
 

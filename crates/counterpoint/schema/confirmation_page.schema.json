@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ConfirmationPage",
+  "description": "What the confirm page shows and where it goes next.",
+  "type": "object",
+  "properties": {
+    "return_path": {
+      "description": "The kind's fixed return path.",
+      "type": "string"
+    },
+    "sentence": {
+      "description": "What will happen, in fixed words and counts only.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "sentence",
+    "return_path"
+  ]
+}
