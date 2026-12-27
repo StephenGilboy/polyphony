@@ -12,7 +12,8 @@ import { opens, pageCallRefusal } from "../src/domain/shared-draft.ts";
 import { definition } from "../src/shell/motif.ts";
 import { FugueStore, type Writing } from "../src/shell/storage.ts";
 import { INDEX_KEY, OWNER_SUBJECT } from "./fixtures/config.ts";
-import { DB, FORM_META, MANIFEST, type ToolResult, base, body, callWith, confirmed, count, fugueClaims, fugueWith, interrupted, now, postText, reset, sha256 } from "./fixtures/world.ts";
+import { FakeQueue, response } from "./fixtures/respond.ts";
+import { DB, FORM_META, MANIFEST, PROMPT_AND_POLL, type ToolResult, base, body, callWith, confirmed, count, fugueClaims, fugueWith, interrupted, now, postText, reset, sha256 } from "./fixtures/world.ts";
 import { REFUSED, logsOf } from "./helpers.ts";
 
 beforeEach(reset);
@@ -271,6 +272,59 @@ describe("given the link to a stored draft", () => {
     const deleted = await draft(m, "Other words.", w, "second-post");
     await callWith(m, owner(), w === "post" ? "fugue.discard_draft" : "fugue.discard_page_draft", { slug: "second-post" });
     expect(await opened(m, secretOf(deleted))).toEqual(CHANGED);
+  });
+});
+
+// ----------------------------------------- from PR 3's code review
+
+// What each public Tool really answers after a publish, held against the
+// document that the draft's page was given. A new public Tool fails here
+// until it has a call. Overture's draft-public.test.ts holds that the page
+// shows every field of that document.
+describe("security: nothing goes public that the link didn't give the draft's page", () => {
+  const CALLS: Readonly<Record<string, readonly unknown[]>> = {
+    "fugue.latest": [{}],
+    "fugue.search": [{ words: "Kohlrabi" }],
+    "fugue.read": [{ slug: "first-post" }],
+    "fugue.page": [{ slug: "first-post" }, { slot: "home" }],
+    "fugue.respond": [response({ post: "first-post", prompt: "what_next" })],
+    "fugue.react": [{ post: "first-post", reaction: "useful" }],
+    "fugue.vote": [{ post: "first-post", poll: "favourite", choice: "code" }],
+    "fugue.my_responses": [{}],
+    "fugue.withdraw": [{ reference: "none" }],
+  };
+  /** Members with the site's fixed words, fixed names, a reader's own things, and the times of the publish. */
+  const NOT_THE_DRAFTS = ["about", "source", "licence", "how_to_answer", "cursor", "feed_at", "place", "slot", "message", "reference", "sent", "state", "kind", "type"];
+  /** Every text in `v`, and the names of its members where they aren't an answer's own: a tally's ids. */
+  const textsOf = (v: unknown, tally = false): string[] => {
+    if (typeof v === "string") return [v];
+    if (Array.isArray(v)) return v.flatMap((x) => textsOf(x));
+    if (typeof v !== "object" || v === null) return [];
+    return Object.entries(v).flatMap(([k, x]) => (NOT_THE_DRAFTS.includes(k) ? [] : [...(tally && !["verified", "web"].includes(k) ? [k] : []), ...textsOf(x, tally || ["polls", "tallies"].includes(k))]));
+  };
+
+  it("given a published Post and Page, when every public Tool is called, then each text in the answers was in the draft", async () => {
+    const m = fugue({ MODERATION: new FakeQueue(), FUGUE_RESPONSES: "open" });
+    const blocks = [{ kind: "text", text: "Kohlrabi *words* and [a link](https://example.net/a)." }, { kind: "code", text: "let a = 1;", language: "rust" }, { kind: "quote", text: "`` ` ``", attribution: "The source" }];
+    const texts = new Set<string>();
+    for (const w of KINDS) {
+      const stored = body<Stored>((await callWith(m, owner(), w === "post" ? "fugue.draft_post" : "fugue.draft_page", { [w]: { ...document("Kohlrabi.", w), blocks: [...blocks, ...(w === "post" ? PROMPT_AND_POLL : [{ kind: "panel", panel: "fugue.latest", args: {} }])] } })) as ToolResult);
+      const given = await opened(m, secretOf(stored));
+      expect(given["draft"]).toBe("shown");
+      for (const t of textsOf(given["document"])) texts.add(t);
+      expect(await confirmed(m, owner(), w === "post" ? "fugue.publish_post" : "fugue.publish_page", { slug: "first-post", version: stored.version, replaces: 0, ...(w === "page" ? { slot: "home" } : {}) })).toMatchObject({ kind: "ok" });
+    }
+    const open = publicScopes();
+    const tools = MANIFEST.tools.filter((t) => open.ok && open.value.includes(t.required_scope)).map((t) => t.name);
+    expect(Object.keys(CALLS).sort()).toEqual([...tools].sort());
+    // Twice, so that a vote and a Reaction are in what fugue.read answers.
+    for (const name of [...tools, ...tools]) {
+      for (const args of CALLS[name] ?? []) {
+        const answer = await callWith(m, fugueClaims({ scopes: ["fugue:read", "fugue:respond"] }), name, args);
+        expect(answer, name).toMatchObject({ kind: "ok" });
+        for (const t of textsOf(body(answer as ToolResult))) expect(texts, `${name}: ${t}`).toContain(t);
+      }
+    }
   });
 });
 
