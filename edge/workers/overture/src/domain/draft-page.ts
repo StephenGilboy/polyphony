@@ -40,7 +40,7 @@ const PANELS: Readonly<Record<string, string>> = {
 /** Whether `f` holds `names` and nothing else; `also` may be left out. */
 const holds = (f: Fields, names: readonly string[], also: readonly string[] = []) => names.every((n) => Object.hasOwn(f, n)) && Object.keys(f).every((k) => names.includes(k) || also.includes(k));
 
-/** Each Block's members, those that stay out of what a reader sees (an id) included. */
+/** Each Block's members. */
 const BLOCKS: Readonly<Record<string, readonly [names: readonly string[], also?: readonly string[]]>> = {
   text: [["kind", "text"]],
   code: [["kind", "text"], ["language"]],
@@ -85,6 +85,20 @@ function blank(f: Fields): Block[] {
   return [p(f.kind === "quote" ? "A quote with nothing in it to read." : "A text with nothing in it to read."), ...(by === null ? [] : [{ kind: "paragraph", role: "date", inline: [words(`Quoted from: ${by}`)] } as const])];
 }
 
+/** A Prompt or a Poll with each id beside its question or choice. The writer picks the ids and fugue.read gives them to anyone, so the Owner reads them too. */
+function asked(f: Fields): Block[] | null {
+  const withId = (v: unknown, text: unknown): Inline[] | null => {
+    const [id, says] = [line(v), line(text)];
+    return id === null || says === null ? null : [words(`${says} (id: ${id})`)];
+  };
+  const question = withId(f.id, f.question);
+  if (question === null) return null;
+  const first = (label: string): Block => ({ kind: "paragraph", inline: [{ kind: "strong", text: label }, words(" "), ...question] });
+  if (f.kind === "prompt") return [first("A question for readers:")];
+  const choices = each(f.choices, (c) => withId(fields(c)?.id, fields(c)?.label));
+  return choices === null ? null : [first("A poll:"), { kind: "list", items: choices }];
+}
+
 /** A UTC time, `2026-12-12T09:30:00Z`, as the document holds it but for its letters. */
 const time = (v: unknown): string | null => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(v) ? v.replace("T", " ").replace("Z", " UTC") : null);
 
@@ -104,7 +118,7 @@ function blocksOf(draft: ShownDraft, body: Fields): Block[] | null {
     const f = fields(v);
     const members = typeof f?.kind === "string" && Object.hasOwn(BLOCKS, f.kind) ? BLOCKS[f.kind] : undefined;
     if (f === null || members === undefined || !holds(f, ...members)) return null;
-    const blocks = block(f, "written-out", at);
+    const blocks = f.kind === "prompt" || f.kind === "poll" ? asked(f) : block(f, "written-out", at);
     if (blocks === null || !knownInside(f)) return null;
     if (blocks.length === 0) return blank(f);
     return f.kind !== "code" || typeof f.language !== "string" ? blocks : [{ kind: "paragraph", role: "date", inline: [words(`Code, ${f.language}:`)] }, ...blocks];
