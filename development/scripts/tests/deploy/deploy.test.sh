@@ -1163,7 +1163,7 @@ security_given_fermata_s_worker_gone_and_its_data_there_then_the_plan_names_the_
     then_ "Fermata's new Worker has the old keys, and the marker went on before anything else and came off again"
     grep -q "$what" <<<"$out" || { show "$out"; fail "not named"; }
     grep -qF "\"OWNER_TOTP_KEY\":\"$OLD_TOTP_KEY\"" "$FAKE_PNPM_BULK" || fail "the old key wasn't put"
-    head -1 "$STUB_API_LOG.d1" | grep -q 'CREATE TABLE restore_marker' || fail "the marker wasn't the first write"
+    [[ $(sed -n 1p "$STUB_API_LOG.d1") == *'CREATE TABLE restore_marker'* ]] || fail "the marker wasn't the first write"
     grep -q 'DROP TABLE restore_marker' "$STUB_API_LOG.d1" || fail "the marker is still there"
     then_ "no line shows a key, and no child process was given the recovery key"
     if grep -v '^::add-mask::' <<<"$out" | grep -F -e "$OLD_TOTP_KEY" -e "$(<"$BACKUP_KEYS/staging.recovery")" >/dev/null; then fail "a key was printed"; fi
