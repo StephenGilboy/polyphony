@@ -105,12 +105,13 @@ function auxiliaries(env: "local" | "staging" | "production") {
     },
     {
       // Fugue with its index signing key and a store of its own, which its test
-      // migrates: the Owner is asked and answers through Cadence (FUG-0018).
+      // migrates: the Owner is asked and answers through Cadence (FUG-0018),
+      // and a draft link's page reads the draft (FUG-0019).
       name: "fugue-asking",
       modulesRoot: join(fugueOut, "out"),
       modules: modulesOf(fugueOut),
       compatibilityDate: "2026-12-01",
-      bindings: { POLYPHONY_ENVIRONMENT: env, FUGUE_RESPONSES: "closed", CADENCE_ISSUER: TEST_ISSUER, CADENCE_VERIFYING_KEYS: keys, ...fugueBindings(), FUGUE_INDEX_SIGNING_KEY: JSON.stringify({ ...INDEX_KEY.jwk, kid: INDEX_KEY.kid }) },
+      bindings: { POLYPHONY_ENVIRONMENT: env, FUGUE_RESPONSES: "closed", CADENCE_ISSUER: TEST_ISSUER, CADENCE_VERIFYING_KEYS: keys, ...fugueBindings(), FUGUE_INDEX_SIGNING_KEY: JSON.stringify({ ...INDEX_KEY.jwk, kid: INDEX_KEY.kid }), SITE_ORIGIN: "https://example.com" },
       d1Databases: { DB: "fugue-asking-db" },
       r2Buckets: { POSTS: "fugue-asking-posts" },
       queueProducers: { MODERATION: "fugue-asking-moderation" },

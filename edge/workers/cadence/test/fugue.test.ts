@@ -10,6 +10,9 @@ import { connect, freshEnv, harness, logsOf, modernCall, post } from "./helpers.
 /** Fugue's Public Tools: reading (fugue:read) and responding (fugue:respond). */
 const PUBLIC_TOOLS = ["fugue.latest", "fugue.my_responses", "fugue.page", "fugue.react", "fugue.read", "fugue.respond", "fugue.search", "fugue.vote", "fugue.withdraw"];
 
+/** The Tool behind a draft link (FUG-0019): only a page of ours calls it, never an app. */
+const PAGE_CALL_TOOL = "fugue.shared_draft";
+
 /** Fugue's Owner Tools (fugue:write, fugue:read_private): never listed or callable on a Public Grant. */
 const OWNER_TOOLS = [
   "fugue.discard_draft",
@@ -41,9 +44,9 @@ describe("given a reader's Grant with fugue:read and fugue:respond (the Public S
 });
 
 describe("security: given a reader's Grant with Fugue's Public Scopes", () => {
-  it("when it calls each Owner Tool by name, then Cadence answers the unknown-Tool error, as for a Tool that doesn't exist, and Fugue is never asked", async () => {
+  it("when it calls each Owner Tool, or the Tool behind a draft link, by name, then Cadence answers the unknown-Tool error, as for a Tool that doesn't exist, and Fugue is never asked", async () => {
     const h = await harness(freshEnv());
-    for (const name of OWNER_TOOLS) {
+    for (const name of [...OWNER_TOOLS, PAGE_CALL_TOOL]) {
       const c = modernCall(name, { slug: "a-post" });
       const { result: r, records } = await logsOf(async () => post(h, c.body, { ...c.headers, authorization: `Bearer ${testToken("fugue")}` }));
       expect(r.status, name).toBe(200);

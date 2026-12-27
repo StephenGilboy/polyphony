@@ -53,18 +53,21 @@ const OWNERS: Record<string, unknown> = {
   "fugue.unpublish_page": { ...SLUG, replaces: 0 },
   "fugue.pages": {},
 };
+/** The Tool of a page's call (FUG-0019), and the one shape its claims can have. */
+const PAGES: Record<string, unknown> = { "fugue.shared_draft": { secret: "A".repeat(43) } };
+const PAGE_CALL = { subject: "chat", grant: "page", scopes: ["fugue:preview"] };
 const SCOPES = ["fugue:read", "fugue:read_private", "fugue:respond", "fugue:write"];
 
 /** What `tool` was given, called by `subject` with every Scope of Fugue's. */
 async function givenTo(tool: string, args: unknown, subject: string): Promise<Given> {
   const m = fugueWith({ FUGUE_RESPONSES: "open", FUGUE_INDEX_SIGNING_KEY: SIGNING_KEY });
-  expect(await callAs(m, fugueClaims({ subject, scopes: SCOPES }), tool, JSON.stringify(args)), tool).toEqual(DONE);
+  expect(await callAs(m, fugueClaims(tool in PAGES ? PAGE_CALL : { subject, scopes: SCOPES }), tool, JSON.stringify(args)), tool).toEqual(DONE);
   expect(given.map((g) => g.tool)).toEqual([tool]);
   return given[0]?.ctx ?? {};
 }
 
-it("every Tool is in one of the three lists below", () => {
-  expect([READING, READERS, OWNERS].flatMap((l) => Object.keys(l)).sort()).toEqual([...TOOLS].sort());
+it("every Tool is in one of the four lists below", () => {
+  expect([READING, READERS, OWNERS, PAGES].flatMap((l) => Object.keys(l)).sort()).toEqual([...TOOLS].sort());
   expect(Object.keys(READERS).sort()).toEqual([...RESPOND_TOOLS].sort());
   expect(Object.keys(READING)).toEqual(expect.arrayContaining(READ_TOOLS));
 });
@@ -73,6 +76,10 @@ describe("security: what a Tool is given", () => {
   // Called by the Owner, so that only the Tool can make the difference.
   it.each(Object.entries(READING))("%s gets no signing key and no sender", async (tool, args) => {
     expect(await givenTo(tool, args, OWNER_SUBJECT)).toMatchObject({ signingKeyText: undefined, sender: undefined });
+  });
+
+  it.each(Object.entries(PAGES))("%s gets no signing key, no part of it and no sender", async (tool, args) => {
+    expect(await givenTo(tool, args, "chat")).toMatchObject({ signingKeyText: undefined, ownCredential: "", sender: undefined });
   });
 
   it.each(Object.entries(READERS))("%s gets its sender from the claims, and no signing key", async (tool, args) => {
@@ -85,12 +92,12 @@ describe("security: what a Tool is given", () => {
     expect(await givenTo(tool, args, OWNER_SUBJECT)).toMatchObject({ signingKeyText: SIGNING_KEY, sender: undefined });
   });
 
-  it.each(Object.entries({ ...READING, ...READERS, ...OWNERS }))("%s gets neither the environment nor the claims", async (tool, args) => {
+  it.each(Object.entries({ ...READING, ...READERS, ...OWNERS, ...PAGES }))("%s gets neither the environment nor the claims", async (tool, args) => {
     const ctx = await givenTo(tool, args, tool in OWNERS ? OWNER_SUBJECT : fugueClaims().subject);
     expect(Object.keys(ctx).sort()).toEqual(["asker", "config", "environment", "indexKeys", "keys", "now", "ownCredential", "queue", "sender", "signingKeyText", "siteOrigin", "store"]);
   });
 
-  it.each(Object.entries({ ...READING, ...READERS, ...OWNERS }))("%s gets who called and what came with the call only if it asks the Owner first", async (tool, args) => {
+  it.each(Object.entries({ ...READING, ...READERS, ...OWNERS, ...PAGES }))("%s gets who called and what came with the call only if it asks the Owner first", async (tool, args) => {
     const asks = asksFirst(tool);
     const ctx = await givenTo(tool, args, tool in OWNERS ? OWNER_SUBJECT : fugueClaims().subject);
     expect(ctx).toMatchObject({ asker: asks.ok && asks.value === true ? { subject: OWNER_SUBJECT, grant: fugueClaims().grant, input: { meta: null, requestState: null, inputResponses: null } } : undefined });
