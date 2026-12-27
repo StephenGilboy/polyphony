@@ -94,6 +94,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FER-0010 Visitor data retention and Forget me | FER-0002, FER-0005 and FER-0009 merged | yes |
 | unplaced | FER-0011 Spike - passkeys (WebAuthn) as an Owner factor, for Touch ID and password managers | CAD-0005, FER-0007 and FER-0008 merged | no |
 | unplaced | FER-0012 The Owner re-enrols the authenticator in Fermata after recovering with a backup code | CAD-0005, FER-0007, FER-0008 and FER-0009 merged | yes |
+| unplaced | FER-0013 The Owner's browser session, and a fresh code that confirms exactly what was shown | FER-0005, FER-0007, FER-0008, FER-0009, FER-0010 and FER-0012 merged | no |
 | unplaced | FER-0014 Consent pages say where an app's name comes from and warn when access goes to this device; Fermata checks staging's Access | FER-0004, FER-0007 and CAD-0002 merged | yes |
 | unplaced | FER-0017 On the consent page the Owner can give an app exactly his agents' Scopes, whatever it asked for | FER-0004, FER-0007 and FER-0014 merged | yes |
 | unplaced | FER-0025 The Owner's agents can also read the Owner's profile and blog | FER-0017 merged | no |
@@ -146,7 +147,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | OVT-0010 Composed pages - the spine, Panels for the Viewer, copies, notes and deadlines | CTR-0009, CAD-0011 and OVT-0006 merged | yes |
 | unplaced | OVT-0011 The home page and /pages/ from Fugue Pages, and the site copy leaves the deploy config | OVT-0010, FUG-0014 and FUG-0011 merged | no |
 | unplaced | OVT-0012 The status page - every Motif the viewer can see, from cadence.motifs | OVT-0010, CAD-0011 and CAD-0008 merged | no |
-| unplaced | OVT-0013 The Owner's own view on the web - a Fermata browser session that pages render for | OVT-0012, FER-0007 and FER-0009 merged | no |
+| unplaced | OVT-0013 The Owner's own view on the web - a Fermata browser session that pages render for | OVT-0012 and FER-0013 merged | no |
 | unplaced | OVT-0014 The chat's attack and fair-question evals, scored by the worst of several tries | OVT-0005 and OVT-0006 merged | no |
 | unplaced | OVT-0017 The home page welcomes newcomers, with three ways in | OVT-0010 and FUG-0014 merged | yes |
 | unplaced | OVT-0018 Visitors find every page from a plain menu, and see what is new | OVT-0002, OVT-0017 and FUG-0010 merged | no |
