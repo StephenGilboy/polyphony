@@ -249,6 +249,22 @@ mod owner_session_behaviour {
     }
 
     #[test]
+    fn given_clocks_five_seconds_apart_then_a_code_is_not_spent_on_nothing() {
+        use ConfirmationState as S;
+        // Opened by a Worker whose clock is ahead of the one that confirms
+        // and uses it.
+        let (now, opened) = (t(T), T + OWNER_CLOCK_SKEW_SECS);
+        let state =
+            |confirmed, used| confirmation_state(&times(opened, confirmed, used), true, now);
+        assert_eq!(state(None, None), S::Open);
+        assert_eq!(state(Some(T), None), S::Confirmed);
+        let used = T - OWNER_CLOCK_SKEW_SECS;
+        assert_eq!(state(Some(T), Some(used)), S::Used);
+        assert_eq!(state(Some(T), Some(used - 1)), S::Ended);
+        assert_eq!(state(Some(T - 1), None), S::Ended);
+    }
+
+    #[test]
     fn security_when_its_session_has_ended_or_its_times_disagree_it_has_ended() {
         let now = t(T + 60);
         assert_eq!(
@@ -257,8 +273,8 @@ mod owner_session_behaviour {
         );
         for row in [
             times(T, None, Some(T + 1)),
-            times(T, Some(T - 1), None),
-            times(T, Some(T + 5), Some(T + 4)),
+            times(T, Some(T - OWNER_CLOCK_SKEW_SECS - 1), None),
+            times(T, Some(T + 10), Some(T + 9 - OWNER_CLOCK_SKEW_SECS)),
         ] {
             assert_eq!(
                 confirmation_state(&row, true, now),
