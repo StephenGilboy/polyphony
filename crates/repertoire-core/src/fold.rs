@@ -10,7 +10,8 @@
 //! (FU-1060): mathematical, circled and superscript letters and digits, small
 //! capitals, ligatures, and letters of other scripts that look like a Latin
 //! one, such as Cherokee. Letters shown as symbols (in parentheses, outlined,
-//! or the pairs that make a flag) fold to a word of their own.
+//! or the pairs that make a flag) fold to a word of their own, and the rules
+//! that look for words read them in two other ways too ([`readings`]).
 //!
 //! It began as a copy of `fugue-core`'s fold (FU-176 covers the copies). It
 //! is a small, table-driven stand-in for Unicode normalisation (D-366). It
@@ -285,9 +286,10 @@ fn in_ranges(table: &[(u32, u32, char)], c: char) -> Option<char> {
         return None;
     }
     let n = u32::from(c);
+    let at = table.partition_point(|(_, last, _)| *last < n);
     table
-        .iter()
-        .find(|(first, last, _)| (*first..=*last).contains(&n))
+        .get(at)
+        .filter(|(first, _, _)| *first <= n)
         .map(|(_, _, base)| *base)
 }
 
@@ -352,18 +354,49 @@ fn push_folded(out: &mut String, c: char) {
     }
 }
 
+/// How a letter shown as a symbol reads.
+#[derive(Clone, Copy)]
+enum Symbols {
+    /// As a word of its own, with the symbols beside it.
+    Words,
+    /// As a letter of the word it stands in.
+    Letters,
+    /// As a mark, which ends a word.
+    Marks,
+}
+
 /// The folded form of `s`; see the module docs. Whitespace runs become one
 /// space, and leading and trailing whitespace goes.
 pub fn fold(s: &str) -> String {
+    fold_with(s, Symbols::Words)
+}
+
+/// `texts` folded, once for each way to read letters shown as symbols, since
+/// a reader can't tell which is meant. [`fold`]'s own comes first, and is the
+/// only one when no text holds such a symbol.
+pub(crate) fn readings(texts: &[&str]) -> Vec<Vec<String>> {
+    let each = |how| texts.iter().map(|t| fold_with(t, how)).collect();
+    let mut all = vec![each(Symbols::Words)];
+    let symbol = |c| in_runs(look_alikes::SYMBOLS, c).is_some();
+    if texts.iter().any(|t| t.chars().any(symbol)) {
+        all.extend([each(Symbols::Letters), each(Symbols::Marks)]);
+    }
+    all
+}
+
+fn fold_with(s: &str, how: Symbols) -> String {
     let mut folded = String::with_capacity(s.len());
     let mut in_symbols = false;
     for c in s.chars() {
         let symbol = in_runs(look_alikes::SYMBOLS, c);
         if symbol.is_some() != in_symbols {
             in_symbols = symbol.is_some();
-            folded.push(' ');
+            if matches!(how, Symbols::Words) {
+                folded.push(' ');
+            }
         }
         match symbol {
+            Some(_) if matches!(how, Symbols::Marks) => folded.push(c),
             Some(letter) => folded.push_str(letter),
             None => push_folded(&mut folded, narrow(c)),
         }
@@ -382,7 +415,7 @@ pub fn fold(s: &str) -> String {
 mod tests {
     use super::{
         ACCENTED, COMBINING, LOOK_ALIKES, PRECOMPOSED, fold, in_ranges, is_combining, look_alike,
-        wider,
+        readings, wider,
     };
     use crate::look_alikes::{RUNS, SEVERAL, SYMBOLS};
 
@@ -566,6 +599,29 @@ mod tests {
             assert_eq!(fold(one), fold(two));
             assert!(fold(one).is_ascii(), "{one}");
         }
+    }
+
+    #[test]
+    fn small_digits_ligatures_and_raised_small_capitals_are_there() {
+        for (from, to) in [
+            ("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789"),
+            ("₀₁₂₃₄₅₆₇₈₉", "0123456789"),
+            ("⓪①②③④⑤⑥⑦⑧⑨⑩⑳㊿", "0123456789102050"),
+            ("ﬀﬁﬂﬃﬄﬅﬆæœĳ", "fffiflffifflststaeoeij"),
+            ("ⅠⅤⅩⅬⅭⅮⅯⅧ", "ivxlcdmviii"),
+            ("ᶦᶫᶰᶸ", "ilnu"),
+        ] {
+            assert_eq!(fold(from), to);
+        }
+    }
+
+    #[test]
+    fn a_text_with_letters_as_symbols_has_three_readings_and_others_one() {
+        assert_eq!(readings(&["Plain", "text"]), [["plain", "text"]]);
+        assert_eq!(
+            readings(&["⒮ign🇩🇪", "Text"]),
+            [["s ign de", "text"], ["signde", "text"], ["⒮ign🇩🇪", "text"]]
+        );
     }
 
     #[test]

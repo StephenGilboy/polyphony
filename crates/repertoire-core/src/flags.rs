@@ -7,7 +7,7 @@
 //! starts over the look-alike fold.
 
 use crate::config::RepertoireConfig;
-use crate::fold::fold;
+use crate::fold::readings;
 use crate::lesson::{ApprovedText, Evidence, Record, SupersedeKind};
 use crate::themes::holds_theme;
 
@@ -113,7 +113,11 @@ pub fn security_change(text: &ApprovedText, config: &RepertoireConfig, stored: &
 
 /// Whether one text holds a security word (at a word start) or phrase.
 pub fn touches(text: &str) -> bool {
-    let folded = fold(&camel_split(text));
+    let folded = readings(&[&camel_split(text)]).concat();
+    folded.iter().any(|f| touches_folded(f))
+}
+
+fn touches_folded(folded: &str) -> bool {
     let words: Vec<&str> = folded
         .split(|c: char| !(c.is_alphanumeric() || c == '-'))
         .filter(|w| !w.is_empty())

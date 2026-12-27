@@ -11,7 +11,7 @@ must match, so a rerun gives the same table.
 A character gets the first of these that is only ASCII letters and digits:
 
 1. its compatibility form (NFKC), without marks: mathematical, circled,
-   superscript letters and digits, ligatures;
+   superscript letters and digits, ligatures. Its letters are looked up in turn;
 2. the letter its name says: a letter with a stroke or hook, a small capital,
    a white letter on a black circle or square;
 3. for a letter, the one letter UTS #39 calls confusable with it: Cherokee,
@@ -94,7 +94,9 @@ def main() -> None:
         return chr(n).lower() if n < 0x80 else hand.get(n, chr(n))
 
     def by_form(n: int) -> str:
-        return "".join(lower(d) for d in decomposed(n) if not is_mark(d))
+        parts = [d for d in decomposed(n) if not is_mark(d)]
+        # A raised small capital's form is a small capital, which has its own.
+        return "".join(lower(d) if d == n or lower(d).isascii() else letters(d) or "?" for d in parts)
 
     def by_name(n: int) -> str:
         m = NAMED.fullmatch(chars[n][1])
