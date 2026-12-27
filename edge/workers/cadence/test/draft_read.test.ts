@@ -25,8 +25,8 @@ afterEach(resetClock);
 
 const LINK = "s3cret-Of_a-draft-link-0123456789-abcdefghi";
 const TOOL = "fugue.shared_draft";
-const manifest = manifestOf("fugue", ["fugue.latest", TOOL]);
-const withPageTool = { ...manifest, tools: manifest.tools.map((t) => (t.name === TOOL ? { ...t, required_scope: "fugue:preview" } : t)) };
+const manifest = JSON.parse(manifestOf("fugue", ["fugue.latest", TOOL])) as { tools: { name: string }[] };
+const withPageTool = JSON.stringify({ ...manifest, tools: manifest.tools.map((t) => (t.name === TOOL ? { ...t, required_scope: "fugue:preview" } : t)) });
 const WITH_DRAFTS = { ...MANIFESTS, MOTIF_FUGUE: answered(withPageTool) };
 const ON: readonly Step[] = [probe(WITH_DRAFTS), probe(WITH_DRAFTS), probe(WITH_DRAFTS)];
 const SHOWN = { draft: "shown", kind: "post", slug: "first-post", code: "4821", change: "new", document: { title: MOTIF_TEXT, blocks: [{ kind: "text", text: "Words." }] } };
@@ -69,8 +69,8 @@ describe("security: what Fugue is asked, and as whom", () => {
   it("given an Owner's Grant that holds all it can, when it lists Tools or calls this one by name, then the same", async () => {
     const w = await drafts();
     const scopes = "fugue:read fugue:respond fugue:read_private fugue:write";
-    const h = await harness(w.env, { authority: testAuthority({ writer: { subject: OWNER_SUBJECT, scopes }, asks: { subject: OWNER_SUBJECT, scopes: `${scopes} fugue:preview` } }) });
-    const client = await connect(h, "2026-07-28", "writer");
+    const h = await harness(w.env, { authority: testAuthority({ owner: { subject: OWNER_SUBJECT, scopes }, asks: { subject: OWNER_SUBJECT, scopes: `${scopes} fugue:preview` } }) });
+    const client = await connect(h, "2026-07-28", "owner");
     const names = (await client.listTools()).tools.map((t) => t.name);
     await client.close();
     expect(names).toContain("fugue.latest");
@@ -79,7 +79,7 @@ describe("security: what Fugue is asked, and as whom", () => {
       const c = modernCall(name, { secret: LINK });
       return (await post(h, c.body, { ...c.headers, authorization: `Bearer ${testToken(token)}` })).text();
     };
-    expect(await call(TOOL, "writer")).toBe(await call("fugue.nope", "writer"));
+    expect(await call(TOOL, "owner")).toBe(await call("fugue.nope", "owner"));
     // A token that names the Scope, which Fermata never makes, opens nothing either.
     expect(await call(TOOL, "asks")).not.toContain(MOTIF_TEXT);
     expect(w.calls()).toBe(0);

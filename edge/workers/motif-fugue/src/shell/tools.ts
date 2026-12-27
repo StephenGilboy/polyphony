@@ -1,7 +1,7 @@
 // Fugue's Tools by name: three reading Tools over the signed Post index and
 // signed Post versions, one over the Pages, the readers' Tools, and the
-// Owner's draft, publishing and Page Tools (FUG-0003, FUG-0004, FUG-0005,
-// FUG-0014). Reached only through the definition in motif.ts.
+// Owner's draft, publishing and Page Tools, and the one behind a draft link
+// (FUG-0003, FUG-0004, FUG-0005, FUG-0014, FUG-0019). Reached only through the definition in motif.ts.
 import type { Args } from "../domain/args.ts";
 import {
   TOOL_DISCARD_DRAFT,
@@ -24,6 +24,7 @@ import {
   TOOL_RESPOND,
   TOOL_RESTORE_VERSION,
   TOOL_SEARCH,
+  TOOL_SHARED_DRAFT,
   TOOL_SHOW_DRAFT,
   TOOL_UNPUBLISH_POST,
   TOOL_VOTE,
@@ -38,6 +39,7 @@ import { postVersions, publishPost, restoreVersion, unpublishPost, withdrawVersi
 import { type ToolContext, latest, read, readPage, search, storageFailure } from "./reading.ts";
 import { respond } from "./responding.ts";
 import { myResponses, withdraw } from "./listing.ts";
+import { sharedDraft } from "./shared-draft.ts";
 import { react, vote } from "./tallying.ts";
 
 function owned(a: OwnerAnswer): ToolOutcome {
@@ -76,6 +78,8 @@ export async function runTool(args: Args, ctx: ToolContext): Promise<ToolOutcome
         return owned(await discardDraft(ctx, args.slug));
       case TOOL_DRAFT_LINK:
         return owned(await draftLink(ctx, args.slug, args.kind));
+      case TOOL_SHARED_DRAFT:
+        return owned(await sharedDraft(ctx, args.secret));
       case TOOL_PUBLISH_POST:
         return owned(await publishPost(ctx, args.slug, args.version, args.replaces, args.push));
       case TOOL_UNPUBLISH_POST:

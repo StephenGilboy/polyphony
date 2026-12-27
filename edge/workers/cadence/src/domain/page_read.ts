@@ -11,8 +11,8 @@ import { MAX_FRESH_KEYS, MAX_FRESH_KEY_CHARS } from "./limits.ts";
 /** The page read's reserved Grant (D-382): its claims' grant, so Motifs and logs tell it from the chat. */
 export const PAGE_GRANT = "page";
 
-/** What a page's reads count on (FU-852): the home page alone, or every other page together, since anyone can make up addresses for those. */
-export type PageCount = "page:home" | "page:path";
+/** What a page's reads count on (FU-852): the home page alone, the pages of draft links (FUG-0019), or every other page together, since anyone can make up addresses for those. */
+export type PageCount = "page:home" | "page:path" | "page:draft";
 
 /** The count for a Page's Blocks, which Counterpoint has already read. */
 export function countOfBlocks(blocksText: string): PageCount {

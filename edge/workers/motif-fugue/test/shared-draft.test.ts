@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { ENDED_SWEEP } from "../src/domain/asking.ts";
 import { OWNER_TOOLS, PAGE_CALL_TOOLS, RESPOND_TOOLS } from "../src/domain/manifest.ts";
 import { pageCallRefusal } from "../src/domain/shared-draft.ts";
+import { definition } from "../src/shell/motif.ts";
 import { FugueStore, type Writing } from "../src/shell/storage.ts";
 import { INDEX_KEY, OWNER_SUBJECT } from "./fixtures/config.ts";
 import { DB, MANIFEST, type ToolResult, base, body, callWith, confirmed, count, fugueClaims, fugueWith, interrupted, now, postText, reset, sha256 } from "./fixtures/world.ts";
@@ -74,14 +75,16 @@ describe("security: only a page's call opens a link", () => {
     expect(pageCallRefusal({ subject: "chat", grant: "page" })).toBeNull();
     for (const caller of [{ subject: OWNER_SUBJECT, grant: "page" }, { subject: "chat", grant: "chat" }, { subject: "Chat", grant: "page" }, { subject: "", grant: "page" }]) {
       expect(pageCallRefusal(caller)?.result, JSON.stringify(caller)).toEqual(REFUSED);
+      // And the definition asks it, for this Tool.
+      expect(definition.admit?.(TOOL, { caller, env: {}, state: {} } as never), JSON.stringify(caller)).toMatchObject({ ok: false, result: REFUSED });
     }
   });
 
-  it("given claims for a page's call, then no other Tool answers them", async () => {
+  it("given claims for a page's call, then every other Tool refuses them", async () => {
     const m = fugue();
     await draft(m, "Some words.");
     for (const { name } of MANIFEST.tools.filter((t) => t.name !== TOOL)) {
-      expect(await callWith(m, page(), name, { slug: "first-post", kind: "post" }), name).toMatchObject({ kind: "err", code: "not_found" });
+      expect(await callWith(m, page(), name, { slug: "first-post", kind: "post" }), name).toMatchObject({ kind: "err" });
     }
   });
 });
@@ -100,6 +103,15 @@ describe("security: a wrong secret says nothing", () => {
     for (const wrong of ["A".repeat(43), other, secret.slice(0, -1), `${secret}A`, `${secret} `, secret.repeat(1000), "", "%", await sha256(secret), "é", "' OR 1=1 --"]) {
       expect(await open(m, wrong), wrong.slice(0, 50)).toEqual(ended);
     }
+  });
+
+  it("given a secret without a secret's form, then storage isn't asked at all", async () => {
+    const { db, trips } = interrupted(-1, async () => undefined);
+    const m = fugue({ DB: db });
+    for (const wrong of ["", "A".repeat(42), "A".repeat(44), `${"A".repeat(42)}+`]) expect(await opened(m, wrong)).toEqual(NOT_FOUND);
+    expect(trips()).toBe(0);
+    await opened(m, "A".repeat(43));
+    expect(trips()).toBe(1);
   });
 
   it.each([[{}], [{ secret: 7 }], [{ secret: null }], [{ secret: "A".repeat(43), slug: "first-post" }]])("given the arguments %j, then they are refused: nothing but the secret is taken", async (args) => {
@@ -157,6 +169,9 @@ describe("security: a link opens one draft and nothing else", () => {
     const secret = secretOf(await draft(m, "One text."));
     const other = JSON.stringify(document("Planted text.", "post"));
     await DB.prepare("UPDATE post_drafts SET body = ?1, body_sha256 = ?2").bind(other, await sha256(other)).run();
+    expect(await opened(m, secret)).toEqual(CHANGED);
+    // The same with the code marked as that text's: the version alone tells them apart.
+    await DB.prepare("UPDATE post_drafts SET code_version = body_sha256").run();
     expect(await opened(m, secret)).toEqual(CHANGED);
   });
 

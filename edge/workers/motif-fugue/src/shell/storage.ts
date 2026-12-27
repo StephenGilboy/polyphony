@@ -663,6 +663,12 @@ export class FugueStore {
     ]);
   }
 
+  /** The link kept under this SHA-256, if it hasn't ended by `now`. An ended row can still be stored: only a new link sweeps them. */
+  async liveLink(secretSha256: string, now: number): Promise<Omit<DraftLinkRow, "secret_sha256" | "ends"> | undefined> {
+    const r = await this.db.prepare("SELECT kind, slug, version, code FROM draft_links WHERE secret_sha256 = ?1 AND ends > ?2").bind(secretSha256, now).first<Omit<DraftLinkRow, "secret_sha256" | "ends">>();
+    return r ?? undefined;
+  }
+
   /** `slug`'s stored draft text, or undefined. The stored hash is never trusted: the core hashes the text again. */
   async draft(slug: string, w: Writing = "post"): Promise<string | undefined> {
     const r = await this.db.prepare(`SELECT body FROM ${STORES[w].drafts} WHERE slug = ?1 LIMIT 1`).bind(slug).first<{ body: unknown }>();
