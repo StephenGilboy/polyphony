@@ -105,8 +105,8 @@ pub use owner_backup::{
     accept_backup, display_backup_code, normalise_backup_code, owner_code_kind,
 };
 pub use owner_session::{
-    LAST_SEEN_INTERVAL_SECS, OWNER_SESSION_IDLE_SECS, OWNER_SESSION_SECS, OwnerSession,
-    last_seen_due, owner_session_alive, owner_session_ends_at,
+    LAST_SEEN_INTERVAL_SECS, OWNER_CLOCK_SKEW_SECS, OWNER_SESSION_IDLE_SECS, OWNER_SESSION_SECS,
+    OwnerSession, last_seen_due, owner_session_alive, owner_session_ends_at,
 };
 pub use owner_totp::{
     ALERT_WINDOW_SECS, CODE_DIGITS, CodeDecision, FAILED_CODE_WINDOW_SECS, MAX_FAILED_CODES,

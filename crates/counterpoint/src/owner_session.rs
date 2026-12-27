@@ -16,6 +16,10 @@ pub const OWNER_SESSION_IDLE_SECS: u64 = 3600;
 /// `last_seen` is written at most this often.
 pub const LAST_SEEN_INTERVAL_SECS: u64 = 60;
 
+/// How far a time on a row may lie after `now`: two Workers' clocks differ by
+/// a little, and another one may have written the row.
+pub const OWNER_CLOCK_SKEW_SECS: u64 = 5;
+
 /// An Owner session as its row holds it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OwnerSession {
@@ -28,17 +32,23 @@ pub struct OwnerSession {
 }
 
 /// Whether the session still works at `now`: within its life, used within
-/// the last hour, and no Lockdown on or begun since it started. A time after
-/// `now` counts as this moment, as for a Pending owner grant.
+/// the last hour, and no Lockdown on or begun since it started. A start or a
+/// last use more than [`OWNER_CLOCK_SKEW_SECS`] after `now` is refused, so an
+/// edited row can't stretch a session.
 pub fn owner_session_alive(
     session: &OwnerSession,
     now: UnixSeconds,
     lockdown: &LockdownState,
 ) -> bool {
-    let since = |t: UnixSeconds| now.get().saturating_sub(t.get());
-    since(session.created_at) < OWNER_SESSION_SECS
-        && since(session.last_seen) < OWNER_SESSION_IDLE_SECS
+    within(session.created_at, OWNER_SESSION_SECS, now)
+        && within(session.last_seen, OWNER_SESSION_IDLE_SECS, now)
         && may_grant(session.mark, lockdown)
+}
+
+/// Whether `now` lies in the `life` seconds from `from`, clock skew allowed.
+fn within(from: UnixSeconds, life: u64, now: UnixSeconds) -> bool {
+    from.get() <= now.get().saturating_add(OWNER_CLOCK_SKEW_SECS)
+        && now.get().saturating_sub(from.get()) < life
 }
 
 /// When a session begun at `created_at` ends at the latest.
