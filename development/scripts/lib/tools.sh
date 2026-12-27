@@ -62,6 +62,32 @@ tools_expected_count() {
       }' "$1"
 }
 
+# download <file> <url>: one file, for a caller that checks its sha256. A host
+# that answers 5xx, times out or refuses the connection gets 6 more tries over
+# about a minute (1, 2, 4, 8, 16 and 32 seconds apart); anything else, such as
+# a 404, fails at once.
+download() { curl -fsSL --retry 6 --retry-connrefused -o "$1" "$2"; }
+
+# gitleaks_rules_inside <gitleaks> <inside:gitleaks:bytes/name> <out>: gitleaks'
+# default rules, cut out of its binary, which carries the file whole (FU-1065).
+# It only finds the text: the caller checks the sha256, so a wrong cut is
+# refused like a wrong download.
+gitleaks_rules_inside() {
+    local size="${2#inside:gitleaks:}"
+    python3 -I - "$1" "${size%%/*}" "$3" <<'PY'
+import sys
+gitleaks, size, out = sys.argv[1:]
+first = b"# This file has been auto-generated. Do not edit manually.\n# If you would like to contribute new rules"
+with open(gitleaks, "rb") as f:
+    data = f.read()
+at = data.find(first)
+if at < 0:
+    sys.exit("gitleaks-rules: the pinned gitleaks doesn't hold its default rules where expected; see tools.table")
+with open(out, "wb") as f:
+    f.write(data[at : at + int(size)])
+PY
+}
+
 # fetch_tools <repo-root>
 fetch_tools() {
     local root="$1" platform table dl bin tool plat member sha url file actual found=0 expected
@@ -82,8 +108,11 @@ fetch_tools() {
             continue
         fi
         file="$dl/${url##*/}"
-        if [[ ! -f "$file" ]]; then
-            curl -fsSL --retry 3 -o "$file.part" "$url" || { echo "download failed for $tool: $url" >&2; return 1; }
+        if [[ "$url" == inside:* ]]; then
+            # Cut out again on every run, so an older copy in dl is never used.
+            gitleaks_rules_inside "$bin/gitleaks" "$url" "$file" || return 1
+        elif [[ ! -f "$file" ]]; then
+            download "$file.part" "$url" || { echo "download failed for $tool: $url" >&2; return 1; }
             mv "$file.part" "$file"
         fi
         actual="$(sha256_of "$file")"
@@ -340,7 +369,7 @@ browsers_download() {
         file="$(browser_archive "$dl" "$name" "$rev" "$url")"
         [[ -f "$file" && "$(sha256_of "$file")" == "$sha" ]] && continue
         rm -f "$file"
-        curl -fsSL --retry 3 -o "$file.part" "$url" || { echo "download failed for $name: $url" >&2; return 1; }
+        download "$file.part" "$url" || { echo "download failed for $name: $url" >&2; return 1; }
         mv "$file.part" "$file"
         echo "  downloaded $name r$rev"
     done <"$plan"
@@ -538,7 +567,7 @@ record_browsers() {
     PLAYWRIGHT_HOST_PLATFORM_OVERRIDE="$plat" browsers_dry_run "$root" "$work/trees" >"$work/dry" || { rm -rf "$work"; return 1; }
     mkdir "$work/dl"
     while read -r name rev url loc; do
-        curl -fsSL --retry 3 -o "$work/dl/archive" "$url" || { echo "download failed: $url" >&2; rm -rf "$work"; return 1; }
+        download "$work/dl/archive" "$url" || { echo "download failed: $url" >&2; rm -rf "$work"; return 1; }
         printf '%s %s %s %s %s\n' "$name" "$plat" "$rev" "$(sha256_of "$work/dl/archive")" "$url"
         rm -f "$work/dl/archive"
     done < <(browsers_parse_dry_run "$work/dry")
