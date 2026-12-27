@@ -1987,6 +1987,51 @@ unproven = "FU-977"
 guard = "a restore treats a missing safety log as the worst case"
 unproven = "FU-977"
 
+[[B26]]
+guard = "a deploy stops when a store was lost and made again empty"
+test = "development/scripts/tests/deploy/unit/losses.test.mjs"
+name = "given a database that was lost and made again empty, then the deploy stops, names Cloudflare's undelete first, and the copy that has the data"
+
+[[B26]]
+guard = "copies of the new, empty store can't make a loss look healthy"
+test = "development/scripts/tests/deploy/unit/losses.test.mjs"
+name = "given a store lost and then copied each night while it was new and empty, then it is still lost, and the copy named is the one from before"
+
+[[B26]]
+guard = "a new Worker never gets new keys over data that needs the old ones"
+test = "development/scripts/tests/deploy/unit/losses.test.mjs"
+name = "given a Worker that is gone while its data is there, then the deploy stops before it gets new keys, and names the copy with the old ones"
+
+[[B26]]
+guard = "deleting the copies too doesn't make a loss pass for a first install"
+test = "development/scripts/tests/deploy/unit/losses.test.mjs"
+name = "given a component that has had a good copy, when no copy of it can be checked, then an empty store or a missing Worker stops the deploy"
+
+[[B26]]
+guard = "a planted copy can't make a loss look healthy"
+test = "development/scripts/tests/deploy/unit/losses.test.mjs"
+name = "security: given a planted copy that names the new, empty store, then a loss is still a loss"
+
+[[B26]]
+guard = "a bucket that lost an index stops the deploy, whatever was put in it since"
+test = "development/scripts/tests/deploy/unit/losses.test.mjs"
+name = "given a bucket with only a first Page in it and a Post floor above 0, then the Posts' index is lost, whatever a copy says, and the deploy stops"
+
+[[B26]]
+guard = "a store Cloudflare can't answer for is never taken for an empty or a healthy one"
+test = "development/scripts/tests/deploy/unit/losses.test.mjs"
+name = "security: given Cloudflare can't be read, then the deploy stops instead of taking that for an empty or a healthy store"
+
+[[B26]]
+guard = "the check for lost data names no store's id and no key"
+test = "development/scripts/tests/deploy/unit/losses.test.mjs"
+name = "security: given losses, then what the public log gets names components, stores and times, never a store's id or a key's name"
+
+[[B26]]
+guard = "no copy is made of a bucket that lost an index"
+test = "edge/packages/backup/test/copy.test.ts"
+name = "when an index it once had is gone, by its own floor, then the copy fails, and Posts and Pages each have their own"
+
 # ---- B27 A Motif's repository → Polyphony
 
 [[B27]]
