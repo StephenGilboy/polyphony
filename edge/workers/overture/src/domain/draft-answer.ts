@@ -1,7 +1,7 @@
 // What Cadence's readDraft answered (FUG-0019, D-463), as the draft's page
-// takes it. Pure. Cadence has checked the
-// answer's form; what crosses a binding is only claimed to have its type, so
-// it is checked again here. Anything unexpected is `unavailable`.
+// takes it. Pure. Cadence has checked the answer's form; what crosses a binding
+// is only claimed to have its type, so it is checked again here. Anything
+// unexpected is `unavailable`.
 import { codeOf, fields, parsed } from "./compose/answer.ts";
 
 export type Change = "new" | "revision" | "same" | null;

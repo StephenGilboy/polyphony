@@ -989,6 +989,26 @@ name = "given_a_featured_response_when_its_public_form_is_built_then_it_holds_th
 guard = "every page and feed escapes a Post's text"
 unproven = "FU-209"
 
+[[B16]]
+guard = "a draft's page shows everything that a publish makes public"
+test = "edge/workers/overture/test/domain/draft-public.test.ts"
+name = "given every field of every public answer, then it comes from a field of the draft, or is left out for a reason"
+
+[[B16]]
+guard = "no browser, cache or search engine keeps a draft's page, and the log names neither the link nor a word of the draft"
+test = "edge/workers/overture/test/draft.test.ts"
+name = "then every answer is kept by nobody and says noindex, and the log holds neither the secret nor a word of the draft (%#)"
+
+[[B16]]
+guard = "a draft's page runs no script and holds no form or frame"
+test = "edge/workers/overture/test/domain/draft-page.test.ts"
+name = "then it has no script, form, button or frame, and its title and address tell nothing of the draft"
+
+[[B16]]
+guard = "on production, a draft link that nobody made gets a 404 that nothing keeps, indexes or frames"
+live = "development/live/production/index.mjs"
+id = "production.draft-link"
+
 # ---- B17 Internet → Overture's public chat
 
 [[B17]]
