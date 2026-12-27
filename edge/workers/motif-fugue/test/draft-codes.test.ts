@@ -152,7 +152,7 @@ describe("security: an Owner who read one text can tell that another is about to
     expect(asked).toBeGreaterThan(0);
   });
 
-  it("given every Tool that an app can call on a draft, then none of its answers, log lines or stored questions gives the code", async () => {
+  it("given every Tool that stores or reads a draft, then none of its answers or log lines gives the code", async () => {
     const m = fugue();
     const { calls, version } = { calls: [] as string[], version: await draft(m, "Kohlrabi words.") };
     await draft(m, "Kohlrabi words.", "page");
