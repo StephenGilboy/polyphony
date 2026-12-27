@@ -39,7 +39,7 @@ paths:
   - development/review/abuse-cases.md
   - GLOSSARY.md
 depends_on: [FER-0005, FER-0007, FER-0008, FER-0009, FER-0010, FER-0012]
-decisions: [D-06, D-34, D-37, D-87, D-240, D-325, D-326, D-353, D-360, D-372, D-374, D-381, D-386, D-398, D-426, D-452, D-463]
+decisions: [D-06, D-34, D-37, D-87, D-240, D-325, D-326, D-353, D-360, D-372, D-374, D-381, D-386, D-398, D-426, D-452, D-462, D-463]
 blocked_by_oq: []
 acceptance:
   - "Given the Owner enters a valid Owner code at the Grants page's Owner step, when it releases, then the browser also gets an Owner session, and the Grants session keeps its own short life"
@@ -66,7 +66,7 @@ security:
   - "Given a Confirmation opened in one Owner session, when another session posts to it or uses it, then it is refused exactly as one that does not exist"
   - "Given wrong codes on Confirmations, when they are entered, then they share the one hourly budget and lockout of every Owner code, and a lockout ends the Confirmation"
   - "Given Lockdown turns on, by the button or from the terminal, then every Owner session and Confirmation made before it never works again, also after the clear, and none starts while it is on"
-  - "Given a new authenticator is confirmed, then every Owner session but the one in that browser ends, with its Confirmations"
+  - "Given a new authenticator is confirmed, then every Owner session but the one in that browser ends, with its Confirmations, also while the switch is off"
   - "Given the switch is turned off while a session is live, then no Owner session resolves, no Confirmation is opened, confirmed or used, and the Grants page asks for no code to start one"
   - "Given a backup code typed for a Confirmation, when its safety log entry can't be written, then the code is not spent and nothing is confirmed"
   - "Given an Owner session, when Cadence asks for its Scopes, then none of Reach Page is among them"
@@ -85,7 +85,7 @@ tasks:
 ---
 
 ## Intent
-The Owner signs in once in the browser and can then read and prepare things on the site's own pages for a while. Anything that adds trust (publishing, approving) still takes a fresh code, and that code is good only for exactly what was on the screen.
+The Owner signs in once in the browser and can then read and prepare things on the site's own pages for a while. Anything that adds trust from those pages (publishing, approving) still takes a fresh code, and that code is good only for exactly what was on the screen. Publishing the blog from the connected app keeps its own question there (D-462).
 
 ## Interface
 ```

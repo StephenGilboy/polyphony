@@ -10,11 +10,14 @@ model_tier: top
 paths:
   - edge/workers/overture/**
   - edge/workers/cadence/**
+  - edge/workers/fermata/wrangler.jsonc
   - crates/counterpoint/src/panels/**
+  - development/scripts/environments/**
+  - development/live/**
   - development/threat-model.md
   - development/review/abuse-cases.md
 depends_on: [OVT-0012, FER-0013]
-decisions: [D-386, D-382, D-384, D-385, D-10, D-34, D-37, D-61, D-82]
+decisions: [D-386, D-382, D-384, D-385, D-426, D-10, D-34, D-37, D-61, D-82]
 blocked_by_oq: []
 acceptance:
   - "given the Owner session FER-0013 started, every public page can render for the Owner"
@@ -23,6 +26,7 @@ acceptance:
   - "every page rendered for a session is Cache-Control private, no-store, with Vary Cookie, and never reads or writes the shared copies"
   - "every page rendered for the Owner sends form-action 'self' and referrer-policy same-origin, so its sign-out reaches Fermata; the public view keeps its stricter headers"
   - "the Owner can sign out from any page, and the session ends when FER-0013 says it does"
+  - "once this story is released, the Owner's session works on production: OWNER_PAGES is on there, its parity-allowed.json entry is gone and the live check no longer expects a 404 at /oauth/confirm, unless an earlier story did this"
 security:
   - "Given the session cookie sent to /mcp as a bearer or cookie, when used, then it is refused: it is never a Grant"
   - "Given Lockdown, when it starts, then every Owner browser session ends"
