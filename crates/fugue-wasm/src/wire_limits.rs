@@ -562,6 +562,8 @@ pub(crate) fn caps() -> Vec<Cap> {
         core("publish_first_page_index", "draft_text", MAX_PAGE_BYTES),
         wire("publish_first_page_index", "slot", WIRE_SLOT_BYTES),
         wire("unpublish_page_index", "slug", WIRE_SLUG_BYTES),
+        wire("unpublish_page_question", "slug", WIRE_SLUG_BYTES),
+        core("unpublish_page_question", "stored_text", MAX_PAGE_BYTES),
         wire("page_index_signing_input", "kid", MAX_KEY_ID_BYTES),
         wire("page_listing", "slug", WIRE_SLUG_BYTES),
         wire("page_listing", "slot", WIRE_SLOT_BYTES),

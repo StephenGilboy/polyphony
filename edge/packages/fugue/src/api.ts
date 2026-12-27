@@ -885,6 +885,22 @@ export function unpublishPageIndex(previous: PageIndex, slug: string, replaces: 
   return nextPageFrom(() => withRaw(new raw.OwnerRun(environment, now, "", c.get()), (run) => raw.unpublish_page_index(p.get(), slug, replaces, run)));
 }
 
+/** What the Owner is asked before `next`, a Page publish's index, is signed (FUG-0018), as `nextIndexQuestion`. */
+export function nextPageIndexQuestion(next: NextPageIndex): Result<string> {
+  const n = stateOf(nextPageIndexes, next);
+  return n === undefined ? fail(MALFORMED) : rt.call(() => raw.next_page_index_question(n.get()));
+}
+
+/** What the Owner is asked before the Page `index` lists under `slug` is taken down; `text` is the listed version's, if it could be read. */
+export function unpublishPageQuestion(index: PageIndex, slug: string, text: string | undefined): Result<string> {
+  const i = stateOf(pageIndexes, index);
+  if (i === undefined) return fail(MALFORMED);
+  const problem = rt.check(slug, "unpublish_page_question", "slug");
+  if (problem) return fail(problem);
+  const shown = text === undefined || rt.check(text, "unpublish_page_question", "stored_text") ? "" : text;
+  return rt.call(() => raw.unpublish_page_question(i.get(), slug, shown));
+}
+
 /** `next` signed with `key`, as `signNextIndex` signs a Post index; the caller verifies the result with `verifyPageIndex` before writing it. */
 export async function signNextPageIndex(next: NextPageIndex, key: IndexSigningKey): Promise<Result<string>> {
   const n = stateOf(nextPageIndexes, next);

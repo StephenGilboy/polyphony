@@ -143,7 +143,8 @@ pub use public::{
     public_note, public_post, reaction_counts,
 };
 pub use question::{
-    MAX_QUESTION_TITLE_CHARS, asks_first, publish_question, unpublish_question, withdraw_question,
+    MAX_QUESTION_TITLE_CHARS, asks_first, publish_question, unpublish_page_question,
+    unpublish_question, withdraw_question,
 };
 pub use rate::{
     INBOX_FULL_MESSAGE, LimitAnswer, SLOW_DOWN_MESSAGE, SenderCounts, check_response_limits,

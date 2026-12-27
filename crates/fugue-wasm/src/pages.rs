@@ -222,6 +222,16 @@ pub struct NextPageIndexStatus {
 #[wasm_bindgen]
 pub struct NextPageIndexHandle(Result<(Option<SignablePageIndex>, u64), BindingError>);
 
+impl NextPageIndexHandle {
+    /// The publish's question the core built with this index.
+    pub(crate) fn question(&self) -> Result<&str, BindingError> {
+        match self.0.as_ref().map_err(Clone::clone)? {
+            (Some(s), _) => s.question().ok_or_else(|| shape("question")),
+            (None, _) => Err(shape("unchanged")),
+        }
+    }
+}
+
 /// What the core decided for `next`: unchanged, or the next generation and
 /// the Slots it moves; or its refusal by path and rule.
 #[wasm_bindgen]
