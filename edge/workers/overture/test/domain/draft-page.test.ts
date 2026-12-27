@@ -64,14 +64,31 @@ describe("security: a draft's page shows all that publishing would make public",
     expect([...html.matchAll(/<a [^>]*href="([^"]*)"/g)].map((m) => m[1])).toEqual(["#main", "/privacy", "/terms"]);
   });
 
+  it("given a quote with nothing in it to read, then the page says so and shows its source", () => {
+    // Fugue takes such a quote, and publishing it makes the source public.
+    const space = { nodes: [{ kind: "paragraph", content: [{ kind: "code", text: " " }] }] };
+    const { status, flat } = pageOf(shown("post", { ...POST, blocks: [{ kind: "quote", text: space, attribution: "Words in the source" }, { kind: "text", text: space }] }));
+    expect(status).toBe(200);
+    expect(flat).toContain("A quote with nothing in it to read. Quoted from: Words in the source A text with nothing in it to read.");
+    const page = pageOf(shown("page", { ...PAGE, blocks: [{ type: "block", block: { kind: "quote", text: { nodes: [] }, attribution: "Words in the source" } }] }));
+    expect(page.flat).toContain("Quoted from: Words in the source");
+  });
+
   it("given an address with a character that can't be seen, then it shows, percent-encoded", () => {
     const hidden = { ...POST, blocks: [{ kind: "text", text: { nodes: [{ kind: "paragraph", content: [{ kind: "link", content: [{ kind: "text", text: "Here" }], url: "https://a.example/\u200bb" }] }] } }] };
     expect(pageOf(shown("post", hidden)).flat).toContain("Here (https://a.example/%E2%80%8Bb)");
   });
 
-  it.each([
+  it.each<[string, unknown]>([
     ["a member this page doesn't know", { ...POST, hidden: "Unseen words" }],
     ["a Block's member it doesn't know", { ...POST, blocks: [{ kind: "prompt", id: "a", question: "Why?", hint: "Unseen words" }] }],
+    ["a Poll's choice with a member it doesn't know", { ...POST, blocks: [{ kind: "poll", id: "a", question: "Why?", choices: [{ id: "a", label: "A", hint: "Unseen words" }, { id: "b", label: "B" }] }] }],
+    ...([
+      ["a Text's tree", { nodes: [], note: "Unseen words" }],
+      ["a paragraph", { nodes: [{ kind: "paragraph", content: [{ kind: "text", text: "a" }], note: "Unseen words" }] }],
+      ["a link", { nodes: [{ kind: "paragraph", content: [{ kind: "link", content: [{ kind: "text", text: "a" }], url: "https://a.example/", title: "Unseen words" }] }] }],
+      ["words inside a list's emphasis", { nodes: [{ kind: "list", ordered: false, items: [[{ kind: "emphasis", content: [{ kind: "text", text: "a", note: "Unseen words" }] }]] }] }],
+    ] as const).flatMap(([where, text]) => ["text", "quote"].map((kind): [string, unknown] => [`${where} in a ${kind}, with a member it doesn't know`, { ...POST, blocks: [{ kind, text }] }])),
     ["a Block kind it doesn't know", { ...POST, blocks: [{ kind: "video", text: "Unseen words" }] }],
     ["a Page's member in a Post", { ...POST, blocks: [{ type: "panel", kind: "fugue.latest", args: {} }] }],
     ["another slug than the answer names", { ...POST, slug: "b-post" }],
