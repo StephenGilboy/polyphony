@@ -23,10 +23,11 @@ describe("given production's site config", () => {
   });
 });
 
-/** Cadence with a published Page to read: a Page's 404 on production must come from production's config, not from there being no Page. */
+/** Cadence with a published Page to read, and a draft link that was real: a Page's 404 on production must come from production's config, not from there being no Page. */
 const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
 const withAPage = {
   PUBLIC_CHAT: {
+    readDraft: () => bytes({ lockdown: "off", draft: "changed" }),
     readSource: () => bytes({ lockdown: "off", state: "Online", key: "k", read: { type: "answered", items: 1 }, code: "ok", value: SAMPLE_HOME }),
     readPage: (blocksText: string) => {
       let [own, section] = [0, 0];
@@ -36,7 +37,7 @@ const withAPage = {
   },
 };
 /** Every switch that opens a page, on. A page behind a new switch needs it here, or the control below fails. */
-const SWITCHES = { PAGES: "on" };
+const SWITCHES = { PAGES: "on", DRAFT_LINKS: "open" };
 /** The switches production's config names, each on whatever its sample value is: the deploy fills the real one, so an empty sample must not hide a page. */
 const DECLARED = Object.fromEntries(Object.entries(SWITCHES).filter(([k]) => Object.hasOwn(workerEnv, k)));
 

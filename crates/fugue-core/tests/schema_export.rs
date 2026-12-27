@@ -23,7 +23,8 @@ mod schema_export {
     use fugue_core::{
         Acknowledgement, Decision, FeaturedList, FugueConfig, FugueError, LatestPage, MyResponses,
         NotFound, Note, PageIndex, PollCounts, Post, PostIndex, PublicAnswer, PublicNote,
-        PublicPage, PublicPost, ReactionCounts, Response, SearchPage, SorterSchema, Withdrawn,
+        PublicPage, PublicPost, ReactionCounts, Response, SearchPage, SitePage, SorterSchema,
+        Withdrawn,
     };
     use schemars::{JsonSchema, schema_for};
 
@@ -56,6 +57,7 @@ mod schema_export {
             ("not_found.schema.json", render::<PublicAnswer<NotFound>>()),
             ("note.schema.json", render::<Note>()),
             ("post.schema.json", render::<Post>()),
+            ("site_page.schema.json", render::<SitePage>()),
             (
                 "poll_counts.schema.json",
                 render::<PublicAnswer<PollCounts>>(),
@@ -158,7 +160,7 @@ mod schema_export {
         let outcome = export(&dir, write, ci);
         assert_eq!(
             outcome,
-            Ok(Outcome { checked: 21 }),
+            Ok(Outcome { checked: 22 }),
             "{}",
             outcome.as_ref().err().map_or("", String::as_str)
         );
@@ -195,8 +197,8 @@ mod schema_export {
     #[test]
     fn given_matching_files_when_compared_then_it_passes() {
         let s = Scratch::filled("matching");
-        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 21 }));
-        assert_eq!(export(&s.0, false, true), Ok(Outcome { checked: 21 }));
+        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 22 }));
+        assert_eq!(export(&s.0, false, true), Ok(Outcome { checked: 22 }));
     }
 
     #[test]
@@ -256,13 +258,13 @@ mod schema_export {
         let s = Scratch::new("write");
         let error = export(&s.0, true, false).unwrap_err();
         assert!(
-            error.contains("rewrote 21 schema files; review and commit them"),
+            error.contains("rewrote 22 schema files; review and commit them"),
             "{error}"
         );
         fs::write(s.0.join("post.schema.json"), "{}\n").unwrap();
         let error = export(&s.0, true, false).unwrap_err();
         assert!(error.contains("rewrote 1 schema files"), "{error}");
-        assert_eq!(export(&s.0, true, false), Ok(Outcome { checked: 21 }));
-        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 21 }));
+        assert_eq!(export(&s.0, true, false), Ok(Outcome { checked: 22 }));
+        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 22 }));
     }
 }

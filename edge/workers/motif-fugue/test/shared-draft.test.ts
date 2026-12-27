@@ -3,15 +3,16 @@
 // a page of ours, and gives the draft, `changed` or `not_found`. Security
 // scenarios first (D-35), then acceptance (D-32). Every value is synthetic.
 import { pageScopes, publicScopes } from "@polyphony/counterpoint";
+import { checkPage, checkPost } from "@polyphony/fugue";
 import type { TestClaims } from "@polyphony/testkit/claims";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ENDED_SWEEP } from "../src/domain/asking.ts";
 import { OWNER_TOOLS, PAGE_CALL_TOOLS, RESPOND_TOOLS } from "../src/domain/manifest.ts";
-import { pageCallRefusal } from "../src/domain/shared-draft.ts";
+import { opens, pageCallRefusal } from "../src/domain/shared-draft.ts";
 import { definition } from "../src/shell/motif.ts";
 import { FugueStore, type Writing } from "../src/shell/storage.ts";
 import { INDEX_KEY, OWNER_SUBJECT } from "./fixtures/config.ts";
-import { DB, MANIFEST, type ToolResult, base, body, callWith, confirmed, count, fugueClaims, fugueWith, interrupted, now, postText, reset, sha256 } from "./fixtures/world.ts";
+import { DB, FORM_META, MANIFEST, type ToolResult, base, body, callWith, confirmed, count, fugueClaims, fugueWith, interrupted, now, postText, reset, sha256 } from "./fixtures/world.ts";
 import { REFUSED, logsOf } from "./helpers.ts";
 
 beforeEach(reset);
@@ -27,7 +28,7 @@ const TOOL = "fugue.shared_draft";
 type Motif = ReturnType<typeof fugueWith>;
 type Stored = { readonly version: string; readonly link: { readonly url: string } };
 
-const fugue = (over: Record<string, unknown> = {}): Motif => fugueWith({ FUGUE_INDEX_SIGNING_KEY: SIGNING_KEY, SITE_ORIGIN: "https://example.com", ...over });
+const fugue = (over: Record<string, unknown> = {}): Motif => fugueWith({ FUGUE_INDEX_SIGNING_KEY: SIGNING_KEY, DRAFT_LINKS: "open", SITE_ORIGIN: "https://example.com", ...over });
 const owner = (): TestClaims => fugueClaims({ subject: OWNER_SUBJECT, scopes: ["fugue:read", "fugue:read_private", "fugue:write"] });
 /** The one shape of a page's call. */
 const page = (): TestClaims => fugueClaims({ subject: "chat", grant: "page", scopes: ["fugue:preview"] });
@@ -37,12 +38,24 @@ const document = (words: string, w: Writing, slug = "first-post") =>
     ? (JSON.parse(postText(slug, 1, words, [], PAST)) as Record<string, unknown>)
     : { slug, title: `About ${slug}`, ...PAST, revision: 1, blocks: [{ kind: "text", text: words }, { kind: "panel", panel: "fugue.latest", args: {} }] };
 
+const FORMS = { meta: FORM_META };
+/** The question a call asks, in words. */
+async function question(m: Motif, tool: string, args: Record<string, unknown>): Promise<string> {
+  const r = await callWith(m, owner(), tool, args, FORMS);
+  if (r.kind !== "input_required") throw new Error(`expected a question, got ${JSON.stringify(r)}`);
+  return r.requests.confirm.message;
+}
+
 async function draft(m: Motif, words: string, w: Writing = "post", slug?: string): Promise<Stored> {
   return body<Stored>((await callWith(m, owner(), w === "post" ? "fugue.draft_post" : "fugue.draft_page", { [w]: document(words, w, slug) })) as ToolResult);
 }
 const secretOf = (s: { link: { url: string } }): string => s.link.url.slice("https://example.com/draft/".length);
 const open = async (m: Motif, secret: unknown): Promise<ToolResult> => (await callWith(m, page(), TOOL, { secret })) as ToolResult;
 const opened = async (m: Motif, secret: unknown): Promise<Record<string, unknown>> => body(await open(m, secret));
+function value(r: { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly error: unknown }): unknown {
+  if (!r.ok) throw new Error(JSON.stringify(r.error));
+  return r.value;
+}
 const coded = async (w: Writing = "post") => new FugueStore(DB, base.POSTS).codedDraft("first-post", w);
 
 // ------------------------------------------------------------ security
@@ -188,19 +201,50 @@ describe("security: a link opens one draft and nothing else", () => {
     const secret = secretOf(await draft(fugue(), "Some words."));
     expect(await opened(fugue({ SITE_ORIGIN: undefined }), secret)).toEqual(NOT_FOUND);
   });
+
+  // PR 3's switch: only the exact word opens it.
+  it.each([[undefined], [""], ["closed"], ["on"], ["Open"], ["open "], [true]])("given DRAFT_LINKS as %j and a site address, then no draft gets a link, no question names a page or a code, and an earlier link opens nothing", async (off) => {
+    const earlier = secretOf(await draft(fugue(), "Some words."));
+    const m = fugue({ DRAFT_LINKS: off });
+    for (const w of KINDS) {
+      const stored = await draft(m, "New words.", w);
+      expect(stored).not.toHaveProperty("link");
+      const message = await question(m, w === "post" ? "fugue.publish_post" : "fugue.publish_page", { slug: "first-post", version: stored.version, replaces: 0 });
+      expect(message).toMatch(/[?] Submit or Accept /);
+      expect(message).not.toMatch(/draft\/|the code/);
+    }
+    expect(await opened(m, earlier)).toEqual(NOT_FOUND);
+    expect(await count("draft_links")).toBe(1);
+  });
+
+  it("given the links closed, then an address that a question can't name doesn't stop the blog", async () => {
+    const m = fugue({ DRAFT_LINKS: "closed", SITE_ORIGIN: "https://a b.example" });
+    expect(await draft(m, "Some words.")).toMatchObject({ stored: true });
+  });
+
+  // From PR 2b's review: older code can bring the link's text back with a code that isn't marked as that text's.
+  it("given the link's own text whose code doesn't count, then the link says that the draft changed", async () => {
+    const m = fugue();
+    const secret = secretOf(await draft(m, "One text."));
+    await DB.prepare("UPDATE post_drafts SET code_version = 'another'").run();
+    expect((await coded())?.code).toBeNull();
+    expect(await opened(m, secret)).toEqual(CHANGED);
+    expect(opens({ version: "v", code: "4821" }, { version: "v", code: null })).toBe(false);
+  });
 });
 
 // ------------------------------------------------------------ acceptance
 
 describe("given the link to a stored draft", () => {
-  it.each(KINDS)("when a %s link is opened, then the whole document comes back, with its code, and it changes nothing", async (w) => {
+  it.each(KINDS)("when a %s link is opened, then the whole document comes back, its text as the tree a page draws, with its code, and it changes nothing", async (w) => {
     const m = fugue();
     const secret = secretOf(await draft(m, "Some words.", w));
     const { text, code } = (await coded(w)) ?? {};
-    const want = { draft: "shown", kind: w, slug: "first-post", code, change: "new", document: JSON.parse(text ?? "") as unknown };
+    const want = { draft: "shown", kind: w, slug: "first-post", code, change: "new", document: value(w === "post" ? checkPost(text ?? "") : checkPage(text ?? "")) };
     expect(await opened(m, secret)).toEqual(want);
     expect(await opened(m, secret)).toEqual(want);
     expect(JSON.stringify(want.document)).toContain("Some words.");
+    expect(JSON.stringify(want.document)).toContain('"nodes":[{');
     expect(await count("draft_links")).toBe(1);
   });
 
@@ -250,6 +294,12 @@ describe("given links that can't be stored", () => {
       }
       expect([await count("post_drafts"), await count("page_drafts")]).toEqual([2, 1]);
       expect(lines.join("\n")).toContain("link-failed");
+      // With the diff failing too, the log names both.
+      await base.POSTS.delete("index/current");
+      const both = await logsOf(async () => {
+        await draft(m, "Newer words.", "post", "second-post");
+      });
+      expect(both.join("\n")).toMatch(/"reason":"[a-z:_-]+:link-failed"/);
       expect(lines.join("\n")).not.toMatch(/draft\/|no room/);
     } finally {
       await DB.prepare("DROP TRIGGER no_links").run();

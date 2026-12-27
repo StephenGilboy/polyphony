@@ -6,6 +6,7 @@
 // index or back. Security scenarios first (D-35), then acceptance (D-32).
 import {
   type PageIndex,
+  checkPage,
   checkPageDraft,
   importIndexSigningKey,
   notFound,
@@ -72,6 +73,18 @@ describe("security: a Page draft is checked in Rust from its text", () => {
     const r = checkPageDraft(pageText("welcome", 1, `Key ${own} here.`), "staging", NOW, own, config);
     expect(rules(r)).toEqual(["run_credential"]);
     expect(JSON.stringify(r)).not.toContain(own);
+  });
+
+  it("given a stored Page's text, then checkPage gives the same Page with its text as a tree, and refuses another text without a sample", async () => {
+    const page = value(checkPage((await drafted(pageText("welcome", 1, "Two *words*."))).text));
+    expect(page).toMatchObject({ slug: "welcome", title: "Welcome", revision: 1 });
+    expect(page.blocks).toEqual([
+      { type: "block", block: { kind: "text", text: { nodes: [{ kind: "paragraph", content: [{ kind: "text", text: "Two " }, { kind: "emphasis", content: [{ kind: "text", text: "words" }] }, { kind: "text", text: "." }] }] } } },
+      { type: "panel", kind: "fugue.latest", args: {} },
+    ]);
+    const refused = checkPage(JSON.stringify({ slug: "welcome", secretish: "Unseen words" }));
+    expect(refused.ok).toBe(false);
+    expect(JSON.stringify(refused)).not.toContain("Unseen words");
   });
 });
 
