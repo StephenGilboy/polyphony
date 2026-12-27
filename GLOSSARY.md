@@ -327,7 +327,7 @@ Fugue's words (D-110 to D-119).
 | **Featured form** | `FeaturedResponse` | A featured Response as readers see it: the stated name or "a reader", kind and text with every link and link-like token removed, cut to length, labelled as the reader's words and theirs, not under the content licence (D-115, D-119). |
 | **Content licence** | `PublicFrame` | From required config, in `PublicFrame`; carried by every public answer, page and feed. Upstream's is CC BY-NC-SA 4.0 (D-119, amended by D-130; config per D-104). |
 | **Public frame** | `PublicFrame`, `PublicAnswer` | The licence, licence notice, licence-request pointer, `about` sentence and `source` URL, from checked required config, that every public answer carries; a public answer can only be built with it (D-103, D-104, D-119). |
-| **Fold** | `fold` | The comparison form of a text: lower case, whitespace collapsed, full-width ASCII to ASCII, combining marks dropped, precomposed Latin letters to their base letter, and a fixed table of Cyrillic and Greek look-alikes mapped. Latin-script look-alikes only; not a UTS #39 skeleton. |
+| **Fold** | `fold` | The comparison form of a text: lower case, whitespace collapsed, full-width ASCII to ASCII, combining marks dropped, precomposed Latin letters to their base letter, and a fixed table of Cyrillic and Greek look-alikes mapped. Repertoire's has a wider table too, made from Unicode's data: mathematical, circled and small capital letters, ligatures, and look-alikes from other scripts. Look-alikes of Latin letters only; not a UTS #39 skeleton. |
 
 ## Library
 

@@ -6,15 +6,23 @@
 //! or without an accent, to Latin letters. So `Résumé`, `RE\u{301}SUME\u{301}`,
 //! `ｒｅｓｕｍｅ` and `rеsumе` (Cyrillic `е`) all fold to `resume`.
 //!
+//! Then comes a wider table made from Unicode's own data, [`look_alikes`]
+//! (FU-1060): mathematical, circled and superscript letters and digits, small
+//! capitals, ligatures, and letters of other scripts that look like a Latin
+//! one, such as Cherokee. Letters shown as symbols (in parentheses, or the
+//! pairs that make a flag) fold to a word of their own.
+//!
 //! It began as a copy of `fugue-core`'s fold (FU-176 covers the copies). It
 //! is a small, table-driven stand-in for Unicode normalisation (D-366). It
-//! covers Latin-script look-alikes only and is **not** a UTS #39 confusable
-//! skeleton (<https://www.unicode.org/reports/tr39/>): two texts can look the
-//! same and still fold apart, through scripts the tables don't list. Here the
-//! injection net's phrase rules and the shareable net's private terms run
-//! over it.
+//! covers Latin look-alikes only and is **not** a UTS #39 confusable skeleton
+//! (<https://www.unicode.org/reports/tr39/>): two texts can look the same and
+//! still fold apart, as `1` and `l` do, or `rn` and `m`. Here the injection
+//! net's phrase rules, the shareable net's private terms and the comparison
+//! with what agents handed in run over it.
 //!
 //! Folding twice changes nothing: every output character is a fixed point.
+
+use crate::look_alikes::{self, RUNS, SEVERAL};
 
 /// Precomposed Latin letters (both cases) and their base letter, as inclusive
 /// ranges of code points: Latin-1 Supplement, Latin Extended-A, the two
@@ -303,17 +311,41 @@ fn narrow(c: char) -> char {
     }
 }
 
+/// The letter or digit a table of runs has for `c`, as text.
+fn in_runs(runs: &[(char, &'static str)], c: char) -> Option<&'static str> {
+    let after = runs.partition_point(|(first, _)| *first <= c);
+    let (first, letters) = runs.get(after.checked_sub(1)?)?;
+    let at = usize::try_from(u32::from(c) - u32::from(*first)).ok()?;
+    letters.get(at..=at)
+}
+
+/// What the wider table has for `c`.
+fn wider(c: char) -> Option<&'static str> {
+    in_runs(RUNS, c).or_else(|| {
+        let at = SEVERAL.binary_search_by_key(&c, |(from, _)| *from).ok()?;
+        SEVERAL.get(at).map(|(_, to)| *to)
+    })
+}
+
 /// One character, after `narrow`, pushed in folded form.
 fn push_folded(out: &mut String, c: char) {
+    if c.is_ascii() {
+        out.push(c.to_ascii_lowercase());
+        return;
+    }
     if let Some(latin) = look_alike(c) {
         out.push(latin);
         return;
     }
+    if let Some(letters) = wider(c) {
+        out.push_str(letters);
+        return;
+    }
     for lower in c.to_lowercase() {
-        if let Some(latin) = look_alike(lower) {
+        if let Some(latin) = look_alike(lower).or_else(|| base_letter(lower)) {
             out.push(latin);
-        } else if let Some(base) = base_letter(lower) {
-            out.push(base);
+        } else if let Some(letters) = wider(lower) {
+            out.push_str(letters);
         } else if !is_combining(lower) {
             out.push(lower);
         }
@@ -324,8 +356,17 @@ fn push_folded(out: &mut String, c: char) {
 /// space, and leading and trailing whitespace goes.
 pub fn fold(s: &str) -> String {
     let mut folded = String::with_capacity(s.len());
+    let mut in_symbols = false;
     for c in s.chars() {
-        push_folded(&mut folded, narrow(c));
+        let symbol = in_runs(look_alikes::SYMBOLS, c);
+        if symbol.is_some() != in_symbols {
+            in_symbols = symbol.is_some();
+            folded.push(' ');
+        }
+        match symbol {
+            Some(letter) => folded.push_str(letter),
+            None => push_folded(&mut folded, narrow(c)),
+        }
     }
     let mut out = String::with_capacity(folded.len());
     for word in folded.split_whitespace() {
@@ -339,7 +380,11 @@ pub fn fold(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{ACCENTED, COMBINING, LOOK_ALIKES, PRECOMPOSED, fold};
+    use super::{
+        ACCENTED, COMBINING, LOOK_ALIKES, PRECOMPOSED, fold, in_ranges, is_combining, look_alike,
+        wider,
+    };
+    use crate::look_alikes::{RUNS, SEVERAL, SYMBOLS};
 
     #[test]
     fn the_tables_map_to_lower_case_ascii_and_ranges_are_sorted() {
@@ -404,5 +449,83 @@ mod tests {
                 assert_eq!(fold(&once), once, "{c}");
             }
         }
+    }
+
+    /// Every character of the wider table's runs, with its letter.
+    fn in_order(runs: &[(char, &'static str)]) -> Vec<(char, String)> {
+        let each = |(first, letters): &(char, &'static str)| {
+            let from = u32::from(*first);
+            letters
+                .chars()
+                .zip(from..)
+                .map(|(l, n)| (char::from_u32(n).unwrap(), l.to_string()))
+                .collect::<Vec<_>>()
+        };
+        runs.iter().flat_map(each).collect()
+    }
+
+    #[test]
+    fn the_wider_table_is_sorted_and_repeats_nothing() {
+        for runs in [RUNS, SEVERAL, SYMBOLS] {
+            assert!(runs.iter().all(|(from, to)| {
+                !from.is_ascii()
+                    && !to.is_empty()
+                    && to
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            }));
+        }
+        for all in [in_order(RUNS), in_order(SYMBOLS)] {
+            assert!(all.windows(2).all(|w| w[0].0 < w[1].0));
+        }
+        assert!(SEVERAL.windows(2).all(|w| w[0].0 < w[1].0));
+        for (from, _) in in_order(RUNS) {
+            assert!(look_alike(from).is_none() && in_ranges(PRECOMPOSED, from).is_none());
+            assert!(!SEVERAL.iter().any(|(c, _)| *c == from), "{from}");
+        }
+    }
+
+    #[test]
+    fn every_character_of_the_wider_table_folds_to_its_letters() {
+        let several = SEVERAL.iter().map(|(c, to)| (*c, (*to).to_owned()));
+        for (from, to) in in_order(RUNS)
+            .into_iter()
+            .chain(several)
+            .chain(in_order(SYMBOLS))
+        {
+            assert_eq!(fold(&from.to_string()), to, "{from}");
+        }
+    }
+
+    #[test]
+    fn a_letter_and_its_other_case_both_fold_to_latin_or_neither_does() {
+        let plain = |s: String| fold(&s).is_ascii();
+        for c in ('\u{80}'..=char::MAX).filter(|c| c.is_alphabetic() && !is_combining(*c)) {
+            let (lower, upper) = (c.to_lowercase(), c.to_uppercase());
+            // `ß` has no capital of one letter, and so on.
+            if lower.len() == 1 && upper.len() == 1 {
+                assert_eq!(plain(c.to_string()), plain(lower.to_string()), "{c}");
+                assert_eq!(plain(c.to_string()), plain(upper.to_string()), "{c}");
+            }
+        }
+    }
+
+    #[test]
+    fn only_letters_and_numbers_are_in_the_wider_table() {
+        for n in 0x80..=u32::from(char::MAX) {
+            if let Some(c) = char::from_u32(n).filter(|c| wider(*c).is_some()) {
+                assert!(c.is_alphanumeric(), "{c}");
+            }
+        }
+        for (c, _) in in_order(SYMBOLS) {
+            assert!(!c.is_alphanumeric(), "{c}");
+        }
+    }
+
+    #[test]
+    fn a_letter_shown_as_a_symbol_is_a_word_of_its_own() {
+        assert_eq!(fold("⒮⒤⒢⒩ the form"), "sign the form");
+        assert_eq!(fold("Release🇩🇪notes"), "release de notes");
+        assert_eq!(fold("Notes ⒜"), "notes a");
     }
 }
