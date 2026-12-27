@@ -39,6 +39,7 @@ import {
   INVALID,
   type Outcome,
   type ParsedArgs,
+  REFUSAL,
   callShapeOk,
   authorizationRefusal,
   claimsRefusal,
@@ -96,8 +97,19 @@ export interface Context<E, S, V extends string = never> {
 /** The Motif's own state, or what is wrong, by name only. Whoever finds the fault says whether it may pass: such a one is tried again on the next call. */
 export type Configured<S> = { readonly ok: true; readonly state: S } | { readonly ok: false; readonly problem: string; readonly mayPass: boolean };
 
-/** Whether the Motif itself takes the call. A refusal says what the caller gets and, for the log only, what it came to and why. */
-export type Admitted<O extends string = never> = { readonly ok: true } | { readonly ok: false; readonly result: ToolResult; readonly outcome: Outcome | O; readonly reason: string | null };
+/** What a Tool may use: that, and the value `admit` gave with its yes, if any. */
+export interface ToolContext<E, S, V extends string = never, W = undefined> extends Context<E, S, V> {
+  readonly admitted: W | undefined;
+}
+
+/**
+ * Whether the Motif itself takes the call. A yes may carry a value for the
+ * Tool. A refusal says what the caller gets and, for the log only, what it
+ * came to and why; with `unnamed`, its line doesn't say who called.
+ */
+export type Admitted<O extends string = never, W = undefined> =
+  | { readonly ok: true; readonly value?: W }
+  | { readonly ok: false; readonly result: ToolResult; readonly outcome: Outcome | O; readonly reason: string | null; readonly unnamed?: boolean };
 
 /** What a Tool came to. All but `result` is for the log only. */
 export interface Ran<O extends string = never> {
@@ -120,9 +132,9 @@ export interface Refused {
  * and its Tools. The rest is for a Motif that needs it. A: a Tool's
  * arguments. E: its environment. S: what `configure` builds (a Motif that
  * names one has a `configure`). O: its own log outcomes. V: its version brand
- * (Tonic's `profile_version`).
+ * (Tonic's `profile_version`). W: what its `admit` gives a Tool.
  */
-export interface MotifDefinition<A, E extends MotifEnv = MotifEnv, S = undefined, O extends string = never, V extends string = never> {
+export interface MotifDefinition<A, E extends MotifEnv = MotifEnv, S = undefined, O extends string = never, V extends string = never, W = undefined> {
   readonly motif: string;
   /** The environments it answers in, with no default: every call in any other is refused. */
   readonly environments: Environments;
@@ -134,11 +146,11 @@ export interface MotifDefinition<A, E extends MotifEnv = MotifEnv, S = undefined
   /** Builds its own state from its environment. It never sees a call. */
   configure?(env: E, environment: Served): Configured<S> | Promise<Configured<S>>;
   /** Its own refusals. Runs only for claims, a Tool and a Scope that Counterpoint accepted. */
-  admit?(tool: string, ctx: Context<E, S, V>): Admitted<O> | Promise<Admitted<O>>;
+  admit?(tool: string, ctx: Context<E, S, V>): Admitted<O, W> | Promise<Admitted<O, W>>;
   parseArgs(tool: string, argsJson: string): ParsedArgs<A>;
   /** Runs only for a call that everything above accepted. */
-  runTool(args: A, ctx: Context<E, S, V>): Ran<O> | Refused | Promise<Ran<O> | Refused>;
-  /** Log outcomes of its own. */
+  runTool(args: A, ctx: ToolContext<E, S, V, W>): Ran<O> | Refused | Promise<Ran<O> | Refused>;
+  /** Log outcomes of its own. One that isn't listed here is logged as `invalid`. */
   readonly outcomes?: readonly O[];
   /** Whether a reason may hold a parser's path into signed configuration. */
   readonly paths?: boolean;
@@ -160,7 +172,7 @@ function refusedBy(where: string, error: CounterpointError): Config<never> {
   return { ok: false, reason: `${where}:${error.type}`, mayPass: error.type === "Internal" };
 }
 
-async function buildConfig<A, E extends MotifEnv, S, O extends string, V extends string>(definition: MotifDefinition<A, E, S, O, V>, env: E, environment: Served): Promise<Config<S>> {
+async function buildConfig<A, E extends MotifEnv, S, O extends string, V extends string, W>(definition: MotifDefinition<A, E, S, O, V, W>, env: E, environment: Served): Promise<Config<S>> {
   const manifest = parseManifest(JSON.stringify(definition.manifest(CONTRACT_VERSION)));
   if (!manifest.ok) return refusedBy("manifest", manifest.error);
   const issuer = parseIssuer(env.CADENCE_ISSUER);
@@ -174,7 +186,7 @@ async function buildConfig<A, E extends MotifEnv, S, O extends string, V extends
   return { ok: true, manifest: manifest.value, keys: keys.value, state: own.state };
 }
 
-function configFor<A, E extends MotifEnv, S, O extends string, V extends string>(definition: MotifDefinition<A, E, S, O, V>, env: E, environment: Served): Promise<Config<S>> {
+function configFor<A, E extends MotifEnv, S, O extends string, V extends string, W>(definition: MotifDefinition<A, E, S, O, V, W>, env: E, environment: Served): Promise<Config<S>> {
   let kept = configs.get(env);
   if (kept === undefined) configs.set(env, (kept = new WeakMap()));
   const held = kept;
@@ -189,7 +201,7 @@ function configFor<A, E extends MotifEnv, S, O extends string, V extends string>
 }
 
 /** The Motif's Tool manifest, as JSON text. What a binding throws reaches the caller, so a failure says nothing. */
-export function manifestJson<A, E extends MotifEnv, S, O extends string, V extends string>(definition: MotifDefinition<A, E, S, O, V>): string {
+export function manifestJson<A, E extends MotifEnv, S, O extends string, V extends string, W>(definition: MotifDefinition<A, E, S, O, V, W>): string {
   try {
     return JSON.stringify(definition.manifest(CONTRACT_VERSION));
   } catch {
@@ -201,7 +213,7 @@ export function manifestJson<A, E extends MotifEnv, S, O extends string, V exten
 type Line = { claims: VerifiedClaims | null; own: Record<string, unknown> };
 type Answer<O extends string> = Omit<CallAnswer<AnyToolResult>, "outcome"> & { readonly outcome: Outcome | O; readonly later?: Ran<O>["later"] };
 
-async function answer<A, E extends MotifEnv, S, O extends string, V extends string>(definition: MotifDefinition<A, E, S, O, V>, env: E, signed: unknown, call: ReceivedCall, now: number, line: Line): Promise<Answer<O>> {
+async function answer<A, E extends MotifEnv, S, O extends string, V extends string, W>(definition: MotifDefinition<A, E, S, O, V, W>, env: E, signed: unknown, call: ReceivedCall, now: number, line: Line): Promise<Answer<O>> {
   if (!callShapeOk(signed, call.tool, call.argsJson, maxArgsBytes(definition.argBytes, call.tool))) return INVALID;
   const input = definition.forms === true ? callInput(call.metaJson, call.requestState, call.inputResponsesJson) : NO_INPUT;
   if (input === undefined) return INVALID;
@@ -230,11 +242,15 @@ async function answer<A, E extends MotifEnv, S, O extends string, V extends stri
     },
   };
   // An admit that answers nothing throws here, so it refuses too.
-  const admitted = definition.admit === undefined ? { ok: true as const } : await definition.admit(t, ctx);
-  if (!admitted.ok) return { result: admitted.result, outcome: admitted.outcome, reason: admitted.reason, kid: null };
+  const admitted: Admitted<O, W> = definition.admit === undefined ? { ok: true } : await definition.admit(t, ctx);
+  if (!admitted.ok) {
+    if (admitted.unnamed === true) line.claims = null;
+    // One that forgets its result refuses as the pipeline does.
+    return { result: admitted.result ?? REFUSAL, outcome: admitted.outcome, reason: admitted.reason, kid: null };
+  }
   const args = definition.parseArgs(t, call.argsJson as string);
   if (!args.ok) return INVALID;
-  const ran = await definition.runTool(args.value, ctx);
+  const ran = await definition.runTool(args.value, { ...ctx, admitted: admitted.value });
   if ("refused" in ran) return refusedFor(ran.refused);
   const a = toolAnswer(ran.result);
   const { later } = ran;
@@ -253,7 +269,7 @@ async function answer<A, E extends MotifEnv, S, O extends string, V extends stri
  * What a Tool leaves for later goes to `waitUntil`, so the answer doesn't
  * wait for it (without one it does); if it fails, that is one more line.
  */
-export async function handleCall<A, E extends MotifEnv, S, O extends string, V extends string>(definition: MotifDefinition<A, E, S, O, V>, env: E, signed: unknown, call: ReceivedCall, waitUntil?: (work: Promise<unknown>) => void): Promise<string> {
+export async function handleCall<A, E extends MotifEnv, S, O extends string, V extends string, W>(definition: MotifDefinition<A, E, S, O, V, W>, env: E, signed: unknown, call: ReceivedCall, waitUntil?: (work: Promise<unknown>) => void): Promise<string> {
   const started = Date.now();
   const now = Math.floor(started / 1000);
   const line: Line = { claims: null, own: {} };
@@ -277,7 +293,7 @@ export async function handleCall<A, E extends MotifEnv, S, O extends string, V e
   const log = logger<Outcome | O, V>({
     worker: `motif-${definition.motif}`,
     environment: env.POLYPHONY_ENVIRONMENT,
-    outcomes: [...OUTCOMES, ...(definition.outcomes ?? [])],
+    outcomes: Array.isArray(definition.outcomes) ? [...OUTCOMES, ...definition.outcomes] : OUTCOMES,
     names: [definition.motif, ...names],
     paths: definition.paths === true,
     verified: isVerifiedClaims,

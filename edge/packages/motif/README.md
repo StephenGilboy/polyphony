@@ -16,19 +16,19 @@ export const definition: MotifDefinition<Args> = {
 export class EchoMotif extends motifWorker(definition) {}
 ```
 
-Echo, Antiphon, Tonic, Repertoire and the template are on it. Fugue still has a copy of its own, and moves in KIT-0002's last PR.
+Every Motif and the template are on it. A copy of these checks in a Motif's own source is refused by the gate: `development/scripts/edge/domain-imports.mjs` lets no file in `edge/workers/motif-*/src` name Counterpoint's `verifyClaims` or `authorizeCall`.
 
-A Motif that needs more adds one of these. Antiphon uses `configure`, `admit` and `outcomes`; Tonic uses `argBytes`, `configure`, `fields` and `paths`; Repertoire uses `forms`, `configure` and `fields`.
+A Motif that needs more adds one of these. Antiphon uses `configure`, `admit` and `outcomes`; Tonic uses `argBytes`, `configure`, `fields` and `paths`; Repertoire uses `forms`, `configure` and `fields`; Fugue uses `argBytes`, `configure`, `admit` and `fields`.
 
 | Part | What |
 | --- | --- |
 | `argBytes` | The largest arguments: `every` Tool's, and in `tools` those of a Tool that needs another bound. Left out, 64 KiB. |
 | `forms` | Set by a Motif whose Tools ask forms (CTR-0010). `_meta`, `requestState` and `inputResponses` are then checked with the call's shape, 64 KiB each, and given to the Tool as `ctx.input`. Left out, they aren't checked and `ctx.input` holds nulls. |
 | `configure(env, environment)` | Builds the Motif's own state, or names the problem and says whether it may pass (`mayPass`). It never sees a call. |
-| `admit(tool, ctx)` | The Motif's own refusals, such as "not the Owner", each with its answer, outcome and reason. |
-| `outcomes`, `fields`, `paths` | Log outcomes of its own; its own fields that every line has, with their first values; whether a reason may hold a path into signed configuration. |
+| `admit(tool, ctx)` | The Motif's own refusals, such as "not the Owner", each with its answer, outcome and reason. With `unnamed: true` its log line doesn't say who called. A yes may carry a `value` for the Tool, which gets it as `ctx.admitted`. |
+| `outcomes`, `fields`, `paths` | Log outcomes of its own (one that isn't listed is logged as `invalid`); its own fields that every line has, with their first values; whether a reason may hold a path into signed configuration. |
 
-A Tool gets `(args, ctx)` and may be async. `ctx` has the time, the environment, the caller's three ids, the state, `input` and `note(fields)`, which sets the Motif's own log fields: `profile_version` stands before the reason, `count` and `counts` last. `ctx.env` holds every binding and secret, so give each Tool only the part it needs. The Tool answers `{ result }`, and for the log a `reason`, `kid` or `outcome`. Or it answers `{ refused: reason }`, the fixed refusal. `later: { work, failed }` is work for after the answer; if it fails, one more line says so.
+A Tool gets `(args, ctx)` and may be async. `ctx` has the time, the environment, the caller's three ids, the state, `input`, `admitted` and `note(fields)`, which sets the Motif's own log fields: `profile_version` stands before the reason, `count` and `counts` last. `ctx.env` holds every binding and secret, so give each Tool only the part it needs. The Tool answers `{ result }`, and for the log a `reason`, `kid` or `outcome`. Or it answers `{ refused: reason }`, the fixed refusal. `later: { work, failed }` is work for after the answer; if it fails, one more line says so.
 
 ## What a call does
 

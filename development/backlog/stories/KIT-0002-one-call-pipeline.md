@@ -3,6 +3,7 @@ id: KIT-0002
 context: Motif
 epic: KIT
 title: Every Motif answers calls through one shared pipeline
+status: done
 type: security
 wave: null   # CTR-0011 is done; can start
 branch: story/KIT-0002-one-call-pipeline

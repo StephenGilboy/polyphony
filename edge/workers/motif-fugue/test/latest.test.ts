@@ -1,6 +1,7 @@
 // FUG-0003 acceptance: fugue.latest (A4a-e, the append, the Note hash and
 // a Post's missing or changed text).
 import { beforeEach, describe, expect, it } from "vitest";
+import { REPLACED_CURSOR_KEYS } from "./fixtures/config.ts";
 import {
   DB,
   POSTS,
@@ -182,6 +183,15 @@ describe("acceptance: appending to the feed log", () => {
     const r = await call(fugueWith({ POSTS: posts }), "fugue.latest");
     expect(r.kind).toBe("ok");
     expect(newer).not.toBe(old);
+  });
+
+  it("given the cursor key replaced, then a cursor sealed with the old key goes on where it was while that key is accepted, and starts again after", async () => {
+    await publish(1, [{ text: postText("first-post", 1), slug: "first-post", revision: 1 }]);
+    const start = await latest();
+    expect(start.body.items).toHaveLength(1);
+    const using = (keys: object) => latest(start.body.cursor ?? undefined, fugueWith({ FUGUE_CURSOR_KEYS: JSON.stringify(keys) }));
+    expect((await using(REPLACED_CURSOR_KEYS)).body.items).toEqual([]);
+    expect((await using({ ...REPLACED_CURSOR_KEYS, accepted: [] })).body.items).toHaveLength(1);
   });
 
   it("given an index older than the feed log's entries and no newer one, then unavailable and no cursor", async () => {
