@@ -1484,9 +1484,19 @@ test = "edge/workers/motif-repertoire/test/propose-security.test.ts"
 name = "given REPERTOIRE_PROPOSE is %j, then a call by name is refused as a Tool that isn't there and nothing is stored"
 
 [[B23]]
-guard = "production doesn't serve what agents hand Lessons in with"
+guard = "in production a Grant without repertoire:propose is told that no such Tool exists"
 test = "edge/workers/cadence/test/env/production.test.ts"
-name = "Repertoire's manifest there has its reading and curation Tools and none that hands one in"
+name = "given a reader's Grant with Repertoire's Public Scopes and not repertoire:propose, when it calls either by name, then the answer is the one for a Tool that doesn't exist"
+
+[[B23]]
+guard = "in production both Tools ask for repertoire:propose, and nothing else does"
+test = "edge/workers/cadence/test/env/production.test.ts"
+name = "Repertoire's manifest there has both Tools, and asks repertoire:propose for each and for nothing else"
+
+[[B23]]
+guard = "an agent can't choose who reads what it hands in"
+test = "edge/workers/motif-repertoire/test/propose.test.ts"
+name = "security: given it names the Audience %s, then it is refused and told to leave it out (D-465)"
 
 [[B23]]
 guard = "another Subject with the propose Scope can't hand anything in"

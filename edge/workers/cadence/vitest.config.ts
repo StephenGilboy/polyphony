@@ -118,12 +118,12 @@ function auxiliaries(env: "local" | "staging" | "production") {
     {
       // Repertoire as staging and production run it (REP-0007, REP-0010): its own test fixture config and Owner,
       // an empty D1 (no migrations: Cadence's tests reach only its manifest and answers that
-      // are refused before any read). Handing in is closed in production as there (REP-0004).
+      // are refused before any read). Handing in is open at every level, as there (REP-0004).
       name: `polyphony-motif-repertoire-${env}`,
       modulesRoot: join(repertoireOut, "out"),
       modules: modulesOf(repertoireOut),
       compatibilityDate: "2026-12-01",
-      bindings: { POLYPHONY_ENVIRONMENT: env, REPERTOIRE_PROPOSE: env === "production" ? "closed" : "open", CADENCE_ISSUER: TEST_ISSUER, CADENCE_VERIFYING_KEYS: keys, ...repertoireTestBindings },
+      bindings: { POLYPHONY_ENVIRONMENT: env, REPERTOIRE_PROPOSE: "open", CADENCE_ISSUER: TEST_ISSUER, CADENCE_VERIFYING_KEYS: keys, ...repertoireTestBindings },
       d1Databases: { DB: `repertoire-db-${env}` },
     },
     {
