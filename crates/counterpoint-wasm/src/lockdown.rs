@@ -14,7 +14,7 @@ use wasm_bindgen::prelude::wasm_bindgen;
 use crate::envelope::{answer, unix_seconds};
 
 /// The rows as Lockdown, or `Unknown` for anything that isn't a reading.
-fn state(newest: &str, since: Option<f64>, mark: Option<f64>) -> LockdownState {
+pub(crate) fn state(newest: &str, since: Option<f64>, mark: Option<f64>) -> LockdownState {
     let newest = match newest {
         "" => None,
         "on" => Some(LockdownRow::On),
