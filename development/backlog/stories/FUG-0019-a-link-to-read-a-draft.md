@@ -12,6 +12,10 @@ paths:
   - crates/counterpoint/src/policy/**
   - crates/counterpoint/src/calls.rs
   - crates/counterpoint/src/claims.rs
+  - crates/counterpoint/src/version.rs
+  - crates/counterpoint/schema/**
+  - crates/counterpoint/Cargo.toml
+  - Cargo.lock
   - crates/counterpoint/tests/**
   - crates/counterpoint-wasm/**
   - edge/packages/counterpoint/**
@@ -32,6 +36,7 @@ paths:
   - development/live/overture/**
   - development/live/production/**
   - development/self-hosting.md
+  - development/runbooks/deploy.md
   - development/runbooks/home-page.md
   - development/threat-model.md
   - development/threat-proofs.toml
