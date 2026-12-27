@@ -14,16 +14,13 @@ import {
   type DeclineReason,
   type ProposalBeside,
   type WithdrawalReason,
-  approvalForm,
   audienceChange,
   closeToAgents,
   decline,
   duplicateWords,
   framedProposal,
   indexRow,
-  propose,
   proposalSummary,
-  searchScope,
   withdraw,
 } from "@polyphony/repertoire";
 import { type Args } from "../domain/args.ts";
@@ -39,7 +36,6 @@ import {
   declinedAnswer,
   importAnswer,
   nothingOpen,
-  ownerOnly,
   proposalAnswer,
   proposalsAnswer,
   storedDuplicates,
@@ -47,13 +43,13 @@ import {
 } from "../domain/curation.ts";
 import { MAX_IMPORT_PROPOSALS, MAX_OPEN_PROPOSALS } from "../domain/limits.ts";
 import { TOOL_APPROVE, TOOL_AUDIENCE_SET, TOOL_DECLINE, TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS, TOOL_WITHDRAW } from "../domain/manifest.ts";
-import { type RefusedProposal, agentsText, batchTooLarge, importRefused, refusedByForm, refusedProposal, tooManyOpen } from "../domain/refusals.ts";
+import { type RefusedProposal, agentsText, batchTooLarge, importRefused, tooManyOpen } from "../domain/refusals.ts";
 import { INTERNAL, type ToolOutcome, failure, outcome } from "../domain/tools.ts";
 import { type ToolContext, dayOf } from "./reading.ts";
 import type { Audiences, NewProposal } from "./storage.ts";
 
 import { approveTool, widenTool } from "./approval.ts";
-import { IMPORT, contextFor, linkedRecords } from "./curation-context.ts";
+import { type Beside, IMPORT, checkProposal, linkedRecords, ownersAudiences } from "./curation-context.ts";
 
 /**
  * The others of `all` than the one at `i`, each reference once and never its
@@ -66,10 +62,8 @@ function othersThan(i: number, all: readonly ProposalBeside[]): ProposalBeside[]
 }
 
 /**
- * repertoire.import: each Proposal through the core's propose (both nets;
- * synthetic refused in production, a new Source label only in D-450's
- * shape and spelling, a new Evidence site only in D-451's shape) and the approval form's link check
- * (CTR-0010's rule). Every one is checked before the answer, so one refused
+ * repertoire.import: each Proposal through checkProposal. Every one is
+ * checked before the answer, so one refused
  * import names them all (REP-0020). Only once all pass, each one's closest
  * Lessons, flag, new Evidence sites, and new Themes and new Source label (compared across the batch);
  * all of them stored in one guarded batch with a log row each, or none.
@@ -86,30 +80,17 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
   const beside: ProposalBeside[] = [];
   const refused: RefusedProposal[] = [];
   const [used, inPublic, agents] = await Promise.all([ctx.store.inUse(audiences), ctx.store.inPublic(), ctx.store.agentsTexts()]);
+  const against: Beside = { audiences, used, inPublic, agents };
   for (const [i, text] of texts.entries()) {
-    const proposed = propose(ctx.config, text, [], used, contextFor(ctx, IMPORT));
-    if (!proposed.ok) {
-      const one = refusedProposal(i, proposed.error);
-      if (one === undefined) return failure(proposed.error);
-      refused.push(one);
+    const checked = await checkProposal(ctx, text, i, IMPORT, against);
+    if (!checked.ok) {
+      if ("out" in checked) return checked.out;
+      refused.push(checked.refused);
       continue;
     }
-    const stored = proposed.value.stored;
-    const linked = await linkedRecords(ctx, stored, audiences);
-    if (!linked.ok) return linked.out;
-    // CTR-0010's form check, through the core's own form builder: a Proposal
-    // that could never be shown in an approval form is refused now, not left
-    // for the Owner to find only when approving. It is given what the real
-    // form will be, so the two can't answer differently.
-    const form = approvalForm(ctx.config, [stored], linked.records, used, inPublic, { made_by: IMPORT, agents }, ctx.environment);
-    if (!form.ok) {
-      const one = refusedByForm(i, form.error);
-      if (one === undefined) return failure(form.error);
-      refused.push(one);
-      continue;
-    }
-    batch.push({ stored, records: linked.records, keys: { titleKey: proposed.value.title_key, learnedKey: proposed.value.learned_key } });
-    beside.push([proposed.value.reference, linked.themes, linked.label]);
+    const { proposed, linked } = checked;
+    batch.push({ stored: proposed.stored, records: linked.records, keys: { titleKey: proposed.title_key, learnedKey: proposed.learned_key } });
+    beside.push([proposed.reference, linked.themes, linked.label]);
   }
   const [first, ...others] = refused;
   if (first !== undefined) return importRefused([first, ...others]);
@@ -251,7 +232,7 @@ async function audienceSetTool(ctx: ToolContext, id: string, audience: string, a
 }
 
 /** The curation Tools' Args. */
-export type CurationArgs = Exclude<Args, { tool: "repertoire.themes" | "repertoire.search" | "repertoire.read" }>;
+export type CurationArgs = Exclude<Args, { tool: "repertoire.themes" | "repertoire.search" | "repertoire.read" | "repertoire.propose" }>;
 
 /**
  * Runs one curation Tool: first who may curate (the core's Viewer for the
@@ -259,11 +240,9 @@ export type CurationArgs = Exclude<Args, { tool: "repertoire.themes" | "repertoi
  * value is unavailable), before any storage is read.
  */
 export async function curationTool(args: CurationArgs, ctx: ToolContext): Promise<ToolOutcome> {
-  const scope = searchScope(ctx.caller);
-  if (!scope.ok) return failure(scope.error);
-  const refused = ownerOnly(scope.value.audiences);
-  if (refused !== null) return refused;
-  const audiences: Audiences = scope.value.audiences;
+  const who = ownersAudiences(ctx);
+  if (!who.ok) return who.out;
+  const { audiences } = who;
   switch (args.tool) {
     case TOOL_IMPORT:
       return importTool(ctx, args.proposals, audiences);
