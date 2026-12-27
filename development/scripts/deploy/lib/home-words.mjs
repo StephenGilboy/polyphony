@@ -9,7 +9,8 @@
 // First, what is live. No Overture, or one whose source at the live commit no
 // longer reads the words from config, has nothing to lose, so the release
 // goes on without asking `/`: a deploy that repairs Overture must not be
-// refused because Overture is down.
+// refused because Overture is down. Until such a version is live, a paused or
+// broken `/` does refuse, and reverting PR 7 is the way out (home-page.md).
 //
 // Usage: home-words.mjs (host from POLYPHONY_PRODUCTION_HOST; the token and
 // account as deploy_root gives them)
@@ -84,7 +85,7 @@ if (import.meta.main) {
   const { CLOUDFLARE_API_TOKEN: token, TF_VAR_account_id: accountId, POLYPHONY_PRODUCTION_HOST: host } = process.env;
   const r = await homeWords({ host, liveTag: async () => cfApi({ token, accountId }).liveTag(worker.value) });
   if (r.why !== undefined) {
-    console.error(`home-words: refused: ${r.why}. This release takes the home page's words only from the home Page, so / would lose them (OVT-0011). Publish the home Page on production first (development/runbooks/home-page.md), then re-run the deploy workflow.`);
+    console.error(`home-words: refused: ${r.why}. This release takes the home page's words only from the home Page, so / would lose them (OVT-0011). Publish the home Page on production first (development/runbooks/home-page.md), then re-run the deploy workflow. In an incident, leave Lockdown on and revert OVT-0011's PR 7 on main instead, with the fix if there is one: this check goes with it.`);
     process.exit(1);
   }
   console.log(`home-words: ${r.ok}`);

@@ -26,13 +26,15 @@ What a visitor sees:
 
 ### The check that production's words are safe
 
-Before production takes a release, `home-words` looks at whether the live Overture may still have its words from the site config. If so, `/` must already come from the home Page, or the release is refused: `production-plan` asks before your approval, and `production` asks again before it changes anything. It only reads. It passes without asking `/` when the live Overture already takes its words only from the Page, so it never holds back a release that repairs the site.
+Before production takes a release, `home-words` looks at whether the live Overture may still have its words from the site config. If so, `/` must already come from the home Page, or the release is refused: `production-plan` asks before your approval, and `production` asks again before it changes anything. It only reads. Once production runs PR 7 it passes without asking `/`, so from then on it can't hold back a release that repairs the site.
+
+**Until production runs PR 7, it can.** From PR 7's merge until its release is out, it refuses every production run while Lockdown is on, or while Fugue, Cadence or Overture is down. If something goes wrong in that time and a fix must go out, revert PR 7 on `main`, alone or in the same pull request as the fix. The check goes with it. **Leave Lockdown on:** never lift it only to get a release through.
 
 | `home-words: refused:` | What to do |
 | --- | --- |
-| `/ still shows the site config's words` | publish the home Page on production (below), turn Lockdown off, or run the deploy again if a gateway was only slow |
+| `/ still shows the site config's words` | publish the home Page on production (below), or run the deploy again if a gateway was only slow. If Lockdown is on, wait until it is lifted for its own reasons, or revert PR 7 as above |
 | `/ came without the polyphony-home-source header` | production runs an Overture from before Fugue Pages: release one with composed pages first |
-| `/ answered <status>`, `/ didn't answer` | mend production first, or run the deploy again |
+| `/ answered <status>`, `/ didn't answer` | run the deploy again. If production is down, revert PR 7 as above, with the fix |
 
 FU-870 takes this check and the header away once production runs the version without the config's words.
 
