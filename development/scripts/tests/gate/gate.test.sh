@@ -1869,11 +1869,12 @@ SH
     chmod +x "$f"
 }
 
-# fake_gate_suite <ws>: a gate.test.sh that lists two lane scenarios and one
-# alone scenario, and runs one when named.
+# fake_gate_suite <ws> [dir/name.test.sh]: a gate.test.sh, or that suite,
+# that lists two lane scenarios and one alone scenario, and runs one when named.
 fake_gate_suite() {
-    fake_suite "$1" gate/gate.test.sh
-    local f="$1/development/scripts/tests/gate/gate.test.sh"
+    local rel="${2:-gate/gate.test.sh}"
+    fake_suite "$1" "$rel"
+    local f="$1/development/scripts/tests/$rel"
     # shellcheck disable=SC2016 # the line is written into the fake suite as is
     sed -i.bak '2i\
 if [[ "${1:-}" == --list ]]; then printf "lane s1\\nlane s2\\nalone s3\\n"; exit 0; fi' "$f"
@@ -2042,6 +2043,70 @@ given_an_unlisted_scenario() { :; }' "$ROOT/development/scripts/tests/gate/gate.
     then_ "--list fails, naming it"
     if out="$(bash "$fx/development/scripts/tests/gate/gate.test.sh" --list 2>&1)"; then fail "--list passed with an unknown alone scenario"; fi
     grep -q given_no_such_scenario <<<"$out" || fail "refused for another reason: $out"
+}
+
+given_the_merge_suites_when_listing_then_every_scenario_is_listed_once_as_a_lane_unit() {
+    local suite n out fx="$SCRATCH/listmerge" f
+    for suite in "$ROOT/development/scripts/tests/merge/merge.test.sh" "$ROOT/development/scripts/tests/merge/reviews.test.sh"; do
+        n="$(basename "$suite")"
+        given "$n --list"
+        out="$("$suite" --list)" || fail "--list failed: $out"
+        then_ "it names every scenario function in the file once, each as lane"
+        [[ "$(sort <<<"$out")" == "$(sed -nE 's/^((given|security)_[A-Za-z0-9_]+)\(\).*/lane \1/p' "$suite" | sort)" ]] ||
+            fail "--list differs from the scenario functions: $out"
+        mkdir -p "$fx"
+        cp "$ROOT/development/scripts/tests/merge/lib.sh" "$fx/"
+        f="$fx/$n"
+
+        given "a copy with a scenario function left out of scenarios=( )"
+        sed '/^scenarios=($/i\
+given_an_unlisted_scenario() { :; }' "$suite" >"$f"
+        then_ "--list fails, naming it"
+        if out="$(bash "$f" --list 2>&1)"; then fail "--list passed with an unlisted scenario"; fi
+        grep -q 'not in scenarios=( ): given_an_unlisted_scenario' <<<"$out" || fail "refused for another reason: $out"
+
+        given "a copy whose scenarios=( ) names a function that is not there, twice"
+        sed '/^scenarios=($/a\
+    given_no_such_scenario\
+    given_no_such_scenario' "$suite" >"$f"
+        then_ "--list fails, saying both"
+        if out="$(bash "$f" --list 2>&1)"; then fail "--list passed with an unknown scenario"; fi
+        grep -q 'names no function: given_no_such_scenario' <<<"$out" || fail "the missing function is not named: $out"
+        grep -q 'listed twice in scenarios=( ): given_no_such_scenario' <<<"$out" || fail "the repeat is not named: $out"
+    done
+}
+
+given_a_long_suite_in_suites_by_scenario_when_the_suites_step_runs_then_each_of_its_scenarios_is_a_unit() {
+    local ws="$SCRATCH/byscenario" out f listed
+    given "every suite check.sh names in SUITES_BY_SCENARIO"
+    listed="$(sed -n '/^SUITES_BY_SCENARIO=($/,/^)$/p' "$ROOT/development/scripts/check.sh" | grep -oE '[a-z-]+/[a-z-]+\.test\.sh' | sort | tr '\n' ',')"
+    [[ "$listed" == "gate/gate.test.sh,merge/merge.test.sh,merge/reviews.test.sh," ]] || fail "SUITES_BY_SCENARIO holds: $listed"
+    then_ "it is there (a renamed one would go back to a single unit)"
+    for f in "$ROOT/development/scripts/tests/gate/gate.test.sh" "$ROOT/development/scripts/tests/merge/merge.test.sh" "$ROOT/development/scripts/tests/merge/reviews.test.sh"; do
+        [[ -x "$f" ]] || fail "no such suite: $f"
+    done
+
+    given "suite a, and a merge/reviews.test.sh with lane scenarios s1, s2 and alone scenario s3"
+    scripts_copy "$ws"
+    fake_suite "$ws" a/a.test.sh
+    fake_gate_suite "$ws" merge/reviews.test.sh
+    commit_all "$ws" "fake suites"
+    export RUNS_LOG="$SCRATCH/runs.log"
+    : >"$RUNS_LOG"
+    when "the suites step runs"
+    out="$(cd "$ws" && development/scripts/check.sh --only suites 2>&1)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the step failed"; }
+    then_ "each scenario runs once, as its own unit, and the suite never runs whole"
+    [[ "$(runs_of "$RUNS_LOG")" == "a/a.test.sh,merge/reviews.test.sh s1,merge/reviews.test.sh s2,merge/reviews.test.sh s3," ]] || fail "units run: $(cat "$RUNS_LOG")"
+
+    when "its --list fails"
+    printf '#!/usr/bin/env bash\necho "lane s1"\nexit 1\n' >"$ws/development/scripts/tests/merge/reviews.test.sh"
+    commit_all "$ws" "--list fails"
+    then_ "the step fails, naming the suite, and runs nothing"
+    : >"$RUNS_LOG"
+    if out="$(cd "$ws" && development/scripts/check.sh --only suites 2>&1)"; then fail "passed on a suite it could not list: $out"; fi
+    grep -q 'merge/reviews.test.sh --list failed' <<<"$out" || fail "the suite is not named: $out"
+    [[ ! -s "$RUNS_LOG" ]] || fail "units ran: $(cat "$RUNS_LOG")"
+    unset RUNS_LOG
 }
 
 # suites_fixture <ws>: the gate scripts with fake suites a, b, workspace
@@ -2761,6 +2826,8 @@ scenarios=(
     given_the_gate_job_passed_steps_with_no_network_when_the_offline_scenario_runs_then_it_reruns_only_the_missing_ones
     given_an_offline_record_then_the_rerun_list_is_exactly_the_wanted_steps_it_lacks
     given_gate_test_sh_when_listing_then_every_scenario_is_listed_once_as_lane_or_alone
+    given_the_merge_suites_when_listing_then_every_scenario_is_listed_once_as_a_lane_unit
+    given_a_long_suite_in_suites_by_scenario_when_the_suites_step_runs_then_each_of_its_scenarios_is_a_unit
     given_the_suites_step_when_it_runs_then_every_unit_runs_once_in_lanes_and_alone_ones_after_them
     security_given_a_unit_dropped_from_the_run_list_when_the_suites_step_runs_then_it_fails_because_the_counts_disagree
     given_the_suites_parts_when_alone_and_each_k_of_n_run_then_together_they_run_every_unit_exactly_once

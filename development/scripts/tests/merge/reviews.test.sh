@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # review-and-merge.sh: which review counts for a PR, and for which files and
 # which PR of a chain (FU-863, FU-872, FU-793). Apart from merge.test.sh so
-# that the suites step runs the two side by side.
+# that a change here can be run alone; the suites step runs each scenario of
+# both as its own unit (SUITES_BY_SCENARIO in check.sh, FU-1059).
 # Usage: reviews.test.sh [scenario-name ...]
 set -euo pipefail
 # shellcheck source=development/scripts/tests/merge/lib.sh
@@ -1637,5 +1638,9 @@ scenarios=(
     security_given_two_spellings_of_white_space_when_a_label_is_judged_then_they_are_one_label
     security_given_a_merge_commit_that_cannot_be_read_when_a_pr_is_judged_then_it_is_refused
 )
+if [[ "${1:-}" == --list ]]; then
+    list_scenarios "${scenarios[@]}"
+    exit
+fi
 (($# > 0)) && scenarios=("$@")
 run_suite reviews "${scenarios[@]}"

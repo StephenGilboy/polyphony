@@ -708,7 +708,8 @@ step_secrets() {
 step_owner_name() { node "$ROOT/development/scripts/owner-name-check.mjs" "$ROOT"; }
 
 # The suites (PLAT-0008): every development/scripts/tests/*/*.test.sh, and
-# each gate.test.sh scenario as its own unit, in parallel lanes
+# each scenario of the suites in SUITES_BY_SCENARIO as its own unit, in
+# parallel lanes
 # (lib/lanes.sh; GATE_LANES, GATE_UNIT_TIMEOUT). The units in SUITES_ALONE
 # and gate.test.sh's alone scenarios run after the lanes, one at a time.
 # Every gate-test scenario copies the repository (tracked and untracked
@@ -720,6 +721,14 @@ SUITES_ALONE=(
     # pnpm install, cargo fetch and cargo build (dev and wasm32) in the repository
     workspace/workspace.test.sh
 )
+# Suites too long to be one unit: each answers --list with one line per
+# scenario, "lane <name>" or "alone <name>", and runs the one it is given.
+SUITES_BY_SCENARIO=(
+    gate/gate.test.sh
+    # git by the thousand: 160 s each on a CI runner, 20 minutes in a session (FU-1059)
+    merge/merge.test.sh
+    merge/reviews.test.sh
+)
 
 # Prints "lane <unit>" or "alone <unit>" for each unit the suites step runs.
 suite_units() {
@@ -727,10 +736,10 @@ suite_units() {
     for t in "$SUITES_DIR"/*/*.test.sh; do
         [[ -f "$t" ]] || continue
         rel="${t#"$SUITES_DIR"/}"
-        if [[ "$rel" == gate/gate.test.sh ]]; then
-            list="$(GATE_IN_SUITES=1 "$t" --list)" || { echo "gate.test.sh --list failed" >&2; return 1; }
+        if contains "$rel" "${SUITES_BY_SCENARIO[@]}"; then
+            list="$(GATE_IN_SUITES=1 "$t" --list)" || { echo "$rel --list failed" >&2; return 1; }
             while read -r kind sc; do
-                [[ "$kind" =~ ^(lane|alone)$ && "$sc" =~ ^[A-Za-z0-9_]+$ ]] || { echo "gate.test.sh --list: bad line: $kind $sc" >&2; return 1; }
+                [[ "$kind" =~ ^(lane|alone)$ && "$sc" =~ ^[A-Za-z0-9_]+$ ]] || { echo "$rel --list: bad line: $kind $sc" >&2; return 1; }
                 echo "$kind $rel $sc"
             done <<<"$list"
         elif contains "$rel" "${SUITES_ALONE[@]}"; then
@@ -742,14 +751,14 @@ suite_units() {
 }
 
 # The units the suites step must have results for, computed apart from the
-# list handed to the lanes: every suite file, gate.test.sh by scenario, each
-# as "lane <unit>" or "alone <unit>" so the same part can be taken of it.
+# list handed to the lanes: every suite file, those in SUITES_BY_SCENARIO by
+# scenario, each as "lane <unit>" or "alone <unit>" so the same part can be taken of it.
 suites_expected() {
     local t rel list kind sc
     for t in "$SUITES_DIR"/*/*.test.sh; do
         [[ -f "$t" ]] || continue
         rel="${t#"$SUITES_DIR"/}"
-        if [[ "$rel" == gate/gate.test.sh ]]; then
+        if contains "$rel" "${SUITES_BY_SCENARIO[@]}"; then
             list="$(GATE_IN_SUITES=1 "$t" --list)" || return 1
             while read -r kind sc; do echo "$kind $rel $sc"; done <<<"$list"
         elif contains "$rel" "${SUITES_ALONE[@]}"; then
@@ -825,7 +834,7 @@ suites_plan_held() {
 # The lanes' callback: runs one unit.
 run_suite_unit() {
     case "$1" in
-        "gate/gate.test.sh "*) GATE_IN_SUITES=1 "$ROOT/$SUITES_DIR/gate/gate.test.sh" "${1#gate/gate.test.sh }" ;;
+        *" "*) GATE_IN_SUITES=1 "$ROOT/$SUITES_DIR/${1%% *}" "${1#* }" ;;
         *) GATE_IN_SUITES=1 "$ROOT/$SUITES_DIR/$1" ;;
     esac
 }

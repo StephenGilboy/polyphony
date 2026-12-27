@@ -56,6 +56,27 @@ run_suite() {
     ((failed == 0)) || { printf '  %s\n' "${failures[@]}"; exit 1; }
 }
 
+# list_scenarios <scenario>...: each as "lane <name>", for check.sh's suites
+# step (SUITES_BY_SCENARIO). Refuses a given_/security_ function that is not
+# among them, and a name that is there twice or is no function, so the suites'
+# expected set can't silently lose a scenario.
+list_scenarios() {
+    local f bad=0
+    while read -r _ _ f; do
+        [[ "$f" =~ ^(given|security)_ ]] || continue
+        grep -qx "$f" < <(printf '%s\n' "$@") || { echo "scenario function not in scenarios=( ): $f" >&2; bad=1; }
+    done < <(declare -F)
+    while read -r f; do
+        echo "listed twice in scenarios=( ): $f" >&2
+        bad=1
+    done < <(printf '%s\n' "$@" | sort | uniq -d)
+    for f in "$@"; do
+        declare -F "$f" >/dev/null || { echo "scenarios=( ) names no function: $f" >&2; bad=1; }
+    done
+    ((bad == 0)) || return 1
+    printf 'lane %s\n' "$@"
+}
+
 # Runs a command, captures stdout+stderr in $OUT and the exit code in $RC.
 capture() {
     OUT="$("$@" 2>&1)" && RC=0 || RC=$?
