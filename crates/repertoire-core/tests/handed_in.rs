@@ -294,10 +294,10 @@ mod importing_an_agents_text {
     }
 
     /// Small letters: mathematical bold, script bold, sans-serif and
-    /// monospace; circled and in parentheses; full-width; as flags show them;
+    /// monospace; circled and in parentheses; full-width; as flags show them; outlined;
     /// then small capitals (with a small `q` and `x`) and Cherokee, with
     /// letters of other scripts for those it lacks.
-    const ALPHABETS: [&str; 10] = [
+    const ALPHABETS: [&str; 11] = [
         "\u{1D41A}",
         "\u{1D4EA}",
         "\u{1D5BA}",
@@ -306,6 +306,7 @@ mod importing_an_agents_text {
         "\u{249C}",
         "\u{FF41}",
         "\u{1F1E6}",
+        "\u{1CCD6}",
         "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘqʀꜱᴛᴜᴠᴡxʏᴢ",
         "ᎪᏴᏟᎠᎬꓝᏀᎻᎥᎫᏦᏞᎷⲚꓳᏢԚᏒᏚᎢꓴᏙᎳⲬᎩᏃ",
     ];

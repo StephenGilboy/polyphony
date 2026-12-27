@@ -40,7 +40,7 @@ NAMED = re.compile(
     r"|NEGATIVE (?:CIRCLED|SQUARED) LATIN CAPITAL LETTER ([A-Z])"
 )
 SYMBOLS = re.compile(
-    r"PARENTHESIZED LATIN (?:SMALL|CAPITAL) LETTER ([A-Z])"
+    r"(?:PARENTHESIZED|OUTLINED) LATIN (?:SMALL|CAPITAL) LETTER ([A-Z])"
     r"|REGIONAL INDICATOR SYMBOL LETTER ([A-Z])"
 )
 PLAIN = re.compile(r"[a-z0-9]+")
@@ -136,6 +136,12 @@ def main() -> None:
             letter = table.get(n) or hand.get(n)
             if letter and other > 0x7F and other not in by_hand and counts_as_letter(other):
                 table.setdefault(other, letter)
+    # A letter with a mark built in folds as its letter does with a mark after it.
+    for n, r in chars.items():
+        if r[5] and not r[5].startswith("<") and n not in by_hand and counts_as_letter(n):
+            base = [d for d in decomposed(n) if not is_mark(d)]
+            if len(base) == 1 and (letter := table.get(base[0]) or hand.get(base[0])):
+                table.setdefault(n, letter)
     # `fold` tries the small form next, so a capital is listed only if it differs.
     small = {n: int(r[13], 16) for n, r in chars.items() if r[13]}
     of_small = {n: table.get(s) or (by_name(n) if s in by_hand else lower(s)) for n, s in small.items()}
@@ -161,8 +167,8 @@ def main() -> None:
     out += [
         "];",
         "",
-        "/// Symbols that show a letter: in parentheses, and the pairs that make a",
-        "/// flag. They aren't letters, so a word ends where they start. In runs, as",
+        "/// Symbols that show a letter: in parentheses, outlined, and the pairs that",
+        "/// make a flag. They aren't letters, so a word ends where they start. In runs, as",
         "/// [`RUNS`].",
         "pub(crate) const SYMBOLS: &[(char, &str)] = &[",
     ]

@@ -9,8 +9,8 @@
 //! Then comes a wider table made from Unicode's own data, [`look_alikes`]
 //! (FU-1060): mathematical, circled and superscript letters and digits, small
 //! capitals, ligatures, and letters of other scripts that look like a Latin
-//! one, such as Cherokee. Letters shown as symbols (in parentheses, or the
-//! pairs that make a flag) fold to a word of their own.
+//! one, such as Cherokee. Letters shown as symbols (in parentheses, outlined,
+//! or the pairs that make a flag) fold to a word of their own.
 //!
 //! It began as a copy of `fugue-core`'s fold (FU-176 covers the copies). It
 //! is a small, table-driven stand-in for Unicode normalisation (D-366). It
@@ -519,6 +519,52 @@ mod tests {
         }
         for (c, _) in in_order(SYMBOLS) {
             assert!(!c.is_alphanumeric(), "{c}");
+        }
+    }
+
+    /// Worked out from where Unicode puts each alphabet, not from the table.
+    #[test]
+    fn every_styled_alphabet_and_set_of_digits_is_whole_and_in_order() {
+        // Reserved in the mathematical block: these letters are elsewhere.
+        let elsewhere = [
+            0x1D455, 0x1D49D, 0x1D4A0, 0x1D4A1, 0x1D4A3, 0x1D4A4, 0x1D4A7, 0x1D4A8, 0x1D4AD,
+            0x1D4BA, 0x1D4BC, 0x1D4C4, 0x1D506, 0x1D50B, 0x1D50C, 0x1D515, 0x1D51D, 0x1D53A,
+            0x1D53F, 0x1D545, 0x1D547, 0x1D548, 0x1D549, 0x1D551,
+        ];
+        let sets = [
+            (0x1D400..=0x1D6A3, "abcdefghijklmnopqrstuvwxyz"),
+            (0x249C..=0x24E9, "abcdefghijklmnopqrstuvwxyz"),
+            (0x1F110..=0x1F129, "abcdefghijklmnopqrstuvwxyz"),
+            (0x1F130..=0x1F149, "abcdefghijklmnopqrstuvwxyz"),
+            (0x1F150..=0x1F169, "abcdefghijklmnopqrstuvwxyz"),
+            (0x1F170..=0x1F189, "abcdefghijklmnopqrstuvwxyz"),
+            (0x1F1E6..=0x1F1FF, "abcdefghijklmnopqrstuvwxyz"),
+            (0x1CCD6..=0x1CCEF, "abcdefghijklmnopqrstuvwxyz"),
+            (0x1D7CE..=0x1D7FF, "0123456789"),
+            (0x1CCF0..=0x1CCF9, "0123456789"),
+        ];
+        for (set, letters) in sets {
+            for (n, letter) in set.zip(letters.chars().cycle()) {
+                if !elsewhere.contains(&n) {
+                    let c = char::from_u32(n).unwrap();
+                    assert_eq!(fold(&c.to_string()), letter.to_string(), "{n:X}");
+                }
+            }
+        }
+        assert_eq!(fold("ℎℬℰℱℋℐℒℳℛℯℊℴℭℌℑℜℨℂℍℕℙℚℝℤ"), "hbefhilmregochirzchnpqrz");
+    }
+
+    #[test]
+    fn a_letter_with_its_mark_built_in_folds_as_with_the_mark_after_it() {
+        for (one, two) in [
+            ("ǣǢǽǼ", "æ\u{304}Æ\u{304}æ\u{301}Æ\u{301}"),
+            ("ѓЃ", "г\u{301}Г\u{301}"),
+            ("ѷѶ", "ѵ\u{30F}Ѵ\u{30F}"),
+            ("ӫӪ", "ө\u{308}Ө\u{308}"),
+            ("ǭ", "o\u{328}\u{304}"),
+        ] {
+            assert_eq!(fold(one), fold(two));
+            assert!(fold(one).is_ascii(), "{one}");
         }
     }
 

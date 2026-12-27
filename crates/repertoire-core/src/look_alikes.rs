@@ -120,13 +120,14 @@ pub(crate) const RUNS: &[(char, &str)] = &[
     ('\u{0433}', "r"),
     ('\u{0448}', "w"),
     ('\u{044C}', "b"),
-    ('\u{0454}', "c"),
+    ('\u{0453}', "rc"),
     ('\u{045B}', "h"),
     ('\u{045F}', "u"),
     ('\u{0461}', "w"),
     ('\u{0463}', "b"),
     ('\u{0473}', "o"),
     ('\u{0475}', "v"),
+    ('\u{0477}', "v"),
     ('\u{047D}', "w"),
     ('\u{048D}', "b"),
     ('\u{0493}', "r"),
@@ -145,6 +146,7 @@ pub(crate) const RUNS: &[(char, &str)] = &[
     ('\u{04CA}', "h"),
     ('\u{04CE}', "m"),
     ('\u{04E9}', "o"),
+    ('\u{04EB}', "o"),
     ('\u{0500}', "d"),
     ('\u{050D}', "g"),
     ('\u{0511}', "c"),
@@ -165,13 +167,14 @@ pub(crate) const RUNS: &[(char, &str)] = &[
     ('\u{05D8}', "v"),
     ('\u{05DF}', "l"),
     ('\u{05E1}', "o"),
+    ('\u{0622}', "ll"),
+    ('\u{0625}', "l"),
     ('\u{0627}', "l"),
     ('\u{0629}', "o"),
     ('\u{0647}', "o"),
     ('\u{0673}', "l"),
     ('\u{06BE}', "o"),
-    ('\u{06C1}', "o"),
-    ('\u{06C3}', "o"),
+    ('\u{06C0}', "oooo"),
     ('\u{06D5}', "o"),
     ('\u{06FF}', "o"),
     ('\u{07CA}', "loy"),
@@ -417,6 +420,10 @@ pub(crate) const RUNS: &[(char, &str)] = &[
     ('\u{ABB2}', "p"),
     ('\u{ABB6}', "kd"),
     ('\u{ABBB}', "o"),
+    ('\u{FB35}', "l"),
+    ('\u{FB38}', "v"),
+    ('\u{FB41}', "o"),
+    ('\u{FB4B}', "l"),
     ('\u{FBA4}', "oooooooooo"),
     ('\u{FCD9}', "o"),
     ('\u{FD3C}', "ll"),
@@ -697,7 +704,9 @@ pub(crate) const SEVERAL: &[(char, &str)] = &[
     ('\u{01C6}', "dz"),
     ('\u{01C9}', "lj"),
     ('\u{01CC}', "nj"),
+    ('\u{01E3}', "ae"),
     ('\u{01F3}', "dz"),
+    ('\u{01FD}', "ae"),
     ('\u{0276}', "oe"),
     ('\u{02A3}', "dz"),
     ('\u{02A5}', "dz"),
@@ -793,11 +802,12 @@ pub(crate) const SEVERAL: &[(char, &str)] = &[
     ('\u{1DF65}', "wh"),
 ];
 
-/// Symbols that show a letter: in parentheses, and the pairs that make a
-/// flag. They aren't letters, so a word ends where they start. In runs, as
+/// Symbols that show a letter: in parentheses, outlined, and the pairs that
+/// make a flag. They aren't letters, so a word ends where they start. In runs, as
 /// [`RUNS`].
 pub(crate) const SYMBOLS: &[(char, &str)] = &[
     ('\u{249C}', "abcdefghijklmnopqrstuvwxyz"),
+    ('\u{1CCD6}', "abcdefghijklmnopqrstuvwxyz"),
     ('\u{1F110}', "abcdefghijklmnopqrstuvwxyz"),
     ('\u{1F1E6}', "abcdefghijklmnopqrstuvwxyz"),
 ];
