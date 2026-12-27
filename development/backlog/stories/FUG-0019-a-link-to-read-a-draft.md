@@ -30,6 +30,8 @@ paths:
   - edge/packages/testkit/src/environments.ts
   - edge/packages/testkit/test/**
   - edge/packages/backup/test/round-trip.test.ts
+  - development/backlog/stories/FUG-0018-the-owner-confirms-before-anything-changes-in-public.md
+  - development/backlog/pr-notes/FUG-0018.md
   - development/scripts/deploy/**
   - development/scripts/environments/**
   - development/scripts/infra/**

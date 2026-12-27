@@ -3,6 +3,7 @@ id: FUG-0018
 context: Publishing
 epic: FUG
 title: The blog asks the Owner before anything changes in public
+status: done
 type: security
 wave: null   # after FUG-0014 and KIT-0002
 branch: story/FUG-0018-the-blog-asks-first
