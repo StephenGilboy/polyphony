@@ -261,7 +261,7 @@ test("given a production run deploying Repertoire with a sound config and the cl
 
 test("the staging and production jobs may hold POLYPHONY_REPERTOIRE_CONFIG without needing it; no other job holds it", () => {
   assert.equal(REPERTOIRE_CONFIG_VAR, "POLYPHONY_REPERTOIRE_CONFIG");
-  for (const job of WIRED) assert.deepEqual(optionalSecretNames(job), [REPERTOIRE_CONFIG_VAR, ...PRIVATE_CONFIG], job);
+  for (const job of WIRED) assert.deepEqual(optionalSecretNames(job), [REPERTOIRE_CONFIG_VAR, "POLYPHONY_RECOVERY_KEY", ...PRIVATE_CONFIG], job);
   for (const job of Object.keys(JOBS)) {
     if (!WIRED.includes(job)) assert.deepEqual(optionalSecretNames(job), job === "production-plan" ? [...PRIVATE_CONFIG] : [], job);
     assert.ok(!secretNames(job).includes(REPERTOIRE_CONFIG_VAR), `${job}: never required`);
