@@ -2049,8 +2049,8 @@ name = "given a store lost and then copied each night while it was new and empty
 
 [[B26]]
 guard = "a new Worker never gets new keys over data that needs the old ones"
-test = "development/scripts/tests/deploy/unit/losses.test.mjs"
-name = "given a Worker that is gone while its data is there, then the deploy stops before it gets new keys, and names the copy with the old ones"
+test = "development/scripts/tests/deploy/unit/restore.test.mjs"
+name = "given the newest copy can't be opened, lacks a key or is sealed to another, then an older one gives the keys; with none, the deploy stops with the reasons"
 
 [[B26]]
 guard = "deleting the copies too doesn't make a loss pass for a first install"
@@ -2076,6 +2076,41 @@ name = "security: given Cloudflare can't be read, then the deploy stops instead 
 guard = "the check for lost data names no store's id and no key"
 test = "development/scripts/tests/deploy/unit/losses.test.mjs"
 name = "security: given losses, then what the public log gets names components, stores and times, never a store's id or a key's name"
+
+[[B26]]
+guard = "a restore that stops anywhere is finished by the next run, with no new key in between"
+test = "development/scripts/tests/deploy/unit/restore.test.mjs"
+name = "given a restore that stops before any one of its changes, when the deploy runs again, then it ends the same: the old keys, no key made in their place, no marker"
+
+[[B26]]
+guard = "a component is never copied while it is being restored"
+test = "development/scripts/tests/deploy/unit/restore.test.mjs"
+name = "security: given a component with a restore marker, then its nightly copy fails, for all four"
+
+[[B26]]
+guard = "old keys come only from a copy whose sealed keys are the ones that were signed for"
+test = "development/scripts/tests/deploy/unit/restore.test.mjs"
+name = "security: given a part swapped for one of the same size after it was signed, then its keys are never used"
+
+[[B26]]
+guard = "a restore marker that doesn't fit is never followed"
+test = "development/scripts/tests/deploy/unit/restore.test.mjs"
+name = "security: given a marker that doesn't fit, then it isn't followed: a copy that is gone or unsigned, another store, or text nobody wrote"
+
+[[B26]]
+guard = "no load starts on a KV that a Worker is bound to"
+test = "development/scripts/tests/deploy/unit/restore.test.mjs"
+name = "security: given a KV that a deployed Worker is bound to, then no load of it can start, so loading beside a bound Worker always means loaded"
+
+[[B26]]
+guard = "keys given back are never shown"
+test = "development/scripts/tests/deploy/unit/restore.test.mjs"
+name = "security: given keys given back, then no line, command or marker holds one, and each is masked before a Worker is deployed"
+
+[[B26]]
+guard = "a held Worker's prepared storage is checked for a loss too"
+test = "development/scripts/tests/deploy/unit/losses.test.mjs"
+name = "security: given a held Worker whose storage this run prepares, when its database was lost, then the run stops before the migrations that would hide it"
 
 [[B26]]
 guard = "no copy is made of a bucket that lost an index"

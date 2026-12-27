@@ -75,6 +75,7 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Grants page** | `grantsView`, `renderGrants` | Fermata's page at `/oauth/grants` where a Visitor sees and revokes their own Grants, and the Owner, after a TOTP step, everyone's (D-325, D-326). |
 | **Grants link** | `grants_link_requests` | A Sign-in link whose purpose is the Grants page. A link has one purpose; a Grants link never completes an authorization (D-325). |
 | **Grants session** | `__Host-fermata-grants`, `grants_sessions` | The short session a Grants link starts in the browser that asked. Absolute: it ends the Sign-in link's lifetime after it started and is never renewed or extended (D-325). |
+| **Owner session** | `OwnerSession`, `owner_session_alive` | The session an Owner code at the Grants page's Owner step also starts, for the Owner's own pages on this site. It shows things and is never a Grant: 12 hours at most, one hour unused at most, and sign-out, Lockdown or a new authenticator end it (D-426). |
 
 ## Contract
 
@@ -395,6 +396,7 @@ Fugue's words (D-110 to D-119).
 | **Backup declaration** | `Declaration` | What a component says about its own data: what is copied, what is left out and why, and which stores may be empty in good health. |
 | **Usable copy** | `chooseCopy` | A Store copy whose index verifies, whose parts are all there, and which has no store empty that an older copy had data in, unless that store may be empty or the Owner chose to start it empty. Only the newest usable copy is ever restored (D-398). |
 | **Recovery key** | `RecoveryRecipient`, `newIdentity`, `POLYPHONY_RECOVERY_KEY` | A key that opens an environment's Store copies: a post-quantum hybrid key, ML-KEM-768 with X25519 (D-437). There are two, and either is enough: the Owner's, shown once and stored nowhere, and GitHub's, an environment secret (D-397). Not a backup code, which stands in for a TOTP code. |
+| **Restore marker** | `newMarker`, `restore_marker`, `restore-marker` | A note the deploy leaves in a component's own storage while it gives back what the component lost: which Store copy it comes from, which stores are being loaded, and whether they are `loading` or `loaded`. The next deploy finishes from the same copy, and the component isn't copied until the marker is off. |
 | **Backup signing root** | `signingRootOf`, `POLYPHONY_BACKUP_SIGNING_ROOT` | What each component's signing key is derived from. It is itself derived from the Owner's recovery key, so that key alone can both open a Store copy and check who made it (D-397). |
 | **Lost store** | `judgeStore` | A store that is empty and isn't the one the Store copy names. An empty store that is still the same one was emptied, and is left alone (D-398). |
 

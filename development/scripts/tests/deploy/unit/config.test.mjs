@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CLAIMS_SEED_STAND_IN, CONDITIONAL_VARS, HELD_BACK, JOBS, PLAN_MIRRORED_VARS, PUBLIC_VARS, checkJob, childEnv, maskLines, missingFor, optionalSecretNames, requiredNames, rootEnv, runEnvironment, secretNames } from "../../../deploy/lib/config.mjs";
+import { CLAIMS_SEED_STAND_IN, CONDITIONAL_VARS, HELD_BACK, JOBS, PLAN_MIRRORED_VARS, PUBLIC_VARS, checkJob, childEnv, jobWarnings, maskLines, missingFor, optionalSecretNames, requiredNames, rootEnv, runEnvironment, secretNames } from "../../../deploy/lib/config.mjs";
 import { PRIVATE_CONFIG } from "../../../environments/lib/guard.mjs";
 import { OVERTURE_SITE_PLACEHOLDERS } from "../../../environments/lib/overture.mjs";
 import { ADD_KEY, OUTSIDE_KEY_STAND_IN, READ_KEY } from "../../../backup/lib/outside-key.mjs";
@@ -357,13 +357,32 @@ test("given production's Overture site with a counted showcase fact, the start c
 });
 
 // OPS-0005 PR 2 (D-397): the backup keys in the deploy.
-test("security: given each job, only staging and production hold the signing root, and none reads GitHub's recovery key", () => {
+test("security: given each job, only staging and production hold the signing root and GitHub's recovery key", () => {
   for (const job of Object.keys(JOBS)) {
     assert.equal(secretNames(job).includes("POLYPHONY_BACKUP_SIGNING_ROOT"), ["staging", "production"].includes(job), job);
+    assert.equal(optionalSecretNames(job).includes("POLYPHONY_RECOVERY_KEY"), ["staging", "production"].includes(job), job);
+    // A deploy that restores nothing never waits for it.
     assert.ok(!requiredNames(job).includes("POLYPHONY_RECOVERY_KEY"), job);
   }
-  assert.ok(!/secrets\.POLYPHONY_RECOVERY_KEY/.test(readFileSync(join(ROOT, ".github/workflows/deploy.yml"), "utf8")));
+  const jobs = readFileSync(join(ROOT, ".github/workflows/deploy.yml"), "utf8").split(/^  (?=[a-z-]+:$)/m);
+  assert.deepEqual(jobs.filter((j) => j.includes("secrets.POLYPHONY_RECOVERY_KEY")).map((j) => j.slice(0, j.indexOf(":"))), ["staging", "production"]);
   for (const n of ["POLYPHONY_BACKUP_SIGNING_ROOT", "POLYPHONY_RECOVERY_KEY"]) assert.ok(!PLAN_MIRRORED_VARS.includes(n), n);
+});
+
+test("given a deploying job whose recovery key is missing, damaged or not the one copies are sealed to, then it warns and goes on, and never says the key", () => {
+  const github = newIdentity();
+  const recipients = JSON.stringify([recipientEntry("owner", newIdentity()), recipientEntry("github", github)]);
+  for (const job of ["staging", "production"]) {
+    const warn = (key) => jobWarnings(job, { POLYPHONY_BACKUP_RECIPIENTS: recipients, POLYPHONY_RECOVERY_KEY: key });
+    assert.deepEqual(warn(github), []);
+    for (const [key, said] of [[undefined, /is not set/], ["", /is not set/], [github.slice(0, -1), /isn't a whole recovery key/], [newIdentity(), /isn't the key that POLYPHONY_BACKUP_RECIPIENTS names/]]) {
+      const [w, ...more] = warn(key);
+      assert.match(w, said);
+      assert.deepEqual(more, []);
+      if (key) assert.ok(!w.includes(key));
+    }
+  }
+  for (const job of ["production-plan", "drift", "staging-live"]) assert.deepEqual(jobWarnings(job, {}), []);
 });
 
 test("security: given a deploying job whose signing root is missing, malformed, the stand-in or another environment's, the check refuses before anything runs, naming the variable only", () => {

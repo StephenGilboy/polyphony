@@ -63,9 +63,10 @@ node --input-type=module -e '
   import { writeFileSync } from "node:fs";
   const k = await import(process.argv[1] + "/development/scripts/backup/lib/recovery-keys.mjs");
   for (const env of ["staging", "production"]) {
-    const owner = k.newIdentity(), root = k.signingRootOf(env, owner);
+    const owner = k.newIdentity(), github = k.newIdentity(), root = k.signingRootOf(env, owner);
+    writeFileSync(`${process.argv[2]}/${env}.recovery`, github);
     writeFileSync(`${process.argv[2]}/${env}.root`, root);
-    writeFileSync(`${process.argv[2]}/${env}.recipients`, JSON.stringify([k.recipientEntry("owner", owner), k.recipientEntry("github", k.newIdentity())]));
+    writeFileSync(`${process.argv[2]}/${env}.recipients`, JSON.stringify([k.recipientEntry("owner", owner), k.recipientEntry("github", github)]));
     writeFileSync(`${process.argv[2]}/${env}.keys`, JSON.stringify({ current: k.publicHalves(env, root), accepted: [] }));
   }
 ' "$ROOT" "$BACKUP_KEYS"
@@ -77,7 +78,7 @@ backup_env() {
     POLYPHONY_BACKUP_RECIPIENTS="$(<"$BACKUP_KEYS/$env.recipients")"
     POLYPHONY_BACKUP_VERIFYING_KEYS="$(<"$BACKUP_KEYS/$env.keys")"
     export POLYPHONY_BACKUP_RECIPIENTS POLYPHONY_BACKUP_VERIFYING_KEYS
-    [[ "$1" == production-plan ]] || { POLYPHONY_BACKUP_SIGNING_ROOT="$(<"$BACKUP_KEYS/$env.root")"; POLYPHONY_BACKUP_OUTSIDE_KEY="$OUTSIDE_KEY"; export POLYPHONY_BACKUP_SIGNING_ROOT POLYPHONY_BACKUP_OUTSIDE_KEY; }
+    [[ "$1" == production-plan ]] || { POLYPHONY_BACKUP_SIGNING_ROOT="$(<"$BACKUP_KEYS/$env.root")"; POLYPHONY_BACKUP_OUTSIDE_KEY="$OUTSIDE_KEY"; POLYPHONY_RECOVERY_KEY="$(<"$BACKUP_KEYS/$env.recovery")"; export POLYPHONY_BACKUP_SIGNING_ROOT POLYPHONY_BACKUP_OUTSIDE_KEY POLYPHONY_RECOVERY_KEY; }
 }
 job_env() {
     local job="$1" n
@@ -514,8 +515,51 @@ stores_well() {
     printf '{"url":"%s$","body":{"success":true,"result":[%s]}}' "$CF_SCRIPTS" "$list"
     printf ',{"method":"POST","url":"/accounts/[^/]+/d1/database/[^/]+/query$","d1Batch":true,"rows":[{"type":"table","name":"stub","sql":"CREATE TABLE stub (a)"}]}'
     printf ',{"url":"/storage/kv/namespaces/[^/]+/keys[?]","body":{"success":true,"result":[{"name":"stub"}]}}'
+    # No restore marker, and every Worker bound to its own stores.
+    printf ',{"url":"/storage/kv/namespaces/[^/]+/values/restore-marker$","status":404,"body":{"success":false}}'
+    printf ',{"url":"%s/[^/]+/settings$","body":{"success":true,"result":{"bindings":[%s]}}}' "$CF_SCRIPTS" "$(bindings_of "$1")"
     printf ',{"url":"/r2/buckets/[^/]+$","body":{"success":true,"result":{"creation_date":"2026-12-01T00:00:00Z"}}}'
     printf ',{"url":"/r2/buckets/[^/]+/objects[?]","body":{"success":true,"result":[{"key":"stub","size":1}]}}'
+}
+# bindings_of <env>: what the Workers are bound to, as Cloudflare lists it; one answer that holds them all.
+bindings_of() {
+    printf '{"type":"d1","name":"DB","id":"%s"},' "$FERMATA_D1_ID" "$FUGUE_D1_ID" "$REPERTOIRE_D1_ID"
+    printf '{"type":"kv_namespace","name":"OAUTH_KV","namespace_id":"%s"},{"type":"kv_namespace","name":"PROFILE","namespace_id":"%s"},{"type":"kv_namespace","name":"HOME_COPY","namespace_id":"%s"},' "$FERMATA_KV_ID" "$TONIC_KV_ID" "$OVERTURE_KV_ID"
+    printf '{"type":"r2_bucket","name":"SAFETY_LOG","bucket_name":"polyphony-fermata-%s"},{"type":"r2_bucket","name":"POSTS","bucket_name":"polyphony-fugue-%s"},{"type":"r2_bucket","name":"COPIES","bucket_name":"polyphony-backup-%s"},' "$1" "$1" "$1"
+    printf '{"type":"secret_text","name":"TONIC_SIGNING_KEY"}'
+}
+# fermata_gone <env>: goes before the others: Fermata's Worker is gone while its D1 has data, and the bucket holds a
+# good copy of it, sealed and signed with the environment's own keys.
+OLD_TOTP_KEY="old-totp-key-sentinel"
+fermata_gone() {
+    # shellcheck disable=SC2016 # the single-quoted text is JavaScript, read by node, not the shell
+    OLD_TOTP_KEY="$OLD_TOTP_KEY" PEPPER="$PEPPER" node --input-type=module -e '
+  import { readFileSync } from "node:fs";
+  const [repo, keys, env, d1] = process.argv.slice(1);
+  const k = await import(repo + "/development/scripts/backup/lib/recovery-keys.mjs");
+  const b = await import(repo + "/edge/packages/backup/src/index.ts");
+  const read = (f) => readFileSync(`${keys}/${env}.${f}`, "utf8");
+  const recipients = JSON.parse(read("recipients"));
+  const component = "fermata", set = b.setIdAt(Date.UTC(2026, 11, 27, 8, 41) / 1000);
+  const files = {}, parts = [];
+  const add = async (store, kind, resource, count, bytes) => {
+    files[b.partPath(set, component, parts.length, store)] = bytes;
+    parts.push({ store, kind, resource, count, bytes: bytes.length, sha256: await b.sha256(bytes) });
+  };
+  await add("d1", "d1", d1, 1, new TextEncoder().encode("a sealed database"));
+  const values = { OWNER_TOTP_KEY: process.env.OLD_TOTP_KEY, OWNER_BACKUP_PEPPER: "old-backup-pepper-sentinel", SUBJECT_PEPPER: process.env.PEPPER };
+  await add("secrets", "secrets", "", 3, await b.seal(b.encodePart({ v: 1, kind: "secrets", store: "secrets", values }), recipients));
+  const index = { v: 1, environment: env, component, set, madeAt: b.setTime(set), commit: "c", sealedTo: recipients.map((r) => r.id), startedEmpty: [], tooLarge: [], parts };
+  files[b.indexPath(set, component)] = await b.signIndex(index, await b.parseSigner(JSON.stringify(k.componentSigningJwk(env, read("root"), component))));
+  const bucket = `/r2/buckets/polyphony-backup-${env}/objects`;
+  const others = ["motif-fugue", "motif-repertoire", "motif-tonic"].map((c) => ({ id: `polyphony-${c}-${env}`, created_on: "2026-12-01T00:00:00Z" }));
+  process.stdout.write(JSON.stringify([
+    { url: "/workers/scripts$", body: { success: true, result: others } },
+    { method: "POST", url: `/d1/database/${d1}/query$`, d1Batch: true, rows: [{ type: "table", name: "subjects", sql: "CREATE TABLE subjects (a)", found: 1 }] },
+    { url: `${bucket}[?]`, body: { success: true, result: Object.entries(files).map(([key, v]) => ({ key, size: v.length })) } },
+    ...Object.entries(files).map(([key, v]) => ({ url: `${bucket}/${key}$`, base64: Buffer.from(v).toString("base64") })),
+  ]).slice(1, -1));
+' "$ROOT" "$BACKUP_KEYS" "$1" "$FERMATA_D1_ID"
 }
 # repertoire_lost <env>: goes before the others: Repertoire's D1 is new and empty, and there is no bucket of copies.
 repertoire_lost() {
@@ -1018,7 +1062,7 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
     out="$(cd "$ROOT" && run node "$DEPLOY/lib/cli.mjs" with-workers-dev production -- bash -c 'env >"$1"' _ "$envlog")" || { show "$out"; fail "it failed"; }
     then_ "the hook's environment holds neither"
     [[ -s "$envlog" ]] || fail "the hook didn't run"
-    if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET|POLYPHONY_CLAIMS_SEED|POLYPHONY_BACKUP_SIGNING_ROOT|POLYPHONY_BACKUP_OUTSIDE_KEY)=' "$envlog" >/dev/null; then fail "a held-back name reached the hook"; fi
+    if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET|POLYPHONY_CLAIMS_SEED|POLYPHONY_BACKUP_SIGNING_ROOT|POLYPHONY_BACKUP_OUTSIDE_KEY|POLYPHONY_RECOVERY_KEY)=' "$envlog" >/dev/null; then fail "a held-back name reached the hook"; fi
     if grep -qF -e "$PEPPER" -e "$SENTINEL-POLYPHONY_OWNER_TOTP_SECRET" -e "$CLAIMS_SEED" -e "$OUTSIDE_KEY" -f <(cat "$BACKUP_KEYS/staging.root" <(echo) "$BACKUP_KEYS/production.root" <(echo)) "$envlog"; then fail "a held-back value reached the hook"; fi
     # Every private setting (D-428), by name: the one list is the guard's.
     [[ "$(node -e 'import(process.argv[1]).then(({ PRIVATE_CONFIG }) => console.log(PRIVATE_CONFIG.length > 0 && PRIVATE_CONFIG.every((n) => process.env[n])))' "$ROOT/development/scripts/environments/lib/guard.mjs")" == true ]] || fail "the job doesn't hold every private setting to keep from the hook"
@@ -1093,6 +1137,40 @@ security_given_a_store_lost_with_its_data_then_staging_and_production_stop_befor
     then_ "it stops before any apply, so nothing new is in the way of Cloudflare's undelete"
     grep -q "^dry-run: refused: $what" <<<"$out" || { show "$out"; fail "not named"; }
     if grep -q '^apply ' "$STUB_LOG"; then fail "it applied"; fi
+    no_sentinel "$out"
+}
+
+security_given_fermata_s_worker_gone_and_its_data_there_then_the_plan_names_the_copy_and_the_deploy_puts_its_old_keys_back() {
+    local out
+    local what="fermata: its Worker is gone while its data is there; the new one gets its old keys back, from the copy of 2026-12-27 08:41 UTC"
+    given "production, where Fermata's Worker is gone and last night's copy is there (OPS-0005), before the approval"
+    job_env production-plan
+    [[ -z "${POLYPHONY_RECOVERY_KEY:-}" ]] || fail "production-plan was given the recovery key"
+    api "[$(fermata_gone production),$(production_routes),$(gh_routes | sed '1s/^\[//; $s/\]$//')]"
+    when "production-plan.sh runs"
+    out="$(run "$DEPLOY/production-plan.sh")" || { show "$out"; fail "it failed"; }
+    then_ "it says so, with the copy's time, and writes nothing"
+    grep -q "^dry-run: $what" <<<"$out" || { show "$out"; fail "not named"; }
+    [[ ! -s "$STUB_API_LOG.d1" ]] || fail "a database was written"
+    no_sentinel "$out"
+
+    given "the same on staging"
+    job_env staging
+    use_fake_pnpm
+    export FAKE_PNPM_BULK="$SCRATCH/pnpm-bulk.log" FAKE_PNPM_ENV="$SCRATCH/pnpm-recovery.env"
+    : >"$FAKE_PNPM_BULK"
+    api "[$(fermata_gone staging),$(hook_routes),$(workers_absent),$PAGE_RULES]"
+    when "staging.sh runs"
+    out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
+    then_ "Fermata's new Worker has the old keys, and the marker went on before anything else and came off again"
+    grep -q "$what" <<<"$out" || { show "$out"; fail "not named"; }
+    grep -qF "\"OWNER_TOTP_KEY\":\"$OLD_TOTP_KEY\"" "$FAKE_PNPM_BULK" || fail "the old key wasn't put"
+    [[ $(sed -n 1p "$STUB_API_LOG.d1") == *'CREATE TABLE restore_marker'* ]] || fail "the marker wasn't the first write"
+    grep -q 'DROP TABLE restore_marker' "$STUB_API_LOG.d1" || fail "the marker is still there"
+    then_ "no line shows a key, and no child process was given the recovery key"
+    if grep -v '^::add-mask::' <<<"$out" | grep -F -e "$OLD_TOTP_KEY" -e "$(<"$BACKUP_KEYS/staging.recovery")" >/dev/null; then fail "a key was printed"; fi
+    grep -q . "$FAKE_PNPM_ENV" || fail "wrangler's environment wasn't recorded"
+    if grep -q '^POLYPHONY_RECOVERY_KEY=' "$FAKE_PNPM_ENV"; then fail "wrangler was given the recovery key"; fi
     no_sentinel "$out"
 }
 
@@ -1741,6 +1819,7 @@ scenarios=(
     given_the_staging_live_job_when_it_checks_then_it_runs_the_hook_with_its_selection
     security_given_a_staging_library_config_missing_or_refused_then_the_staging_job_deploys_no_worker
     security_given_a_store_lost_with_its_data_then_staging_and_production_stop_before_a_migration_an_approval_or_an_apply
+    security_given_fermata_s_worker_gone_and_its_data_there_then_the_plan_names_the_copy_and_the_deploy_puts_its_old_keys_back
 )
 (($# > 0)) && scenarios=("$@")
 

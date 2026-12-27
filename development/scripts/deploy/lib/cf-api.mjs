@@ -4,8 +4,9 @@
 // token can read notification policies (OPS-0004's pre-flight). For the daily
 // check of the backups (OPS-0005): when a Worker was first made, and what an R2
 // bucket holds; and for the deploy's own check for lost data, whether a store is there and
-// what is in it. And its one
-// write: a batch of bound statements on a D1 database (staging's seed, REP-0007).
+// what is in it. And its few
+// writes: a batch of bound statements on a D1 database (staging's seed, REP-0007;
+// a restore marker, OPS-0005), and one KV key put or deleted (the marker's again).
 // Errors carry the status and a path with the account id redacted, never the
 // token or the id.
 import { liveSourceFrom, liveTagFrom } from "./workers.mjs";
@@ -28,12 +29,22 @@ export function cfApi({ token, accountId, fetchImpl = globalThis.fetch }) {
     for (;;) {
       const page = await get(`${path}${cursor === "" ? "" : `&cursor=${enc(cursor)}`}`);
       if (!Array.isArray(page?.result)) throw new Error(`Cloudflare API GET /accounts/<account>${path} gave no list`);
-      const next = page.result_info?.cursor ?? "";
+      // R2 says when a list is complete; KV only gives no cursor.
+      const next = page.result_info?.is_truncated === false ? "" : (page.result_info?.cursor ?? "");
       if (page.result.length > 0 || next === "") return page.result;
       if (next === cursor) throw new Error(`Cloudflare API GET /accounts/<account>${path} gave the same page twice`);
       cursor = next;
     }
   }
+  /** One KV key's value: read, put or deleted. */
+  const kvValue = async (id, key, init = {}) => {
+    const path = `/storage/kv/namespaces/${enc(id)}/values/${enc(key)}`;
+    const method = init.method ?? "GET";
+    const res = await fetchImpl(`${BASE}/accounts/${enc(accountId)}${path}`, { ...init, headers: { Authorization: `Bearer ${token}` } });
+    if (method === "GET" && res.status === 404) return null;
+    if (!res.ok) throw new Error(`Cloudflare API ${method} /accounts/<account>${path} answered ${res.status}`);
+    return res.text();
+  };
   /** Asks D1's query endpoint, and throws unless each of `count` statements succeeded. */
   async function d1Query(id, query, count) {
     const path = `/d1/database/${enc(id)}/query`;
@@ -83,6 +94,14 @@ export function cfApi({ token, accountId, fetchImpl = globalThis.fetch }) {
       if (Number.isNaN(at)) throw new Error(`Cloudflare API GET /accounts/<account>/workers/scripts gave no created_on for ${script}`);
       return Math.floor(at / 1000);
     },
+    /** What a Worker's live version is bound to: each binding's type and name, and a store's id or a bucket's name. A secret's value is never in the answer. Null when there is no such Worker. */
+    async workerBindings(script) {
+      const path = `/workers/scripts/${enc(script)}/settings`;
+      const found = await get(path);
+      if (found === null) return null;
+      if (!Array.isArray(found.result?.bindings)) throw new Error(`Cloudflare API GET /accounts/<account>${path} gave no bindings`);
+      return found.result.bindings.map((b) => ({ type: b.type, name: b.name, resource: { d1: b.id ?? b.database_id, kv_namespace: b.namespace_id, r2_bucket: b.bucket_name }[b.type] }));
+    },
     /** Every object under a prefix, by key, with its size. */
     async r2List(bucket, prefix) {
       const sizes = new Map();
@@ -115,6 +134,14 @@ export function cfApi({ token, accountId, fetchImpl = globalThis.fetch }) {
     /** The names of some keys of a KV namespace under a prefix: empty only when there are none. */
     async kvKeys(id, prefix) {
       return (await someOf(`/storage/kv/namespaces/${enc(id)}/keys?limit=1000&prefix=${enc(prefix)}`)).map((k) => String(k.name));
+    },
+    /** One key's value as text; null when it isn't there. */
+    kvGet: (id, key) => kvValue(id, key),
+    async kvPut(id, key, value) {
+      await kvValue(id, key, { method: "PUT", body: value });
+    },
+    async kvDelete(id, key) {
+      await kvValue(id, key, { method: "DELETE" });
     },
     /** The same for an R2 bucket's objects. */
     async r2Keys(bucket, prefix) {
