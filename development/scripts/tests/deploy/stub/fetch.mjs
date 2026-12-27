@@ -12,8 +12,13 @@
 // every call is appended to $STUB_API_LOG (method, URL, and whether an
 // Authorization header was sent, never its value; a d1Batch call's body goes
 // to $STUB_API_LOG.d1, one line a request), and any other request
-// fails, so a test can never reach the network.
+// fails, so a test can never reach the network. The one wait for KV's old
+// answers (KV_SETTLES_MS, backup/lib/losses.mjs) takes no time here, since no
+// answer here is old; losses.test.mjs and restore.test.mjs check that it waits.
 import { appendFileSync, readFileSync } from "node:fs";
+
+const { setTimeout } = globalThis;
+globalThis.setTimeout = (fn, ms, ...args) => setTimeout(fn, ms === 65_000 ? 0 : ms, ...args);
 
 globalThis.fetch = async (url, init = {}) => {
   const u = String(url);

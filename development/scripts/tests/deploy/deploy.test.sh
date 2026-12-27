@@ -361,7 +361,7 @@ workers_live() {
         fp="$(FPS="$fps" C="$c" "$REAL_NODE" -e 'process.stdout.write(JSON.parse(process.env.FPS)[process.env.C] ?? "")')"
         msg="deploy ${1:0:12}${fp:+ src:$fp}"
         out+="${out:+,}$(printf '{"url":"%s/polyphony-%s-staging/deployments$","body":{"success":true,"result":{"deployments":[{"versions":[{"version_id":"v-%s","percentage":100}]}]}}},
-      {"url":"%s/polyphony-%s-staging/versions/v-%s$","body":{"success":true,"result":{"metadata":{"annotations":{"workers/tag":"%s","workers/message":"%s"}}}}}' "$CF_SCRIPTS" "$c" "$c" "$CF_SCRIPTS" "$c" "$c" "$1" "$msg")"
+      {"url":"%s/polyphony-%s-staging/versions/v-%s$","body":{"success":true,"result":{"metadata":{"annotations":{"workers/tag":"%s","workers/message":"%s"}},"resources":{"bindings":[%s]}}}}' "$CF_SCRIPTS" "$c" "$c" "$CF_SCRIPTS" "$c" "$c" "$1" "$msg" "$(bindings_of staging)")"
     done
     # Fermata's storage, its bound D1 and KV, and Tonic's and Overture's KV: their real names (FU-450).
     printf '%s,%s' "$out" "$(fermata_storage)"
@@ -513,9 +513,8 @@ stores_well() {
     printf '{"url":"%s$","body":{"success":true,"result":[%s]}}' "$CF_SCRIPTS" "$list"
     printf ',{"method":"POST","url":"/accounts/[^/]+/d1/database/[^/]+/query$","d1Batch":true,"rows":[{"type":"table","name":"stub","sql":"CREATE TABLE stub (a)"}]}'
     printf ',{"url":"/storage/kv/namespaces/[^/]+/keys[?]","body":{"success":true,"result":[{"name":"stub"}]}}'
-    # No restore marker, and every Worker bound to its own stores.
+    # No restore marker. (workers_live says what each Worker is bound to.)
     printf ',{"url":"/storage/kv/namespaces/[^/]+/values/restore-marker$","status":404,"body":{"success":false}}'
-    printf ',{"url":"%s/[^/]+/settings$","body":{"success":true,"result":{"bindings":[%s]}}}' "$CF_SCRIPTS" "$(bindings_of "$1")"
     printf ',{"url":"/r2/buckets/[^/]+$","body":{"success":true,"result":{"creation_date":"2026-12-01T00:00:00Z"}}}'
     printf ',{"url":"/r2/buckets/[^/]+/objects[?]","body":{"success":true,"result":[{"key":"stub","size":1}]}}'
 }
