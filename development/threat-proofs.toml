@@ -1486,7 +1486,12 @@ name = "given REPERTOIRE_PROPOSE is %j, then a call by name is refused as a Tool
 [[B23]]
 guard = "in production a Grant without repertoire:propose is told that no such Tool exists"
 test = "edge/workers/cadence/test/env/production.test.ts"
-name = "given a reader's Grant without repertoire:propose, when it calls either by name, then the answer is the one for a Tool that doesn't exist"
+name = "given a reader's Grant with Repertoire's Public Scopes and not repertoire:propose, when it calls either by name, then the answer is the one for a Tool that doesn't exist"
+
+[[B23]]
+guard = "in production both Tools ask for repertoire:propose, and nothing else does"
+test = "edge/workers/cadence/test/env/production.test.ts"
+name = "Repertoire's manifest there has both Tools, and asks repertoire:propose for each and for nothing else"
 
 [[B23]]
 guard = "an agent can't choose who reads what it hands in"

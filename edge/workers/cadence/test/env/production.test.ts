@@ -66,11 +66,11 @@ describe("given production's scheduled run (CAD-0006 PR 3, D-390)", () => {
 });
 
 /** One tools/call through production's Cadence with a token production's Fermata stand-in grants. */
-const call = (name: string, args: Record<string, unknown>) =>
+const call = (name: string, args: Record<string, unknown>, token = "fermata-fugue") =>
   worker.fetch(
     new Request("https://cadence.example.test/mcp", {
       method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: "Bearer fermata-fugue", "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": name },
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}`, "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": name },
       body: JSON.stringify({
         jsonrpc: "2.0",
         id: 2,
@@ -106,13 +106,15 @@ describe("security: given the Owner's agents hand Lessons in in production (REP-
     expect(tools.filter((t) => t.required_scope === "repertoire:propose" || HAND_IN.includes(t.name)).map((t) => [t.name, t.required_scope])).toEqual(HAND_IN.map((name) => [name, "repertoire:propose"]));
   });
 
-  it("given a reader's Grant without repertoire:propose, when it calls either by name, then the answer is the one for a Tool that doesn't exist", async () => {
-    const answer = async (name: string) => {
-      const r = await call(name, {});
+  it("given a reader's Grant with Repertoire's Public Scopes and not repertoire:propose, when it calls either by name, then the answer is the one for a Tool that doesn't exist", async () => {
+    // A Grant for each call: a second one on the same Grant is refused as too many requests, whatever it asks for.
+    const answer = async (name: string, grant: number) => {
+      const r = await call(name, {}, `fermata-library-${grant}`);
       return { status: r.status, body: await r.text() };
     };
-    const unknown = await answer("repertoire.nobody_lists_this");
-    expect(JSON.parse(unknown.body)).toHaveProperty("error");
-    for (const name of HAND_IN) expect(await answer(name), name).toEqual(unknown);
+    const unknown = await answer("repertoire.nobody_lists_this", 1);
+    expect(unknown.status).toBe(200);
+    expect(JSON.parse(unknown.body)).toMatchObject({ error: { code: -32602, message: "Unknown tool" } });
+    for (const [i, name] of HAND_IN.entries()) expect(await answer(name, i + 2), name).toEqual(unknown);
   });
 });
