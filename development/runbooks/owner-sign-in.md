@@ -82,7 +82,7 @@ To publish a Lesson before then, write it yourself. An import with the title or 
 
 So **"Close to an agent's" on an approval form's first line is a reason to stop.** It means that the import resembles a Proposal your agents handed in, open or turned down. Cancel the form. Read the whole import in `repertoire.proposal`, and approve it only if you wrote it or asked for exactly that text. If you did neither, turn it down.
 
-No warning doesn't mean that a text is yours. A heavier rewording gets none, and neither does any copy of one turned down as `not_shareable`, because its text is gone. Read every import in full before you approve it.
+No warning doesn't mean that a text is yours. A heavier rewording gets none. Neither does a copy of an older one, since only the newest that your agents handed in are compared for closeness, nor any copy of one turned down as `not_shareable`, because its text is gone. Read every import in full before you approve it.
 
 ### A private project's codename
 
@@ -102,19 +102,25 @@ It isn't applied to what is already stored: look through the open Proposals from
 
 ### If a connection may be in the wrong hands
 
-Signs are Proposals from "your agents" that no agent of yours knows of, or agents who hear that the day's Proposals or the queue are used up when they handed in little.
+Signs are Proposals from "your agents" that no agent of yours knows of, agents who hear that the day's Proposals or the queue are used up when they handed in little, or agents who hear that too many of the day's Proposals held a private term. The last is what guessing at your private terms looks like.
 
-1. On the Grants page (`/oauth/grants`), revoke the connection. That stops it at the next call. If you don't know which one it is, revoke every one marked "For your agents: can't publish". If a token of your own may be loose too, start with [a leaked token](incidents/leaked-grant-or-owner-token.md) instead.
+1. On the Grants page (`/oauth/grants`), revoke the connection. That stops it at the next call. If you don't know which one it is, go by the Scopes that the page lists under "Can use": revoke every connection with `repertoire:propose`. Don't go by the mark "For your agents: can't publish". An agents' connection from before the set of Scopes last changed can hand Lessons in and has no mark, and so can one of your own that asked for the Scope. If a token of your own may be loose too, start with [a leaked token](incidents/leaked-grant-or-owner-token.md) instead.
 2. Wait a minute, so that a call already running has ended.
-3. In a session of your own, call `repertoire.proposals` with `first_day` set to the first day it could have been misused. No Tool says which connection handed one in, so count every one from "your agents" that no agent of yours knows of.
-4. Turn each of those down as `not_a_lesson`, without opening it. Use `not_shareable` only for one that holds something private: that deletes its text, and an import can then no longer be compared with it.
+3. In a session of your own, call `repertoire.proposals` with `first_day` set to the first day it could have been misused, and follow `next` until there is none. Look for the ones from "your agents" that no agent of yours knows of. Each one's `client` is the id of the connection it came through, which the Grants page doesn't show. So once you know one that isn't yours, suspect every other with the same `client`. All your projects can share one connection, so some of those may still be your agents' own: ask before you turn those down.
+4. Turn down each one that isn't your agents' as `not_a_lesson`, without opening it. Use `not_shareable` only for one that holds something private: that deletes its text, and an import can then no longer be compared with it.
 5. Connect your agents again and answer "Yes". What was handed in still counts toward that day's limits, so your agents may have to wait until the next day (UTC).
 
 Nothing such a connection handed in was published. It could read your Lessons, "Only me" ones included, for as long as it worked.
 
 ### When `repertoire.my_proposals` doesn't answer
 
-It answers with everything it should list, or not at all. One stored Proposal whose text was changed outside Repertoire closes the whole list, for every connection, until it is repaired or newer ones push it off the page. The agent sees only that the Tool failed; Repertoire's log line for `repertoire.my_proposals` has the outcome `unavailable` and a reason. Handing in goes on meanwhile, so agents only lose sight of what became of their Lessons. Don't edit the row by hand. Ask an agent to find the cause from the log, and go back to a time before the change if there was one ([restoring Repertoire](repertoire-restore.md)).
+It answers with everything it should list, or not at all. One stored Proposal whose text was changed outside Repertoire closes the whole list, for every connection, until it is repaired or newer ones push it off the page. The agent sees only that the Tool failed; Repertoire's log line for `repertoire.my_proposals` has the outcome `unavailable` and a reason. More can stop with it:
+
+- **If that Proposal is still open,** your own `repertoire.proposals` doesn't answer for the page it is on either, and `repertoire.decline` can't turn it down.
+- **If its text is damaged so far that it isn't JSON any more,** `repertoire.import` fails too, and so does `repertoire.propose` for the connection that handed it in.
+- Otherwise handing in goes on, and agents only lose sight of what became of their Lessons.
+
+Don't edit the row by hand. Ask an agent to find the cause from the log, and go back to a time before the change if there was one ([restoring Repertoire](repertoire-restore.md)).
 
 ## Reconnecting when a new Scope goes live
 
