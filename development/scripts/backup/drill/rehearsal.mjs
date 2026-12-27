@@ -71,22 +71,28 @@ function ownerCaller(site, { issuer, subject, key, kid }) {
 
 const bodyOf = (r) => JSON.parse(r.content.find((c) => c.text.trimStart().startsWith("{")).text);
 
+/** Calls a Tool that asks the Owner first, and answers its question. */
+async function confirmed(tool, name, args, inputResponses) {
+  const asked = await tool(name, args, { meta: FORM_META });
+  if (asked.kind !== "input_required") throw new Error(`the rehearsal's ${name} didn't ask first`);
+  return tool(name, args, { meta: FORM_META, requestState: asked.request_state, inputResponses: JSON.stringify(inputResponses) });
+}
+
 async function publishAll(owner) {
   const profile = { ...JSON.parse(readFileSync(join(REPO, "edge/packages/tonic/test/fixtures/synthetic-profile.json"), "utf8")), synthetic: false };
   const tonic = (tool, args) => owner("TONIC", "tonic", ["tonic:write"], tool, args);
   const draft = bodyOf(await tonic("tonic.draft_profile", { document: profile }));
   await tonic("tonic.publish_profile", { version: draft.version, replaces: null });
 
-  const fugue = (tool, args) => owner("FUGUE", "fugue", ["fugue:read", "fugue:read_private", "fugue:write"], tool, args);
+  const fugue = (tool, args, extra) => owner("FUGUE", "fugue", ["fugue:read", "fugue:read_private", "fugue:write"], tool, args, extra);
   const page = { slug: "welcome", title: "Welcome", published: "2026-12-01T10:00:00Z", updated: "2026-12-01T10:00:00Z", revision: 1, blocks: [{ kind: "text", text: HOME_WORDS }] };
   const { version } = bodyOf(await fugue("fugue.draft_page", { page }));
-  await fugue("fugue.publish_page", { slug: "welcome", version, replaces: 0, slot: "home" });
+  await confirmed(fugue, "fugue.publish_page", { slug: "welcome", version, replaces: 0, slot: "home" }, { confirm: { action: "accept", content: {} } });
 
   const repertoire = (tool, args, extra) => owner("REPERTOIRE", "repertoire", ["repertoire:curate"], tool, args, extra);
   const lesson = { title: LESSON_WORDS, what_happened: "A made-up team had copies nobody had opened.", what_we_learned: "Open one on a quiet day.", applies_when: "when copies are made every night", themes: ["made-up"], basis: "measured", evidence: [], source_label: "Made up", happened: "2026-12", supersedes: [], review_note: "Made up." };
   const references = bodyOf(await repertoire("repertoire.import", { proposals: [JSON.stringify(lesson)] })).imported.map((p) => p.reference);
-  const form = await repertoire("repertoire.approve", { references }, { meta: FORM_META });
-  await repertoire("repertoire.approve", { references }, { meta: FORM_META, requestState: form.request_state, inputResponses: JSON.stringify({ approve: { action: "accept", content: { publish_1: true, audience_1: "public" } } }) });
+  await confirmed(repertoire, "repertoire.approve", { references }, { approve: { action: "accept", content: { publish_1: true, audience_1: "public" } } });
 }
 
 /**
@@ -119,6 +125,7 @@ export async function madeUpCopies({ environment, settings, bundles, dir, commit
     }
     await site.probe();
     const { text: liveHome } = await site.get("/");
+    if (!liveHome.includes(HOME_WORDS)) throw new Error("the rehearsal's home page wasn't published");
     return { liveHome, bucket: { list: async () => new Map([...files].map(([k, b]) => [k, b.length])), get: async (k) => files.get(k) ?? null } };
   } finally {
     await site.stop();
