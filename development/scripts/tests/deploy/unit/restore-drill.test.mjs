@@ -11,7 +11,6 @@ import { fileURLToPath } from "node:url";
 import { DESCRIBED, recoveryKeyProblem, stopwatch, wordsOf } from "../../../backup/drill/drill.mjs";
 import { rehearsalSettings } from "../../../backup/drill/rehearsal.mjs";
 import { migrate, statementsOf } from "../../../backup/drill/restore.mjs";
-import { migrationsDir } from "../../../backup/drill/site.mjs";
 import { VERIFYING_KEYS, newIdentity } from "../../../backup/lib/recovery-keys.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
@@ -27,9 +26,8 @@ test("given each component's migrations, when they are split into statements, th
   assert.equal(withD1.length, 3);
   for (const { component } of withD1) {
     const [whole, split] = [new DatabaseSync(":memory:"), new DatabaseSync(":memory:")];
-    const dir = migrationsDir(component);
-    for (const f of readdirSync(dir).toSorted()) {
-      const sql = readFileSync(join(dir, f), "utf8");
+    for (const f of readdirSync(join(REPO, `edge/workers/${component}/migrations`)).toSorted()) {
+      const sql = readFileSync(join(REPO, `edge/workers/${component}/migrations`, f), "utf8");
       whole.exec(sql);
       for (const s of statementsOf(sql)) split.prepare(s).run();
     }
@@ -39,11 +37,10 @@ test("given each component's migrations, when they are split into statements, th
 });
 
 test("given a copy from before the newest migration, when it is migrated, then only that one runs, and is recorded", async () => {
-  const dir = migrationsDir("motif-repertoire");
-  const every = readdirSync(dir).toSorted();
+  const every = readdirSync(join(REPO, "edge/workers/motif-repertoire/migrations")).toSorted();
   const db = new DatabaseSync(":memory:");
   const d1 = d1Over(db);
-  for (const f of every.slice(0, -1)) db.exec(readFileSync(join(dir, f), "utf8"));
+  for (const f of every.slice(0, -1)) db.exec(readFileSync(join(REPO, "edge/workers/motif-repertoire/migrations", f), "utf8"));
   assert.deepEqual(await migrate(d1Over(new DatabaseSync(":memory:")), "motif-repertoire"), every, "an empty database gets them all");
   db.exec("CREATE TABLE d1_migrations(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)");
   for (const f of every.slice(0, -1)) db.prepare("INSERT INTO d1_migrations (name) VALUES (?)").run(f);

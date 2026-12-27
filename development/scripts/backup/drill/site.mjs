@@ -26,6 +26,7 @@ const wrangler = createRequire(join(EDGE, "package.json")).resolve("wrangler/pac
 const { Miniflare, Response, convertV4MiniflareOptions } = await import(pathToFileURL(createRequire(wrangler).resolve("miniflare")).href);
 
 const read = (path) => readFileSync(join(REPO, path), "utf8");
+/** Its tests name these folders themselves, so a new migration runs them (affected.py). */
 export const migrationsDir = (component) => join(EDGE, "workers", component, "migrations");
 
 /** Builds every Worker as a release does. Nothing is uploaded. */
