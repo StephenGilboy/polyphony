@@ -3,7 +3,8 @@
 // (REP-0005) need repertoire:curate, a Private Scope (D-345), and the
 // Worker also refuses any caller but the Owner. An agent of the Owner's hands
 // a Lesson in with repertoire.propose (REP-0004), which needs
-// repertoire:propose and is served only where it is open. Descriptions are fixed
+// repertoire:propose, and repertoire.my_proposals shows what became of them;
+// both are served only where handing in is open. Descriptions are fixed
 // text: no Lesson or Proposal text, title or id ever appears here
 // (security line 6). The Contract version is a parameter, so the domain
 // needs no WASM value.
@@ -19,6 +20,10 @@ export const TOOL_SEARCH = "repertoire.search";
 export const TOOL_READ = "repertoire.read";
 
 export const TOOL_PROPOSE = "repertoire.propose";
+export const TOOL_MY_PROPOSALS = "repertoire.my_proposals";
+
+/** What the Owner's agents hand Lessons in with, in manifest order: each needs repertoire:propose and the Owner's Subject. */
+export const HAND_IN_TOOLS: readonly string[] = [TOOL_PROPOSE, TOOL_MY_PROPOSALS];
 
 export const TOOL_PROPOSALS = "repertoire.proposals";
 export const TOOL_PROPOSAL = "repertoire.proposal";
@@ -74,6 +79,9 @@ export const PROPOSE_DESCRIPTION =
 /** What repertoire.propose takes, beside what each member is. An agent never chooses who may read a Lesson (D-465). */
 export const PROPOSE_TEXT =
   `One Proposal as JSON text: title, what_happened, what_we_learned, applies_when, themes, basis, evidence, source_label, happened, supersedes, and optionally review_note. Leave audience out: if everyone could read it, say so in review_note. ${LABELS} An evidence link may go to a new site: new_sites in the answer gives its place and close known sites.`;
+/** repertoire.my_proposals: what became of what the agents handed in. It crosses projects, so it gives no words of a Proposal (D-420). */
+export const MY_PROPOSALS_DESCRIPTION =
+  "Lists the Lessons that the Owner's agents, in every project, handed in with repertoire.propose: the newest, at most 20, and how many more there are (more). Gives each one's reference, day, Source label, state (open while it waits for the Owner, declined with its decline_reason), and whether this connection handed it in (this_connection). A Source label on no Lesson yet is only called new, and a Proposal whose text was deleted shows none. Never a title or any other text of a Proposal. Takes no arguments. For the Owner's own agents.";
 
 const REFERENCE = { type: "string", description: "A Proposal's reference, as repertoire.proposals or repertoire.import gave it." } as const;
 const LESSON_ID = { type: "string", description: "The Lesson's id." } as const;
@@ -139,7 +147,10 @@ function curationTools(): ToolManifest["tools"] {
 
 /** What the Owner's agents hand Lessons in with. */
 function handInTools(): ToolManifest["tools"] {
-  return [{ name: TOOL_PROPOSE, description: PROPOSE_DESCRIPTION, input_schema: object({ proposal: { type: "string", description: PROPOSE_TEXT } }, ["proposal"]), required_scope: SCOPE_PROPOSE }];
+  return [
+    { name: TOOL_PROPOSE, description: PROPOSE_DESCRIPTION, input_schema: object({ proposal: { type: "string", description: PROPOSE_TEXT } }, ["proposal"]), required_scope: SCOPE_PROPOSE },
+    { name: TOOL_MY_PROPOSALS, description: MY_PROPOSALS_DESCRIPTION, input_schema: object({}, []), required_scope: SCOPE_PROPOSE, annotations: { readOnlyHint: true } },
+  ];
 }
 
 /** The manifest, with the Tools that agents hand Lessons in with only when `handIn` says so: closed unless told otherwise. */

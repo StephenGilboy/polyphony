@@ -439,6 +439,15 @@ export class RepertoireStore {
     return row !== null;
   }
 
+  /** The agents' newest `limit` Proposals in every state, the last handed in first, and how many there are in all, in one read. */
+  async handedIn(limit: number): Promise<{ readonly rows: HandedIn[]; readonly total: number }> {
+    const { results } = await this.db
+      .prepare(`SELECT stored, state, decline_reason, grant_id, count(*) OVER () AS total FROM proposals WHERE ${FROM_AGENT} ORDER BY day DESC, rowid DESC LIMIT ?1`)
+      .bind(limit)
+      .all<{ stored: string; state: string; decline_reason: string | null; grant_id: string | null; total: number }>();
+    return { rows: results.map((r) => ({ stored: r.stored, state: r.state, declineReason: r.decline_reason, grant: r.grant_id })), total: results[0]?.total ?? 0 };
+  }
+
   /** The reference that `grant`'s own open Proposal with these words has, if there is one. */
   async openHandIn(stored: string, grant: string): Promise<string | undefined> {
     const row = await this.db.prepare(`SELECT reference FROM proposals WHERE ${sameOpenHandIn("?1", "?2")} ORDER BY rowid LIMIT 1`).bind(grant, stored).first<{ reference: string }>();
@@ -613,6 +622,9 @@ export type OpenProposal = { readonly stored: string; readonly madeBy: string };
 
 /** The same as listed, with its reference and the duplicate ids found at import (JSON text). */
 export type ListedProposal = OpenProposal & { readonly reference: string; readonly duplicates: string };
+
+/** A Proposal an agent handed in, as its row has it: its stored bytes, what became of it, and the Grant it came through. */
+export type HandedIn = { readonly stored: string; readonly state: string; readonly declineReason: string | null; readonly grant: string | null };
 
 /** One Proposal of an import by its place (from 0), and the references of the agents' Proposals with its title and its What we learned. */
 export type AgentsMatch = { readonly index: number; readonly title: string | null; readonly learned: string | null };

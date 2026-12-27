@@ -1,5 +1,9 @@
-// repertoire.propose (REP-0004, D-465): an agent of the Owner's hands one
-// Lesson in. It becomes an open Proposal marked as an agent's, which nobody
+// What the Owner's agents hand Lessons in with (REP-0004, D-465).
+//
+// repertoire.my_proposals lists what they handed in, over every project and
+// Grant, and what became of it (D-420).
+//
+// repertoire.propose: an agent of the Owner's hands one Lesson in. It becomes an open Proposal marked as an agent's, which nobody
 // can approve yet, or nothing is stored and the answer says what to do.
 //
 // The order is the rule here, because an answer about a private term must
@@ -12,9 +16,9 @@
 //      then stores the Proposal or says that it holds a private term.
 // A call that got no place at 3 can only find its own open Proposal again (a
 // timed-out call sent twice); otherwise it hears which cap was met.
-import { checkConfig, duplicateWords, indexRow, proposalSummary } from "@polyphony/repertoire";
+import { checkConfig, duplicateWords, indexRow, myProposal, proposalSummary } from "@polyphony/repertoire";
 import { MAX_OPEN_PROPOSALS } from "../domain/limits.ts";
-import { alreadyOpen, capped, handedIn, missingLessons, notSetUp, notTakenFor, privateTerm } from "../domain/propose.ts";
+import { MY_PROPOSALS_PAGE, type MyRow, alreadyOpen, capped, handedIn, missingLessons, myProposalsAnswer, notSetUp, notTakenFor, privateTerm } from "../domain/propose.ts";
 import { type ToolOutcome, failure } from "../domain/tools.ts";
 import { type Linked, PROPOSE, checkProposal, ownersAudiences } from "./curation-context.ts";
 import { type ToolContext, dayOf } from "./reading.ts";
@@ -68,4 +72,20 @@ export async function proposeTool(ctx: ToolContext, text: string): Promise<ToolO
   if (written.end === "repeat") return alreadyOpen(written.reference);
   if (written.end !== "last") return capped(written.end);
   return proposed.private_term ? privateTerm() : handedIn(summary.value);
+}
+
+/** The agents' Proposals, newest first, each as the core lets their own list show it; those of the calling Grant are marked. */
+export async function myProposalsTool(ctx: ToolContext): Promise<ToolOutcome> {
+  const owner = ownersAudiences(ctx);
+  if (!owner.ok) return owner.out;
+  const { rows, total } = await ctx.store.handedIn(MY_PROPOSALS_PAGE);
+  // Only the Source labels: the list says nothing of a Theme or a site.
+  const used = { themes: [], labels: await ctx.store.usedLabels(owner.audiences), sites: [] };
+  const mine: MyRow[] = [];
+  for (const r of rows) {
+    const shown = myProposal(ctx.config, r.stored, used, ctx.environment);
+    if (!shown.ok) return failure(shown.error);
+    mine.push({ shown: shown.value, state: r.state, declineReason: r.declineReason, thisConnection: r.grant === ctx.who.grant });
+  }
+  return myProposalsAnswer(mine, total - rows.length);
 }

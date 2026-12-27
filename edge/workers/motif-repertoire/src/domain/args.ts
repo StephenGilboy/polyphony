@@ -16,6 +16,7 @@ import {
   TOOL_AUDIENCE_SET,
   TOOL_DECLINE,
   TOOL_IMPORT,
+  TOOL_MY_PROPOSALS,
   TOOL_PROPOSAL,
   TOOL_PROPOSALS,
   TOOL_PROPOSE,
@@ -32,6 +33,7 @@ export type Args =
   | { readonly tool: typeof TOOL_PROPOSALS; readonly after: string | null; readonly firstDay: string | null }
   | { readonly tool: typeof TOOL_PROPOSAL; readonly reference: string }
   | { readonly tool: typeof TOOL_PROPOSE; readonly proposal: string }
+  | { readonly tool: typeof TOOL_MY_PROPOSALS }
   | { readonly tool: typeof TOOL_IMPORT; readonly proposals: readonly string[] }
   | { readonly tool: typeof TOOL_APPROVE; readonly references: readonly string[] }
   | { readonly tool: typeof TOOL_DECLINE; readonly reference: string; readonly reason: string }
@@ -88,6 +90,7 @@ export function parseArgs(tool: string, argsJson: string, caps: ArgCaps): Parsed
   if (args === undefined) return { ok: false };
   switch (tool) {
     case TOOL_THEMES:
+    case TOOL_MY_PROPOSALS:
       return members(args, [], []) ? { ok: true, value: { tool } } : { ok: false };
     case TOOL_SEARCH: {
       const words = args["words"];
