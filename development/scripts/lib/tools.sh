@@ -63,10 +63,10 @@ tools_expected_count() {
 }
 
 # download <file> <url>: one file, for a caller that checks its sha256. A host
-# that answers 5xx, times out or refuses the connection gets 6 more tries over
-# about a minute (1, 2, 4, 8, 16 and 32 seconds apart); anything else, such as
-# a 404, fails at once.
-download() { curl -fsSL --retry 6 --retry-connrefused -o "$1" "$2"; }
+# that answers 5xx or 429, times out or refuses the connection gets 6 more tries, 1,
+# 2, 4, 8, 16 and 32 seconds apart: about a minute, or two when it never
+# answers. Anything else, such as a 404, fails at once.
+download() { curl -fsSL --connect-timeout 10 --retry 6 --retry-connrefused -o "$1" "$2"; }
 
 # gitleaks_rules_inside <gitleaks> <inside:gitleaks:bytes/name> <out>: gitleaks'
 # default rules, cut out of its binary, which carries the file whole (FU-1065).

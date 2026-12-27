@@ -496,11 +496,12 @@ security_given_gitleaks_rules_missing_stale_or_changed_then_only_the_pinned_ones
         { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the rules needed a download"; }
     then_ "it has the rules, and the secrets step passes with them"
     [[ -s "$rules" ]] || fail "no rules file"
-    out="$(gate_in "$ws" --only secrets)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the secrets step failed"; }
+    # CI unset: a copy has no base commit, which the step refuses in CI.
+    out="$(unset CI; gate_in "$ws" --only secrets)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the secrets step failed"; }
     given "a fetched rules file someone emptied of its rules"
     printf 'title = "nothing"\n' >"$rules"
     then_ "the secrets step refuses it"
-    if out="$(gate_in "$ws" --only secrets)"; then fail "changed rules were used"; fi
+    if out="$(unset CI; gate_in "$ws" --only secrets)"; then fail "changed rules were used"; fi
     grep -q "gitleaks-rules is missing or changed" <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "failed for another reason"; }
     given "a gitleaks that doesn't hold the rules"
     # shellcheck source=development/scripts/lib/tools.sh
@@ -520,9 +521,13 @@ security_given_a_download_that_keeps_failing_when_fetching_tools_then_the_step_f
     printf '#!/bin/sh\nexit 22\n' >"$SCRATCH/nocurl2/curl"
     chmod +x "$SCRATCH/nocurl2/curl"
     when "the gate fetches its tools"
-    then_ "it fails naming the tool"
-    if out="$(PATH="$SCRATCH/nocurl2:$PATH" gate_in "$ws" --only tools)"; then fail "a failed download passed"; fi
+    # fetch_tools alone: the advisory data after it needs the network too, so
+    # the whole step would fail here even if the download had been skipped.
+    then_ "it fails naming the tool, and goes no further"
+    # shellcheck disable=SC2016 # expanded by the inner shell
+    if out="$(PATH="$SCRATCH/nocurl2:$PATH" bash -c 'set -euo pipefail; source "$1/development/scripts/lib/tools.sh"; fetch_tools "$1"' _ "$ws" 2>&1)"; then fail "a failed download passed: $out"; fi
     grep -q "download failed for shellcheck" <<<"$out" || fail "failed for another reason: $out"
+    ! grep -Eq '^  (shellcheck|zizmor|gitleaks-rules|tofu|cargo-deny|wasm-bindgen) ok' <<<"$out" || fail "it went on after the failed download: $out"
 }
 
 given_a_host_that_answers_503_for_a_moment_when_downloading_then_it_tries_again_but_a_404_fails_at_once() {
