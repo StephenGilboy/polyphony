@@ -25,7 +25,7 @@ When a new Motif adds a Public scope, add it here too; a pinned list asks for no
 
 ### Repertoire's Scopes (REP-0007, REP-0010)
 
-Repertoire is on staging and, since REP-0010, on production. Its Public scopes are `repertoire:read` (read published Lessons) and `repertoire:join` (redeem an Invite, D-352); its Private ones are `repertoire:curate` (the Owner's curation Tools: `repertoire.proposals`, `.proposal`, `.import`, `.approve`, `.decline`, `.withdraw`, `.audience_set`), `repertoire:propose` and `repertoire:shelf` (D-345; their Tools come with REP-0004 and REP-0009). For the curation Tools on production, add `repertoire:read`, `repertoire:join` and `repertoire:curate` to the list on that server's entry. On staging, pin, as the list above plus Repertoire's:
+Repertoire is on staging and, since REP-0010, on production. Its Public scopes are `repertoire:read` (read published Lessons) and `repertoire:join` (redeem an Invite, D-352); its Private ones are `repertoire:curate` (the Owner's curation Tools: `repertoire.proposals`, `.proposal`, `.import`, `.approve`, `.decline`, `.withdraw`, `.audience_set`), `repertoire:propose` (your agents': `repertoire.propose` hands one Lesson in, and `repertoire.my_proposals` lists what became of what they handed in; see [below](#lessons-your-agents-hand-in-rep-0004)) and `repertoire:shelf` (D-345; its Tools come with REP-0022). For the curation Tools on production, add `repertoire:read`, `repertoire:join` and `repertoire:curate` to the list on that server's entry. On staging, pin, as the list above plus Repertoire's:
 
 ```json
 "oauth": { "scopes": "antiphon:send arpeggio:read cadence:read echo:read fugue:read fugue:respond repertoire:join repertoire:read repertoire:curate tonic:read tonic:write" }
@@ -65,6 +65,56 @@ If a Scope is taken out because it is unsafe, revoke those connections before th
 ### When the page says to try again later
 
 If that lasts, Fermata may be unable to read your authenticator. Its log then has `owner_totp_unavailable`. A short database fault passes by itself, and your Sign-in link still works. If `OWNER_TOTP_KEY` was lost or replaced, it lasts until the reset in [secret rotation](secret-rotation.md).
+
+## Lessons your agents hand in (REP-0004)
+
+An agent on a connection you answered "Yes" for can put a Lesson in your queue with `repertoire.propose`. It publishes nothing, and nobody can approve what an agent handed in until a page of ours shows you the whole text and a current live report exists (D-465). `repertoire.approve` answers `handed_in_by_agent` for one. You can read and turn down such Proposals at any time.
+
+### Reading Proposals
+
+- **Read them in a session with nothing else in it.** `repertoire.proposal` gives the whole text to the model in your session, and that text may be written to steer it. Start a new Claude Code session in an empty folder, with this one server connected (`/mcp` lists what is) and your own `repertoire:curate` sign-in. Do no other work there, and close it when you are done.
+- `repertoire.proposals` lists the open ones and shows no words of any. Its `from` says "your agents" or "your own import". Give it `first_day` (a UTC day, YYYY-MM-DD) to see only those from that day on.
+- `repertoire.decline` turns one down by its reference, and you needn't read it first. `not_shareable` also deletes its text; [what still holds a copy](repertoire-restore.md#what-still-holds-a-text-turned-down-as-not_shareable).
+
+### Don't import an agent's text
+
+To publish a Lesson before then, write it yourself. An import with the title or the "What we learned" of an agent's Proposal is refused, but a copy with one word changed in each of the two gets through, counts as yours, and can be made public from a form that shows its title and none of its text.
+
+So **"Close to an agent's" on an approval form's first line is a reason to stop.** It means that the import resembles a Proposal your agents handed in, open or turned down. Cancel the form. Read the whole import in `repertoire.proposal`, and approve it only if you wrote it or asked for exactly that text. If you did neither, turn it down.
+
+No warning doesn't mean that a text is yours. A heavier rewording gets none, and neither does any copy of one turned down as `not_shareable`, because its text is gone. Read every import in full before you approve it.
+
+### A private project's codename
+
+The safety checks can't know a codename. Add it to the private terms before an agent works on that project:
+
+1. Open the Library config file you last stored for that environment, by hand and never in an agent session, and add the name to `private_terms`. A term matches whole words, in any letter case and with any spaces or marks between them. Add a second term for each other form in use: written as one word, a plural, an abbreviation. Prefer whole names to short, common words.
+2. Owner: check the file, then store it, for `production` here:
+
+   ```sh
+   development/scripts/deploy/repertoire-config-set.sh production <file> --check
+   development/scripts/deploy/repertoire-config-set.sh production <file>
+   ```
+
+3. It takes effect with that environment's next deploy: on production, the next release you approve. Until then, let no agent hand in a Lesson from that project.
+
+It isn't applied to what is already stored: look through the open Proposals from that project, and turn down as `not_shareable` each one that holds the name.
+
+### If a connection may be in the wrong hands
+
+Signs are Proposals from "your agents" that no agent of yours knows of, or agents who hear that the day's Proposals or the queue are used up when they handed in little.
+
+1. On the Grants page (`/oauth/grants`), revoke the connection. That stops it at the next call. If you don't know which one it is, revoke every one marked "For your agents: can't publish". If a token of your own may be loose too, start with [a leaked token](incidents/leaked-grant-or-owner-token.md) instead.
+2. Wait a minute, so that a call already running has ended.
+3. In a session of your own, call `repertoire.proposals` with `first_day` set to the first day it could have been misused. No Tool says which connection handed one in, so count every one from "your agents" that no agent of yours knows of.
+4. Turn each of those down as `not_a_lesson`, without opening it. Use `not_shareable` only for one that holds something private: that deletes its text, and an import can then no longer be compared with it.
+5. Connect your agents again and answer "Yes". What was handed in still counts toward that day's limits, so your agents may have to wait until the next day (UTC).
+
+Nothing such a connection handed in was published. It could read your Lessons, "Only me" ones included, for as long as it worked.
+
+### When `repertoire.my_proposals` doesn't answer
+
+It answers with everything it should list, or not at all. One stored Proposal whose text was changed outside Repertoire closes the whole list, for every connection, until it is repaired or newer ones push it off the page. The agent sees only that the Tool failed; Repertoire's log line for `repertoire.my_proposals` has the outcome `unavailable` and a reason. Handing in goes on meanwhile, so agents only lose sight of what became of their Lessons. Don't edit the row by hand. Ask an agent to find the cause from the log, and go back to a time before the change if there was one ([restoring Repertoire](repertoire-restore.md)).
 
 ## Reconnecting when a new Scope goes live
 
