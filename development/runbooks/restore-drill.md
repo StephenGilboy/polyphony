@@ -17,9 +17,11 @@ development/scripts/check.sh --only edge-wasm
 node development/scripts/backup/restore-drill.mjs --rehearse
 ```
 
-Every line of its report must start with `ok`. If the rehearsal fails, fix that before opening a real copy.
+Its report must end with `IT WORKED`. If the rehearsal fails, fix that before opening a real copy.
 
 ## The real drill
+
+It takes about a minute of the machine's time, plus the time to paste a key. The first build of the tools takes several minutes more.
 
 1. **See what the machine lacks.** This reads the names and values of public settings, and lists the bucket. It opens nothing.
 
@@ -27,8 +29,14 @@ Every line of its report must start with `ok`. If the rehearsal fails, fix that 
    node development/scripts/backup/restore-drill.mjs --check
    ```
 
-   It says `ready`, or names each thing missing and the command that fixes it. It uses the Owner's own `gh` and `wrangler` sign-ins.
-2. **Run it.**
+   It says `ready`, or names every missing thing and the command that fixes it. It uses the Owner's own `gh` and `wrangler` sign-ins.
+2. **Try the terminal, with made-up text.** On a machine that hasn't run the drill before, see for yourself that a paste doesn't show:
+
+   ```sh
+   node development/scripts/backup/restore-drill.mjs --try-paste
+   ```
+
+3. **Run it.**
 
    Owner: in a terminal of your own, never through an agent, because it asks for the recovery key:
 
@@ -36,23 +44,42 @@ Every line of its report must start with `ok`. If the rehearsal fails, fix that 
    node development/scripts/backup/restore-drill.mjs
    ```
 
-   It fetches the copies still sealed, checks who signed them, and only then asks for production's Owner recovery key and the address the Owner signs in with. Neither shows as it is typed, and neither is written down anywhere.
-3. **Look around.** It prints the scratch site's address. The pages are the site as it was when it was copied. Signing in, sending mail and the chat don't work there, because nothing can go out.
-4. **Press Enter.** The scratch site and everything opened are deleted. Ctrl-C and a failure delete them too. If the machine itself stops, delete the folder `polyphony-drill-…` in its temporary folder by hand.
+   It fetches the copies still sealed and checks who signed them. Then it asks for production's Owner recovery key ("Polyphony recovery key, production"), and after opening the copies for the address the Owner signs in with. **Wait for each question before you paste.** What comes earlier is thrown away. Nothing you type shows, and nothing is written down. A wrong answer is asked for again.
+4. **Read the report.** It worked when every check says `ok` and the last line of the report starts with `IT WORKED`.
+5. **Look around.** It prints the scratch site's address. The pages are the site as it was when it was copied. Signing in, sending mail and the chat don't work there, because nothing can go out. A link that names the live site opens the live site.
+6. **Press Enter.** The scratch site and everything opened are deleted, and the last line says `Deleted`. Ctrl-C, Ctrl-D, closing the window and a failure delete them too.
 
 The report names each copy by its time and says `ok` or `FAIL` for each check. It never says what a copy holds, so it can be shared. Record the result where the drill was asked for.
+
+**If the last line wasn't `Deleted`**, because the machine stopped or the process was killed, delete what it left, with no drill running:
+
+```sh
+rm -rf "${TMPDIR:-/tmp}"/polyphony-drill-*
+```
+
+**If the key was ever shown, or landed in the shell's history**, treat it as leaked. Clear the terminal and delete that line from the history file, then tell an agent the same day. Whoever has the key still needs the sealed copies, which only the Cloudflare account, its tokens and the Backblaze account can reach, so check those first ([a leaked token](incidents/leaked-cloudflare-or-github-token.md)). Replacing the key while copies exist isn't built yet: [the bootstrap](bootstrap.md#the-recovery-keys) says what is.
 
 ## What each result means
 
 | What it says | What it means |
 | --- | --- |
-| `Stopped: that isn't production's present recovery key` | The saved key is another one, or isn't whole. Try the other saved entries. If none fits, tell an agent the same day: GitHub's key still opens the copies, and [the bootstrap](bootstrap.md) replaces the Owner's |
+| `that isn't production's present recovery key` | The saved key is another one, or isn't whole. Paste another saved entry when it asks again. If none fits, tell an agent the same day: GitHub's key still opens the copies |
+| `that isn't the address the site signs its Owner in with` | Type the address you get sign-in links at. Capitals don't matter |
+| `gh can't read ...`, `this Cloudflare sign-in can't list the copies` | A sign-in is missing or has run out, or the service didn't answer. Do what the line says, or try again later. Nothing was opened |
 | `no copy of <component> can be restored` | No copy is signed, whole and usable. Treat it as the daily check's red ([restoring data](restore.md#the-daily-check)) |
 | `newer copy passed over` | The drill used an older copy, and says why |
-| `LEFT OUT as too large` | That store isn't in the copy, so a restore would start it empty |
+| `lacks <store>` or `lacks the secret ...` | The copy misses something and doesn't say so, so a restore from it would lose that. Ask an agent the same day |
+| `isn't signed with a key that comes from this recovery key` | The public keys in GitHub aren't the ones this key gives. Don't restore from that copy. Ask an agent the same day |
+| `FAIL` on `a recent one` | The copy is over two days old, or dated in the future. The nightly run has stopped or its clock is wrong: [restoring data](restore.md#the-daily-check) |
+| `FAIL` on `left nothing out` | A store was too large to copy, so a restore would start it empty |
+| `FAIL` on `sealed to both recovery keys` | One of the two keys may not open that copy. Ask an agent the same day |
 | `then migrated` | Expected after a release: the copy is from before a database change, which was applied to it |
-| `the <store> store isn't what its copy holds` | The restore itself is wrong. Open a follow-up the same day |
-| `the home page's words are the live page's: they differ` | Expected if the page was published again since the copy, or this clone isn't the version production runs. Otherwise look at both |
+| `could not be loaded`, or `isn't what its copy holds` | The restore itself is wrong. Open a follow-up the same day |
+| `FAIL` on `the home page's words are the live page's` | Expected if the page was published again since the copy, or this clone isn't the version production runs. `couldn't be read` means the live site didn't answer |
+| `FAIL` on `Lockdown reads as off` | Lockdown was on when the copy was made, or Fermata didn't start. With Lockdown on, the checks of what a visitor can read fail too |
+| `FAIL` on `the site can send nothing out` | Don't use the drill until an agent has looked |
+| `FAIL` on any other check | The site doesn't work from its copy, or this clone doesn't. Run `--rehearse`: if that is `ok`, look at the copy |
+| `something unexpected failed at ...` | It names the step, and hides the error's own words because they could quote a copy. Give an agent the step |
 
 ## What the drill doesn't prove
 

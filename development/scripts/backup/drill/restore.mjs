@@ -3,23 +3,26 @@
 // restoring a part are the backup package's own.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { chooseCopy, decodePart, liveEntries, open, partPath, planRestore, readD1, readKv, readR2, sha256 } from "../../../../edge/packages/backup/src/index.ts";
+import { chooseCopy, decodePart, indexPath, liveEntries, open, partPath, planRestore, readD1, readKv, readR2, sha256 } from "../../../../edge/packages/backup/src/index.ts";
 import { candidatesOf } from "../lib/copies.mjs";
 import { migrationsDir } from "./site.mjs";
+import { DrillError } from "./terminal.mjs";
 
 /** The newest copy of a component that can be restored, its sealed parts read whole and each checked against the signed index. */
 export async function fetchCopy({ bucket, files, environment, described, verifiers }) {
   const { component } = described;
-  const { chosen, passedOver } = chooseCopy(described, await candidatesOf(bucket, files, environment, component, verifiers));
-  if (chosen === null) throw new Error(`no copy of ${component} can be restored: ${passedOver.map((p) => `${p.set}: ${p.reason}`).join("; ") || "there is none"}`);
+  const candidates = await candidatesOf(bucket, files, environment, component, verifiers);
+  const { chosen, passedOver } = chooseCopy(described, candidates);
+  if (chosen === null) throw new DrillError(`no copy of ${component} can be restored: ${passedOver.map((p) => `${p.set}: ${p.reason}`).join("; ") || "there is none"}`);
   const sealed = await Promise.all(
     chosen.parts.map(async (p, i) => {
       const bytes = await bucket.get(partPath(chosen.set, component, i, p.store));
-      if (bytes === null || (await sha256(bytes)) !== p.sha256) throw new Error(`the ${p.store} part of ${component}'s copy is not what was signed`);
+      if (bytes === null || (await sha256(bytes)) !== p.sha256) throw new DrillError(`the ${p.store} part of ${component}'s copy is not what was signed`);
       return { store: p.store, kind: p.kind, bytes };
     }),
   );
-  return { component, set: chosen.set, commit: chosen.commit, tooLarge: chosen.tooLarge, passedOver, sealed };
+  const { kid } = JSON.parse(new TextDecoder().decode(await bucket.get(indexPath(chosen.set, component))));
+  return { component, set: chosen.set, kid, tooLarge: chosen.tooLarge, sealedTo: chosen.sealedTo, passedOver, sealed };
 }
 
 /** Every part of a copy, opened in memory. */
@@ -47,10 +50,13 @@ const comparable = (part, now) => {
 
 /** Puts one store's part into its empty store and reads it back. Its error names the store, never what is in it. */
 export async function restoreStore(store, declared, part, now) {
-  if (part.kind !== declared.kind) throw new Error(`the ${declared.store} part is not the kind its Worker declares`);
-  await loaders[declared.kind](store, part, now);
+  if (part.kind !== declared.kind) throw new DrillError(`the ${declared.store} part is not the kind its Worker declares`);
+  // The store's own error can quote a row or the copy's SQL.
+  await loaders[declared.kind](store, part, now).catch(() => {
+    throw new DrillError(`the ${declared.store} part could not be loaded into its store`);
+  });
   const { part: back } = await readers[declared.kind](declared, store, now);
-  if (JSON.stringify(comparable(back, now)) !== JSON.stringify(comparable(part, now))) throw new Error(`the ${declared.store} store isn't what its copy holds after the restore`);
+  if (JSON.stringify(comparable(back, now)) !== JSON.stringify(comparable(part, now))) throw new DrillError(`the ${declared.store} store isn't what its copy holds after the restore`);
 }
 
 /** One migration file's statements, split as SQLite reads them: a trigger's body holds semicolons of its own. */

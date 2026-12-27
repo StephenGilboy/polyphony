@@ -41,10 +41,13 @@ function modulesOf(dir) {
 // The front door: the route table's three owners, and, for this process alone
 // (it knows the key), one call on a Worker's entrypoint.
 const FRONT = `export default { async fetch(request, env) {
-  const { pathname } = new URL(request.url);
+  const { pathname, hostname } = new URL(request.url);
+  // No other name may lead here, such as one a web page points at this machine.
+  if (hostname !== "127.0.0.1") return new Response("Not found.\\n", { status: 404 });
   if (pathname === "/__drill") {
     if (request.headers.get("x-drill-key") !== env.KEY) return new Response("Not found.\\n", { status: 404 });
     const { to, method, args } = await request.json();
+    if (method === "reach") return Response.json({ answer: await (await fetch(args[0])).text() });
     if (method === "copy") {
       const next = await env[to].copy(...args);
       const files = [];
@@ -71,8 +74,11 @@ const FRONT = `export default { async fetch(request, env) {
 /** The environment's storage ids, made up: a restored copy must never be taken for the store it came from. */
 const STORAGE = { d1: Object.fromEntries(["fermata", "fugue", "repertoire"].map((c, i) => [c, `00000000-0000-4000-8000-0000000d0${i + 1}00`.slice(0, 36)])), kv: Object.fromEntries(["fermata", "tonic", "overture"].map((c, i) => [c, `000000000000400080000000000d0${i + 1}00`])) };
 
+/** What any request to the outside gets. */
+export const NOTHING_OUT = "This scratch copy reaches nothing outside.\n";
+
 /** Each Worker's settings, filled by the deploy's own rules, or every gap in one error. */
-function settingsFor({ environment, vars, commit }) {
+export function settingsFor({ environment, vars, commit }) {
   const hosts = { staging: { host: vars.POLYPHONY_STAGING_HOST, zone: vars.POLYPHONY_STAGING_ZONE }, production: { host: vars.POLYPHONY_PRODUCTION_HOST, zone: vars.POLYPHONY_PRODUCTION_ZONE } };
   const facts = {
     ownerSubjectId: vars.POLYPHONY_OWNER_SUBJECT_ID,
@@ -141,7 +147,7 @@ export function secretsFor({ environment, vars, restored = {}, ownerEmail, subje
 
 const byName = (list, value) => Object.fromEntries((list ?? []).map((b) => [b.binding ?? b.name, value(b)]));
 
-function workerOptions(component, dir, s, secrets, outbound) {
+function workerOptions(component, dir, s, secrets) {
   const assets = s.assets === undefined ? {} : { assets: { directory: join(EDGE, "workers", component, s.assets.directory), binding: s.assets.binding, routerConfig: { invoke_user_worker_ahead_of_assets: true, has_user_worker: true }, assetConfig: { html_handling: s.assets.html_handling, not_found_handling: s.assets.not_found_handling } } };
   return {
     name: s.name,
@@ -157,7 +163,6 @@ function workerOptions(component, dir, s, secrets, outbound) {
     serviceBindings: byName(s.services, (b) => ({ name: b.service, entrypoint: b.entrypoint })),
     durableObjects: byName(s.durable_objects?.bindings, (b) => ({ className: b.class_name, useSQLite: true })),
     ratelimits: byName(s.ratelimits, (b) => ({ namespace_id: b.namespace_id, simple: b.simple })),
-    outboundService: outbound,
     ...assets,
   };
 }
@@ -172,7 +177,7 @@ export async function startSite({ environment, bundles, dir, vars, secrets, comm
   let refused = 0;
   const outbound = () => {
     refused += 1;
-    return new Response("This scratch copy reaches nothing outside.\n", { status: 503 });
+    return new Response(NOTHING_OUT, { status: 503 });
   };
   const name = (c) => settings[c].name;
   const has = (c, entrypoint) => ({ name: name(c), entrypoint });
@@ -195,7 +200,6 @@ export async function startSite({ environment, bundles, dir, vars, secrets, comm
         script: FRONT,
         compatibilityDate: "2026-12-01",
         bindings: { KEY: key, ORIGIN: `https://${vars[`POLYPHONY_${environment.toUpperCase()}_HOST`]}` },
-        outboundService: outbound,
         serviceBindings: {
           OVERTURE: name("overture"), CADENCE: name("cadence"), FERMATA: name("fermata"),
           LOCKDOWN: has("fermata", "TokenAuthority"), CHAT: has("cadence", "PublicChat"),
@@ -203,8 +207,8 @@ export async function startSite({ environment, bundles, dir, vars, secrets, comm
           "copy-fermata": has("fermata", "Backup"), "copy-motif-tonic": has("motif-tonic", "Backup"), "copy-motif-fugue": has("motif-fugue", "Backup"), "copy-motif-repertoire": has("motif-repertoire", "Backup"),
         },
       },
-      ...WORKERS.map((c) => workerOptions(c, join(bundles, c, "out"), settings[c], secrets[c], outbound)),
-    ],
+      ...WORKERS.map((c) => workerOptions(c, join(bundles, c, "out"), settings[c], secrets[c])),
+    ].map((w) => ({ ...w, outboundService: outbound })),
   }));
   try {
     await mf.ready;
@@ -224,6 +228,8 @@ export async function startSite({ environment, bundles, dir, vars, secrets, comm
       return { status: r.status, text: await r.text() };
     },
     call: async (to, method, ...args) => (await post({ to, method, args })).answer,
+    /** What a Worker here gets when it asks for `address`. */
+    reach: async (address) => (await post({ method: "reach", args: [address] })).answer,
     copy: async (component, set) => {
       const r = await post({ to: `copy-${component}`, method: "copy", args: [set] });
       if (r.failed !== undefined) throw new Error(`${component}: ${r.failed}`);

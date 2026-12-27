@@ -64,7 +64,7 @@ test("security: given the real drill, when its input isn't a terminal or an opti
   const script = join(REPO, "development/scripts/backup/restore-drill.mjs");
   const r = spawnSync(process.execPath, [script, "--key=x"], { encoding: "utf8", input: "" });
   assert.equal(r.status, 2);
-  assert.equal(r.stderr, "Stopped: usage: restore-drill.mjs [--rehearse | --check]\n");
+  assert.equal(r.stderr, "Stopped: usage: restore-drill.mjs [--rehearse | --check | --try-paste]\n");
   const piped = spawnSync(process.execPath, [script], { encoding: "utf8", input: "a key\n" });
   assert.equal(piped.status, 2);
   assert.match(piped.stderr, /^Stopped: run this in a terminal of your own/);

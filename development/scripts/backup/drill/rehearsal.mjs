@@ -114,7 +114,7 @@ export async function madeUpCopies({ environment, settings, bundles, dir, commit
     await publishAll(ownerCaller(site, { issuer, subject, kid: jwk.kid, key: createPrivateKey({ key: jwk, format: "jwk" }) }));
     const files = new Map();
     for (const [i, { component }] of declarations.entries()) {
-      const set = setIdAt(now + i);
+      const set = setIdAt(now - declarations.length + i);
       for (const f of await site.copy(component, set)) files.set(f.path, f.bytes);
     }
     await site.probe();
