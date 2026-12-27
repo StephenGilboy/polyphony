@@ -39,6 +39,7 @@ mod moderation;
 mod owner_index;
 mod pages;
 mod publishing;
+mod questions;
 mod reading;
 mod responses;
 mod retention;
@@ -76,6 +77,10 @@ pub use publishing::{
     Index, TextMarkdown, accept_post, check_note, check_post, first_index_entry,
     first_index_generation, index_entry, next_index_generation, note_markdown, text_markdown,
     unpublish_entry,
+};
+pub use questions::{
+    asks_first, draft_page_host, next_index_question, next_page_index_question,
+    unpublish_page_question, unpublish_question, withdraw_question,
 };
 pub use reading::{
     AnswersWire, FeaturedRowsWire, acknowledgement, feature, featured_list, latest_empty,

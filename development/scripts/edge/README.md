@@ -16,6 +16,8 @@ A Worker's `src/domain/` may import, at runtime and as types, only files in that
 - **Types.** Type-only imports are erased from the bundle, so it also reads TypeScript's own resolution (`tsc --explainFiles`): every file a domain file imports or references must be inside the same roots. A deep import such as `@polyphony/tonic/src/domain/json.ts` doesn't resolve at all (the package exports only its entry), so it is refused too.
 - **Redirects.** `package.json` may not have an `imports` map or a `link:`, `file:` or path dependency, and `@polyphony/counterpoint`, `@polyphony/fugue`, `@polyphony/tonic` and `@polyphony/motif` are `workspace:*`; `tsconfig.json` and every file it extends may not set `paths`, `baseUrl` or `rootDirs`. Both are read as plain JSON.
 
+**No copy of the call pipeline (KIT-0002).** For a Motif's Worker (`edge/workers/motif-*`) it also refuses any file in `src/` that names Counterpoint's `verifyClaims` or `authorizeCall`, in a comment too. Only `@polyphony/motif` checks a call, so a fix to the check is made once. A Motif gives the package its definition instead: see `edge/packages/motif/README.md`.
+
 Oxlint's boundary rule (`edge/.oxlintrc.json`) still refuses any package but `@polyphony/counterpoint`, `@polyphony/fugue`, `@polyphony/tonic`, `@polyphony/motif/domain`, `cloudflare:*` and `node:*` by name, lint directives and dynamic imports in domain code.
 
 **It needs `edge-wasm`'s output.** Bundling a Worker bundles Counterpoint's and Fugue's WASM, which `edge-wasm` builds (git-ignored). The gate runs `edge-wasm` before `edge-lint`; run alone, `check.sh --only edge-lint` fails with a message naming the missing build and `edge-wasm` until `check.sh --only edge-wasm` has run once.

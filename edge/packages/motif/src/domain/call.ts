@@ -1,7 +1,7 @@
 // The call rules every Motif shares (MOT-0001, KIT-0002). Pure. The access
 // decision itself is Counterpoint's (D-24); this file maps its answer to a
 // Tool result without deciding anything about access.
-import { type CounterpointError, type LoggableKid, type ToolManifest, type ToolResult, loggableKid } from "@polyphony/counterpoint";
+import { type AnyToolResult, type CounterpointError, type LoggableKid, type ToolManifest, type ToolResult, loggableKid } from "@polyphony/counterpoint";
 
 /** The largest arguments a Tool takes: 64 KiB of UTF-8 (structural, like Counterpoint's manifest bound). */
 export const MAX_ARGS_BYTES = 64 * 1024;
@@ -28,8 +28,8 @@ export type ParsedArgs<A> = { readonly ok: true; readonly value: A } | { readonl
 /** What a call came to, for the log line. */
 export type Outcome = "ok" | "invalid_arguments" | "not_found" | "refused" | "unavailable" | "internal";
 
-export type CallAnswer = {
-  readonly result: ToolResult;
+export type CallAnswer<R extends AnyToolResult = ToolResult> = {
+  readonly result: R;
   readonly outcome: Outcome;
   /** Why it was refused (a fixed word or Counterpoint's error type), for the log only. */
   readonly reason: string | null;
@@ -133,7 +133,7 @@ export function authorizationRefusal(error: CounterpointError): CallAnswer {
   return claimsRefusal(error);
 }
 
-/** A Tool's own answer, with the outcome the log records. */
-export function toolAnswer(result: ToolResult): CallAnswer {
-  return { result, outcome: result.kind === "ok" ? "ok" : result.code, reason: null, kid: null };
+/** A Tool's own answer, with the outcome the log records. A form it asks is an ok call. */
+export function toolAnswer<R extends AnyToolResult>(result: R): CallAnswer<R> {
+  return { result, outcome: result.kind === "ok" || result.kind === "input_required" ? "ok" : result.code, reason: null, kid: null };
 }

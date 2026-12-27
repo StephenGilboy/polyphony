@@ -35,7 +35,10 @@ pub struct ContractVersion {
 /// older Motif never sends it. 0.2.2 (CTR-0011) says a Motif reads claims
 /// that name their call. No other claims are signed any more, and an older
 /// Motif refuses that field, so [`NAMED_CALL_SINCE`] is a floor inside the
-/// class.
+/// class. 0.2.3 (FUG-0018) lets a form have no fields, for a plain yes or
+/// no: an older Cadence refuses such a form, so nobody is asked.
+/// 0.2.4 (FUG-0019) adds the Reach `Page`: an older peer doesn't know such a
+/// Scope, so it grants none and refuses claims that carry one.
 pub const CONTRACT_VERSION: ContractVersion = ContractVersion {
     major: or_zero(parse_u16(env!("CARGO_PKG_VERSION_MAJOR"))),
     minor: or_zero(parse_u16(env!("CARGO_PKG_VERSION_MINOR"))),

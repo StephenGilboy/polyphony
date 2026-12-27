@@ -127,6 +127,7 @@ mod helpers {
             token_scopes,
             RequestId::try_from(REQUEST).unwrap(),
         )
+        .unwrap()
     }
 
     pub(crate) fn names(tools: &[&ToolSpec]) -> Vec<String> {

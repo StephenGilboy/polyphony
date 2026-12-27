@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 
 use crate::credentials::{self, Shape};
 use crate::error::Rule;
-use crate::fold::fold;
+use crate::fold::{fold, readings};
 use crate::pii::{contains_email_address, contains_phone_number};
 use crate::themes::runs;
 
@@ -50,10 +50,10 @@ pub fn shareable_net(text: &str, private_terms: &[&str]) -> Result<(), Rule> {
 
 /// [`shareable_net`] with the terms already folded.
 pub(crate) fn shareable_text(text: &str, terms: &Terms) -> Result<(), Rule> {
-    let folded = fold(text);
+    let folded = readings(&[text]).concat();
     // The id and address checks ignore case, so they run over the fold
     // too: full-width digits and dots read as ASCII there.
-    let both = |check: fn(&str) -> bool| check(text) || check(&folded);
+    let both = |check: fn(&str) -> bool| check(text) || folded.iter().any(|f| check(f));
     if both(contains_uuid) {
         return Err(Rule::Uuid);
     }
@@ -66,10 +66,10 @@ pub(crate) fn shareable_text(text: &str, terms: &Terms) -> Result<(), Rule> {
     if both(contains_ipv4) || both(contains_ipv6) {
         return Err(Rule::IpAddress);
     }
-    if contains_email_address(&folded) || contains_email_address(text) {
+    if both(contains_email_address) {
         return Err(Rule::EmailAddress);
     }
-    if contains_phone_number(&folded) || contains_phone_number(text) {
+    if both(contains_phone_number) {
         return Err(Rule::PhoneNumber);
     }
     private(&folded, terms)
@@ -92,8 +92,8 @@ pub(crate) fn shareable_name(text: &str, terms: &Terms) -> Result<(), Rule> {
     if spaced != text {
         shareable_text(&spaced, terms)?;
     }
-    let folded = fold(&spaced);
-    if runs(&words_of(&folded)).any(|run| terms.whole.contains(&run.concat())) {
+    // Letters shown as symbols are spaces here, so there is one reading.
+    if runs(&words_of(&fold(&spaced))).any(|run| terms.whole.contains(&run.concat())) {
         Err(Rule::PrivateTerm)
     } else {
         Ok(())
@@ -132,8 +132,8 @@ pub(crate) fn shareable_link_with(url: &str, terms: &Terms) -> Result<(), Rule> 
             return Err(credential_rule(shape));
         }
     }
-    let folded = fold(&decoded);
-    if contains_email_address(&folded) || contains_email_address(&decoded) {
+    let folded = readings(&[&decoded]).concat();
+    if folded.iter().any(|f| contains_email_address(f)) || contains_email_address(&decoded) {
         return Err(Rule::EmailAddress);
     }
     private(&folded, terms)
@@ -171,9 +171,12 @@ fn credential_rule(shape: Shape) -> Rule {
 
 /// Whether the text holds a private term as whole words: `Project-Placeholder`,
 /// `project_placeholder` and `project  placeholder` read alike.
-fn private(folded: &str, terms: &Terms) -> Result<(), Rule> {
-    let text = format!(" {} ", words_of(folded).join(" "));
-    if terms.spaced.iter().any(|t| text.contains(t.as_str())) {
+fn private(folded: &[String], terms: &Terms) -> Result<(), Rule> {
+    let holds = |folded: &String| {
+        let text = format!(" {} ", words_of(folded).join(" "));
+        terms.spaced.iter().any(|t| text.contains(t.as_str()))
+    };
+    if folded.iter().any(holds) {
         Err(Rule::PrivateTerm)
     } else {
         Ok(())

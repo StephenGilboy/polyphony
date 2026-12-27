@@ -1956,7 +1956,7 @@
           "const": "message_too_long"
         },
         {
-          "description": "A form has no field, or more than [`MAX_FORM_FIELDS`].",
+          "description": "A form has more than [`MAX_FORM_FIELDS`] fields.",
           "type": "string",
           "const": "field_count"
         },

@@ -14,6 +14,7 @@ import wasmModule from "../wasm/counterpoint_wasm_bg.wasm";
 import type { AccessIdentity } from "./generated/access_identity.ts";
 import type { CallContext } from "./generated/call_context.ts";
 import type { ChatCallContext } from "./generated/chat_call_context.ts";
+import type { PageCallContext } from "./generated/page_call_context.ts";
 import type { MotifHealth } from "./generated/motif_health.ts";
 import type { IsolateBreakers } from "./generated/motif_health_breakers.ts";
 import type { SnapshotUse } from "./generated/motif_health_snapshot_use.ts";
@@ -63,6 +64,7 @@ import { type CounterpointError, Live, MALFORMED, type Result, Runtime, deepFree
 export type { AccessIdentity } from "./generated/access_identity.ts";
 export type { CallContext } from "./generated/call_context.ts";
 export type { ChatCallContext } from "./generated/chat_call_context.ts";
+export type { PageCallContext } from "./generated/page_call_context.ts";
 export type { ScopeRequest } from "./generated/scope_request.ts";
 export type { ScopeClaims } from "./generated/scope_claims.ts";
 export type { Scope, ScopeSet } from "./generated/scope_set.ts";
@@ -405,6 +407,18 @@ export class BoundMotifs {
     if (problem) return fail(problem);
     return allowed(rt.call<AllowedState>(() => live.get().chat_check_call(ctxJson, toolName, now, gateJson, policyJson)));
   }
+
+  /** checkCall for a page's call under one Scope of the Reach `Page` (D-463). It proves nothing about who is looking at the page. */
+  pageCheckCall(ctx: PageCallContext, toolName: string, now: number, gate: CallGate, policy: HealthPolicy): Result<AllowedCall> {
+    const live = BoundMotifs.#of(this);
+    const ctxJson = ctx !== null && typeof ctx === "object" ? json(ctx) : undefined;
+    const gateJson = gateText(gate);
+    const policyJson = objectText(policy);
+    if (live === undefined || ctxJson === undefined || gateJson === undefined || policyJson === undefined || !isTime(now)) return fail(MALFORMED);
+    const problem = rt.check(toolName);
+    if (problem) return fail(problem);
+    return allowed(rt.call<AllowedState>(() => live.get().page_check_call(ctxJson, toolName, now, gateJson, policyJson)));
+  }
 }
 
 // --------------------------------------------------------- motif health
@@ -653,7 +667,12 @@ export function chatModelScopes(): Result<ScopeSet> {
   return rt.call(() => raw.chat_model_scopes());
 }
 
-/** The Scopes the Owner's agents hold: the one set the Owner can give an app in place of what it asked for (D-345, D-449). */
+/** The Scopes of a page call (D-463): in no token and no list, so a Motif refuses their Tools to every Subject but a page's. */
+export function pageScopes(): Result<ScopeSet> {
+  return rt.call(() => raw.page_scopes());
+}
+
+/** The Scopes the Owner's agents hold: the one set the Owner can give an app in place of what it asked for (D-345, D-449, D-461). */
 export function ownerAgentScopes(): Result<ScopeSet> {
   return rt.call(() => raw.owner_agent_scopes());
 }
@@ -1621,7 +1640,8 @@ export function readRetry(requestState: string, inputResponses: string): Result<
  * Checks one response (as readRetry gave it) against the form it answers
  * (CTR-0010): `accepted` with only the form's fields, each of its type and
  * within its bounds; `declined`; `cancelled`; `missing` (ask again) or
- * `invalid`, naming the fields. Pass the form the Motif built from its own
+ * `invalid`, naming the fields. A form with no fields is `accepted` only by
+ * an accept that holds nothing, under any key (FUG-0018). Pass the form the Motif built from its own
  * stored state, never one rebuilt from the retry. An optional field left
  * out is absent, never its default.
  */

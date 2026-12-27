@@ -77,6 +77,16 @@ export function chooseCopy(declaration: Described, candidates: readonly Candidat
   return { chosen: null, passedOver };
 }
 
+/**
+ * The copy that says whether a live store was lost: the newest one whose
+ * index verified and that isn't passed over for an emptied store or a start
+ * empty. It may lack a part, because nothing is restored from it: a copy
+ * that can't be used must never make a healthy store look lost.
+ */
+export function judgingCopy(declaration: Described, candidates: readonly Candidate[]): CopyIndex | null {
+  return chooseCopy(declaration, candidates.map((c) => (c.index === undefined ? c : { set: c.set, index: c.index }))).chosen;
+}
+
 /** Fewer rows than this can come and go without meaning anything. */
 const SHRINK_FROM = 10;
 

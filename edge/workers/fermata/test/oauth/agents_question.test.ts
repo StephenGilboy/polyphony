@@ -1,4 +1,4 @@
-// FER-0017 PR 3: the consent page asks the Owner whether any agent will use
+// FER-0017 PR 3, FER-0025: the consent page asks the Owner whether any agent will use
 // the app, and the answer decides what is held. The form names an answer and
 // the page it came from, never a Scope, and nothing is spent until both fit
 // the page as it is now. From a Sign-in link to the token Cadence asks about,
@@ -12,7 +12,7 @@ import { BROWSER_COOKIE } from "../../src/domain/sign_in/links.ts";
 import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_grant/totp.ts";
 import { keyedHash, pagesFor } from "../../src/shell/pages.ts";
 import { insertGrantsSession, insertSignInLinkRequest } from "../../src/shell/storage/index.ts";
-import { identityOf } from "../fixtures/config.ts";
+import { LIVE_COMPONENTS, identityOf } from "../fixtures/config.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
 import { VISITOR_EMAIL, db, fermataFor, holdClockPerTest, registered, rows } from "./harness.ts";
 
@@ -22,7 +22,9 @@ holdClockPerTest();
 // A synthetic base32 TOTP secret for these tests only (160 bits), never anyone's.
 const SECRET = ["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join("");
 const OWNER_EMAIL = identityOf("staging").ownerEmail;
-const AGENTS = "repertoire:propose repertoire:read repertoire:shelf";
+const AGENTS = "fugue:read repertoire:propose repertoire:read repertoire:shelf tonic:read";
+/** The agents' set before FER-0025. */
+const OLD_AGENTS = "repertoire:propose repertoire:read repertoire:shelf";
 const QUESTION = "Will any of your agents use this app?";
 const NO_ANSWER = "Say if any of your agents will use this app";
 const CHANGED = "This page has changed. Check it and answer again.";
@@ -36,10 +38,12 @@ type F = ReturnType<typeof fermataFor>;
 type Link = { readonly path: string; readonly cookie: string; readonly clientId: string; readonly verifier: string };
 type Pair = { readonly access_token: string; readonly refresh_token: string; readonly scope: string };
 
-/** Fermata with an authenticator and Repertoire live, unless `over` says otherwise. */
+/** Fermata with an authenticator and every Motif live, unless `over` says otherwise. */
 const fermata = (over: Record<string, unknown> = {}) => fermataFor({ over: { OWNER_TOTP_SECRET: SECRET, ...over } });
 const NO_AUTHENTICATOR = { OWNER_TOTP_SECRET: undefined };
-const NO_REPERTOIRE = { LIVE_COMPONENTS: JSON.stringify(["overture", "fermata", "cadence", "motif-echo", "motif-fugue", "motif-tonic"]) };
+/** The Motifs of the agents' set, each of which has to be live. */
+const MOTIFS = ["fugue", "repertoire", "tonic"] as const;
+const without = (motif: string) => ({ LIVE_COMPONENTS: JSON.stringify(LIVE_COMPONENTS.staging.filter((c) => c !== `motif-${motif}`)) });
 
 /** D1 that counts the reads of the Owner's authenticator, and fails them when `down`. */
 function counting(down = false) {
@@ -126,10 +130,10 @@ describe("given the Owner answers yes", () => {
   it.each([
     ["the Public Scopes", PUBLIC],
     ["no Scope", undefined],
-    ["one of the three", "repertoire:read"],
-    ["the three and curate", `${AGENTS} repertoire:curate`],
-    ["another Motif's private Scope", "fugue:write"],
-  ])("for an app that asked for %s, then exactly the three are held, and the code releases them", async (_name, scope) => {
+    ["one of the five", "repertoire:read"],
+    ["the five and curate", `${AGENTS} repertoire:curate`],
+    ["a private Scope that isn't theirs", "fugue:write"],
+  ])("for an app that asked for %s, then exactly the five are held, and the code releases them", async (_name, scope) => {
     const f = fermata();
     const l = await linkFor(f, scope);
     const waiting = await answer(f, l, YES);
@@ -140,25 +144,26 @@ describe("given the Owner answers yes", () => {
     expect(sorted(((await again.json()) as Pair).scope)).toBe(AGENTS);
   });
 
-  it("then the mail about the wait names the three and never says that the app asked for them", async () => {
+  it("then the mail about the wait names the five and never says that the app asked for them", async () => {
     const f = fermata();
     await answer(f, await linkFor(f, PUBLIC), YES);
     const text = f.mail.sent.map((m) => m.text).join("\n");
     for (const s of AGENTS.split(" ")) expect(text).toContain(s);
-    expect(text).not.toContain("tonic:read");
+    expect(text).not.toContain("echo:read");
     expect(text).not.toMatch(/asked for|asking for/i);
   });
 });
 
 describe("given the Owner's Grants page", () => {
   it.each([
-    ["an answer of yes", YES, AGENTS, true],
-    ["only me, for one Scope of the three", ONLY_ME, "repertoire:read", false],
-  ])("after %s, then it says whether the Grant is for agents, from what it holds", async (_name, body, scopes, forAgents) => {
+    ["an answer of yes", "repertoire:read", YES, AGENTS, true],
+    ["only me, for one Scope of the five", "repertoire:read", ONLY_ME, "repertoire:read", false],
+    ["only me, for the three the set was before", OLD_AGENTS, ONLY_ME, OLD_AGENTS, false],
+  ])("after %s, then it says whether the Grant is for agents, from what it holds", async (_name, asked, body, scopes, forAgents) => {
     const f = fermata();
-    const l = await linkFor(f, "repertoire:read");
+    const l = await linkFor(f, asked);
     const r = await answer(f, l, body);
-    await tokensFrom(f, l, forAgents ? await release(f, heldCookie(r)) : r);
+    await tokensFrom(f, l, heldCookie(r) === null ? r : await release(f, heldCookie(r)));
     const pages = await pagesFor(f.env);
     if (pages === null) throw new Error("pages unconfigured");
     const id = random32();
@@ -209,7 +214,7 @@ describe("given the Owner presses Deny", () => {
 });
 
 describe("given there is nothing to ask the Owner", () => {
-  it("because the app asked for exactly the three, then there is no question and they are held as before", async () => {
+  it("because the app asked for exactly the five, then there is no question and they are held as before", async () => {
     const f = fermata();
     const l = await linkFor(f, AGENTS);
     expect(await (await open(f, l)).text()).not.toContain(QUESTION);
@@ -217,14 +222,14 @@ describe("given there is nothing to ask the Owner", () => {
     expect(await held()).toEqual([AGENTS]);
   });
 
-  it.each([
-    ["Repertoire isn't live", NO_REPERTOIRE],
+  it.each<[string, Record<string, unknown>]>([
+    ...MOTIFS.map((m): [string, Record<string, unknown>] => [`${m} isn't live`, without(m)]),
     ["no authenticator is set up", NO_AUTHENTICATOR],
   ])("because %s, then there is no question and the app gets what it asked for", async (_why, over) => {
     const f = fermata(over);
-    const l = await linkFor(f, "tonic:read");
+    const l = await linkFor(f, "echo:read");
     expect(await (await open(f, l)).text()).not.toContain(QUESTION);
-    expect((await tokensFrom(f, l, await answer(f, l, PLAIN))).scope).toBe("tonic:read");
+    expect((await tokensFrom(f, l, await answer(f, l, PLAIN))).scope).toBe("echo:read");
   });
 });
 
@@ -267,12 +272,12 @@ describe("security: given a form the page can't have sent", () => {
 });
 
 describe("security: given an approval from a page that isn't the page any more", () => {
-  it.each([
+  it.each<[string, Record<string, unknown>, string]>([
     ["the authenticator is gone", NO_AUTHENTICATOR, YES],
     ["the authenticator is gone", NO_AUTHENTICATOR, ONLY_ME],
-    ["Repertoire stopped being live", NO_REPERTOIRE, YES],
+    ...MOTIFS.map((m): [string, Record<string, unknown>, string] => [`${m} stopped being live`, without(m), YES]),
   ])("with the question, when %s (%s: %s), then the page comes back without it", async (_why, over, body) => {
-    const l = await linkFor(fermata(), "tonic:read");
+    const l = await linkFor(fermata(), "echo:read");
     const r = await answer(fermata(over), l, body);
     expect(r.status).toBe(409);
     const page = await r.clone().text();
@@ -337,11 +342,11 @@ describe("given an answer", () => {
   });
 });
 
-describe("security: given Repertoire stops being live between a yes and the code (D-379)", () => {
-  it("then nothing is released", async () => {
+describe("security: given a Motif of the agents' set stops being live between a yes and the code (D-379)", () => {
+  it.each(MOTIFS)("%s, then nothing is released", async (gone) => {
     const f = fermata();
     const waiting = await answer(f, await linkFor(f, PUBLIC), YES);
-    const r = await release(fermata(NO_REPERTOIRE), heldCookie(waiting));
+    const r = await release(fermata(without(gone)), heldCookie(waiting));
     expect(f.client.codeFrom(r)).toBeNull();
     expect((await rows("audit_log")).filter((x) => x["event"] === "granted")).toEqual([]);
   });

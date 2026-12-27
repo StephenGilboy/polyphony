@@ -55,3 +55,48 @@ test("security: given another API error, canReadNotificationPolicies throws with
     return true;
   });
 });
+
+// OPS-0005: what the deploy's check for lost data reads of a store.
+const pagesOf = (pages, seen = []) => cfApi({ token: TOKEN, accountId: ACCOUNT, fetchImpl: async (url, init) => {
+  seen.push({ url: new URL(url), method: init?.method ?? "GET", body: init?.body });
+  const page = pages[Number(new URL(url).searchParams.get("cursor") ?? 0)];
+  return typeof page === "number" ? answer(page, {}) : answer(200, page);
+} });
+const LISTS = [["kvKeys", "name", "/storage/kv/namespaces/store/keys"], ["r2Keys", "key", "/r2/buckets/store/objects"]];
+
+test("given a list whose first page is empty but has more, then its keys are found, and it is empty only when nothing follows", async () => {
+  for (const [method, field, path] of LISTS) {
+    const seen = [];
+    const api = pagesOf([{ result: [], result_info: { cursor: "1" } }, { result: [{ [field]: "a/1" }], result_info: { cursor: "2" } }], seen);
+    assert.deepEqual(await api[method]("store", "a/"), ["a/1"], method);
+    assert.equal(seen.length, 2);
+    assert.ok(seen[0].url.pathname.endsWith(path));
+    for (const s of seen) assert.equal(s.url.searchParams.get("prefix"), "a/");
+    assert.deepEqual(await pagesOf([{ result: [], result_info: { cursor: "" } }])[method]("store", ""), []);
+    assert.deepEqual(await pagesOf([{ result: [] }])[method]("store", ""), []);
+  }
+});
+
+test("security: given a store that is gone, refused, without a list or that never ends, then the keys are an error, never none", async () => {
+  for (const [method] of LISTS) {
+    for (const page of [404, 403, 500, {}]) await assert.rejects(pagesOf([page])[method]("store", ""), /Cloudflare API GET/, `${method} ${JSON.stringify(page)}`);
+    const twice = { result: [], result_info: { cursor: "1" } };
+    await assert.rejects(pagesOf([twice, twice])[method]("store", ""), /same page twice/);
+  }
+});
+
+test("given a bucket, then r2MadeAt answers when it was made, null when there is none, and an error for anything else", async () => {
+  assert.equal(await pagesOf([{ result: { creation_date: "2026-12-01T00:00:00.000Z" } }]).r2MadeAt("store"), Date.UTC(2026, 11, 1) / 1000);
+  assert.equal(await pagesOf([404]).r2MadeAt("store"), null);
+  await assert.rejects(pagesOf([{ result: {} }]).r2MadeAt("store"), /no creation_date/);
+  await assert.rejects(pagesOf([403]).r2MadeAt("store"), /answered 403/);
+});
+
+test("given one statement, then d1Rows answers its rows, and a statement that failed is an error without its text", async () => {
+  const seen = [];
+  assert.deepEqual(await pagesOf([{ success: true, result: [{ success: true, results: [{ a: 1 }] }] }], seen).d1Rows("db", "SELECT 1"), [{ a: 1 }]);
+  assert.deepEqual([seen[0].method, JSON.parse(seen[0].body)], ["POST", { sql: "SELECT 1" }]);
+  for (const page of [404, { success: false, errors: [{ code: 7500, message: "near PRIVATE" }] }, { success: true, result: [{ success: false }] }]) {
+    await assert.rejects(pagesOf([page]).d1Rows("db", "SELECT 1"), (e) => /Cloudflare API POST/.test(e.message) && !/PRIVATE/.test(e.message));
+  }
+});

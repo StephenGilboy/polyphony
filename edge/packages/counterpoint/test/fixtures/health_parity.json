@@ -545,7 +545,7 @@
                 "successes": 0
               },
               "echo": {
-                "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+                "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
                 "failures": 0,
                 "last_change_at": 1765000000,
                 "last_probe_at": 1765000000,
@@ -570,8 +570,8 @@
         }
       },
       "manifests": [
-        "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+        "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
       ],
       "now": 1765000001,
       "out": {
@@ -672,7 +672,7 @@
                 "successes": 0
               },
               "echo": {
-                "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+                "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
                 "failures": 0,
                 "last_change_at": 1765000000,
                 "last_probe_at": 1765000000,
@@ -697,8 +697,8 @@
         }
       },
       "manifests": [
-        "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+        "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
       ],
       "now": 1765000001,
       "out": {
@@ -800,7 +800,7 @@
                 "successes": 0
               },
               "echo": {
-                "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+                "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
                 "failures": 0,
                 "last_change_at": 1765000000,
                 "last_probe_at": 1765000000,
@@ -825,8 +825,8 @@
         }
       },
       "manifests": [
-        "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+        "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
       ],
       "now": 1765000001,
       "out": {
@@ -915,7 +915,7 @@
                 "successes": 0
               },
               "echo": {
-                "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+                "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
                 "failures": 0,
                 "last_change_at": 1765000000,
                 "last_probe_at": 1765000000,
@@ -940,8 +940,8 @@
         }
       },
       "manifests": [
-        "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+        "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
       ],
       "now": 1765000001,
       "out": {
@@ -1031,7 +1031,7 @@
                 "successes": 0
               },
               "echo": {
-                "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+                "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
                 "failures": 0,
                 "last_change_at": 1765000000,
                 "last_probe_at": 1765000000,
@@ -1056,8 +1056,8 @@
         }
       },
       "manifests": [
-        "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+        "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
       ],
       "now": 1765000001,
       "out": {
@@ -1147,7 +1147,7 @@
                 "successes": 0
               },
               "echo": {
-                "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+                "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
                 "failures": 0,
                 "last_change_at": 1765000000,
                 "last_probe_at": 1765000000,
@@ -1172,8 +1172,8 @@
         }
       },
       "manifests": [
-        "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+        "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
       ],
       "now": 1765000001,
       "out": {
@@ -1216,8 +1216,8 @@
         "snapshot": null
       },
       "manifests": [
-        "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+        "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
       ],
       "now": 1765000001,
       "out": {
@@ -1306,7 +1306,7 @@
                 "successes": 0
               },
               "echo": {
-                "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+                "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
                 "failures": 0,
                 "last_change_at": 1765000000,
                 "last_probe_at": 1765000000,
@@ -1331,8 +1331,8 @@
         }
       },
       "manifests": [
-        "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+        "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
       ],
       "now": 1765000061,
       "out": {
@@ -1421,7 +1421,7 @@
                 "successes": 0
               },
               "echo": {
-                "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+                "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
                 "failures": 0,
                 "last_change_at": 1765000000,
                 "last_probe_at": 1765000000,
@@ -1446,8 +1446,8 @@
         }
       },
       "manifests": [
-        "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+        "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
       ],
       "now": 1765000001,
       "out": {
@@ -1544,7 +1544,7 @@
                 "successes": 0
               },
               "echo": {
-                "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+                "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
                 "failures": 0,
                 "last_change_at": 1765000000,
                 "last_probe_at": 1765000000,
@@ -1569,8 +1569,8 @@
         }
       },
       "manifests": [
-        "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+        "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
       ],
       "now": 1765000001,
       "out": {
@@ -1603,7 +1603,7 @@
       "event": {
         "Probe": {
           "Accepted": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "latency_ms": 10
           }
         }
@@ -1623,7 +1623,7 @@
         "ok": true,
         "value": {
           "health": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -1657,13 +1657,13 @@
       "event": {
         "Probe": {
           "Accepted": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "latency_ms": 2500
           }
         }
       },
       "health": {
-        "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+        "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
         "failures": 0,
         "last_change_at": 1765000000,
         "last_probe_at": 1765000000,
@@ -1677,7 +1677,7 @@
         "ok": true,
         "value": {
           "health": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000001,
@@ -1707,7 +1707,7 @@
         }
       },
       "health": {
-        "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+        "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
         "failures": 0,
         "last_change_at": 1765000000,
         "last_probe_at": 1765000001,
@@ -1721,7 +1721,7 @@
         "ok": true,
         "value": {
           "health": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 1,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000002,
@@ -1751,7 +1751,7 @@
         }
       },
       "health": {
-        "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+        "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
         "failures": 1,
         "last_change_at": 1765000000,
         "last_probe_at": 1765000002,
@@ -1765,7 +1765,7 @@
         "ok": true,
         "value": {
           "health": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 2,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000003,
@@ -1796,7 +1796,7 @@
         }
       },
       "health": {
-        "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+        "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
         "failures": 2,
         "last_change_at": 1765000000,
         "last_probe_at": 1765000003,
@@ -1810,7 +1810,7 @@
         "ok": true,
         "value": {
           "health": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000004,
             "last_probe_at": 1765000003,
@@ -1848,7 +1848,7 @@
         }
       },
       "health": {
-        "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+        "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
         "failures": 0,
         "last_change_at": 1765000004,
         "last_probe_at": 1765000003,
@@ -1862,7 +1862,7 @@
         "ok": true,
         "value": {
           "health": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000005,
             "last_probe_at": 1765000003,
@@ -1896,13 +1896,13 @@
       "event": {
         "Probe": {
           "Accepted": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "latency_ms": 1
           }
         }
       },
       "health": {
-        "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+        "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
         "failures": 0,
         "last_change_at": 1765000005,
         "last_probe_at": 1765000003,
@@ -1938,8 +1938,8 @@
         "fugue"
       ],
       "manifests": {
-        "echo": "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "fugue": "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+        "echo": "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "fugue": "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
       },
       "out": {
         "ok": true,
@@ -1979,7 +1979,7 @@
         ],
         "motifs": {
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -1989,7 +1989,7 @@
             "successes": 0
           },
           "fugue": {
-            "digest": "c17c509346d611a5aecf8b6996630e0346269e39fb546717b1e64a6eddd80dc3",
+            "digest": "306a5a2ff748f59697d6358f8e080f32c01fc9168bea72ffad035052731d6bd8",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -2008,8 +2008,8 @@
         "fugue"
       ],
       "manifests": {
-        "echo": "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "fugue": "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}"
+        "echo": "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "fugue": "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}"
       },
       "out": {
         "ok": true,
@@ -2050,7 +2050,7 @@
         ],
         "motifs": {
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -2060,7 +2060,7 @@
             "successes": 0
           },
           "fugue": {
-            "digest": "c17c509346d611a5aecf8b6996630e0346269e39fb546717b1e64a6eddd80dc3",
+            "digest": "306a5a2ff748f59697d6358f8e080f32c01fc9168bea72ffad035052731d6bd8",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -2080,7 +2080,7 @@
         "tonic"
       ],
       "manifests": {
-        "echo": "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}"
+        "echo": "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}"
       },
       "out": {
         "ok": true,
@@ -2121,7 +2121,7 @@
         ],
         "motifs": {
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -2131,7 +2131,7 @@
             "successes": 0
           },
           "fugue": {
-            "digest": "c17c509346d611a5aecf8b6996630e0346269e39fb546717b1e64a6eddd80dc3",
+            "digest": "306a5a2ff748f59697d6358f8e080f32c01fc9168bea72ffad035052731d6bd8",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -2149,7 +2149,7 @@
         "fugue"
       ],
       "manifests": {
-        "echo": "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}"
+        "echo": "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}"
       },
       "out": {
         "ok": true,
@@ -2187,7 +2187,7 @@
         ],
         "motifs": {
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -2197,7 +2197,7 @@
             "successes": 0
           },
           "fugue": {
-            "digest": "c17c509346d611a5aecf8b6996630e0346269e39fb546717b1e64a6eddd80dc3",
+            "digest": "306a5a2ff748f59697d6358f8e080f32c01fc9168bea72ffad035052731d6bd8",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -2252,7 +2252,7 @@
         ],
         "motifs": {
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -2262,7 +2262,7 @@
             "successes": 0
           },
           "fugue": {
-            "digest": "c17c509346d611a5aecf8b6996630e0346269e39fb546717b1e64a6eddd80dc3",
+            "digest": "306a5a2ff748f59697d6358f8e080f32c01fc9168bea72ffad035052731d6bd8",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -2321,7 +2321,7 @@
       "answer": {
         "Answered": {
           "latency_ms": 12,
-          "text": "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}"
+          "text": "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}"
         }
       },
       "binding": "echo",
@@ -2329,7 +2329,7 @@
         "ok": true,
         "value": {
           "Accepted": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "latency_ms": 12
           }
         }
@@ -2349,7 +2349,7 @@
       "answer": {
         "Answered": {
           "latency_ms": 5000,
-          "text": "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}"
+          "text": "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}"
         }
       },
       "binding": "echo",
@@ -2374,7 +2374,7 @@
       "answer": {
         "Answered": {
           "latency_ms": 12,
-          "text": "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+          "text": "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
         }
       },
       "binding": "echo",
@@ -2424,7 +2424,7 @@
       "answer": {
         "Answered": {
           "latency_ms": 12,
-          "text": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[]}"
+          "text": "{\"contract\":\"0.2.4\",\"motif\":\"cadence\",\"tools\":[]}"
         }
       },
       "binding": "cadence",
@@ -2473,9 +2473,9 @@
   "motif_status_for": [
     {
       "manifests": [
-        "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+        "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
       ],
       "out": {
         "ok": true,
@@ -2548,7 +2548,7 @@
             "successes": 0
           },
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -2574,9 +2574,9 @@
     },
     {
       "manifests": [
-        "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+        "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
       ],
       "out": {
         "ok": true,
@@ -2637,7 +2637,7 @@
             "successes": 0
           },
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -2663,9 +2663,9 @@
     },
     {
       "manifests": [
-        "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+        "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
       ],
       "out": {
         "ok": true,
@@ -2719,7 +2719,7 @@
             "successes": 0
           },
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -2745,9 +2745,9 @@
     },
     {
       "manifests": [
-        "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+        "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
       ],
       "out": {
         "ok": true,
@@ -2773,7 +2773,7 @@
           },
           {
             "detail": {
-              "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+              "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
               "history": [
                 {
                   "at": 1765000000,
@@ -2858,7 +2858,7 @@
             "successes": 0
           },
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -2884,9 +2884,9 @@
     },
     {
       "manifests": [
-        "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+        "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
       ],
       "out": {
         "ok": true,
@@ -2940,7 +2940,7 @@
             "successes": 0
           },
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -2966,9 +2966,9 @@
     },
     {
       "manifests": [
-        "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+        "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
       ],
       "out": {
         "error": {
@@ -3028,7 +3028,7 @@
             "successes": 0
           },
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -3074,7 +3074,7 @@
           }
         }
       },
-      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "manifest": "{\"contract\":\"0.2.4\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
       "now": 1765000000,
       "out": {
         "ok": true,
@@ -3119,7 +3119,7 @@
           }
         }
       },
-      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "manifest": "{\"contract\":\"0.2.4\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
       "now": 1765000000,
       "out": {
         "error": {
@@ -3152,7 +3152,7 @@
         "locked_down": false,
         "snapshot": null
       },
-      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "manifest": "{\"contract\":\"0.2.4\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
       "now": 1765000000,
       "out": {
         "error": {
@@ -3192,7 +3192,7 @@
           }
         }
       },
-      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "manifest": "{\"contract\":\"0.2.4\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
       "now": 1765000000,
       "out": {
         "error": {
@@ -3232,7 +3232,7 @@
           }
         }
       },
-      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "manifest": "{\"contract\":\"0.2.4\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
       "now": 1765000000,
       "out": {
         "error": {
@@ -3273,7 +3273,7 @@
           }
         }
       },
-      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "manifest": "{\"contract\":\"0.2.4\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
       "now": 1765000000,
       "out": {
         "error": {
@@ -3314,7 +3314,7 @@
           }
         }
       },
-      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "manifest": "{\"contract\":\"0.2.4\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
       "now": 1765000000,
       "out": {
         "error": {
@@ -3348,7 +3348,7 @@
         "locked_down": true,
         "snapshot": null
       },
-      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "manifest": "{\"contract\":\"0.2.4\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
       "now": 1765000000,
       "out": {
         "ok": true,
@@ -3369,7 +3369,7 @@
   ],
   "own_visible": [
     {
-      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "manifest": "{\"contract\":\"0.2.4\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
       "out": {
         "ok": true,
         "value": [
@@ -3386,7 +3386,7 @@
       "scopes": "cadence:read echo:read"
     },
     {
-      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "manifest": "{\"contract\":\"0.2.4\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
       "out": {
         "ok": true,
         "value": []
@@ -3394,7 +3394,7 @@
       "scopes": "echo:read"
     },
     {
-      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "manifest": "{\"contract\":\"0.2.4\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
       "out": {
         "ok": true,
         "value": []
@@ -3402,7 +3402,7 @@
       "scopes": ""
     },
     {
-      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "manifest": "{\"contract\":\"0.2.4\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
       "out": {
         "error": {
           "detail": {
@@ -3416,12 +3416,466 @@
       "scopes": "Cadence:read"
     }
   ],
+  "page_check_call": [
+    {
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "scope": "fugue:preview"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "fugue",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "fugue": {
+                "digest": "7d494e1474c368cb97920f225ef8f878dfffa7499e60923b9734e47f67f30e3f",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.shared_draft\",\"required_scope\":\"fugue:preview\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": {
+          "audience": "fugue",
+          "call": {
+            "sha256": "98ee13bce9750b748b4eaaab06540232aa660a25a3115128502d235c3b05ef85",
+            "tool": "fugue.shared_draft"
+          },
+          "expires_at": 1765000031,
+          "grant": "page",
+          "issued_at": 1765000001,
+          "issuer": "https://cadence.example.test/mcp",
+          "request": "req-1",
+          "scopes": [
+            "fugue:preview"
+          ],
+          "subject": "chat"
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "texts": {
+        "argsJson": "{}"
+      },
+      "tool": "fugue.shared_draft"
+    },
+    {
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "scope": "fugue:preview"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "fugue",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "fugue": {
+                "digest": "7d494e1474c368cb97920f225ef8f878dfffa7499e60923b9734e47f67f30e3f",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.shared_draft\",\"required_scope\":\"fugue:preview\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "detail": "fugue:read",
+          "type": "ScopeNotGranted"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "texts": {
+        "argsJson": "{}"
+      },
+      "tool": "fugue.read"
+    },
+    {
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "scope": "fugue:read"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "fugue",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "fugue": {
+                "digest": "7d494e1474c368cb97920f225ef8f878dfffa7499e60923b9734e47f67f30e3f",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.shared_draft\",\"required_scope\":\"fugue:preview\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "detail": "fugue:read",
+          "type": "ScopesNotGrantable"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "texts": {
+        "argsJson": "{}"
+      },
+      "tool": "fugue.read"
+    },
+    {
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "scope": "fugue:write"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "fugue",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "fugue": {
+                "digest": "7d494e1474c368cb97920f225ef8f878dfffa7499e60923b9734e47f67f30e3f",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.shared_draft\",\"required_scope\":\"fugue:preview\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "detail": "fugue:write",
+          "type": "ScopesNotGrantable"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "texts": {
+        "argsJson": "{}"
+      },
+      "tool": "fugue.shared_draft"
+    },
+    {
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "scope": "Fugue:preview"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "fugue",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "fugue": {
+                "digest": "7d494e1474c368cb97920f225ef8f878dfffa7499e60923b9734e47f67f30e3f",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.shared_draft\",\"required_scope\":\"fugue:preview\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "detail": {
+            "kind": "Scope",
+            "value": "Fugue:preview"
+          },
+          "type": "InvalidName"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "texts": {
+        "argsJson": "{}"
+      },
+      "tool": "fugue.shared_draft"
+    },
+    {
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "scope": "fugue:preview"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": true,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "fugue",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "fugue": {
+                "digest": "7d494e1474c368cb97920f225ef8f878dfffa7499e60923b9734e47f67f30e3f",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.shared_draft\",\"required_scope\":\"fugue:preview\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "type": "LockedDown"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "texts": {
+        "argsJson": "{}"
+      },
+      "tool": "fugue.shared_draft"
+    },
+    {
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "scope": "fugue:preview"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": null
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.shared_draft\",\"required_scope\":\"fugue:preview\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "type": "RegistryUnavailable"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "texts": {
+        "argsJson": "{}"
+      },
+      "tool": "fugue.shared_draft"
+    }
+  ],
   "registry_apply": [
     {
       "event": {
         "Probe": {
           "Accepted": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "latency_ms": 10
           }
         }
@@ -3447,7 +3901,7 @@
             ],
             "motifs": {
               "echo": {
-                "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+                "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
                 "failures": 0,
                 "last_change_at": 1765000000,
                 "last_probe_at": 1765000000,
@@ -3489,7 +3943,7 @@
       "event": {
         "Probe": {
           "Accepted": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "latency_ms": 2500
           }
         }
@@ -3515,7 +3969,7 @@
             ],
             "motifs": {
               "echo": {
-                "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+                "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
                 "failures": 0,
                 "last_change_at": 1765000000,
                 "last_probe_at": 1765000001,
@@ -3556,7 +4010,7 @@
         ],
         "motifs": {
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -3596,7 +4050,7 @@
             ],
             "motifs": {
               "echo": {
-                "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+                "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
                 "failures": 1,
                 "last_change_at": 1765000000,
                 "last_probe_at": 1765000002,
@@ -3637,7 +4091,7 @@
         ],
         "motifs": {
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000001,
@@ -3677,7 +4131,7 @@
             ],
             "motifs": {
               "echo": {
-                "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+                "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
                 "failures": 2,
                 "last_change_at": 1765000000,
                 "last_probe_at": 1765000003,
@@ -3718,7 +4172,7 @@
         ],
         "motifs": {
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 1,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000002,
@@ -3770,7 +4224,7 @@
             ],
             "motifs": {
               "echo": {
-                "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+                "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
                 "failures": 0,
                 "last_change_at": 1765000004,
                 "last_probe_at": 1765000003,
@@ -3818,7 +4272,7 @@
         ],
         "motifs": {
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 2,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000003,
@@ -3881,7 +4335,7 @@
             ],
             "motifs": {
               "echo": {
-                "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+                "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
                 "failures": 0,
                 "last_change_at": 1765000005,
                 "last_probe_at": 1765000003,
@@ -3940,7 +4394,7 @@
         ],
         "motifs": {
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000004,
             "last_probe_at": 1765000003,
@@ -3957,7 +4411,7 @@
       "event": {
         "Probe": {
           "Accepted": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "latency_ms": 1
           }
         }
@@ -4019,7 +4473,7 @@
         ],
         "motifs": {
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000005,
             "last_probe_at": 1765000003,
@@ -4192,9 +4646,9 @@
   "visible_tools_available": [
     {
       "manifests": [
-        "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+        "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
       ],
       "out": {
         "ok": true,
@@ -4257,7 +4711,7 @@
             "successes": 0
           },
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -4283,9 +4737,9 @@
     },
     {
       "manifests": [
-        "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+        "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
       ],
       "out": {
         "ok": true,
@@ -4348,7 +4802,7 @@
             "successes": 0
           },
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -4374,9 +4828,9 @@
     },
     {
       "manifests": [
-        "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+        "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
       ],
       "out": {
         "ok": true,
@@ -4430,7 +4884,7 @@
             "successes": 0
           },
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -4456,9 +4910,9 @@
     },
     {
       "manifests": [
-        "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+        "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
       ],
       "out": {
         "ok": true,
@@ -4512,7 +4966,7 @@
             "successes": 0
           },
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -4538,9 +4992,9 @@
     },
     {
       "manifests": [
-        "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+        "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
       ],
       "out": {
         "ok": true,
@@ -4594,7 +5048,7 @@
             "successes": 0
           },
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,
@@ -4620,9 +5074,9 @@
     },
     {
       "manifests": [
-        "{\"contract\":\"0.2.2\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
-        "{\"contract\":\"0.2.2\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+        "{\"contract\":\"0.2.4\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.2.4\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
       ],
       "out": {
         "error": {
@@ -4682,7 +5136,7 @@
             "successes": 0
           },
           "echo": {
-            "digest": "8b16d9f8352f78f8c5c87f983a38ff95bdcb37044f2671b8d8eeeccb92d0d46e",
+            "digest": "a539c199989dfa229796c3c520b2ab757635021bb050863c9d949a9d5fdd1725",
             "failures": 0,
             "last_change_at": 1765000000,
             "last_probe_at": 1765000000,

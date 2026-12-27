@@ -29,8 +29,9 @@ pub(crate) const RESERVED_KEYS: [&str; 3] = ["__proto__", "constructor", "protot
 pub(crate) enum J {
     Null,
     Bool(bool),
-    /// Any number. No input holds one, so its value isn't kept.
-    Number,
+    /// Any number, with its value when it is written as a whole one from 0
+    /// up. Only the config's `agent_caps` reads it.
+    Number(Option<u64>),
     Str(String),
     Arr(Vec<J>),
     Obj(Vec<(String, J)>),
@@ -56,15 +57,15 @@ impl<'de> Visitor<'de> for JVisitor {
     }
 
     fn visit_i64<E: de::Error>(self, _: i64) -> Result<J, E> {
-        Ok(J::Number)
+        Ok(J::Number(None))
     }
 
-    fn visit_u64<E: de::Error>(self, _: u64) -> Result<J, E> {
-        Ok(J::Number)
+    fn visit_u64<E: de::Error>(self, v: u64) -> Result<J, E> {
+        Ok(J::Number(Some(v)))
     }
 
     fn visit_f64<E: de::Error>(self, _: f64) -> Result<J, E> {
-        Ok(J::Number)
+        Ok(J::Number(None))
     }
 
     fn visit_str<E: de::Error>(self, v: &str) -> Result<J, E> {
@@ -360,7 +361,7 @@ mod tests {
     fn a_number_in_any_spelling_is_a_number_and_its_value_is_not_kept() {
         for text in ["7", "-7", "-0", "1.0", "1e3", "18446744073709551616"] {
             let j: J = serde_json::from_str(text).unwrap();
-            assert_eq!(j, J::Number, "{text}");
+            assert!(matches!(j, J::Number(_)), "{text}");
         }
     }
 }

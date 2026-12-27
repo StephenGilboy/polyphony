@@ -9,6 +9,9 @@
 //   curation-hidden   a curation Tool (repertoire.proposals, which only
 //                     reads) gets the unknown-Tool error, as for a Tool
 //                     Repertoire doesn't have (D-196)
+//   hand-in-hidden    what the Owner's agents hand Lessons in with
+//                     (repertoire:propose, open on staging, REP-0004) gets
+//                     the very answer a Tool that doesn't exist gets
 //   read-public       repertoire.read of the seed's public Lesson finds it,
 //                     its text opening with the Library framing line
 //   search-lessons    repertoire.search finds the seed's public Lessons and
@@ -31,6 +34,13 @@ export { REPERTOIRE_PUBLIC_TOOLS } from "../tonic/index.mjs";
 import { REPERTOIRE_PUBLIC_TOOLS } from "../tonic/index.mjs";
 /** A curation Tool (repertoire:curate) that only reads: safe to call on every nightly run. */
 export const CURATION_TOOL = "repertoire.proposals";
+/** What the Owner's agents hand Lessons in with (repertoire:propose), each with arguments that would store nothing if it did answer: a Proposal with no member is refused. */
+export const HAND_IN_CALLS = Object.freeze([
+  ["repertoire.propose", { proposal: "{}" }],
+  ["repertoire.my_proposals", {}],
+]);
+/** A Tool name Repertoire has never had. */
+const NO_SUCH_TOOL = "repertoire.nobody_lists_this";
 /** The staging seed's Lessons by id (staging-seed/lessons.json; the unit test pins them against the seed). */
 export const SEED = Object.freeze({
   /** Public, superseded by `current`. */
@@ -141,6 +151,26 @@ export const scenarios = Object.freeze([
       if (!r.ok) return fail(r.detail);
       const e = r.rpc?.error;
       return r.status === 200 && e?.code === -32602 && r.rpc?.result === undefined ? pass("the unknown-Tool error (-32602)") : fail(`a curation Tool answered a Public Grant ${r.status}${e === undefined ? " without the unknown-Tool error" : ` with code ${e.code}`}`);
+    },
+    withSignIn,
+  ),
+  scenario(
+    "hand-in-hidden",
+    "Given the same Public Grant, when it calls repertoire.propose or repertoire.my_proposals (repertoire:propose) by name, then Cadence answers exactly as for a Tool Repertoire doesn't have",
+    "B23",
+    async (ctx) => {
+      const errorFor = async (name, args) => {
+        const r = await signedCall(ctx, "tools/call", { name, arguments: args }, name);
+        return r.ok && r.status === 200 && r.rpc?.result === undefined && r.rpc?.error?.code === -32602 ? { ok: true, error: JSON.stringify(r.rpc.error) } : { ok: false, detail: r.ok ? `answered ${r.status} without the unknown-Tool error` : r.detail };
+      };
+      const none = await errorFor(NO_SUCH_TOOL, {});
+      if (!none.ok) return fail(`a Tool that doesn't exist: ${none.detail}`);
+      for (const [name, args] of HAND_IN_CALLS) {
+        const r = await errorFor(name, args);
+        if (!r.ok) return fail(`${name}: ${r.detail}`);
+        if (r.error !== none.error) return fail(`${name} is answered differently from a Tool that doesn't exist`);
+      }
+      return pass(`${HAND_IN_CALLS.length} Tools answered as one that doesn't exist (-32602)`);
     },
     withSignIn,
   ),

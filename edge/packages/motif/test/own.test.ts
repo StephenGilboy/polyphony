@@ -30,8 +30,8 @@ type Called = { answer: ReturnType<typeof result>; lines: Line[]; raw: string; w
 let lines: string[] = [];
 
 /** One call, its answer and every line it wrote. What it leaves for later has ended, unless `waitUntil` takes it. */
-async function calling(definition: Plot, { env = freshEnv(), tool = "garden.beds", args = "{}", waits = undefined as Promise<unknown>[] | undefined } = {}): Promise<Called> {
-  const call = received(tool, args);
+async function calling(definition: Plot, { env = freshEnv(), tool = "garden.beds", args = "{}", extra = [] as unknown[], waits = undefined as Promise<unknown>[] | undefined } = {}): Promise<Called> {
+  const call = received(tool, args, ...extra);
   const signed = await sign(claims(), call);
   lines = [];
   const spies = (["log", "error"] as const).map((k) => vi.spyOn(console, k).mockImplementation((...a: unknown[]) => void lines.push(a.map(String).join(" "))));
@@ -55,7 +55,46 @@ describe("what a Tool is given", () => {
     expect(seen?.caller).toEqual({ subject, grant, request });
     expect(seen?.env).toBe(env);
     expect(seen).toMatchObject({ environment: "staging", state: { soil: "sand" }, now: expect.any(Number) });
-    expect(Object.keys(seen ?? {}).sort()).toEqual(["caller", "env", "environment", "note", "now", "state"]);
+    expect(Object.keys(seen ?? {}).sort()).toEqual(["admitted", "caller", "env", "environment", "input", "note", "now", "state"]);
+  });
+});
+
+describe("what admit answers", () => {
+  type Admitting = MotifDefinition<Args, Env, Bed, Own, never, { readonly plot: number }>;
+  const { runTool: _runTool, ...unadmitted } = plot();
+  const admitting = (admit: NonNullable<Admitting["admit"]>, runTool: Admitting["runTool"] = () => ({ result: OK })) => ({ ...unadmitted, admit, runTool }) as unknown as Plot;
+
+  it.each<[string, ReturnType<NonNullable<Admitting["admit"]>>, unknown]>([
+    ["the value it gives with its yes", { ok: true, value: { plot: 7 } }, { plot: 7 }],
+    ["nothing when it gives none", { ok: true }, undefined],
+  ])("reaches the Tool as %s", async (_what, yes, admitted) => {
+    const seen: unknown[] = [];
+    await calling(admitting(() => yes, (_args, ctx) => (seen.push(ctx.admitted), { result: OK })));
+    expect(seen).toEqual([admitted]);
+  });
+
+  const NO = { ok: false, result: { kind: "err", code: "unavailable", message: "closed" }, outcome: "refused", reason: "closed" } as const;
+
+  it.each([[true, null, null, null], [false, claims().subject, claims().grant, "any"], [undefined, claims().subject, claims().grant, "any"]])("security: refused with unnamed %s, the answer is the Motif's and the line's caller is %s", async (unnamed, subject, grant, request) => {
+    const got = await calling(admitting(() => ({ ...NO, ...(unnamed === undefined ? {} : { unnamed }) })));
+    expect(got.answer).toEqual(NO.result);
+    expect(got.lines).toEqual([expect.objectContaining({ outcome: "refused", reason: "closed", tool: "garden.beds", subject, grant_id: grant, request_id: request === null ? null : expect.any(String) })]);
+  });
+
+  it("security: refused without a result is the fixed refusal, and no Tool runs", async () => {
+    const runTool = vi.fn<Admitting["runTool"]>();
+    const got = await calling(admitting(() => ({ ok: false, outcome: "wilted", reason: "frost" }) as never, runTool));
+    expect(got.answer).toEqual(REFUSED);
+    expect(got.lines).toEqual([expect.objectContaining({ outcome: "wilted", reason: "frost" })]);
+    expect(runTool).not.toHaveBeenCalled();
+  });
+});
+
+describe("an outcome the Motif doesn't list", () => {
+  it.each<[string, unknown]>([["isn't there", undefined], ["is empty", []], ["isn't a list", { wilted: true }]])("is logged as invalid when its list %s, and the answer stands", async (_what, outcomes) => {
+    const got = await calling({ ...running(() => ({ result: OK, outcome: "wilted" })), outcomes: outcomes as never });
+    expect(got.answer).toEqual(OK);
+    expect(got.lines).toEqual([expect.objectContaining({ outcome: "invalid" })]);
   });
 });
 
@@ -74,17 +113,75 @@ describe("what a Tool came to, in the log", () => {
   });
 });
 
+describe("a reason that holds a path into signed configuration", () => {
+  it.each([[true, "parse:roles[0].title:too_long"], [undefined, "invalid"]])("with paths %s is logged as %s", async (paths, reason) => {
+    const got = await calling({ ...running(() => ({ refused: "parse:roles[0].title:too_long" })), ...(paths === undefined ? {} : { paths }) });
+    expect(got.lines).toEqual([expect.objectContaining({ outcome: "refused", reason })]);
+  });
+});
+
+describe("a Motif that asks forms", () => {
+  const FORM = { kind: "input_required", request_state: "handle", requests: { bed: { message: "Which bed?", fields: { one: { type: "boolean", default: false } } } } } as const;
+  const K64 = 64 * 1024;
+  let seen: unknown;
+  const asking = (over: Partial<Plot> = {}) => plot({ forms: true, runTool: (_a, { input }) => ((seen = input), { result: FORM as never }), ...over });
+
+  it("gives its Tool the three texts just as they came, or null for one that didn't, and logs a form as ok", async () => {
+    const got = await calling(asking(), { extra: ['{"a":1}', "state", '{"b":{}}'] });
+    expect(seen).toEqual({ meta: '{"a":1}', requestState: "state", inputResponses: '{"b":{}}' });
+    expect(got.answer).toEqual(FORM);
+    expect(got.lines).toEqual([expect.objectContaining({ outcome: "ok", reason: null })]);
+    expect(got.raw).not.toMatch(/state|Which bed|handle/);
+    await calling(asking(), { extra: [undefined, null, ""] });
+    expect(seen).toEqual({ meta: null, requestState: null, inputResponses: "" });
+  });
+
+  const wrong: [string, unknown][] = [["a number", 42], ["an object", {}], ["false", false], ["over 64 KiB", "x".repeat(K64 + 1)], ["over 64 KiB in UTF-8", "é".repeat(K64 / 2 + 1)]];
+  const places = ["_meta", "requestState", "inputResponses"];
+  it.each(wrong.flatMap(([what, v]) => places.map((place, i) => [place, what, i, v] as const)))("security: a %s that is %s is invalid_arguments, before the environment and the claims, and nothing of it is logged", async (_place, _what, i, v) => {
+    const extra = [0, 1, 2].map((n) => (n === i ? v : null));
+    const call = received("garden.beds", "{}", ...extra);
+    const configure = vi.fn<NonNullable<Plot["configure"]>>();
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      const answer = result(await handleCall(asking({ configure }), freshEnv({ POLYPHONY_ENVIRONMENT: "production" }), "no claims", call));
+      expect(answer).toEqual({ kind: "err", code: "invalid_arguments", message: "invalid arguments" });
+      expect(log.mock.calls.map(([l]) => JSON.parse(String(l)) as Line)).toEqual([expect.objectContaining({ outcome: "invalid_arguments", reason: null, subject: null })]);
+    } finally {
+      log.mockRestore();
+    }
+    expect(configure).not.toHaveBeenCalled();
+  });
+
+  it("takes each text up to 64 KiB, whatever the Tool's own bound", async () => {
+    const full = "é".repeat(K64 / 2);
+    await calling(asking({ argBytes: { every: 10 } }), { extra: [full, full, full] });
+    expect(seen).toEqual({ meta: full, requestState: full, inputResponses: full });
+  });
+
+  it("is the only kind that gets them: without forms a Tool sees nulls", async () => {
+    const { forms: _forms, ...without } = asking();
+    await calling(without, { extra: ['{"a":1}', "state", '{"b":{}}'] });
+    expect(seen).toEqual({ meta: null, requestState: null, inputResponses: null });
+  });
+});
+
 describe("a Motif's own log fields", () => {
   const KEYS = ["request_id", "worker", "environment", "outcome", "subject", "grant_id", "motif", "tool", "reason", "kid", "duration_ms"];
   const ZERO = { items: 0, hits: 0, appended: 0, synced: 0 };
 
-  it("named in the definition are on every line, before the reason; any other comes last, and only when set", async () => {
-    const definition = { ...running((_a, { note }) => (note({ count: 3 }), { result: OK })), fields: { counts: ZERO } };
+  it("named in the definition are on every line, and any other only when set; the counts come last", async () => {
+    const definition = { ...running((_a, { note }) => (note({ counts: { ...ZERO, hits: 2 }, count: 3 }), { result: OK })), fields: { counts: ZERO } };
     const [answered, refused] = [await calling(definition), await calling(definition, { args: "[]" })];
-    const first = [...KEYS.slice(0, 8), "counts", ...KEYS.slice(8)];
-    expect(Object.keys(answered.lines[0] ?? {})).toEqual([...first, "count"]);
-    expect(answered.lines[0]).toMatchObject({ count: 3, counts: ZERO });
-    expect(Object.keys(refused.lines[0] ?? {})).toEqual(first);
+    expect(Object.keys(answered.lines[0] ?? {})).toEqual([...KEYS, "count", "counts"]);
+    expect(answered.lines[0]).toMatchObject({ count: 3, counts: { ...ZERO, hits: 2 } });
+    expect(Object.keys(refused.lines[0] ?? {})).toEqual([...KEYS, "counts"]);
+    expect(refused.lines[0]).toMatchObject({ counts: ZERO });
+  });
+
+  it("has the Profile version before the reason", async () => {
+    const got = await calling({ ...plot(), fields: { profile_version: null } } as never);
+    expect(Object.keys(got.lines[0] ?? {})).toEqual([...KEYS.slice(0, 8), "profile_version", ...KEYS.slice(8)]);
   });
 
   it("stay set when the Tool then throws", async () => {

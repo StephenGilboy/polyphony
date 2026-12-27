@@ -15,7 +15,7 @@
 //   - anything else is `internal`, with a fixed message.
 // The shell never chooses between these.
 import type { AnyToolResult, ToolResult } from "@polyphony/counterpoint";
-import { INVALID_ARGUMENTS } from "./call.ts";
+import { INVALID_ARGUMENTS } from "@polyphony/motif/domain";
 
 /** A binding result as the shell hands it over: the value, or an error by type (and the argument it names, if any). */
 export type CoreResult = { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly error: { readonly type: string; readonly detail?: unknown } };

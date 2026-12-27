@@ -235,7 +235,7 @@ test("given a staging run deploying Repertoire without a sound config, it stops 
 test("security: given a staging deploy with a planted private term, no line, error, fingerprint or wrangler argument holds it; the config goes only in the 0600 bulk file", async () => {
   const f = liveFakes();
   const masked = [];
-  const r = await deployWorkers({ components: ["cadence", "motif-repertoire"], env: "staging", sha: SHA, guard: f.guard, api: f.api, manifest: MANIFEST, passphrase: PASS, repertoireConfig: GOOD, checkNames: async () => [], mask: (v) => masked.push(v) });
+  const r = await deployWorkers({ components: ["cadence", "motif-repertoire"], env: "staging", sha: SHA, guard: f.guard, api: f.api, manifest: MANIFEST, passphrase: PASS, repertoireConfig: GOOD, checkNames: async () => [], checkLosses: async () => ({ lines: [], problems: [] }), mask: (v) => masked.push(v) });
   assert.deepEqual(r.deployed, ["cadence", "motif-repertoire"]);
   assert.ok(!JSON.stringify(r).includes(PLANTED), "no result line");
   assert.ok(!JSON.stringify(f.calls).includes(PLANTED), "no wrangler argument");
@@ -248,7 +248,7 @@ test("security: given a staging deploy with a planted private term, no line, err
 });
 
 test("given a production run deploying Repertoire with a sound config and the claims seed, it deploys and puts the config; without the seed it stops before anything reaches wrangler", async () => {
-  const run = (f, over = {}) => deployWorkers({ components: ["motif-repertoire", "cadence"], env: "production", sha: SHA, guard: f.guard, api: f.api, manifest: MANIFEST, claimsSeed: SEED, repertoireConfig: PROD, checkNames: async () => [], ...over });
+  const run = (f, over = {}) => deployWorkers({ components: ["motif-repertoire", "cadence"], env: "production", sha: SHA, guard: f.guard, api: f.api, manifest: MANIFEST, claimsSeed: SEED, repertoireConfig: PROD, checkNames: async () => [], checkLosses: async () => ({ lines: [], problems: [] }), ...over });
   const f = liveFakes();
   const r = await run(f);
   assert.deepEqual(r.deployed, ["motif-repertoire", "cadence"]);

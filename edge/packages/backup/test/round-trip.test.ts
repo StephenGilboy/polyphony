@@ -32,7 +32,8 @@ const SEED: Record<string, (db: Db) => Promise<void>> = {
       db.prepare("INSERT INTO search (rowid, kind, key, version, text) VALUES (7, 'note', 'n1', 'h', 'Counterpoint in two voices')"),
       db.prepare("INSERT INTO search_notes VALUES ('n1', 'h')"),
       db.prepare("UPDATE index_state SET generation = 12"),
-      db.prepare("INSERT INTO post_drafts VALUES ('draft', ?, 'h', ?)").bind("long ".repeat(50_000), OLD),
+      db.prepare("INSERT INTO post_drafts VALUES ('draft', ?, 'h', ?, '0042', 'h')").bind("long ".repeat(50_000), OLD),
+      db.prepare("INSERT INTO draft_codes VALUES ('0042', NULL), ('0007', ?)").bind(OLD),
       db.prepare("INSERT INTO responses (id, post, sender_key, row, disposition, arrived) VALUES ('r1', 'p', 'sender-1', '{}', 'kept', 1)"),
       db.prepare("INSERT INTO sends VALUES ('response', 'sender-1', 'p', 1)"),
     ]);

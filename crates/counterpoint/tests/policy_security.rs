@@ -255,7 +255,7 @@ mod security {
         for (s, _, effect) in SCOPE_POLICY {
             let parsed = scope(s);
             assert!(seen.insert(parsed.clone()), "{s} listed twice");
-            let read_verb = matches!(parsed.verb().as_str(), "read" | "read_private");
+            let read_verb = matches!(parsed.verb().as_str(), "preview" | "read" | "read_private");
             assert_eq!(*effect == Effect::Read, read_verb, "{s}");
         }
         let pinned: Vec<(&str, Reach, Effect)> = vec![
@@ -268,6 +268,7 @@ mod security {
             ("cadence:read", Reach::Public, Effect::Read),
             ("cadence:read_private", Reach::Private, Effect::Read),
             ("echo:read", Reach::Public, Effect::Read),
+            ("fugue:preview", Reach::Page, Effect::Read),
             ("fugue:read", Reach::Public, Effect::Read),
             ("fugue:read_private", Reach::Private, Effect::Read),
             ("fugue:respond", Reach::Public, Effect::Write),
@@ -483,7 +484,8 @@ mod security {
             GrantId::try_from("grant-1").unwrap(),
             scopes(&["arpeggio:write"]),
             RequestId::try_from("req-1").unwrap(),
-        );
+        )
+        .unwrap();
         assert!(!ctx.subject().is_chat());
     }
 

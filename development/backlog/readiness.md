@@ -128,13 +128,13 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FUG-0015 Readers' Responses open in production | FUG-0006, FUG-0007, FUG-0009, FUG-0011 and OPS-0008 merged | no |
 | unplaced | FUG-0016 Answering a Post on its page - buttons, tallies, featured Responses and /notes | FUG-0010, FUG-0012 and FUG-0015 merged | no |
 | unplaced | FUG-0017 A published Post can be kept off the lists | FUG-0014 merged | no |
-| unplaced | FUG-0018 The blog asks the Owner before anything changes in public | FUG-0014, CTR-0010, CAD-0012 and KIT-0002 merged | no |
+| unplaced | FUG-0018 The blog asks the Owner before anything changes in public | FUG-0014, CTR-0010, CAD-0012 and KIT-0002 merged | yes |
 | unplaced | FUG-0019 A link that opens one draft for the Owner to read | FUG-0018, CAD-0011 and OVT-0011 merged | no |
 | unplaced | INFRA-0007 Staging's mail capture store - Email Routing to a staging-only Worker, read only by CI through Access | OPS-0003, FER-0004, INFRA-0005 and OVT-0001 merged | yes |
 | unplaced | INFRA-0008 Agent access to staging - the coding agents' own Access service token, never production | INFRA-0005 and OPS-0003 merged | yes |
 | unplaced | INFRA-0009 Token permission groups are checked by scope before, after and between bootstrap runs | INFRA-0004, OPS-0004 and OPS-0009 merged | no |
 | unplaced | KIT-0001 The Release file - what a Motif from another repository asks for, judged by Counterpoint | CTR-0005 and CTR-0008 merged | yes |
-| unplaced | KIT-0002 Every Motif answers calls through one shared pipeline | CTR-0011, CTR-0010 and REP-0005 merged | no |
+| unplaced | KIT-0002 Every Motif answers calls through one shared pipeline | CTR-0011, CTR-0010 and REP-0005 merged | yes |
 | unplaced | KIT-0003 The Motif kit - write and test a Motif outside this repository with one package | KIT-0001, KIT-0002 and CTR-0011 merged | no |
 | unplaced | KIT-0004 motif check and motif release - judge a Motif as Polyphony will, then write its release | KIT-0001 and KIT-0003 merged | no |
 | unplaced | KIT-0005 Publish the Motif kit on an immutable GitHub release | KIT-0003 and KIT-0004 merged | no |
@@ -174,7 +174,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | OVT-0014 The chat's attack and fair-question evals, scored by the worst of several tries | OVT-0005 and OVT-0006 merged | no |
 | unplaced | OVT-0015 Your Lessons - the page where the Owner reads and publishes Lessons | FER-0013, FER-0019, CAD-0014, REP-0015 and OVT-0010 merged | no |
 | unplaced | OVT-0016 Every public page says what it is to search engines and link previews | OVT-0010 merged | no |
-| unplaced | OVT-0017 The home page welcomes newcomers, with three ways in | OVT-0010 and FUG-0014 merged | no |
+| unplaced | OVT-0017 The home page welcomes newcomers, with three ways in | OVT-0010 and FUG-0014 merged | yes |
 | unplaced | OVT-0018 Visitors find every page from a plain menu, and see what is new | OVT-0002, OVT-0017 and FUG-0010 merged | no |
 | unplaced | PLAT-0006 Hosts and the Owner's identity are deploy config, and a check keeps them out of code | INFRA-0003, INFRA-0004 and INFRA-0005 merged | yes |
 | unplaced | PLAT-0007 Dependency advisories fail the gate | ACC-0001 merged | yes |

@@ -24,7 +24,7 @@ export type MotifWorker<E extends MotifEnv = MotifEnv> = new (ctx: unknown, env:
  * that class answers over the binding, with no claims checked: only what the
  * platform itself calls belongs there, and each Motif's class test pins it.
  */
-export function motifWorker<A, E extends MotifEnv, S, O extends string, V extends string>(definition: MotifDefinition<A, E, S, O, V>): MotifWorker<E> {
+export function motifWorker<A, E extends MotifEnv, S, O extends string, V extends string, W = undefined>(definition: MotifDefinition<A, E, S, O, V, W>): MotifWorker<E> {
   return class extends WorkerEntrypoint<E> {
     async manifest(): Promise<string> {
       return manifestJson(definition);

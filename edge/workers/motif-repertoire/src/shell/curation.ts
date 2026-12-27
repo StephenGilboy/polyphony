@@ -14,19 +14,18 @@ import {
   type DeclineReason,
   type ProposalBeside,
   type WithdrawalReason,
-  approvalForm,
   audienceChange,
+  closeToAgents,
   decline,
   duplicateWords,
   framedProposal,
   indexRow,
-  propose,
   proposalSummary,
-  searchScope,
   withdraw,
 } from "@polyphony/repertoire";
 import { type Args } from "../domain/args.ts";
 import {
+  FROM,
   LESSON_CHANGED,
   NO_LESSON,
   NOT_OPEN,
@@ -36,7 +35,7 @@ import {
   curationFailure,
   declinedAnswer,
   importAnswer,
-  ownerOnly,
+  nothingOpen,
   proposalAnswer,
   proposalsAnswer,
   storedDuplicates,
@@ -44,13 +43,13 @@ import {
 } from "../domain/curation.ts";
 import { MAX_IMPORT_PROPOSALS, MAX_OPEN_PROPOSALS } from "../domain/limits.ts";
 import { TOOL_APPROVE, TOOL_AUDIENCE_SET, TOOL_DECLINE, TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS, TOOL_WITHDRAW } from "../domain/manifest.ts";
-import { type RefusedProposal, batchTooLarge, importRefused, refusedByForm, refusedProposal, tooManyOpen } from "../domain/refusals.ts";
+import { type RefusedProposal, agentsText, batchTooLarge, importRefused, tooManyOpen } from "../domain/refusals.ts";
 import { INTERNAL, type ToolOutcome, failure, outcome } from "../domain/tools.ts";
 import { type ToolContext, dayOf } from "./reading.ts";
 import type { Audiences, NewProposal } from "./storage.ts";
 
 import { approveTool, widenTool } from "./approval.ts";
-import { contextFor, linkedRecords } from "./curation-context.ts";
+import { type Beside, IMPORT, checkProposal, linkedRecords, ownersAudiences } from "./curation-context.ts";
 
 /**
  * The others of `all` than the one at `i`, each reference once and never its
@@ -63,10 +62,8 @@ function othersThan(i: number, all: readonly ProposalBeside[]): ProposalBeside[]
 }
 
 /**
- * repertoire.import: each Proposal through the core's propose (both nets;
- * synthetic refused in production, a new Source label only in D-450's
- * shape and spelling, a new Evidence site only in D-451's shape) and the approval form's link check
- * (CTR-0010's rule). Every one is checked before the answer, so one refused
+ * repertoire.import: each Proposal through checkProposal. Every one is
+ * checked before the answer, so one refused
  * import names them all (REP-0020). Only once all pass, each one's closest
  * Lessons, flag, new Evidence sites, and new Themes and new Source label (compared across the batch);
  * all of them stored in one guarded batch with a log row each, or none.
@@ -74,47 +71,38 @@ function othersThan(i: number, all: readonly ProposalBeside[]): ProposalBeside[]
  * the same call can be repeated (FU-881). Which those are is known only
  * after the write; then the new ones are summarised again, so that they
  * point at the references that are open and not at ones never stored.
+ * One with the title or the What we learned of an agent's Proposal refuses the
+ * import whole, and one that is only close to an agent's is named (D-465).
  */
 async function importTool(ctx: ToolContext, texts: readonly string[], audiences: Audiences): Promise<ToolOutcome> {
   if (texts.length > MAX_IMPORT_PROPOSALS) return batchTooLarge();
-  const batch: { stored: string; records: string[] }[] = [];
+  const batch: { stored: string; records: string[]; keys: Pick<NewProposal, "titleKey" | "learnedKey"> }[] = [];
   const beside: ProposalBeside[] = [];
   const refused: RefusedProposal[] = [];
-  const [used, inPublic] = await Promise.all([ctx.store.inUse(audiences), ctx.store.inPublic()]);
+  const [used, inPublic, agents] = await Promise.all([ctx.store.inUse(audiences), ctx.store.inPublic(), ctx.store.agentsTexts()]);
+  const against: Beside = { audiences, used, inPublic, agents };
   for (const [i, text] of texts.entries()) {
-    const proposed = propose(ctx.config, text, [], used, contextFor(ctx));
-    if (!proposed.ok) {
-      const one = refusedProposal(i, proposed.error);
-      if (one === undefined) return failure(proposed.error);
-      refused.push(one);
+    const checked = await checkProposal(ctx, text, i, IMPORT, against);
+    if (!checked.ok) {
+      if ("out" in checked) return checked.out;
+      refused.push(checked.refused);
       continue;
     }
-    const stored = proposed.value.stored;
-    const linked = await linkedRecords(ctx, stored, audiences);
-    if (!linked.ok) return linked.out;
-    // CTR-0010's form check, through the core's own form builder: a Proposal
-    // that could never be shown in an approval form is refused now, not left
-    // for the Owner to find only when approving. It is given what the real
-    // form will be, so the two can't answer differently.
-    const form = approvalForm(ctx.config, [stored], linked.records, used, inPublic, ctx.environment);
-    if (!form.ok) {
-      const one = refusedByForm(i, form.error);
-      if (one === undefined) return failure(form.error);
-      refused.push(one);
-      continue;
-    }
-    batch.push({ stored, records: linked.records });
-    beside.push([proposed.value.reference, linked.themes, linked.label]);
+    const { proposed, linked } = checked;
+    batch.push({ stored: proposed.stored, records: linked.records, keys: { titleKey: proposed.title_key, learnedKey: proposed.learned_key } });
+    beside.push([proposed.reference, linked.themes, linked.label]);
   }
   const [first, ...others] = refused;
   if (first !== undefined) return importRefused([first, ...others]);
+  const close = closeToAgents(batch.map((b) => b.stored), agents, ctx.environment);
+  if (!close.ok) return failure(close.error);
   const rows: NewProposal[] = [];
   const read: { stored: string; records: string[]; found: string[] }[] = [];
   const summarise = (i: number, p: { stored: string; records: string[]; found: string[] }, all: readonly ProposalBeside[]) =>
     proposalSummary(ctx.config, p.stored, p.records, p.found, used, othersThan(i, all), ctx.environment);
   const summaries: unknown[] = [];
   let loaded = 0;
-  for (const [i, { stored, records }] of batch.entries()) {
+  for (const [i, { stored, records, keys }] of batch.entries()) {
     const words = duplicateWords(stored, ctx.environment);
     if (!words.ok) return failure(words.error);
     const duplicates = await ctx.store.duplicates(words.value.match);
@@ -124,14 +112,18 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
     const summary = summarise(i, one, beside);
     if (!summary.ok) return failure(summary.error);
     loaded += records.length + found.length;
-    rows.push({ reference: summary.value.reference, stored, securityChange: summary.value.security_change, duplicates, day: dayOf(ctx.now) });
+    rows.push({ reference: summary.value.reference, stored, securityChange: summary.value.security_change, duplicates, day: dayOf(ctx.now), ...keys });
     summaries.push(summary.value);
   }
   const written = await ctx.store.importProposals(rows, MAX_OPEN_PROPOSALS, ctx.who);
-  if (written === "changed") return tooManyOpen();
+  if (written === "changed") {
+    const matches = await ctx.store.agentsMatches(rows);
+    return matches.length > 0 ? agentsText(matches) : tooManyOpen();
+  }
   const isNew = (i: number): boolean => written[i] === rows[i]?.reference;
   const open = written.flatMap((reference, i) => (isNew(i) ? [] : [{ proposal: i + 1, reference }]));
-  if (open.length === 0) return importAnswer(summaries, open, loaded);
+  const closeTo = close.value.close.flatMap((close_to, i) => (isNew(i) && close_to.length > 0 ? [{ reference: rows[i]?.reference ?? "", close_to }] : []));
+  if (open.length === 0) return importAnswer(summaries, open, closeTo, loaded);
   const nowOpen = beside.map(([fresh, themes, label], i): ProposalBeside => [written[i] ?? fresh, themes, label]);
   const stored: unknown[] = [];
   for (const [i, one] of read.entries()) {
@@ -140,58 +132,64 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
     if (!summary.ok) return failure(summary.error);
     stored.push(summary.value);
   }
-  return importAnswer(stored, open, loaded);
+  return importAnswer(stored, open, closeTo, loaded);
 }
 
-/** repertoire.proposals: one page of open Proposals as the core summarises them, never their text; new Themes and Source labels are compared across the page. */
-async function proposalsTool(ctx: ToolContext, after: string | null, audiences: Audiences): Promise<ToolOutcome> {
-  const rows = await ctx.store.openProposals(after, PROPOSALS_PAGE + 1);
+/** Whose a Proposal is, as the Owner's Tools say it, from the word in its row. */
+function fromWhom(madeBy: string): string {
+  return madeBy === IMPORT ? FROM.owner : FROM.agents;
+}
+
+/** repertoire.proposals: one page of open Proposals, from `firstDay` on if given, as the core summarises them, and whose each is, never their text; new Themes and Source labels are compared across the page. */
+async function proposalsTool(ctx: ToolContext, after: string | null, firstDay: string | null, audiences: Audiences): Promise<ToolOutcome> {
+  const rows = await ctx.store.openProposals(after, PROPOSALS_PAGE + 1, firstDay);
   const page = rows.slice(0, PROPOSALS_PAGE);
-  if (page.length === 0) return proposalsAnswer([], null, 0);
-  const read: { stored: string; records: string[]; found: string[] }[] = [];
+  if (page.length === 0) return nothingOpen(firstDay);
+  const read: { stored: string; madeBy: string; records: string[]; found: string[] }[] = [];
   const beside: ProposalBeside[] = [];
   for (const row of page) {
     const duplicates = storedDuplicates(row.duplicates);
     if (duplicates === undefined) return STORED_ROW;
     const linked = await linkedRecords(ctx, row.stored, audiences);
     if (!linked.ok) return linked.out;
-    read.push({ stored: row.stored, records: linked.records, found: await ctx.store.recordsInOrder(duplicates) });
+    read.push({ stored: row.stored, madeBy: row.madeBy, records: linked.records, found: await ctx.store.recordsInOrder(duplicates) });
     beside.push([row.reference, linked.themes, linked.label]);
   }
   const used = await ctx.store.inUse(audiences);
   const summaries: unknown[] = [];
   let loaded = 0;
-  for (const [i, { stored, records, found }] of read.entries()) {
+  for (const [i, { stored, madeBy, records, found }] of read.entries()) {
     const summary = proposalSummary(ctx.config, stored, records, found, used, othersThan(i, beside), ctx.environment);
     if (!summary.ok) return failure(summary.error);
     loaded += records.length + found.length;
-    summaries.push(summary.value);
+    summaries.push({ ...summary.value, from: fromWhom(madeBy) });
   }
   const next = rows.length > PROPOSALS_PAGE ? (page.at(-1)?.reference ?? null) : null;
   return proposalsAnswer(summaries, next, loaded);
 }
 
-/** repertoire.proposal: one open Proposal, framed by the core for a model. */
+/** repertoire.proposal: one open Proposal, framed by the core for a model, and whose it is. */
 async function proposalTool(ctx: ToolContext, reference: string, audiences: Audiences): Promise<ToolOutcome> {
-  const stored = await ctx.store.openProposal(reference);
-  if (stored === undefined) return outcome(NOT_OPEN, "not_open");
-  const linked = await linkedRecords(ctx, stored, audiences);
+  const open = await ctx.store.openProposal(reference);
+  if (open === undefined) return outcome(NOT_OPEN, "not_open");
+  const linked = await linkedRecords(ctx, open.stored, audiences);
   if (!linked.ok) return linked.out;
-  return proposalAnswer(framedProposal(ctx.config, stored, linked.records, await ctx.store.inUse(audiences), ctx.environment), linked.records.length);
+  return proposalAnswer(framedProposal(ctx.config, open.stored, linked.records, await ctx.store.inUse(audiences), ctx.environment), fromWhom(open.madeBy), linked.records.length);
 }
 
 /**
  * repertoire.decline: the core checks the reason against D-345's set and
  * the stored bytes; one guarded batch closes the Proposal only if it is
  * still open with those bytes. A Proposal closed meanwhile answers as one
- * that was never open.
+ * that was never open. For not_shareable the core gives what is left of it,
+ * without its text, to store in its place (D-465).
  */
 async function declineTool(ctx: ToolContext, reference: string, reason: string): Promise<ToolOutcome> {
-  const stored = await ctx.store.openProposal(reference);
+  const stored = (await ctx.store.openProposal(reference))?.stored;
   if (stored === undefined) return outcome(NOT_OPEN, "not_open");
   const declined = decline(stored, reason as DeclineReason, ctx.environment);
   if (!declined.ok) return curationFailure(declined.error);
-  const written = await ctx.store.declineProposal(reference, stored, declined.value.reason, ctx.who);
+  const written = await ctx.store.declineProposal(reference, stored, declined.value.reason, declined.value.emptied ?? null, ctx.who);
   if (written === "changed") return outcome(NOT_OPEN, "changed");
   return declinedAnswer(reference, declined.value.reason);
 }
@@ -234,7 +232,7 @@ async function audienceSetTool(ctx: ToolContext, id: string, audience: string, a
 }
 
 /** The curation Tools' Args. */
-export type CurationArgs = Exclude<Args, { tool: "repertoire.themes" | "repertoire.search" | "repertoire.read" }>;
+export type CurationArgs = Exclude<Args, { tool: "repertoire.themes" | "repertoire.search" | "repertoire.read" | "repertoire.propose" | "repertoire.my_proposals" }>;
 
 /**
  * Runs one curation Tool: first who may curate (the core's Viewer for the
@@ -242,16 +240,14 @@ export type CurationArgs = Exclude<Args, { tool: "repertoire.themes" | "repertoi
  * value is unavailable), before any storage is read.
  */
 export async function curationTool(args: CurationArgs, ctx: ToolContext): Promise<ToolOutcome> {
-  const scope = searchScope(ctx.caller);
-  if (!scope.ok) return failure(scope.error);
-  const refused = ownerOnly(scope.value.audiences);
-  if (refused !== null) return refused;
-  const audiences: Audiences = scope.value.audiences;
+  const who = ownersAudiences(ctx);
+  if (!who.ok) return who.out;
+  const { audiences } = who;
   switch (args.tool) {
     case TOOL_IMPORT:
       return importTool(ctx, args.proposals, audiences);
     case TOOL_PROPOSALS:
-      return proposalsTool(ctx, args.after, audiences);
+      return proposalsTool(ctx, args.after, args.firstDay, audiences);
     case TOOL_PROPOSAL:
       return proposalTool(ctx, args.reference, audiences);
     case TOOL_DECLINE:

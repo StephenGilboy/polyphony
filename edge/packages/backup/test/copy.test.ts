@@ -3,7 +3,7 @@ import {
   type CopyIndex, type KeyedStore, type KvPart, type KvSource, type R2Part, type R2Source, copyComponent, BackupError, decodePart, indexSigningInput, isCopied, liveEntries, missingPart, open, parseIndex, partPath, readKv, readR2, READ_BYTES, TooLarge,
   setIdAt, signIndex, toBase64Url, verifyIndex,
 } from "../src/index.ts";
-import { type Keys, KV, NOW, R2, SET, TINY, clear, collect, found, fugue, indexOf, makeKeys, openPart, request, tonic } from "./fixtures/world.ts";
+import { type Keys, KV, NOW, R2, SET, TINY, clear, collect, databases, found, fugue, indexOf, makeKeys, openPart, request, tonic } from "./fixtures/world.ts";
 import { currentKey, draftKey, historyKey, versionKey } from "../../tonic/src/domain/index.ts";
 import { INDEX_KEY, PAGE_INDEX_KEY, pageKey, postKey } from "../../../workers/motif-fugue/src/domain/storage-keys.ts";
 
@@ -356,6 +356,27 @@ describe("Given Fugue's bucket", () => {
     await R2.put(`posts/${version}`, "A post");
     const { part } = await readR2(store, racing);
     expect(part.entries.find((e) => e.key === "index/current")?.value).toBe(signed("posts", [version]));
+  });
+
+  it("when an index it once had is gone, by its own floor, then the copy fails, and Posts and Pages each have their own", async () => {
+    const keys = await makeKeys("motif-fugue");
+    const { db } = await databases(fugue);
+    const secrets = Object.fromEntries(fugue.secrets.map((n) => [n, "a-generated-key"]));
+    const bindings = Object.fromEntries(fugue.stores.map((s) => [s.binding, s.kind === "d1" ? db : R2]));
+    const copy = () => collect(request(keys, { declaration: fugue, env: { ...bindings, ...secrets }, resources: { d1: "db-1", posts: "bucket" } }));
+    const lost = /^posts lost an index it once had$/;
+    await expect(copy()).resolves.toBeDefined();
+    await db.prepare("UPDATE index_state SET generation = 1").run();
+    await expect(copy()).rejects.toThrow(lost);
+    await R2.put("pages/index/current", signed("pages", []));
+    await expect(copy()).rejects.toThrow(lost);
+    await R2.put("index/current", signed("posts", []));
+    await R2.delete("pages/index/current");
+    await expect(copy()).resolves.toBeDefined();
+    await db.prepare("UPDATE page_index_state SET generation = 1").run();
+    await expect(copy()).rejects.toThrow(lost);
+    await R2.put("pages/index/current", signed("pages", []));
+    await expect(copy()).resolves.toBeDefined();
   });
 
   it("when it has more than one page, then every page is copied", async () => {

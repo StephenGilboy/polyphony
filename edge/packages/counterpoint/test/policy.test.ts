@@ -15,6 +15,7 @@ import {
   liveScopes,
   normaliseEmail,
   ownerAgentScopes,
+  pageScopes,
   parseManifest,
   publicScopes,
   type ScopeRequest,
@@ -198,6 +199,32 @@ describe("security: oversized and malformed input", () => {
   });
 });
 
+describe("security: the Reach Page (FUG-0019, D-463)", () => {
+  const PREVIEW = "fugue:preview";
+  const SHARED = manifestJson("fugue", [...FUGUE_TOOLS, ["fugue.shared_draft", PREVIEW]]);
+
+  it("is granted to nobody, the Owner included, and held by no token or chat", () => {
+    expect(value(pageScopes())).toEqual([PREVIEW]);
+    for (const who of [OWNER, VISITOR, "chat"]) {
+      expect(value(grantableScopes(who, OWNER))).not.toContain(PREVIEW);
+      expect(value(grantScopes(`fugue:read ${PREVIEW}`, who, OWNER))).toEqual(["fugue:read"]);
+      expect(errorOf(checkHeldScopes(PREVIEW, who, OWNER))).toEqual({ type: "ScopesNotGrantable", detail: PREVIEW });
+    }
+  });
+
+  it("lists its Tool for no Scope string, and refuses it in a token's and the chat's context", () => {
+    const bound = new BoundMotifs();
+    value(bound.acceptManifest("MOTIF_FUGUE", SHARED));
+    expect(value(bound.visibleTools(`${PREVIEW} fugue:read`)).map((t) => t.name)).toEqual(["fugue.ask"]);
+    const chat = { issuer: TEST_ISSUER, grant: "page", token_scopes: PREVIEW, request: "req-1" };
+    const refused = { type: "ScopesNotGrantable", detail: PREVIEW };
+    expect(errorOf(bound.chatClaimsForCall(chat, "fugue.shared_draft", TEST_NOW))).toEqual(refused);
+    expect(errorOf(bound.claimsForCall({ ...chat, subject: OWNER }, "fugue.shared_draft", TEST_NOW))).toEqual(refused);
+    // The Tool itself is an unknown one to the Owner's token.
+    expect(errorOf(bound.claimsForCall({ ...chat, subject: OWNER, token_scopes: "fugue:write" }, "fugue.shared_draft", TEST_NOW)).type).toBe("UnknownTool");
+  });
+});
+
 describe("the access policy", () => {
   it("gives the Public scope set and the chat model's set, both from WASM", () => {
     expect(value(publicScopes())).toEqual(PUBLIC);
@@ -211,10 +238,10 @@ describe("the access policy", () => {
     expect(value(isOwner(OWNER, OWNER))).toBe(true);
   });
 
-  it("gives the agents' set, knows it exactly and in any order, and says what can publish (FER-0017)", () => {
-    expect(value(ownerAgentScopes())).toEqual(["repertoire:propose", "repertoire:read", "repertoire:shelf"]);
-    expect(value(isOwnerAgents("repertoire:shelf repertoire:read repertoire:propose"))).toBe(true);
-    for (const other of ["", "repertoire:read", "repertoire:read repertoire:shelf", "repertoire:read repertoire:shelf repertoire:propose repertoire:curate"]) {
+  it("gives the agents' set, knows it exactly and in any order, and says what can publish (FER-0017, FER-0025)", () => {
+    expect(value(ownerAgentScopes())).toEqual(["fugue:read", "repertoire:propose", "repertoire:read", "repertoire:shelf", "tonic:read"]);
+    expect(value(isOwnerAgents("tonic:read repertoire:shelf fugue:read repertoire:read repertoire:propose"))).toBe(true);
+    for (const other of ["", "repertoire:read", "repertoire:propose repertoire:read repertoire:shelf", "fugue:read repertoire:propose repertoire:read repertoire:shelf tonic:read repertoire:curate"]) {
       expect(value(isOwnerAgents(other)), other).toBe(false);
     }
     expect(value(canPublish(value(ownerAgentScopes()).join(" ")))).toBe(false);

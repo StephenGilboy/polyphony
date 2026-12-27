@@ -235,7 +235,7 @@
       "type": "object",
       "properties": {
         "fields": {
-          "description": "The fields, by name (no name twice).",
+          "description": "The fields, by name (no name twice). None asks for a plain yes or no.",
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/FormField"

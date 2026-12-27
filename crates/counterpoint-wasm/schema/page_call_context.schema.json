@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PageCallContext",
+  "description": "A page's call context as it travels from the Gateway's shell (D-463): one\nScope of the Reach `Page`. It has no subject and no grant field: nobody is\nsigned in, and `CallContext::page_scope` sets both.",
+  "type": "object",
+  "properties": {
+    "issuer": {
+      "description": "Cadence's issuer in this environment, from config (D-104).",
+      "$ref": "#/$defs/Issuer"
+    },
+    "request": {
+      "description": "The request the call belongs to.",
+      "$ref": "#/$defs/RequestId"
+    },
+    "scope": {
+      "description": "The one Scope the call needs. Any but a page call's is refused.",
+      "$ref": "#/$defs/Scope"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "issuer",
+    "scope",
+    "request"
+  ],
+  "$defs": {
+    "Issuer": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 9,
+      "pattern": "^https://[a-z0-9.-]+(/[A-Za-z0-9._~/-]*)?$"
+    },
+    "RequestId": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "Scope": {
+      "type": "string",
+      "maxLength": 65,
+      "minLength": 3,
+      "pattern": "^[a-z][a-z0-9_]{0,31}:[a-z][a-z0-9_]{0,31}$"
+    }
+  }
+}

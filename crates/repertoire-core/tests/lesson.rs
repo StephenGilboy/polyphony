@@ -49,6 +49,7 @@ fn with(key: &str, value: Value) -> Value {
 fn no_flags() -> FlagInput<'static> {
     static CONFIG_ONCE: std::sync::OnceLock<RepertoireConfig> = std::sync::OnceLock::new();
     FlagInput {
+        made_by: repertoire_core::MadeBy::Import,
         config: CONFIG_ONCE.get_or_init(config),
         published: &[],
         security_confirmed: true,
@@ -418,6 +419,7 @@ mod security_tick {
         security_confirmed: bool,
     ) -> FlagInput<'a> {
         FlagInput {
+            made_by: repertoire_core::MadeBy::Import,
             config,
             published,
             security_confirmed,

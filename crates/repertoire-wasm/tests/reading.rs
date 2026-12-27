@@ -76,6 +76,7 @@ mod support {
         let p = check_proposal(v.to_string().as_bytes(), &config, &NetInput::default()).unwrap();
         let (_, hash) = p.approval(audience);
         let flags = FlagInput {
+            made_by: repertoire_core::MadeBy::Import,
             config: &config,
             published: &[],
             security_confirmed: true,

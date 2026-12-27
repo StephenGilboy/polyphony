@@ -17,8 +17,9 @@ mod entry_points {
         Bound, Keys, Manifest, assemble, call_digest, can_publish, chat_model_scopes,
         check_held_scopes, check_ui_resource, claims_for, grant_scopes, grantable_scopes, is_owner,
         is_owner_agents, last_used_due, last_used_interval_secs, limits, motif_for_binding,
-        normalise_email, owner_agent_scopes, public_scopes, resolve_view, signing_input, split,
-        split_scope_request, subject_id_from_digest, view_digest, visible_tools,
+        normalise_email, owner_agent_scopes, page_scopes, public_scopes, resolve_view,
+        signing_input, split, split_scope_request, subject_id_from_digest, view_digest,
+        visible_tools,
     };
     use proptest::prelude::*;
     use serde_json::{Value, json};
@@ -145,6 +146,7 @@ mod entry_points {
                 keys.check_signed_payload(&s, &s, n),
                 keys.authorize(&s, &s, n, &manifest, &s, None),
                 bound.chat_claims_for_call(&s, &s, n),
+                bound.page_check_call(&s, &s, n, &s, &s),
                 grantable_scopes(&s, Some(s.clone())),
                 grant_scopes(&s, &s, Some(s.clone())),
                 check_held_scopes(&s, &s, None),
@@ -737,6 +739,43 @@ mod entry_points {
         );
     }
 
+    // FUG-0019, D-463: the page call's context names a Scope and nothing about
+    // who asks, and a token's or the chat's context can't hold that Scope.
+    #[test]
+    fn given_a_page_scope_when_passed_by_another_door_or_with_a_subject_or_grant_then_refused() {
+        assert_eq!(ok(&page_scopes()), json!(["fugue:preview"]));
+        let mut bound = Bound::new();
+        ok(&bound.accept_manifest(
+            "MOTIF_FUGUE",
+            &manifest_json("fugue", &[("fugue.shared_draft", "fugue:preview")]),
+        ));
+        assert_eq!(ok(&bound.visible_tools("fugue:preview")), json!([]));
+        let refused = json!({"type": "ScopesNotGrantable", "detail": "fugue:preview"});
+        let chat = json!({"issuer": ISSUER, "grant": "page", "token_scopes": "fugue:preview", "request": "req-1"});
+        let mut token = chat.clone();
+        token["subject"] = json!(OWNER);
+        assert_eq!(
+            err(&bound.chat_claims_for_call(&chat.to_string(), "fugue.shared_draft", NOW)),
+            refused
+        );
+        assert_eq!(
+            err(&bound.claims_for_call(&token.to_string(), "fugue.shared_draft", NOW)),
+            refused
+        );
+        let page = json!({"issuer": ISSUER, "scope": "fugue:preview", "request": "req-1"});
+        for (field, value) in [
+            ("subject", OWNER),
+            ("grant", "page"),
+            ("token_scopes", "fugue:preview"),
+        ] {
+            let mut more = page.clone();
+            more[field] = json!(value);
+            let answer =
+                bound.page_check_call(&more.to_string(), "fugue.shared_draft", NOW, "{}", "{}");
+            assert_eq!(err_type(&answer), "MalformedClaims", "{field}");
+        }
+    }
+
     // CTR-0005 code review round 1: "Given Scope claims whose Subject is
     // chat and that hold a Scope beyond the Public scope set, when built,
     // deserialised or verified, then they are refused naming it". At the
@@ -775,17 +814,24 @@ mod entry_points {
     // FER-0017: the agents' set, exact membership of it, and what can publish.
     #[test]
     fn given_the_agents_set_entry_points_then_they_answer_counterpoints_set() {
-        let set = "repertoire:propose repertoire:read repertoire:shelf";
+        let set = "fugue:read repertoire:propose repertoire:read repertoire:shelf tonic:read";
         assert_eq!(
             ok(&owner_agent_scopes()),
-            json!(["repertoire:propose", "repertoire:read", "repertoire:shelf"])
+            json!([
+                "fugue:read",
+                "repertoire:propose",
+                "repertoire:read",
+                "repertoire:shelf",
+                "tonic:read"
+            ])
         );
         assert_eq!(ok(&is_owner_agents(set)), json!(true));
         assert_eq!(ok(&can_publish(set)), json!(false));
         for other in [
             "",
             "repertoire:read",
-            "repertoire:curate repertoire:propose repertoire:read repertoire:shelf",
+            "repertoire:propose repertoire:read repertoire:shelf",
+            "fugue:read repertoire:curate repertoire:propose repertoire:read repertoire:shelf tonic:read",
         ] {
             assert_eq!(ok(&is_owner_agents(other)), json!(false), "{other}");
         }

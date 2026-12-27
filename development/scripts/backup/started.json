@@ -1,4 +1,7 @@
 {
-  "nightly": ["staging", "production"],
+  "nightly": {
+    "staging": ["fermata", "motif-fugue", "motif-repertoire", "motif-tonic"],
+    "production": ["fermata", "motif-fugue", "motif-repertoire", "motif-tonic"]
+  },
   "backblaze": ["staging", "production"]
 }

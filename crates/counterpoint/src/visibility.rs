@@ -7,7 +7,8 @@ use crate::scope::ScopeSet;
 /// Contract version Cadence binds (the class, and the floor
 /// [`crate::NAMED_CALL_SINCE`]), sorted by Tool name. Duplicate names
 /// across manifests are not refused here; binding Motifs refuses them first
-/// (`BoundMotifs::accept_manifest` holds one manifest per Motif id).
+/// (`BoundMotifs::accept_manifest` holds one manifest per Motif id). A Tool
+/// of a `Page` Scope is in no list, whatever `scopes` holds (D-463).
 ///
 /// ```
 /// use counterpoint::{ScopeSet, ToolManifest, visible_tools};
@@ -38,7 +39,7 @@ pub(crate) fn visible_in<'a>(
         .into_iter()
         .filter(|m| m.contract().is_bindable())
         .flat_map(ToolManifest::tools)
-        .filter(|t| scopes.allows(t.required_scope()))
+        .filter(|t| scopes.allows(t.required_scope()) && !t.required_scope().is_page())
         .collect();
     tools.sort_by(|a, b| a.name().cmp(b.name()));
     tools

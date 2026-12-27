@@ -195,6 +195,7 @@ mod helpers {
             scopes(token),
             RequestId::try_from(REQUEST).unwrap(),
         )
+        .unwrap()
     }
 
     pub(crate) fn open_gate<'a>(r: &'a Registry, breakers: &'a IsolateBreakers) -> CallGate<'a> {
@@ -1703,7 +1704,8 @@ mod properties {
             GrantId::try_from(GRANT).unwrap(),
             token.clone(),
             RequestId::try_from(REQUEST).unwrap(),
-        );
+        )
+        .unwrap();
         let mut now;
         for step in steps {
             match step {

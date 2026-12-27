@@ -78,8 +78,13 @@ mod helpers {
         OwnerSubject::try_from(OWNER).unwrap()
     }
 
-    pub(crate) fn all_listed() -> ScopeSet {
-        SCOPE_POLICY.iter().map(|(s, _, _)| scope(s)).collect()
+    /// Every Scope of the table but those of a page call (D-463).
+    pub(crate) fn all_but_the_pages() -> ScopeSet {
+        SCOPE_POLICY
+            .iter()
+            .filter(|(_, reach, _)| *reach != Reach::Page)
+            .map(|(s, _, _)| scope(s))
+            .collect()
     }
 }
 
@@ -152,7 +157,7 @@ mod acceptance {
         );
         assert_eq!(
             grantable_scopes(&subject(OWNER), Some(&owner())),
-            all_listed()
+            all_but_the_pages()
         );
     }
 
@@ -305,11 +310,14 @@ mod acceptance {
             ("repertoire:propose", Reach::Private, Effect::Write),
             ("repertoire:curate", Reach::Private, Effect::Write),
             ("tonic:write", Reach::Private, Effect::Write),
+            // FUG-0019, D-463: carried by a page call alone.
+            ("fugue:preview", Reach::Page, Effect::Read),
         ];
         for (s, reach, effect) in want {
             assert_eq!(scope_policy(&scope(s)), Some((reach, effect)), "{s}");
             assert_eq!(scope(s).is_private(), reach == Reach::Private, "{s}");
             assert_eq!(scope(s).is_public(), reach == Reach::Public, "{s}");
+            assert_eq!(scope(s).is_page(), reach == Reach::Page, "{s}");
         }
         assert_eq!(SCOPE_POLICY.len(), want.len());
     }

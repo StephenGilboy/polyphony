@@ -46,7 +46,7 @@ ${missing ? `<p class="error" id="agents-error" data-error>${PROBLEM_TEXT["no-an
     "yes",
     "Yes, even if I use it too",
     missing,
-    `<p>The app gets these three, whatever it asked for. It can read Lessons, keep notes and propose Lessons. It can't publish.</p>
+    `<p>The app gets these, whatever it asked for. It can read your profile, blog and Lessons, keep notes and propose Lessons. It can't publish.</p>
 <ul>
 ${agents}
 </ul>

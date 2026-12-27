@@ -14,11 +14,17 @@ paths:
   - crates/repertoire-wasm/**
   - edge/packages/repertoire/**
   - edge/workers/cadence/test/**
+  - edge/workers/cadence/vitest.config.ts
   - development/scripts/deploy/**
+  - development/scripts/tests/deploy/unit/repertoire-storage.test.mjs
+  - development/scripts/tests/live/unit/fake.mjs
+  - development/scripts/tests/live/unit/repertoire.test.mjs
   - development/scripts/environments/parity-allowed.json
   - development/review/abuse-cases.md
   - development/runbooks/deploy.md
   - development/runbooks/owner-sign-in.md
+  - development/runbooks/repertoire-restore.md
+  - development/runbooks/restore.md
   - development/threat-model.md
   - development/threat-proofs.toml
   - GLOSSARY.md

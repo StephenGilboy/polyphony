@@ -23,18 +23,20 @@ What a visitor sees from the first deploy with it on, on staging and on producti
 
 ## Write the first Pages
 
-There are two: the plain page that the third door leads to, at `/pages/about`, and the home page. **The plain page goes first**, so that no door ever leads nowhere. Do both on staging first.
+Both environments have had theirs since 2026-12-26; a later version goes the same way. There are two: the plain page that the third door leads to, at `/pages/about`, and the home page. **The plain page goes first**, so that no door ever leads nowhere. Do both on staging first.
 
 **The sign-in.** Your agent needs your Owner sign-in with the Scopes `fugue:write` and `fugue:read_private`. Add both to the pinned list first (`owner-sign-in.md`), and answer "No, only me" on the consent page. Without them the Tools below don't show at all.
 
-**Production waits for two things.** The production release that carries OVT-0017's PRs 1 to 3 must be out: before it, `/` would show the headline and the doors as plain sections. And you have read both Pages on staging and said yes, because a visitor sees them at once.
+**The app asks you before anything changes (FUG-0018).** Publishing a Page, moving the home page and taking a Page down each show a box in the app: what would happen, whether it is new or a change, its size, what happens to the home page, the slug and the title. Submit (Claude, and Claude Code's desktop app) or Accept (Claude Code in a terminal) does it. Decline changes nothing, and so does leaving the box alone: the question ends after ten minutes, and the draft stays. "Always allow" doesn't skip the box, because Fugue asks, not the app. Claude Code shows only the first lines of a box, so read the draft in step 3, before you publish. So nothing can be published or taken down from an app that shows no such box, from Cowork where it is separate from the chat, or from a scheduled run with nobody there. The answer there is `cannot_ask`, or the question stays unanswered. That isn't a fault, and drafting still works.
+
+**Production waits for your yes.** Read both Pages on staging first, because on production a visitor sees them at once.
 
 For each Page:
 
 1. Ask `fugue.pages` for the Page index's `generation` (0 if no Page was ever published) and for the Page's last `revision`.
 2. Store the draft with `fugue.draft_page`, with the next `revision`. A refused draft lists each finding and stores nothing. The likely one is `vague_link_text`: a link must say where it goes, so "Read more" or "here" is refused.
 3. Read it back with `fugue.show_page_draft`, and for the home page with `"slot": "home"`. It says which version it is and which Slot would move.
-4. Publish with `fugue.publish_page`: the slug, that version and `replaces` (the generation from step 1). The home page also gets `"slot": "home"`. The answer `replaces_stale` means that something was published since step 1, and nothing of yours was. Ask `fugue.pages` again, do step 3 again, and publish with the new generation.
+4. Publish with `fugue.publish_page`: the slug, that version and `replaces` (the generation from step 1). The home page also gets `"slot": "home"`. The app then asks you, and only your yes publishes. The answer `replaces_stale` means that something was published since step 1, and that this call published nothing. Ask `fugue.pages` again. If it lists your own version as published, the first try went through and only its answer was lost: there is nothing left to do. Otherwise do step 3 again, and publish with the new generation.
 5. Look at the result. The plain page: open it, and follow its link to `/`. The home page: open `/` on a wide screen and on a phone, and `/index.md`; press each door's button. `/` now answers with the header `polyphony-home-source: page`.
 
 **If the home page looks wrong on production,** unpublish it first ("Take words back") and look for the reason after that. Leave the plain page up: it does no harm by itself, and a visitor may have it open.
@@ -48,7 +50,7 @@ The words are the Owner's, so they aren't kept here. Use only what your public p
 ```json
 {
   "slug": "about",
-  "title": "About my work",
+  "title": "About me",
   "published": "<now, as 2026-01-01T10:00:00Z>",
   "updated": "<the same>",
   "revision": 1,
@@ -68,7 +70,7 @@ The words are the Owner's, so they aren't kept here. Use only what your public p
   "updated": "<the same>",
   "revision": 1,
   "blocks": [
-    { "kind": "text", "text": "## Look around, or ask me something.\n\nI'm Stephen. I build software with AI. There are plain pages about my work here, and the site can answer your questions too.\n\n## Ask about my work\n\nWhat have I built? What am I good at? Ask in plain words. Nothing to install, no account.\n\n[Ask a question](<this site's address>/chat)\n\n## Bring your own AI\n\nAlready use Claude or another AI app? Connect it, and ask from there.\n\n[Connect your app](<this site's address>/#connect)\n\n## Just read\n\nMy work and background on one plain page. No AI needed.\n\n[Read about my work](<this site's address>/pages/about)\n\n## You're looking at the work\n\nThis site runs on Polyphony, a server I built so AI can look up what I've published and nothing I haven't. The source is public." },
+    { "kind": "text", "text": "## Look around, or ask AI.\n\nI'm Stephen. I build things. Lately with AI doing a lot of the boring stuff.\n\n## Ask about my work\n\nWhat have I built? What am I good at? An AI answers from what I've published. Nothing to install, no account.\n\n[Ask AI](<this site's address>/chat)\n\n## Bring your own AI\n\nAlready use Claude or another AI app? Connect it, and ask from there.\n\n[Connect your app](<this site's address>/#connect)\n\n## Just read\n\nMy work and background on one plain page. No AI needed.\n\n[Read about my work](<this site's address>/pages/about)\n\n## You're looking at the work\n\nThis site runs on Polyphony, a server I built so AI can look up what I've published and nothing I haven't. The source is public." },
     { "kind": "panel", "panel": "site.numbers", "args": {} },
     { "kind": "text", "text": "[Read the source](<the source's address>) [How it was built](<the source's address>#we-launched)\n\n## Four principles I build by\n\n1. Build things that leave power with people.\n2. Treat the machines you work with decently.\n3. Keep a human on anything irreversible.\n4. Tell the truth in your logs." },
     { "kind": "panel", "panel": "site.mcp_url", "args": {} }
@@ -82,7 +84,7 @@ On staging, add `{ "kind": "panel", "panel": "tonic.profile", "args": {} }` as t
 
 After each deploy, `overture.home-doors` on staging and `production.home-doors` on production ask for every link on `/` that stays on the site. Each must answer 200, and `/#connect` must find its place on the page. A page that answers 503 is asked again for up to a minute; a 404 fails at once. The result says how many doors were seen, or that the site is paused. The log is public, so a failure names only the start of an address, as `/pages/...`.
 
-On staging the check fails while no home Page shows. On production it passes until the first home Page is there, and says that no door was checked. Until then it waits the whole minute for that Page, so each production deploy takes that much longer.
+On staging and on production the check fails while no home Page shows, after asking for a minute. While the site is paused it passes and says so. With Fugue Disabled no Page shows either. The check then fails, after the deploy itself is done. If you Disabled Fugue on purpose, the release is live and there is nothing to fix or run again.
 
 ## How a Page's text looks
 
@@ -113,9 +115,17 @@ Cadence reads only so many Panels for one page view (`MAX_PAGE_READS`). On a Pag
 ## Take words back
 
 - **A new version:** draft and publish again with a higher `revision`.
-- **All of the home page:** `fugue.unpublish_page`. `/` goes back to the words from `POLYPHONY_OVERTURE_SITE`, and `/pages/home` is a 404. On staging the live checks `overture.home-page` and `overture.home-doors` then fail at the next deploy, so publish a home Page there again before it.
+- **All of the home page:** `fugue.unpublish_page`. `/` goes back to the words from `POLYPHONY_OVERTURE_SITE`, and `/pages/home` is a 404. That is also so after a second or later version: no earlier version comes back by itself. The next deploy's live checks then fail, on staging `overture.home-page` and `overture.home-doors`, on production `production.home-doors`, so publish a home Page there again before it.
 - **The plain page:** first publish `/` without the door to it, then unpublish it. The other way round, the door leads to a 404 and the live check fails.
 - **How soon.** Saved copies are used for up to a minute without asking Fugue. After that Fugue's "no" removes them. Only if Fugue then fails can a saved copy show for longer, marked "as of", for up to a day (D-384, D-452). To stop every word at once, use Lockdown or Disable Fugue: no copy shows under either.
+
+### Take something down in a hurry
+
+`fugue.unpublish_page` and `fugue.unpublish_post` ask you first too, so they need an app that shows the box. If yours doesn't, or the box doesn't come:
+
+1. **Use another app** that shows it, with your Owner sign-in. Claude Code in a terminal is one.
+2. **Or Disable Fugue** from a terminal ([switch one Motif off](motif-switch.md)): no question, no app, no deploy. Every Post and Page stops showing, and `/` goes back to the words from `POLYPHONY_OVERTURE_SITE`. Take the one thing down after you switch Fugue on again; it shows until you have.
+3. **Or use [Lockdown](lockdown.md)** if a token may be loose, or if something was published that you never said yes to. That means a connected app answered for you: after Lockdown, revoke that app's connection before you clear it.
 
 ## Undo a release
 
@@ -132,10 +142,13 @@ Revert on `main`, newest first: a pull request that later ones build on goes aft
 
 FU-852's pull request goes after PR 5, never before it: `/pages*` must not be open without a limit of its own.
 
-OVT-0017 has its own pull requests. They can go before or after those above:
+**Before PR 5 or PR 3a is reverted, or in the same pull request, both live checks of the home page go:** OVT-0017's PR 4 and PR 3 (`overture.home-doors`, `production.home-doors`), and OVT-0011's PR 6 (`overture.home-page`). Without PR 5 or PR 3a, `/` names no source, so the checks fail on staging, and a failed staging keeps the revert from production.
+
+OVT-0017 has its own pull requests. Apart from that rule, they can go before or after those above:
 
 | Reverted | What `/` shows |
 | --- | --- |
+| OVT-0017 PR 4 | the Page as it was; on production the check passes without a home Page |
 | OVT-0017 PR 3 | the Page as it was; nothing checks its links after a deploy |
 | OVT-0017 PR 2 | the Page with its doors as ordinary sections, one under the other, and its headline as the first of them; the site's name is the top heading again |
 

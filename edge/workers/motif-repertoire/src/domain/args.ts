@@ -5,7 +5,7 @@
 // invalid_arguments and never reaches the core (FU-789). The caps come from
 // Rust's limits(), passed in by the shell, since domain code imports no
 // WASM package: a value over its cap reads nothing and never reaches WASM.
-import { type ParsedArgs, argsObject, utf8Length } from "./call.ts";
+import { type ParsedArgs, argsObject, utf8Length } from "@polyphony/motif/domain";
 //
 // The curation Tools (REP-0005) take references and words whose meaning is
 // the core's: a reason or Audience word is passed on as given and the core
@@ -16,8 +16,10 @@ import {
   TOOL_AUDIENCE_SET,
   TOOL_DECLINE,
   TOOL_IMPORT,
+  TOOL_MY_PROPOSALS,
   TOOL_PROPOSAL,
   TOOL_PROPOSALS,
+  TOOL_PROPOSE,
   TOOL_READ,
   TOOL_SEARCH,
   TOOL_THEMES,
@@ -28,8 +30,10 @@ export type Args =
   | { readonly tool: typeof TOOL_THEMES }
   | { readonly tool: typeof TOOL_SEARCH; readonly words: string; readonly themes: readonly string[] | null }
   | { readonly tool: typeof TOOL_READ; readonly id: string }
-  | { readonly tool: typeof TOOL_PROPOSALS; readonly after: string | null }
+  | { readonly tool: typeof TOOL_PROPOSALS; readonly after: string | null; readonly firstDay: string | null }
   | { readonly tool: typeof TOOL_PROPOSAL; readonly reference: string }
+  | { readonly tool: typeof TOOL_PROPOSE; readonly proposal: string }
+  | { readonly tool: typeof TOOL_MY_PROPOSALS }
   | { readonly tool: typeof TOOL_IMPORT; readonly proposals: readonly string[] }
   | { readonly tool: typeof TOOL_APPROVE; readonly references: readonly string[] }
   | { readonly tool: typeof TOOL_DECLINE; readonly reference: string; readonly reason: string }
@@ -67,6 +71,13 @@ function stringList(v: unknown, min: number, max: number, cap: number | undefine
   return Array.isArray(v) && v.length >= min && v.length <= max && v.every((x) => fits(x, cap)) && (!distinct || new Set(v).size === v.length);
 }
 
+/** A real day as `YYYY-MM-DD`: a mistyped one would list too much or nothing, and say neither. */
+function isDay(v: unknown): v is string {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const at = Date.parse(`${v}T00:00:00Z`);
+  return !Number.isNaN(at) && new Date(at).toISOString().startsWith(v);
+}
+
 /** Exactly the members `allowed`, every one in `required` among them. */
 function members(args: Readonly<Record<string, unknown>>, allowed: readonly string[], required: readonly string[]): boolean {
   const keys = Object.keys(args);
@@ -79,6 +90,7 @@ export function parseArgs(tool: string, argsJson: string, caps: ArgCaps): Parsed
   if (args === undefined) return { ok: false };
   switch (tool) {
     case TOOL_THEMES:
+    case TOOL_MY_PROPOSALS:
       return members(args, [], []) ? { ok: true, value: { tool } } : { ok: false };
     case TOOL_SEARCH: {
       const words = args["words"];
@@ -92,14 +104,20 @@ export function parseArgs(tool: string, argsJson: string, caps: ArgCaps): Parsed
       return members(args, ["id"], ["id"]) && fits(id, caps.id) ? { ok: true, value: { tool, id } } : { ok: false };
     }
     case TOOL_PROPOSALS: {
-      if (!members(args, ["after"], [])) return { ok: false };
-      if (!Object.hasOwn(args, "after")) return { ok: true, value: { tool, after: null } };
-      const after = args["after"];
-      return fits(after, MAX_WORD_BYTES) ? { ok: true, value: { tool, after } } : { ok: false };
+      if (!members(args, ["after", "first_day"], [])) return { ok: false };
+      const after = Object.hasOwn(args, "after") ? args["after"] : undefined;
+      const firstDay = Object.hasOwn(args, "first_day") ? args["first_day"] : undefined;
+      if (after !== undefined && !fits(after, MAX_WORD_BYTES)) return { ok: false };
+      if (firstDay !== undefined && !isDay(firstDay)) return { ok: false };
+      return { ok: true, value: { tool, after: after ?? null, firstDay: firstDay ?? null } };
     }
     case TOOL_PROPOSAL: {
       const reference = args["reference"];
       return members(args, ["reference"], ["reference"]) && fits(reference, MAX_WORD_BYTES) ? { ok: true, value: { tool, reference } } : { ok: false };
+    }
+    case TOOL_PROPOSE: {
+      const proposal = args["proposal"];
+      return members(args, ["proposal"], ["proposal"]) && fits(proposal, caps.proposal) ? { ok: true, value: { tool, proposal } } : { ok: false };
     }
     case TOOL_IMPORT: {
       const proposals = args["proposals"];

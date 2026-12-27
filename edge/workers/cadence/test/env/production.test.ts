@@ -66,11 +66,11 @@ describe("given production's scheduled run (CAD-0006 PR 3, D-390)", () => {
 });
 
 /** One tools/call through production's Cadence with a token production's Fermata stand-in grants. */
-const call = (name: string, args: Record<string, unknown>) =>
+const call = (name: string, args: Record<string, unknown>, token = "fermata-fugue") =>
   worker.fetch(
     new Request("https://cadence.example.test/mcp", {
       method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: "Bearer fermata-fugue", "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": name },
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}`, "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": name },
       body: JSON.stringify({
         jsonrpc: "2.0",
         id: 2,
@@ -92,5 +92,29 @@ describe("given a reader's Grant with Fugue's Public Scopes in production (FUG-0
     expect(JSON.parse(text)["result"]).toMatchObject({ isError: true, content: [{ type: "text", text: "The tool failed." }] });
     expect(text).not.toContain("Hello");
     expect(records.find((x) => x["worker"] === "cadence" && x["tool"] === "fugue.respond")).toMatchObject({ motif: "fugue", outcome: "tool_error", reason: "tools-call:motif:unavailable" });
+  });
+});
+
+describe("security: given the Owner's agents hand Lessons in in production (REP-0004, D-465)", () => {
+  const HAND_IN = ["repertoire.propose", "repertoire.my_proposals"];
+
+  it("Repertoire's manifest there has both Tools, and asks repertoire:propose for each and for nothing else", async () => {
+    // After the scheduled run above, as Fugue's.
+    const one = ((workerEnv as Record<string, unknown>).REGISTRY as { getByName(n: string): { snapshot(): Promise<{ manifests: Record<string, string> }> } }).getByName(REGISTRY_OBJECT);
+    const { tools } = JSON.parse((await one.snapshot()).manifests["repertoire"] ?? "") as { tools: { name: string; required_scope: string }[] };
+    expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(HAND_IN));
+    expect(tools.filter((t) => t.required_scope === "repertoire:propose" || HAND_IN.includes(t.name)).map((t) => [t.name, t.required_scope])).toEqual(HAND_IN.map((name) => [name, "repertoire:propose"]));
+  });
+
+  it("given a reader's Grant with Repertoire's Public Scopes and not repertoire:propose, when it calls either by name, then the answer is the one for a Tool that doesn't exist", async () => {
+    // A Grant for each call: a second one on the same Grant is refused as too many requests, whatever it asks for.
+    const answer = async (name: string, grant: number) => {
+      const r = await call(name, {}, `fermata-library-${grant}`);
+      return { status: r.status, body: await r.text() };
+    };
+    const unknown = await answer("repertoire.nobody_lists_this", 1);
+    expect(unknown.status).toBe(200);
+    expect(JSON.parse(unknown.body)).toMatchObject({ error: { code: -32602, message: "Unknown tool" } });
+    for (const [i, name] of HAND_IN.entries()) expect(await answer(name, i + 2), name).toEqual(unknown);
   });
 });

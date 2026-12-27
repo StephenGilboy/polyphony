@@ -4,7 +4,8 @@
 //
 // Order, for each call (`now` read once):
 //   1. the call's shape: three strings, arguments within the Tool's bound,
-//      else invalid_arguments (needs no claims, reveals only the bound);
+//      and for a Motif that asks forms its three optional texts, else
+//      invalid_arguments (needs no claims, reveals only the bounds);
 //   2. the environment (only those the Motif lists) and the configuration
 //      (issuer and verifying keys, then the Motif's own), else refused;
 //   3. Counterpoint verifies the claims for this Motif, else refused;
@@ -15,6 +16,7 @@
 // A Motif's admit, parseArgs and runTool are called in steps 5 and 6 and
 // nowhere else. Its configure runs in step 2 and is given nothing of the call.
 import {
+  type AnyToolResult,
   CONTRACT_VERSION,
   type CounterpointError,
   type LoggableKid,
@@ -37,6 +39,7 @@ import {
   INVALID,
   type Outcome,
   type ParsedArgs,
+  REFUSAL,
   callShapeOk,
   authorizationRefusal,
   claimsRefusal,
@@ -47,6 +50,7 @@ import {
   toolAnswer,
 } from "../domain/call.ts";
 import { type Environments, type Served, environmentOf, parseIssuer, parseKeyConfig } from "../domain/config.ts";
+import { type CallInput, NO_INPUT, callInput } from "../domain/input.ts";
 
 const OUTCOMES: readonly Outcome[] = ["ok", "invalid_arguments", "not_found", "refused", "unavailable", "internal"];
 
@@ -57,7 +61,10 @@ export interface MotifEnv {
   readonly CADENCE_VERIFYING_KEYS?: string;
 }
 
-const OWN_FIELDS = ["profile_version", "count", "counts"] as const;
+// Where each stands in the line: before the reason, or after everything else.
+const FIRST_FIELDS = ["profile_version"] as const;
+const LAST_FIELDS = ["count", "counts"] as const;
+const OWN_FIELDS = [...FIRST_FIELDS, ...LAST_FIELDS] as const;
 
 /** The log fields that are a Motif's own to set. */
 export type OwnFields<V extends string = never> = Pick<Fields<V>, (typeof OWN_FIELDS)[number]>;
@@ -79,6 +86,8 @@ export interface Context<E, S, V extends string = never> {
   readonly env: E;
   readonly environment: Served;
   readonly caller: Caller;
+  /** The call's `_meta`, requestState and inputResponses, just as they came: trust none of them. All null unless the Motif has `forms`. */
+  readonly input: CallInput;
   /** What `configure` built. */
   readonly state: S;
   /** Sets the Motif's own log fields. They stay set if the Tool then throws. */
@@ -88,12 +97,23 @@ export interface Context<E, S, V extends string = never> {
 /** The Motif's own state, or what is wrong, by name only. Whoever finds the fault says whether it may pass: such a one is tried again on the next call. */
 export type Configured<S> = { readonly ok: true; readonly state: S } | { readonly ok: false; readonly problem: string; readonly mayPass: boolean };
 
-/** Whether the Motif itself takes the call. A refusal says what the caller gets and, for the log only, what it came to and why. */
-export type Admitted<O extends string = never> = { readonly ok: true } | { readonly ok: false; readonly result: ToolResult; readonly outcome: Outcome | O; readonly reason: string | null };
+/** What a Tool may use: that, and the value `admit` gave with its yes, if any. */
+export interface ToolContext<E, S, V extends string = never, W = undefined> extends Context<E, S, V> {
+  readonly admitted: W | undefined;
+}
+
+/**
+ * Whether the Motif itself takes the call. A yes may carry a value for the
+ * Tool. A refusal says what the caller gets and, for the log only, what it
+ * came to and why; with `unnamed`, its line doesn't say who called.
+ */
+export type Admitted<O extends string = never, W = undefined> =
+  | { readonly ok: true; readonly value?: W }
+  | { readonly ok: false; readonly result: ToolResult; readonly outcome: Outcome | O; readonly reason: string | null; readonly unnamed?: boolean };
 
 /** What a Tool came to. All but `result` is for the log only. */
 export interface Ran<O extends string = never> {
-  readonly result: ToolResult;
+  readonly result: AnyToolResult;
   readonly reason?: string | null;
   readonly kid?: LoggableKid | null;
   /** One of the Motif's own outcomes. It wins over the one `result` gives. */
@@ -112,27 +132,29 @@ export interface Refused {
  * and its Tools. The rest is for a Motif that needs it. A: a Tool's
  * arguments. E: its environment. S: what `configure` builds (a Motif that
  * names one has a `configure`). O: its own log outcomes. V: its version brand
- * (Tonic's `profile_version`).
+ * (Tonic's `profile_version`). W: what its `admit` gives a Tool.
  */
-export interface MotifDefinition<A, E extends MotifEnv = MotifEnv, S = undefined, O extends string = never, V extends string = never> {
+export interface MotifDefinition<A, E extends MotifEnv = MotifEnv, S = undefined, O extends string = never, V extends string = never, W = undefined> {
   readonly motif: string;
   /** The environments it answers in, with no default: every call in any other is refused. */
   readonly environments: Environments;
   manifest(contract: string): ToolManifest;
   /** The largest arguments its Tools take. Left out, 64 KiB. */
   readonly argBytes?: ArgBytes;
+  /** Whether its Tools ask forms (CTR-0010): the call's three optional texts are checked with its shape, and given to the Tool. */
+  readonly forms?: boolean;
   /** Builds its own state from its environment. It never sees a call. */
   configure?(env: E, environment: Served): Configured<S> | Promise<Configured<S>>;
   /** Its own refusals. Runs only for claims, a Tool and a Scope that Counterpoint accepted. */
-  admit?(tool: string, ctx: Context<E, S, V>): Admitted<O> | Promise<Admitted<O>>;
+  admit?(tool: string, ctx: Context<E, S, V>): Admitted<O, W> | Promise<Admitted<O, W>>;
   parseArgs(tool: string, argsJson: string): ParsedArgs<A>;
   /** Runs only for a call that everything above accepted. */
-  runTool(args: A, ctx: Context<E, S, V>): Ran<O> | Refused | Promise<Ran<O> | Refused>;
-  /** Log outcomes of its own. */
+  runTool(args: A, ctx: ToolContext<E, S, V, W>): Ran<O> | Refused | Promise<Ran<O> | Refused>;
+  /** Log outcomes of its own. One that isn't listed here is logged as `invalid`. */
   readonly outcomes?: readonly O[];
   /** Whether a reason may hold a parser's path into signed configuration. */
   readonly paths?: boolean;
-  /** Own log fields that are on every line, with their first values, written before `reason`. Any other that `note` sets is written last. */
+  /** Own log fields that are on every line, with their first values. Any other is there only when `note` sets it. */
   readonly fields?: OwnFields<V>;
 }
 
@@ -150,7 +172,7 @@ function refusedBy(where: string, error: CounterpointError): Config<never> {
   return { ok: false, reason: `${where}:${error.type}`, mayPass: error.type === "Internal" };
 }
 
-async function buildConfig<A, E extends MotifEnv, S, O extends string, V extends string>(definition: MotifDefinition<A, E, S, O, V>, env: E, environment: Served): Promise<Config<S>> {
+async function buildConfig<A, E extends MotifEnv, S, O extends string, V extends string, W>(definition: MotifDefinition<A, E, S, O, V, W>, env: E, environment: Served): Promise<Config<S>> {
   const manifest = parseManifest(JSON.stringify(definition.manifest(CONTRACT_VERSION)));
   if (!manifest.ok) return refusedBy("manifest", manifest.error);
   const issuer = parseIssuer(env.CADENCE_ISSUER);
@@ -164,7 +186,7 @@ async function buildConfig<A, E extends MotifEnv, S, O extends string, V extends
   return { ok: true, manifest: manifest.value, keys: keys.value, state: own.state };
 }
 
-function configFor<A, E extends MotifEnv, S, O extends string, V extends string>(definition: MotifDefinition<A, E, S, O, V>, env: E, environment: Served): Promise<Config<S>> {
+function configFor<A, E extends MotifEnv, S, O extends string, V extends string, W>(definition: MotifDefinition<A, E, S, O, V, W>, env: E, environment: Served): Promise<Config<S>> {
   let kept = configs.get(env);
   if (kept === undefined) configs.set(env, (kept = new WeakMap()));
   const held = kept;
@@ -179,7 +201,7 @@ function configFor<A, E extends MotifEnv, S, O extends string, V extends string>
 }
 
 /** The Motif's Tool manifest, as JSON text. What a binding throws reaches the caller, so a failure says nothing. */
-export function manifestJson<A, E extends MotifEnv, S, O extends string, V extends string>(definition: MotifDefinition<A, E, S, O, V>): string {
+export function manifestJson<A, E extends MotifEnv, S, O extends string, V extends string, W>(definition: MotifDefinition<A, E, S, O, V, W>): string {
   try {
     return JSON.stringify(definition.manifest(CONTRACT_VERSION));
   } catch {
@@ -189,10 +211,12 @@ export function manifestJson<A, E extends MotifEnv, S, O extends string, V exten
 
 /** What a call leaves for its log line, whatever happens to it. */
 type Line = { claims: VerifiedClaims | null; own: Record<string, unknown> };
-type Answer<O extends string> = Omit<CallAnswer, "outcome"> & { readonly outcome: Outcome | O; readonly later?: Ran<O>["later"] };
+type Answer<O extends string> = Omit<CallAnswer<AnyToolResult>, "outcome"> & { readonly outcome: Outcome | O; readonly later?: Ran<O>["later"] };
 
-async function answer<A, E extends MotifEnv, S, O extends string, V extends string>(definition: MotifDefinition<A, E, S, O, V>, env: E, signed: unknown, call: ReceivedCall, now: number, line: Line): Promise<Answer<O>> {
+async function answer<A, E extends MotifEnv, S, O extends string, V extends string, W>(definition: MotifDefinition<A, E, S, O, V, W>, env: E, signed: unknown, call: ReceivedCall, now: number, line: Line): Promise<Answer<O>> {
   if (!callShapeOk(signed, call.tool, call.argsJson, maxArgsBytes(definition.argBytes, call.tool))) return INVALID;
+  const input = definition.forms === true ? callInput(call.metaJson, call.requestState, call.inputResponsesJson) : NO_INPUT;
+  if (input === undefined) return INVALID;
   const s = signed as string;
   const t = call.tool as string;
   const environment = environmentOf(definition.environments, env.POLYPHONY_ENVIRONMENT);
@@ -210,6 +234,7 @@ async function answer<A, E extends MotifEnv, S, O extends string, V extends stri
     env,
     environment,
     caller: { subject, grant, request },
+    input,
     state: config.state,
     // Only the fields that are a Motif's own, whatever it passes.
     note: (fields) => {
@@ -217,11 +242,15 @@ async function answer<A, E extends MotifEnv, S, O extends string, V extends stri
     },
   };
   // An admit that answers nothing throws here, so it refuses too.
-  const admitted = definition.admit === undefined ? { ok: true as const } : await definition.admit(t, ctx);
-  if (!admitted.ok) return { result: admitted.result, outcome: admitted.outcome, reason: admitted.reason, kid: null };
+  const admitted: Admitted<O, W> = definition.admit === undefined ? { ok: true } : await definition.admit(t, ctx);
+  if (!admitted.ok) {
+    if (admitted.unnamed === true) line.claims = null;
+    // One that forgets its result refuses as the pipeline does.
+    return { result: admitted.result ?? REFUSAL, outcome: admitted.outcome, reason: admitted.reason, kid: null };
+  }
   const args = definition.parseArgs(t, call.argsJson as string);
   if (!args.ok) return INVALID;
-  const ran = await definition.runTool(args.value, ctx);
+  const ran = await definition.runTool(args.value, { ...ctx, admitted: admitted.value });
   if ("refused" in ran) return refusedFor(ran.refused);
   const a = toolAnswer(ran.result);
   const { later } = ran;
@@ -233,18 +262,17 @@ async function answer<A, E extends MotifEnv, S, O extends string, V extends stri
  * line through the shared logger (OPS-0004): request_id, worker,
  * environment, outcome, subject, grant_id, motif, tool, reason, kid,
  * duration_ms and the Motif's own fields. Never the claims, the arguments or
- * a key. An exception, whichever of the Motif's functions it comes from, is a
+ * a key, nor a form, its answers or its requestState. An exception, whichever of the Motif's functions it comes from, is a
  * refusal to the caller and an "error" line with only its class: none of
  * its functions runs, and nothing it answered is read, outside a `try`.
  *
  * What a Tool leaves for later goes to `waitUntil`, so the answer doesn't
  * wait for it (without one it does); if it fails, that is one more line.
  */
-export async function handleCall<A, E extends MotifEnv, S, O extends string, V extends string>(definition: MotifDefinition<A, E, S, O, V>, env: E, signed: unknown, call: ReceivedCall, waitUntil?: (work: Promise<unknown>) => void): Promise<string> {
+export async function handleCall<A, E extends MotifEnv, S, O extends string, V extends string, W>(definition: MotifDefinition<A, E, S, O, V, W>, env: E, signed: unknown, call: ReceivedCall, waitUntil?: (work: Promise<unknown>) => void): Promise<string> {
   const started = Date.now();
   const now = Math.floor(started / 1000);
   const line: Line = { claims: null, own: {} };
-  let first: readonly string[] = [];
   let names: readonly string[] = [];
   let tool = "unknown";
   let a: Answer<O>;
@@ -252,7 +280,6 @@ export async function handleCall<A, E extends MotifEnv, S, O extends string, V e
   let thrown: { readonly e: unknown } | undefined;
   try {
     line.own = { ...definition.fields };
-    first = Object.keys(line.own);
     const manifest = definition.manifest(CONTRACT_VERSION);
     names = listedTools(manifest);
     if (isListedTool(manifest, call.tool)) tool = call.tool;
@@ -266,19 +293,19 @@ export async function handleCall<A, E extends MotifEnv, S, O extends string, V e
   const log = logger<Outcome | O, V>({
     worker: `motif-${definition.motif}`,
     environment: env.POLYPHONY_ENVIRONMENT,
-    outcomes: [...OUTCOMES, ...(definition.outcomes ?? [])],
+    outcomes: Array.isArray(definition.outcomes) ? [...OUTCOMES, ...definition.outcomes] : OUTCOMES,
     names: [definition.motif, ...names],
     paths: definition.paths === true,
     verified: isVerifiedClaims,
   });
-  const own = Object.entries(line.own);
+  const own = (names: readonly string[]) => Object.fromEntries(names.filter((k) => Object.hasOwn(line.own, k)).map((k) => [k, line.own[k]]));
   const who = { claims: line.claims, motif: definition.motif, tool };
   const what = { reason: a.reason, kid: a.kid, duration_ms: Date.now() - started };
   const fields: Fields<V> = {
     ...who,
-    ...Object.fromEntries(own.filter(([k]) => first.includes(k))),
+    ...own(FIRST_FIELDS),
     ...what,
-    ...Object.fromEntries(own.filter(([k]) => !first.includes(k))),
+    ...own(LAST_FIELDS),
   };
   try {
     if (thrown === undefined) log.event(a.outcome, fields);

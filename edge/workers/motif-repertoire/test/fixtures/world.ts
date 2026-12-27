@@ -14,10 +14,11 @@ import { TEST_CONFIG, TEST_OWNER, TEST_VISITOR } from "./config.ts";
 
 export const DB = (env as unknown as { DB: D1Database }).DB;
 export const store = new RepertoireStore(DB);
-export const TOOLS = repertoireManifest(CONTRACT_VERSION).tools.map((t) => t.name);
+/** Every Tool, the one agents hand Lessons in with included. */
+export const TOOLS = repertoireManifest(CONTRACT_VERSION, true).tools.map((t) => t.name);
 export const TABLES = ["lessons", "links", "lesson_themes", "lesson_search", "lesson_search_public"] as const;
 /** The curation tables a test may empty (REP-0005); curation_log is append-only, so tests count its rows from a mark. */
-export const CURATION_TABLES = ["proposals", "approval_requests", "write_guard"] as const;
+export const CURATION_TABLES = ["proposals", "approval_requests", "write_guard", "propose_days"] as const;
 export const ENVIRONMENT = "staging" as const;
 export const TODAY = "2026-12-21";
 
@@ -138,8 +139,8 @@ function ok<T>(r: { ok: true; value: T } | { ok: false; error: unknown }): T {
   return r.value;
 }
 
-function context(n: number): ContextWire {
-  return { client_id: "c_9", client_name: "Planning laptop", environment: ENVIRONMENT, random: n.toString(16).padStart(16, "0"), today: TODAY, tool_names: [] };
+function context(n: number, made_by = "import"): ContextWire {
+  return { client_id: "c_9", client_name: "Planning laptop", environment: ENVIRONMENT, made_by, random: n.toString(16).padStart(16, "0"), today: TODAY, tool_names: [] };
 }
 
 export type LessonSpec = {
@@ -200,11 +201,41 @@ async function openAs(specs: readonly { label: string; links: readonly string[] 
     const evidence = links.map((link) => ({ link }));
     const text = JSON.stringify({ ...(JSON.parse(importText({ title: `Lesson number ${i}`, evidence })) as object), source_label: label });
     const made = ok(propose(configNaming(label, links), text, [], NOTHING_USED, context(0xabc0 + i)));
-    return { reference: made.reference, stored: made.stored, securityChange: false, duplicates: [], day: TODAY };
+    return { reference: made.reference, stored: made.stored, securityChange: false, duplicates: [], day: TODAY, titleKey: made.title_key, learnedKey: made.learned_key };
   });
   const written = await store.importProposals(rows, 200, { subject: TEST_OWNER, grant: "g-owner", request: "req-open" });
   if (written === "changed") throw new Error("not stored");
   return rows.map((r) => r.reference);
+}
+
+/** The Grant an agent of the Owner's hands in with. */
+export const AGENT_GRANT = "g-owner-agents";
+
+/**
+ * Puts a Proposal in the store as an agent's repertoire.propose does, on any
+ * day and past any cap: made by the core for an agent, its row marked with who
+ * made it, its Grant and its two keys (propose.test.ts compares the two rows).
+ * Its reference.
+ */
+export async function handIn(spec: ImportSpec = {}, n = 0, day = TODAY): Promise<string> {
+  const made = ok(propose(TEST_CONFIG, importText(spec), [], NOTHING_USED, context(0xa9e00 + n, "propose")));
+  await DB.prepare("INSERT INTO proposals (reference, stored, security_change, duplicates, state, day, made_by, grant_id, title_key, learned_key) VALUES (?, ?, ?, '[]', 'open', ?, 'propose', ?, ?, ?)")
+    .bind(made.reference, made.stored, made.security_change ? 1 : 0, day, AGENT_GRANT, made.title_key, made.learned_key)
+    .run();
+  return made.reference;
+}
+
+/** An agent's claims: the Owner's Subject with the Scopes of an Agent Grant that Repertoire has Tools for (`over` changes them). */
+export function agentClaims(over: Partial<TestClaims> = {}): Partial<TestClaims> {
+  return { subject: TEST_OWNER, scopes: ["repertoire:propose", "repertoire:read"], grant: AGENT_GRANT, ...over };
+}
+
+/** Every value of every row of every table, as one text: where a deleted text must not be. */
+export async function everyRow(): Promise<string> {
+  const { results } = await DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\'").all<{ name: string }>();
+  const rows: unknown[] = [];
+  for (const { name } of results) rows.push(name, (await DB.prepare(`SELECT * FROM "${name}"`).all()).results);
+  return JSON.stringify(rows);
 }
 
 /** No Source label or site in use: what the config names is known without. */

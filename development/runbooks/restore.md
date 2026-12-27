@@ -1,13 +1,13 @@
 # Runbook: restoring data
 
-What can be brought back today, store by store. OPS-0005 is building nightly copies and a deploy that restores a lost store by itself. Staging is copied every night, and production from its first night after OPS-0005's PR 4 is deployed there, but nothing restores a copy yet. Until that ships, only Cloudflare's own history can bring data back, and it covers D1 only. Later parts of OPS-0005 finish this page.
+What can be brought back today, store by store. Staging and production are copied every night, and a deploy stops when a store or a Worker was lost with its data ([below](#a-deploy-that-stops-on-lost-data)). Nothing loads a copy back yet: OPS-0005 is building a deploy that does. Until that ships, only Cloudflare's own history can bring data back, and it covers D1 only. Later parts of OPS-0005 finish this page.
 
 Every step that changes data is the Owner's (D-20, D-47). An agent helping finds the time to go back to, and tells the Owner what to run.
 
 | Store | A bad change | The store is gone |
 | --- | --- | --- |
 | Fermata's, Fugue's and Repertoire's D1 | D1 Time Travel, in place, within 30 days | Cloudflare's undelete, within 7 days of the deletion |
-| Fugue's R2 and Tonic's KV | No history: publish the text again | Nothing yet |
+| Fugue's R2 and Tonic's KV | No history: publish the text again | Nothing yet: the nightly copy has it, and every deploy waits until it can be loaded |
 | Antiphon's D1 (Messages, Marks, Vocabulary) | D1 Time Travel, in place, within 30 days | Cloudflare's undelete, within 7 days of the deletion. After that, Messages and Marks can't be recovered |
 | Fermata's KV (client registrations) | No history: people reconnect, which registers their client again | The same |
 | Fermata's R2 (the safety log) | Its entries are only added, and go after 90 days | Nothing to put back: the hourly run writes again what the database still holds. Old Forget me entries are lost |
@@ -27,13 +27,31 @@ Three things differ:
 
   Messages past their date need no step: no Tool shows them, and the next daily run deletes them ([the retention run](retention.md#antiphons-daily-purge)).
 
+## A deploy that stops on lost data
+
+Before its first migration, every deploy looks for a store or a Worker that was lost, and `production-plan` looks before you are asked to approve. The run is red with `lost data (OPS-0005)` or, from the dry run, `dry-run: refused:`, and names the component, the store and the newest copy that has the data. Nothing was migrated, no Worker was deployed and no key was made. It only reads, and it reads the copies only when something looks wrong.
+
+| The message says | What was lost | What to do |
+| --- | --- | --- |
+| `d1 store is lost` | a database | undelete it within 7 days, [below](#a-deleted-database) |
+| `posts store is lost`, `profile store is lost` | Fugue's bucket or Tonic's KV | nothing brings it back yet, and every deploy to that environment waits until OPS-0005's PR 6c. No copy is kept past 90 days, so ask an agent the same day |
+| `store has lost index/current` or `pages/index/current` | the list of Fugue's published Posts or Pages, though something else is in its bucket: often a first Page published after the bucket was lost | **every deploy to that environment waits until OPS-0005's PR 8, not until 6c**, because no deploy may write over a bucket with something in it. Don't empty the bucket to get past it. Ask an agent the same day |
+| `Worker is gone while its data is there` | the Worker, and with it the keys its data needs | don't make it by hand: it would get new keys. Every deploy to that environment waits until PR 6b |
+| `there is no copy to compare it with` | perhaps nothing: a store is empty or a Worker is missing, in a component that has had good copies, and none can be checked | the daily check below says why. Repair the copies first, or find out who removed them |
+| `the check for lost data failed`, or an error from Cloudflare's API | nothing is known to be lost: Cloudflare couldn't be asked | run the job again; a refusal (401 or 403) needs the token looked at ([bootstrap](bootstrap.md)) |
+
+A store that is empty but is the same one its copies name was emptied, not lost. The deploy says so, leaves it alone and goes on. Fermata's client registrations and its safety log never stop a deploy.
+
 ## A deleted database
 
-Act the same day: after 7 days Cloudflare refuses. Don't deploy first, because a deploy would make a new, empty database.
+Act the same day: after 7 days Cloudflare refuses.
+
+- **Production:** a deploy stops before it applies anything, so nothing is in the way. Undelete the database, then run the deploy again.
+- **Staging, or production once an apply has run since:** the apply has already made a new, empty database with the same name, and Cloudflare then asks for another name for the one that comes back. Ask an agent before you undelete: the config has to point to the right one afterwards.
 
 Owner: undelete it with Cloudflare's D1 undelete API (https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/undelete/). Nothing in this repo does it yet.
 
-If the Worker is gone too, stop and ask before deploying: the deploy would make new keys, and data signed or sealed with the old ones can't be used with them.
+If the Worker is gone too, undelete the database first. The deploy then stops because the Worker is gone, and that waits for an agent: a new Worker would get new keys, and data signed or sealed with the old ones can't be used with them.
 
 ## The nightly copies
 
@@ -48,8 +66,9 @@ The Worker logs one `night_done` line, whose `count` is how many components were
 | `clients-left-out-as-too-large` | the copy is good, without Fermata's client registrations; someone may be filling them | see [spam or a flood](incidents/flood-on-antiphon-or-fugue.md); after a restore, people connect again |
 | `safety-left-out-as-too-large` | the copy is good, without Fermata's safety log; a restore never uses the log from a copy, so nothing is lost | very many people pressing Forget me, or someone making them: the same page |
 | `<store>-shrank-sharply` | the copy is good, but the store lost over half its rows since the last one | find out why before the older copies go, 30 days on |
-| `<store>-is-empty-but-had-data-in...` | the store looks lost; no copy made since counts | don't deploy; start with the sections above |
-| `...-undeclared-key...`, `...-undeclared-table...` | the component stores something its declaration doesn't know | add it to its `src/shell/backup.ts` |
+| `<store>-is-empty-but-had-data-in...` | the store looks lost; no copy made since counts | start with the sections above. If the store was emptied and not lost, a deploy goes on and only names it, so don't wait for a red run |
+| `posts-lost-an-index-it-once-had` | Fugue's bucket no longer has the list of its published Posts or Pages, though its database says there was one, so there is no copy of Fugue tonight and the older ones stay | the same day: a deploy stops on it too, [above](#a-deploy-that-stops-on-lost-data) |
+| `...-undeclared-key...`, `...-undeclared-table...` | the component stores something its declaration doesn't know | add it to its `src/shell/backup.ts`. Right after a rollback, look in [Deploying](deploy.md) first: older code doesn't know a table that a newer migration made |
 | `all:the-bucket-could-not-be-read`, `all:the-backup-verifying-keys-cant` | tonight's copies were made but not checked, and nothing old was removed | one night of the first needs nothing, and the same again the next night needs an agent. The second needs `POLYPHONY_BACKUP_VERIFYING_KEYS` repaired (`bootstrap.md`, "The recovery keys"), then a deploy of that environment: only a deploy gives the Worker the repaired keys |
 | `...-was-altered`, `the-indexs-signature-is-wrong`, `the-index-is-signed-by-a-key...` | what is in the bucket isn't what the component signed: someone may have changed a copy, or a key was replaced without a deploy | not one to wait on. Don't restore from that night. Unless the keys were just repaired, treat it as [a leaked Cloudflare token](incidents/leaked-cloudflare-or-github-token.md) and ask an agent the same day |
 | `<component>:copies-could-not-be-judged` | that component's copies couldn't be read back; nothing of its was removed | the same again the next night needs an agent |
@@ -78,7 +97,7 @@ A night that never runs logs nothing, so a job outside Cloudflare looks too: `co
 
 It names every component with a problem, not only the first. The table above says what to do; run the job again by hand (Actions, `drift`, "Run workflow") once it is fixed.
 
-**Which environments have started** is the list in `development/scripts/backup/started.json`. It is in the repository because whoever deletes the Worker and its bucket would delete any proof kept at Cloudflare. A listed environment with nothing there has lost everything, and is red. One that isn't listed and has nothing yet is skipped, and the job says so. An environment joins the list after its first good night: two days after its `backup` Worker is first deployed, the job is red until it is on it. A new installation starts with an empty list.
+**Which components have started** is the list `nightly` in `development/scripts/backup/started.json`, for each environment. It is in the repository because whoever deletes the Worker and its bucket would delete any proof kept at Cloudflare. A listed component with nothing there has lost everything: the job is red, and a deploy that finds its store empty stops instead of taking it for a first install. An environment with nothing listed and nothing there yet is skipped, and the job says so. A component joins the list after its first good night: from two days after the `backup` Worker is first deployed, the job is red until each component with a good copy is on it, by name. A new installation starts with empty lists.
 
 **The copies at Backblaze have a list of their own** in that file, `backblaze`, with the same two rules. After the setup, the first copies there have a week to arrive. Two days after the setup, once they are good, the job is red until the environment is on the list. From then on nothing at Backblaze, and no `--rotate`, can make it look new.
 
@@ -110,6 +129,8 @@ Running it again changes nothing that is in place. If it stops part-way, it says
 **New keys**, after a leak or when the Worker's key is refused: do steps 2 to 5 with `outside-store.sh --rotate`, which replaces all six and deletes the old ones. If it says `STOPPED PART-WAY`, older keys may still work: run it again with `--rotate`, not without, until it ends with `done`. Meanwhile the daily check is red, because the first things it takes away are that check's keys, staging's and then production's. An environment whose key GitHub refused to take away isn't red for it. Every old key still works at Backblaze then. Until each environment's next deploy, its nightly copies stay in Cloudflare only and `all:outside-key-was-refused` is logged. A leaked key opens no copy, because the files are sealed. The Worker's could hide copies, which stay there until their lock ends, and add junk, which is locked too (see the cap above). Neither can be undone at Backblaze, but new keys stop it.
 
 ## Opening a copy by hand
+
+To prove that a whole night's copies open and make a working site, use [the restore drill](restore-drill.md) instead: it loads them into a scratch site on one machine. These steps are for a single part.
 
 A part is sealed in the age format, version 1, to recipients of the kind `mlkem768x25519` (https://c2sp.org/age). Any program that implements it will do; these steps use the standard tool, [age](https://age-encryption.org), 1.3.0 or later. Older versions refuse the key.
 

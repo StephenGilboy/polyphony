@@ -15,11 +15,11 @@ use std::collections::BTreeMap;
 
 use repertoire_core::Rule;
 use repertoire_core::limits::{
-    MAX_CONFIG_BYTES, MAX_EVIDENCE, MAX_FORM_PROPOSALS, MAX_HOST_BYTES, MAX_IMPORT_BATCH,
-    MAX_LIKELY_DUPLICATES, MAX_PROPOSAL_BYTES, MAX_RECORD_BYTES, MAX_SEARCH_CHARS,
-    MAX_SKETCH_INPUT_BYTES, MAX_SOURCE_LABEL_CHARS, MAX_STORED_PROPOSAL_BYTES,
-    MAX_STORED_SKETCH_BYTES, MAX_THEME_CHARS, MAX_THEMES, MAX_USED_LABELS, MAX_USED_SITES,
-    MAX_USED_THEMES,
+    MAX_AGENT_TEXTS, MAX_APPLIES_WHEN_CHARS, MAX_CONFIG_BYTES, MAX_EVIDENCE, MAX_FORM_PROPOSALS,
+    MAX_HOST_BYTES, MAX_IMPORT_BATCH, MAX_LIKELY_DUPLICATES, MAX_PROPOSAL_BYTES, MAX_RECORD_BYTES,
+    MAX_SEARCH_CHARS, MAX_SKETCH_INPUT_BYTES, MAX_SOURCE_LABEL_CHARS, MAX_STORED_PROPOSAL_BYTES,
+    MAX_STORED_SKETCH_BYTES, MAX_THEME_CHARS, MAX_THEMES, MAX_TITLE_CHARS, MAX_USED_LABELS,
+    MAX_USED_SITES, MAX_USED_THEMES, MAX_WHAT_WE_LEARNED_CHARS,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -77,14 +77,18 @@ const ESCAPED: usize = 12;
 /// the day and the longest environment word. Tool names are ASCII and
 /// `JSON.stringify` writes them as they are.
 const CONTEXT_BYTES: usize =
-    r#"{"tool_names":[],"client_name":"","client_id":"","random":"","today":"","environment":""}"#
+    r#"{"tool_names":[],"client_name":"","client_id":"","random":"","today":"","environment":"","made_by":""}"#
         .len()
         + MAX_TOOL_NAMES * (TOOL_NAME_CHARS + 3)
         + MAX_CONTEXT_CLIENT_NAME_CHARS * ESCAPED
         + MAX_CONTEXT_CLIENT_ID_CHARS * ESCAPED
         + RANDOM_CHARS
         + DAY_BYTES
-        + ENVIRONMENT_BYTES;
+        + ENVIRONMENT_BYTES
+        + MADE_BY_BYTES;
+
+/// The longest word for which Tool made a Proposal, `propose`.
+const MADE_BY_BYTES: usize = "propose".len();
 
 /// The longest Audience word, `person:` and a Group id.
 const AUDIENCE_BYTES: usize = "person:".len() + ID_CHARS;
@@ -159,6 +163,21 @@ const BESIDE_BYTES: usize = 2 + MAX_BESIDE
 /// Records, at most [`MAX_FORM_PROPOSALS`].
 const FORM_PROPOSALS_BYTES: usize = 2 + MAX_FORM_PROPOSALS * (2 * MAX_STORED_PROPOSAL_BYTES + 4);
 
+/// The Proposals of one import, stored, as [`RECORDS_BYTES`] for Records.
+const IMPORTED_BYTES: usize = 2 + MAX_IMPORT_BATCH * (2 * MAX_STORED_PROPOSAL_BYTES + 4);
+
+/// The agents' Proposals an import is compared with: for each its quoted
+/// reference and its three texts, every character escaped, with brackets,
+/// quotes, commas and spaces.
+const AGENTS_BYTES: usize = 2 + MAX_AGENT_TEXTS
+    * (ID_CHARS
+        + (MAX_TITLE_CHARS + MAX_WHAT_WE_LEARNED_CHARS + MAX_APPLIES_WHEN_CHARS) * ESCAPED
+        + 4 * 4
+        + 4);
+
+/// Where a Proposal came from, as [`OriginWire`](crate::OriginWire).
+const ORIGIN_BYTES: usize = r#"{"made_by": "", "agents": }"#.len() + MADE_BY_BYTES + AGENTS_BYTES;
+
 /// What an argument over its cap answers.
 #[derive(Clone, Copy)]
 enum Over {
@@ -184,7 +203,7 @@ enum Over {
 
 type Cap = (&'static str, &'static str, usize, Over);
 
-const CAPS: [Cap; 99] = [
+const CAPS: [Cap; 105] = [
     ("check_config", "config", MAX_CONFIG_BYTES, Over::Core),
     (
         "check_config",
@@ -236,6 +255,8 @@ const CAPS: [Cap; 99] = [
     ("propose", "records", RECORDS_BYTES, Over::List),
     ("propose", "used", IN_USE_BYTES, Over::List),
     ("propose", "context", CONTEXT_BYTES, Over::Wire),
+    ("my_proposal", "config", MAX_CONFIG_BYTES, Over::Core),
+    ("my_proposal", "used", IN_USE_BYTES, Over::List),
     (
         "my_proposal",
         "stored",
@@ -244,6 +265,14 @@ const CAPS: [Cap; 99] = [
     ),
     (
         "my_proposal",
+        "environment",
+        ENVIRONMENT_BYTES,
+        Over::Environment,
+    ),
+    ("close_to_agents", "proposals", IMPORTED_BYTES, Over::List),
+    ("close_to_agents", "agents", AGENTS_BYTES, Over::List),
+    (
+        "close_to_agents",
         "environment",
         ENVIRONMENT_BYTES,
         Over::Environment,
@@ -390,6 +419,7 @@ const CAPS: [Cap; 99] = [
     ("approval_form", "records", RECORDS_BYTES, Over::List),
     ("approval_form", "used", IN_USE_BYTES, Over::List),
     ("approval_form", "public", IN_USE_BYTES, Over::List),
+    ("approval_form", "origin", ORIGIN_BYTES, Over::List),
     (
         "approval_form",
         "environment",

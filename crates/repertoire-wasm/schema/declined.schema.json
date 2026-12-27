@@ -4,6 +4,13 @@
   "description": "A declined Proposal: its reference and the Owner's reason, to store\nbeside it. Nothing else changes.",
   "type": "object",
   "properties": {
+    "emptied": {
+      "description": "For `not_shareable` alone, the bytes to keep in the Proposal's place:\nits reference and day, and no text (D-465). [`crate::my_proposal`]\ntakes them.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "reason": {
       "description": "Why (D-345's closed set).",
       "$ref": "#/$defs/DeclineReason"

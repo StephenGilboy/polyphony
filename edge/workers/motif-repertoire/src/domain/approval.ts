@@ -8,6 +8,7 @@
 // words.
 import type { AnyToolResult, CounterpointError, FormField, FormRequest } from "@polyphony/counterpoint";
 import type { BindingError, ConfirmedSiteWire } from "@polyphony/repertoire";
+import { FIXES } from "./refusals.ts";
 import { type ToolOutcome, okAnswer, outcome } from "./tools.ts";
 
 /** The input key of the Approval form in the input-required result. */
@@ -184,7 +185,7 @@ export const ANSWERS_INVALID: ToolOutcome = Object.freeze(
 );
 
 /** Why an approved form's Proposal was not published: the reason words the answer uses. */
-export type SkipReason = "not_ticked" | "changed" | "security_unconfirmed" | "source_unconfirmed" | "site_unconfirmed" | "refused";
+export type SkipReason = "not_ticked" | "changed" | "security_unconfirmed" | "source_unconfirmed" | "site_unconfirmed" | "handed_in_by_agent" | "refused";
 
 export type PublishedItem = { readonly reference: string; readonly id: string; readonly audience: string };
 /** A Proposal not published. `use_known_label` gives the known label that its Source label is another spelling of. */
@@ -206,6 +207,13 @@ export function publishRefused(error: BindingError): SkipReason {
 export function approvedAnswer(published: readonly PublishedItem[], skipped: readonly SkippedItem[]): ToolOutcome {
   const n = published.length;
   return outcome(okAnswer({ published, skipped }), null, { items: n, hits: 0, appended: n, synced: 0 });
+}
+
+/** repertoire.approve for Proposals an agent handed in: no form is made, and each waits for the page (D-465). */
+export function waitsForThePage(references: readonly string[]): ToolOutcome {
+  const reason = "handed_in_by_agent";
+  const note = `${FIXES[reason]} Nothing was written.`;
+  return outcome(okAnswer({ published: [], skipped: references.map((reference) => ({ reference, reason })), note }), reason);
 }
 
 /** The Owner declined or cancelled a form: nothing written. */

@@ -10,7 +10,9 @@ use std::collections::btree_map::Entry;
 
 use serde::{Deserialize, Serialize};
 
-use crate::claims::{CallTexts, ClaimsFields, Issuer, NamedCall, ScopeClaims, UnixSeconds};
+use crate::claims::{
+    CallTexts, ClaimsFields, Issuer, NamedCall, PAGE_GRANT, ScopeClaims, UnixSeconds,
+};
 use crate::error::CounterpointError;
 use crate::health::{
     HealthPolicy, IsolateBreakers, ManifestDigest, Registry, SnapshotFreshness, routable,
@@ -18,7 +20,7 @@ use crate::health::{
 };
 use crate::ids::{GrantId, MotifId, RequestId, Subject, SubjectId, ToolName};
 use crate::manifest::{ToolManifest, ToolSpec};
-use crate::policy::check_held_scopes;
+use crate::policy::{check_held_scopes, refuse_page_scopes};
 use crate::scope::{Scope, ScopeSet};
 use crate::version::CONTRACT_VERSION;
 use crate::visibility::visible_in;
@@ -123,10 +125,11 @@ pub struct BoundMotifs {
 /// claims for it. Cadence's own facts, never the client's token (MCP forbids
 /// passing a token through).
 ///
-/// Built two ways only (D-198): [`CallContext::verified`] for the token
-/// path, whose Subject is always a [`SubjectId`], and [`CallContext::chat`]
-/// for the public chat, whose Scopes are checked against the chat Subject so
-/// it holds the Public scope set at most.
+/// Built three ways only: [`CallContext::verified`] for the token path,
+/// whose Subject is always a [`SubjectId`]; [`CallContext::chat`] for the
+/// public chat, whose Scopes are checked against the chat Subject so it holds
+/// the Public scope set at most (D-198); and [`CallContext::page_scope`] for a
+/// page's call, the only one that holds a `Page` Scope (D-463).
 #[derive(Debug, Clone)]
 pub struct CallContext {
     issuer: Issuer,
@@ -139,21 +142,23 @@ pub struct CallContext {
 impl CallContext {
     /// The call context of a token: Cadence's issuer in this environment
     /// (config, D-104), the verified Subject the token acts for, its Grant,
-    /// every Scope it holds of any Motif, and the request.
+    /// every Scope it holds of any Motif, and the request. Refuses a `Page`
+    /// Scope, which no token can hold (`ScopesNotGrantable`, D-463).
     pub fn verified(
         issuer: Issuer,
         subject: SubjectId,
         grant: GrantId,
         token_scopes: ScopeSet,
         request: RequestId,
-    ) -> Self {
-        Self {
+    ) -> Result<Self, CounterpointError> {
+        refuse_page_scopes(&token_scopes)?;
+        Ok(Self {
             issuer,
             subject: Subject::Verified(subject),
             grant,
             token_scopes,
             request,
-        }
+        })
     }
 
     /// The call context of the public chat: Subject the chat Subject.
@@ -173,6 +178,27 @@ impl CallContext {
             subject,
             grant,
             token_scopes,
+            request,
+        })
+    }
+
+    /// The call context of a page's call for one `Page` Scope (D-463): the
+    /// chat Subject, since nobody is signed in, the Grant [`PAGE_GRANT`] and
+    /// that Scope alone. Refuses any other Scope (`ScopesNotGrantable`). It
+    /// proves nothing about who is looking at the page.
+    pub fn page_scope(
+        issuer: Issuer,
+        scope: Scope,
+        request: RequestId,
+    ) -> Result<Self, CounterpointError> {
+        if !scope.is_page() {
+            return Err(CounterpointError::ScopesNotGrantable(scope));
+        }
+        Ok(Self {
+            issuer,
+            subject: Subject::chat(),
+            grant: GrantId::try_from(PAGE_GRANT)?,
+            token_scopes: std::iter::once(scope).collect(),
             request,
         })
     }
@@ -450,7 +476,7 @@ impl BoundMotifs {
     ///     GrantId::try_from("grant-1").unwrap(),
     ///     ScopeSet::parse_oauth_string(scopes).unwrap(),
     ///     RequestId::try_from("req-1").unwrap(),
-    /// );
+    /// ).unwrap();
     /// let say = ToolName::try_from("echo.say").unwrap();
     /// let now = UnixSeconds::try_from(1_765_000_000).unwrap();
     ///

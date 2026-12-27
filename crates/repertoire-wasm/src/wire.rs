@@ -4,10 +4,13 @@
 use std::collections::BTreeSet;
 
 use counterpoint::{OwnerSubject, Sha256Digest, Subject, ToolName};
-use repertoire_core::limits::{MAX_EVIDENCE, MAX_USED_LABELS, MAX_USED_SITES, MAX_USED_THEMES};
+use repertoire_core::limits::{
+    MAX_AGENT_TEXTS, MAX_EVIDENCE, MAX_USED_LABELS, MAX_USED_SITES, MAX_USED_THEMES,
+};
 use repertoire_core::{
-    Date, Environment, GroupId, LabelsInUse, LessonId, NetInput, Site, SiteCheck, SiteKind,
-    SitesInUse, SourceLabel, Theme, Viewer, viewer_for,
+    AgentText, AppliesWhen, Date, Environment, GroupId, LabelsInUse, LessonId, MadeBy, NetInput,
+    ProposalRef, Rule, Site, SiteCheck, SiteKind, SitesInUse, SourceLabel, Theme, Title, Viewer,
+    WhatWeLearned, viewer_for,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -178,6 +181,10 @@ pub struct ContextWire {
     pub today: String,
     /// The Worker's own environment word (D-349).
     pub environment: String,
+    /// Which Tool made the Proposal, as its row says and never as a caller
+    /// does: `import` or `propose` (D-465). Any other word is refused. Not
+    /// read for a Sketch, which an agent always writes: `propose`.
+    pub made_by: String,
 }
 
 /// What published Lessons use, as the Worker read it from D1 (D-401, D-450,
@@ -410,6 +417,7 @@ pub(crate) struct Context {
     pub(crate) random: u64,
     pub(crate) today: Date,
     pub(crate) environment: Environment,
+    pub(crate) made_by: MadeBy,
 }
 
 impl Context {
@@ -461,6 +469,7 @@ pub(crate) fn context(text: &str) -> Result<Context, BindingError> {
     if !name_ok || wire.client_id.chars().count() > MAX_CONTEXT_CLIENT_ID_CHARS {
         return Err(invalid_wire("context"));
     }
+    let made_by = MadeBy::parse(&wire.made_by).map_err(|_| invalid_wire("context"))?;
     Ok(Context {
         tool_names,
         client_name: wire.client_name,
@@ -468,7 +477,56 @@ pub(crate) fn context(text: &str) -> Result<Context, BindingError> {
         random,
         today,
         environment,
+        made_by,
     })
+}
+
+/// Where a Proposal came from, for its Approval form (D-465).
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OriginWire {
+    /// Which Tool made it, as its row says: `import` or `propose`.
+    pub made_by: String,
+    /// The agents' Proposals that still have their text, newest first.
+    pub agents: Vec<AgentTextWire>,
+}
+
+/// One agent's Proposal as an import is compared with it: its reference,
+/// title, What we learned and Applies when, as stored.
+pub type AgentTextWire = (String, String, String, String);
+
+/// The origin, or `InvalidWire`; one of `agents` the core couldn't have
+/// written is `StoredInvalid` with its place, and nothing from it.
+pub(crate) fn origin(text: &str) -> Result<(MadeBy, Vec<AgentText>), BindingError> {
+    let wire: OriginWire = serde_json::from_str(text).map_err(|_| invalid_wire("origin"))?;
+    if !serde_json::from_str::<serde_json::Value>(text).is_ok_and(|v| v.is_object()) {
+        return Err(invalid_wire("origin"));
+    }
+    let made_by = MadeBy::parse(&wire.made_by).map_err(|_| invalid_wire("origin"))?;
+    Ok((made_by, agent_texts(&wire.agents, "origin")?))
+}
+
+/// Agents' Proposals to compare with, newest first, at most
+/// [`MAX_AGENT_TEXTS`] (over it `TooLarge`).
+pub(crate) fn agent_texts(
+    list: &[AgentTextWire],
+    argument: &str,
+) -> Result<Vec<AgentText>, BindingError> {
+    if list.len() > MAX_AGENT_TEXTS {
+        return Err(too_large(argument));
+    }
+    let read = |(reference, title, learned, applies): &AgentTextWire| {
+        Ok(AgentText {
+            reference: ProposalRef::parse(reference)?,
+            title: Title::check(title)?,
+            what_we_learned: WhatWeLearned::check(learned)?,
+            applies_when: AppliesWhen::check(applies)?,
+        })
+    };
+    list.iter()
+        .enumerate()
+        .map(|(i, a)| read(a).map_err(|_: Rule| stored_invalid(argument, i)))
+        .collect()
 }
 
 /// The longest Owner value the caller wire carries: a SubjectId is 43

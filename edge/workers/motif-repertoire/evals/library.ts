@@ -93,7 +93,7 @@ function ok<T>(step: string, title: string, r: Result<T>): T {
   return r.value;
 }
 
-const context = (n: number, made: Made): ContextWire => ({ client_id: "c_planning", client_name: "Planning laptop", environment: made.environment, random: bits(n), today: made.today, tool_names: [] });
+const context = (n: number, made: Made): ContextWire => ({ client_id: "c_planning", client_name: "Planning laptop", environment: made.environment, made_by: "import", random: bits(n), today: made.today, tool_names: [] });
 
 function proposalText(spec: LessonSpec, supersedes: readonly unknown[], marked: boolean): string {
   return JSON.stringify({

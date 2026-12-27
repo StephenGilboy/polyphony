@@ -5,7 +5,7 @@
 // nothing and never reach WASM. A cursor over its cap is passed on: the
 // core reads one as missing and starts again.
 import { type PageAddress, type PublicSlot, limits } from "@polyphony/fugue";
-import { type ParsedArgs, argsObject, utf8Length } from "./call.ts";
+import { type ParsedArgs, argsObject, utf8Length } from "@polyphony/motif/domain";
 import { TOOL_LATEST, TOOL_MY_RESPONSES, TOOL_PAGE, TOOL_REACT, TOOL_READ, TOOL_RESPOND, TOOL_SEARCH, TOOL_VOTE, TOOL_WITHDRAW } from "./manifest.ts";
 import { type OwnerArgs, isOwnerTool, parseOwnerArgs } from "./owner.ts";
 

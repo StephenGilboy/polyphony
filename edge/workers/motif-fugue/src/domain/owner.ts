@@ -5,13 +5,15 @@
 // shows a client only a fixed text for a Tool error. Every check on a
 // draft is fugue-core's (checkDraft, postDiff, isOwner); the shell only
 // reads and writes D1 and R2.
-import type { ToolResult } from "@polyphony/counterpoint";
+import type { AnyToolResult } from "@polyphony/counterpoint";
 import type { BindingError, CheckedDraft, PageDiff, PostDiff, PushToFeed, Result, SlotWord } from "@polyphony/fugue";
-import { type CallAnswer, MAX_ARGS_BYTES, type ParsedArgs, refusedFor, utf8Length } from "./call.ts";
+import { type ArgBytes, type CallAnswer, MAX_ARGS_BYTES, type ParsedArgs, refusedFor, utf8Length } from "@polyphony/motif/domain";
+import type { DraftLink } from "./draft-link.ts";
 import {
   OWNER_TOOLS,
   TOOL_DISCARD_DRAFT,
   TOOL_DISCARD_PAGE_DRAFT,
+  TOOL_DRAFT_LINK,
   TOOL_DRAFT_PAGE,
   TOOL_PAGES,
   TOOL_PUBLISH_PAGE,
@@ -29,26 +31,10 @@ import {
 import { INTERNAL, UNAVAILABLE, okAnswer, reasonOf } from "./tools.ts";
 
 /**
- * The largest arguments fugue.draft_post and fugue.draft_page take: 256 KiB of UTF-8, Cadence's
- * own request cap (nothing larger can reach Fugue). Every other Tool keeps
- * the template's 64 KiB. Tool names are public, so the bound reveals nothing.
+ * 64 KiB of UTF-8, and 256 KiB for the two Tools that carry a whole document:
+ * Cadence's own request cap, so nothing larger can reach Fugue.
  */
-export const MAX_DRAFT_ARGS_BYTES = 256 * 1024;
-
-export function maxArgsBytes(tool: unknown): number {
-  return tool === TOOL_DRAFT_POST || tool === TOOL_DRAFT_PAGE ? MAX_DRAFT_ARGS_BYTES : MAX_ARGS_BYTES;
-}
-
-/**
- * Whether a call's inputs can be looked at all, with the Tool's own bound:
- * the template's callShapeOk with fugue.draft_post's larger one. Checked
- * before the claims, so it needs none and reveals nothing but the bound.
- */
-export function callShapeWithin(signedClaims: unknown, tool: unknown, argsJson: unknown): boolean {
-  if (typeof signedClaims !== "string" || typeof tool !== "string" || typeof argsJson !== "string") return false;
-  const max = maxArgsBytes(tool);
-  return argsJson.length <= max && utf8Length(argsJson) <= max;
-}
+export const ARG_BYTES: ArgBytes = { every: MAX_ARGS_BYTES, tools: { [TOOL_DRAFT_POST]: 256 * 1024, [TOOL_DRAFT_PAGE]: 256 * 1024 } };
 
 export function isOwnerTool(tool: unknown): boolean {
   return typeof tool === "string" && OWNER_TOOLS.includes(tool);
@@ -59,6 +45,8 @@ export type OwnerArgs =
   | { readonly tool: typeof TOOL_DRAFT_POST; readonly text: string }
   | { readonly tool: typeof TOOL_DRAFTS }
   | { readonly tool: typeof TOOL_SHOW_DRAFT | typeof TOOL_DISCARD_DRAFT | typeof TOOL_POST_VERSIONS; readonly slug: string }
+  /** `kind`: a Post and a Page can have one slug, each with its own draft. */
+  | { readonly tool: typeof TOOL_DRAFT_LINK; readonly slug: string; readonly kind: "post" | "page" }
   | { readonly tool: typeof TOOL_PUBLISH_POST; readonly slug: string; readonly version: string; readonly replaces: number; readonly push: PushToFeed }
   | { readonly tool: typeof TOOL_UNPUBLISH_POST; readonly slug: string; readonly replaces: number }
   | { readonly tool: typeof TOOL_RESTORE_VERSION | typeof TOOL_WITHDRAW_VERSION; readonly slug: string; readonly version: string }
@@ -123,6 +111,11 @@ export function parseOwnerArgs(tool: string, argsJson: string, slugCap: number |
     case TOOL_POST_VERSIONS: {
       const slug = args["slug"];
       return only(args, ["slug"]) && slugFits(slug, slugCap) ? { ok: true, value: { tool, slug } } : { ok: false };
+    }
+    case TOOL_DRAFT_LINK: {
+      const { slug, kind } = args;
+      if (!only(args, ["slug", "kind"]) || !slugFits(slug, slugCap) || (kind !== "post" && kind !== "page")) return { ok: false };
+      return { ok: true, value: { tool, slug, kind } };
     }
     case TOOL_PUBLISH_POST: {
       const { slug, version, replaces, push_to_feed: push } = args;
@@ -224,7 +217,7 @@ export function findingsOf(error: BindingError): Finding[] | undefined {
 }
 
 /** What a draft Tool answered, with a fixed reason for the log. */
-export type OwnerAnswer = { readonly result: ToolResult; readonly reason: string | null };
+export type OwnerAnswer = { readonly result: AnyToolResult; readonly reason: string | null };
 
 const NOT_FOUND_ANSWER = okAnswer({ done: false, refusal: "not_found" });
 
@@ -233,9 +226,19 @@ function against(diff: PostDiff | PageDiff | null): { diff: PostDiff | PageDiff 
   return diff === null ? { diff: null, served_unavailable: true } : { diff };
 }
 
-/** fugue.draft_post: stored, with its diff (`reason` says why there is none, for the log). */
-export function draftAnswer(draft: CheckedDraft, diff: PostDiff | PageDiff | null, reason: string | null): OwnerAnswer {
-  return { result: okAnswer({ stored: true, slug: draft.slug, version: draft.version, ...against(diff) }), reason };
+/** fugue.draft_post: stored, with its diff (`reason` says why there is none, for the log) and a link to read it, where drafts can be read (FUG-0019). */
+export function draftAnswer(draft: CheckedDraft, diff: PostDiff | PageDiff | null, reason: string | null, link: DraftLink | undefined): OwnerAnswer {
+  return { result: okAnswer({ stored: true, slug: draft.slug, version: draft.version, ...against(diff), ...(link && { link }) }), reason };
+}
+
+/** fugue.draft_link: the new link, and the version it opens. */
+export function linkAnswer(slug: string, version: string, link: DraftLink): OwnerAnswer {
+  return { result: okAnswer({ done: true, slug, version, link }), reason: null };
+}
+
+/** fugue.draft_link on a site where drafts can't be read: said plainly, whatever the slug, so no agent makes a link up. */
+export function linksOffAnswer(): OwnerAnswer {
+  return { result: okAnswer({ done: false, refusal: "draft_links_off" }), reason: "draft_links_off" };
 }
 
 /** fugue.draft_post refused by the core: its findings when it refused the draft, else internal. Nothing is stored either way. */

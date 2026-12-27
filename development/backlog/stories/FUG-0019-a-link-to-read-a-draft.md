@@ -12,6 +12,13 @@ paths:
   - crates/counterpoint/src/policy/**
   - crates/counterpoint/src/calls.rs
   - crates/counterpoint/src/claims.rs
+  - crates/counterpoint/src/version.rs
+  - crates/counterpoint/src/visibility.rs
+  - crates/counterpoint/src/lib.rs
+  - crates/counterpoint/src/ids.rs
+  - crates/counterpoint/schema/**
+  - crates/counterpoint/Cargo.toml
+  - Cargo.lock
   - crates/counterpoint/tests/**
   - crates/counterpoint-wasm/**
   - edge/packages/counterpoint/**
@@ -25,6 +32,9 @@ paths:
   - edge/packages/site-shell/**
   - edge/packages/testkit/src/environments.ts
   - edge/packages/testkit/test/**
+  - edge/packages/backup/test/round-trip.test.ts
+  - development/backlog/stories/FUG-0018-the-owner-confirms-before-anything-changes-in-public.md
+  - development/backlog/pr-notes/FUG-0018.md
   - development/scripts/deploy/**
   - development/scripts/environments/**
   - development/scripts/infra/**
@@ -32,6 +42,7 @@ paths:
   - development/live/overture/**
   - development/live/production/**
   - development/self-hosting.md
+  - development/runbooks/deploy.md
   - development/runbooks/home-page.md
   - development/threat-model.md
   - development/threat-proofs.toml

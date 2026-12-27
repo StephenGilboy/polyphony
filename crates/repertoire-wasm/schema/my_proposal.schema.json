@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "MyProposal",
-  "description": "One of the proposer's own Proposals, as `my_proposals` lists it: the\nreference, the proposer's own title and the day.",
+  "description": "One of the agents' Proposals, as `my_proposals` lists it (D-420): never a\ntitle or other proposed text, since the list crosses projects.",
   "type": "object",
   "properties": {
     "proposed": {
@@ -12,25 +12,74 @@
       "description": "The reference.",
       "$ref": "#/$defs/ProposalRef"
     },
-    "title": {
-      "description": "The title the proposer wrote.",
-      "$ref": "#/$defs/Line100"
+    "source": {
+      "description": "Its Source label.",
+      "$ref": "#/$defs/MySource"
     }
   },
   "required": [
     "reference",
-    "title",
-    "proposed"
+    "proposed",
+    "source"
   ],
   "$defs": {
     "Date": {
       "type": "string",
       "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
     },
-    "Line100": {
+    "Line60": {
       "type": "string",
-      "maxLength": 100,
+      "maxLength": 60,
       "minLength": 1
+    },
+    "MySource": {
+      "description": "What `my_proposals` says of a Proposal's Source label.",
+      "oneOf": [
+        {
+          "description": "One the caller may already see.",
+          "type": "object",
+          "properties": {
+            "label": {
+              "description": "The label.",
+              "$ref": "#/$defs/Line60"
+            },
+            "source": {
+              "type": "string",
+              "const": "known"
+            }
+          },
+          "required": [
+            "source",
+            "label"
+          ]
+        },
+        {
+          "description": "Any other: its words aren't given.",
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "const": "new"
+            }
+          },
+          "required": [
+            "source"
+          ]
+        },
+        {
+          "description": "The Proposal's text was deleted.",
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "const": "deleted"
+            }
+          },
+          "required": [
+            "source"
+          ]
+        }
+      ]
     },
     "ProposalRef": {
       "type": "string",

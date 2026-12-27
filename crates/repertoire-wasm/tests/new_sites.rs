@@ -12,6 +12,10 @@ use repertoire_wasm::{
 };
 use serde_json::{Value, json};
 
+/// The Owner's own import, with no agent's Proposal beside it, as an
+/// `OriginWire`.
+const IMPORTED: &str = r#"{"made_by":"import","agents":[]}"#;
+
 const CONFIG: &str = include_str!("../../repertoire-core/tests/fixtures/config.synthetic.json");
 
 const NOTHING: &str = r#"{"themes":[],"labels":[],"sites":[]}"#;
@@ -43,7 +47,8 @@ fn proposed(config: &str, host: &str, label: &str, used: &str) -> Value {
         "client_id": "client-1",
         "random": "00000000000000ff",
         "today": "2026-12-25",
-        "environment": "local"
+        "environment": "local",
+        "made_by": "import"
     });
     let out = propose(
         config,
@@ -179,7 +184,8 @@ fn published_as(host: &str, audience: &str, labels: &str, sites: &Value) -> Valu
         "client_id": "client-1",
         "random": "00000000000000ff",
         "today": "2026-12-25",
-        "environment": "local"
+        "environment": "local",
+        "made_by": "import"
     });
     let confirmed = json!({ "hash": hash, "security": false, "source": false, "sites": sites });
     let out = publish(
@@ -240,7 +246,7 @@ fn security_given_a_new_site_then_publish_refuses_without_its_name() {
 fn given_a_form_for_a_new_site_then_its_item_names_the_site_and_its_box() {
     let form = |used: &str| -> Value {
         let list = json!([stored("docs.example.net")]).to_string();
-        let out = approval_form(CONFIG, &list, "[]", used, used, "local");
+        let out = approval_form(CONFIG, &list, "[]", used, used, IMPORTED, "local");
         serde_json::from_str::<Value>(&out).unwrap_or_default()["value"]["items"][0].clone()
     };
     assert_eq!(

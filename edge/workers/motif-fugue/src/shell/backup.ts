@@ -5,9 +5,10 @@ import { BackupError, type Declaration, type Pointer, fromBase64Url } from "@pol
 import { INDEX_KEY, PAGE_INDEX_KEY, pageKey, postKey } from "../domain/storage-keys.ts";
 
 /** A signed index names every version it serves; each must be in the same copy. Nothing here trusts it: a restore verifies it as every read does. */
-function names(key: string, list: "posts" | "pages", keyOf: (version: string) => string): Pointer {
+function names(key: string, list: "posts" | "pages", floor: string, keyOf: (version: string) => string): Pointer {
   return {
     key,
+    floor: { store: "d1", table: floor },
     targets: (text) => {
       try {
         const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(text.split(".")[2] ?? ""))) as Record<string, { version: string }[]>;
@@ -32,17 +33,17 @@ export const backup: Declaration = {
       binding: "DB",
       tables: [
         "notes", "feed_log", "index_state", "search", "search_posts", "search_notes", "search_state",
-        "post_drafts", "post_history", "page_drafts", "page_history", "page_index_state",
+        "post_drafts", "post_history", "page_drafts", "page_history", "page_index_state", "draft_codes",
       ],
       seeded: ["index_state", "page_index_state", "search_state"],
-      leftOut: { responses: READERS, reactions: READERS, votes: READERS, muted_senders: READERS, sends: SHORT, drop_counts: SHORT, duplicate_keys: SHORT },
+      leftOut: { responses: READERS, reactions: READERS, votes: READERS, muted_senders: READERS, sends: SHORT, drop_counts: SHORT, duplicate_keys: SHORT, confirmations: "short-lived: a question the Owner has minutes to answer", draft_links: "short-lived: a link works for a day, and a new one is one call away" },
     },
     {
       store: "posts",
       kind: "r2",
       binding: "POSTS",
       prefixes: ["index/", "pages/", "posts/"],
-      pointers: [names(INDEX_KEY, "posts", postKey), names(PAGE_INDEX_KEY, "pages", pageKey)],
+      pointers: [names(INDEX_KEY, "posts", "index_state", postKey), names(PAGE_INDEX_KEY, "pages", "page_index_state", pageKey)],
       leftOut: {},
     },
   ],

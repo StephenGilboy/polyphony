@@ -31,6 +31,7 @@ import {
   lesson,
   logMark,
   logSince,
+  motif,
   proposalRows,
   reset,
   store,
@@ -369,6 +370,33 @@ describe("repertoire.approve: security", () => {
   it("given a requestState or inputResponses that isn't text, then the call is invalid_arguments before anything is read", async () => {
     const [p] = await importAll({});
     expect(await curateWith(TOOL_APPROVE, { references: [p] }, { meta: FORM_META, requestState: 42 })).toMatchObject({ kind: "err", code: "invalid_arguments", message: "invalid arguments" });
+  });
+
+  it("security: given a _meta, requestState or inputResponses that isn't text or is over 64 KiB, with bad claims, then the call is invalid_arguments, and the line has no claims and nothing of it", async () => {
+    const rpc = motif as unknown as { call(...a: unknown[]): Promise<string> };
+    const big = "q".repeat(64 * 1024 + 1);
+    for (const bad of [42, {}, big]) {
+      for (const at of [0, 1, 2]) {
+        const lines = await logsOf(async () => {
+          expect(JSON.parse(await rpc.call("garbage", TOOL_APPROVE, "{}", ...[0, 1, 2].map((i) => (i === at ? bad : null))))).toEqual({ kind: "err", code: "invalid_arguments", message: "invalid arguments" });
+        });
+        expect(lines).toHaveLength(1);
+        expect(JSON.parse(lines[0] ?? "")).toMatchObject({ outcome: "invalid_arguments", reason: null, subject: null });
+        expect(lines[0]).not.toContain("qq");
+      }
+    }
+  });
+
+  it("given a form asked for, then its line says ok, with the counts and nothing of the form", async () => {
+    const [p] = await importAll({ title: "Baseline the gate first" });
+    let form: Form | undefined;
+    const lines = await logsOf(async () => {
+      form = await approvalForm([p ?? ""]);
+    });
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0] ?? "")).toMatchObject({ outcome: "ok", reason: "input_required", tool: TOOL_APPROVE, counts: { appended: 0, synced: 0 } });
+    expect(lines[0]).not.toContain(form?.handle);
+    expect(lines[0]).not.toContain("Baseline");
   });
 });
 

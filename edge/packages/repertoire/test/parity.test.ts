@@ -85,7 +85,9 @@ function packageCall(entry: string, a: string[]): unknown {
     case "propose":
       return repertoire.propose(str(a[0]), str(a[1]), obj(a[2]), obj(a[3]), obj(a[4]));
     case "my_proposal":
-      return repertoire.myProposal(str(a[0]), env(a[1]));
+      return repertoire.myProposal(str(a[0]), str(a[1]), obj(a[2]), env(a[3]));
+    case "close_to_agents":
+      return repertoire.closeToAgents(obj(a[0]), obj(a[1]), env(a[2]));
     case "proposal_summary":
       return repertoire.proposalSummary(str(a[0]), str(a[1]), obj(a[2]), obj(a[3]), obj(a[4]), obj(a[5]), env(a[6]));
     case "duplicate_words":
@@ -95,7 +97,7 @@ function packageCall(entry: string, a: string[]): unknown {
     case "decline":
       return repertoire.decline(str(a[0]), str(a[1]) as repertoire.DeclineReason, env(a[2]));
     case "approval_form":
-      return repertoire.approvalForm(str(a[0]), obj(a[1]), obj(a[2]), obj(a[3]), obj(a[4]), env(a[5]));
+      return repertoire.approvalForm(str(a[0]), obj(a[1]), obj(a[2]), obj(a[3]), obj(a[4]), obj(a[5]), env(a[6]));
     case "audience_change":
       return repertoire.audienceChange(str(a[0]), str(a[1]), str(a[2]), obj(a[3]), env(a[4]));
     case "rewiden":

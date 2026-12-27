@@ -77,7 +77,7 @@ test("given the check's lists, they are exactly what Repertoire's migrations mak
   assert.deepEqual([...REPERTOIRE_D1_CHECK.indexes].sort(), pick(/^CREATE (?:UNIQUE )?INDEX ([a-z_]+)/gm));
   const triggers = Object.fromEntries([...text.matchAll(/^CREATE TRIGGER ([a-z_]+)[\s\S]*?^END;/gm)].map((m) => [m[1], oneLine(m[0])]));
   assert.deepEqual({ ...REPERTOIRE_D1_CHECK.triggers }, triggers);
-  assert.equal(Object.keys(triggers).length, 3);
+  assert.equal(Object.keys(triggers).length, 5);
 });
 
 test("security: given a dropped table, index or trigger, or a trigger that no longer refuses, the storage check names it", async () => {
@@ -85,6 +85,9 @@ test("security: given a dropped table, index or trigger, or a trigger that no lo
     ["DROP TABLE links", /table links is missing/],
     ["DROP TABLE lesson_search_public", /table lesson_search_public is missing/],
     ["DROP INDEX links_to", /index links_to is missing/],
+    ["DROP TABLE propose_days", /table propose_days is missing/],
+    ["DROP TRIGGER proposals_agents_not_approved", /trigger proposals_agents_not_approved is missing/],
+    ["DROP TRIGGER proposals_made_by_fixed; CREATE TRIGGER proposals_made_by_fixed BEFORE UPDATE ON proposals BEGIN SELECT 1; END", /trigger proposals_made_by_fixed is not the one the migrations make/],
     ["DROP TRIGGER curation_log_no_delete", /trigger curation_log_no_delete is missing/],
     ["DROP TRIGGER curation_log_no_update; CREATE TRIGGER curation_log_no_update BEFORE UPDATE ON curation_log BEGIN SELECT 1; END", /trigger curation_log_no_update is not the one the migrations make/],
   ]) {
@@ -164,18 +167,19 @@ function fakes() {
     guard: (c, args) => (calls.push(`${c} ${args.join(" ")}`), { status: 0, stdout: "[]" }),
     api: { liveTag: async () => null },
     checkNames: async (c) => (calls.push(`${c} names`), []),
+    checkLosses: async () => (calls.push("losses"), { lines: [], problems: [] }),
     checkStorage: async (c) => (calls.push(`${c} storage`), []),
     seedStorage: async (c) => (calls.push(`${c} seed`), 3),
   };
 }
 const base = (env) => ({ env, sha: SHA, manifest: { workers: {} }, configs: configs(env), storageChecked: [REPERTOIRE], seeded: [REPERTOIRE] });
 
-test("given a staging run, prepared or deployed, Repertoire is seeded after its name check, migrations and storage check and before any Worker deploys", async () => {
+test("given a staging run, prepared or deployed, Repertoire is seeded after its name check, the check for lost data, its migrations and storage check and before any Worker deploys", async () => {
   for (const lists of [{ components: ["cadence"], prepare: [REPERTOIRE], held: [REPERTOIRE] }, { components: [REPERTOIRE, "cadence"] }]) {
     const f = fakes();
     const r = await deployWorkers({ ...base("staging"), ...lists, ...f });
     const at = (re) => f.calls.findIndex((c) => re.test(c));
-    const order = [at(/repertoire names/), at(/repertoire d1 migrations apply DB --remote --env staging/), at(/repertoire storage/), at(/repertoire seed/), at(/^\S+ deploy /)];
+    const order = [at(/repertoire names/), at(/^losses$/), at(/repertoire d1 migrations apply DB --remote --env staging/), at(/repertoire storage/), at(/repertoire seed/), at(/^\S+ deploy /)];
     assert.ok(order.every((n, i) => n >= 0 && (i === 0 || n > order[i - 1])), f.calls.join("\n"));
     assert.equal(f.calls.filter((c) => c.endsWith(" seed")).length, 1);
     assert.match(r.lines.join("\n"), /motif-repertoire: staging seed written \(3 sample Lessons\)/);

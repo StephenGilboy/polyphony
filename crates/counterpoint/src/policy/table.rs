@@ -1,12 +1,12 @@
-//! The one reviewed table of every Motif's Scopes (CTR-0005): Public or
-//! Private, read or write. A row is added or changed only with the pinned
+//! The one reviewed table of every Motif's Scopes (CTR-0005): Public,
+//! Private or a page call's, read or write. A row is added or changed only with the pinned
 //! table test in `tests/policy_security.rs`. Nothing here names a person, an
 //! address or a SubjectId (D-104).
 
 use super::{Effect, Reach};
 
 /// Every Scope the policy knows, with its Reach and Effect. A Scope not
-/// listed here is neither Public nor Private and is never grantable.
+/// listed here has no Reach and is never grantable.
 ///
 /// - `antiphon:send` (D-91), `antiphon:read_private`, `antiphon:write` (D-96)
 /// - `arpeggio:read` (D-71), `arpeggio:read_private`, `arpeggio:write` (D-72)
@@ -16,7 +16,8 @@ use super::{Effect, Reach};
 /// - `echo:read` (MOT-0001; Echo is never bound in production, so there it
 ///   reaches nothing)
 /// - `fugue:read`, `fugue:respond` (D-113), `fugue:read_private`,
-///   `fugue:write` (D-115)
+///   `fugue:write` (D-115), `fugue:preview` (D-463: the draft behind a Draft
+///   link, for the page that shows it)
 /// - `repertoire:read` (D-345, REP-0003: any caller reads published
 ///   Lessons; the chat too), `repertoire:join` (D-352: a Visitor redeems an
 ///   Invite; a write, so never in the chat model set), `repertoire:shelf`,
@@ -38,6 +39,7 @@ pub const SCOPE_POLICY: &[(&str, Reach, Effect)] = &[
     ("fugue:respond", Reach::Public, Effect::Write),
     ("fugue:read_private", Reach::Private, Effect::Read),
     ("fugue:write", Reach::Private, Effect::Write),
+    ("fugue:preview", Reach::Page, Effect::Read),
     ("repertoire:read", Reach::Public, Effect::Read),
     ("repertoire:join", Reach::Public, Effect::Write),
     ("repertoire:shelf", Reach::Private, Effect::Write),
@@ -47,23 +49,33 @@ pub const SCOPE_POLICY: &[(&str, Reach, Effect)] = &[
     ("tonic:write", Reach::Private, Effect::Write),
 ];
 
-/// The Scopes the Owner's agents hold (D-345), the one set the Owner can
-/// give an app in place of what it asked for (D-449). They read Lessons, keep
-/// Sketches and propose Lessons; none can publish.
+/// The Scopes the Owner's agents hold (D-345, D-461), the one set the Owner
+/// can give an app in place of what it asked for (D-449). They read the
+/// Owner's public profile, blog and Lessons, keep Sketches and propose
+/// Lessons; none can publish.
 ///
 /// Changing this list is a decision. An Agent Grant is known by holding
 /// exactly this set, so on the day a release changes it every older one stops
-/// being one: its name leaves the Grants page, a refresh narrows it again,
-/// and a Scope taken off the list stays on it until the Grant ends. So the
-/// release that changes it carries an Owner step:
+/// being one: its name leaves the Grants page and a refresh narrows its
+/// tokens again, but the Grant keeps every Scope it was given, one taken off
+/// this list included, until it is revoked or ends. So the release that
+/// changes it carries an Owner step:
 ///
 /// 1. When the deploy is done, wait ten minutes, so no older hold is left.
 /// 2. Revoke every connection whose Scopes include `repertoire:propose` but
 ///    not `repertoire:curate`, and connect the agents again.
 /// 3. If a Scope is removed because it is unsafe, revoke before the deploy
 ///    as well.
-pub(super) const OWNER_AGENT_SCOPES: &[&str] =
-    &["repertoire:read", "repertoire:shelf", "repertoire:propose"];
+///
+/// Every Motif named here must be live for an Agent Grant to work (D-379):
+/// holding back or rolling back one ends the agents' connection.
+pub(super) const OWNER_AGENT_SCOPES: &[&str] = &[
+    "fugue:read",
+    "repertoire:propose",
+    "repertoire:read",
+    "repertoire:shelf",
+    "tonic:read",
+];
 
 /// The write Scopes that can publish in the Owner's name, or change words
 /// that are public already (`antiphon:write`, D-446). A new write Scope is

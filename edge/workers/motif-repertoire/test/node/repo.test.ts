@@ -1,5 +1,5 @@
-// REP-0003, in Node: the Worker against the repo's own rules. The copied
-// call rules unchanged, the first migration pinned, the
+// REP-0003, in Node: the Worker against the repo's own rules. Every
+// call checked by the shared pipeline, the first migration pinned, the
 // environments checker's conventions, the deploy guard refusing a config
 // with Repertoire's database placeholders left in, deployed to staging and
 // production, and no Viewer spelled in TypeScript (FU-789).
@@ -27,10 +27,9 @@ function walk(dir: string): string[] {
   });
 }
 
-describe("the copied call rules", () => {
-  it("are still the ones @polyphony/motif took over, until this Motif moves onto it (KIT-0002 PR 3)", () => {
-    const copy = readFileSync(join(worker, "src", "domain", "call.ts"));
-    expect(createHash("sha256").update(copy).digest("hex")).toBe("56a7c8a88fe2a8c7dc0b427fc7d716d999b012aaa26ecd78145c05fc418fa032");
+describe("security: the shared pipeline checks every call (KIT-0002)", () => {
+  it("no source file checks claims or a Tool's Scope itself", () => {
+    for (const f of walk(join(worker, "src"))) expect(/verifyClaims|authorizeCall/.test(readFileSync(f, "utf8")), f).toBe(false);
   });
 });
 
@@ -44,6 +43,11 @@ describe("the migrations", () => {
   it("the curation migration (REP-0005) is pinned too: a later story adds 0003, never edits this one", () => {
     const sql = readFileSync(join(worker, "migrations", "0002_curation.sql"));
     expect(createHash("sha256").update(sql).digest("hex")).toBe(MIGRATION_0002_SHA256);
+  });
+
+  it("the third, on who made a Proposal (REP-0004), is pinned too: a later story adds 0004, never edits this one", () => {
+    const sql = readFileSync(join(worker, "migrations", "0003_handed_in.sql"));
+    expect(createHash("sha256").update(sql).digest("hex")).toBe(MIGRATION_0003_SHA256);
   });
 });
 
@@ -97,4 +101,5 @@ describe("security: the Viewer is worked out only in Rust (plan drift 4, FU-789)
 });
 
 const MIGRATION_0001_SHA256 = "d73821491fb905eefee97cd8650a836a843ca4c49aefdb352873a682e7e4b418";
+const MIGRATION_0003_SHA256 = "2b9587c95eeef7a74ca4d6fc498e3893cab55ba77117cd34d2fd80cbac72993e";
 const MIGRATION_0002_SHA256 = "244eaa2e494873c767dc6b6a981f0fb1af93f69ab6742cc89e1d8c25e52b51c9";

@@ -78,6 +78,8 @@ mod elicitation_parity {
             result_with(confirm("a.www.b x-mailto:y a+tel:1")).to_string(),
             result_with(confirm("_www.b")).to_string(),
             result_with(confirm("(data:x")).to_string(),
+            // No fields: a plain yes or no (FUG-0018).
+            json!({"kind": "input_required", "requests": {"confirm": {"message": "Publish this Post?", "fields": {}}}, "request_state": "s"}).to_string(),
         ]
     }
 
@@ -135,6 +137,20 @@ mod elicitation_parity {
         let a = FormRequest::from_json(&bad_form)
             .and_then(|f| ElicitResponse::from_json(&t).map(|r| check_answers(&f, &r)));
         out.push(json!({"form": bad_form, "response": t, "out": envelope(a)}));
+        // No fields: only an accept with nothing in it is a yes (FUG-0018).
+        let bare = json!({"message": "Publish this Post?", "fields": {}}).to_string();
+        for r in [
+            json!({"action": "accept"}),
+            json!({"action": "accept", "content": {}}),
+            json!({"action": "accept", "content": {"confirm": true}}),
+            json!({"action": "accept", "content": {"Publish": false}}),
+            json!({"action": "decline"}),
+        ] {
+            let t = r.to_string();
+            let a = FormRequest::from_json(&bare)
+                .and_then(|f| ElicitResponse::from_json(&t).map(|r| check_answers(&f, &r)));
+            out.push(json!({"form": bare, "response": t, "out": envelope(a)}));
+        }
         out
     }
 

@@ -13,9 +13,11 @@ import {
   pageIndexAtLeast,
   pageListing,
   publicPage,
+  nextPageIndexQuestion,
   publishPageIndex,
   signNextPageIndex,
   unpublishPageIndex,
+  unpublishPageQuestion,
   verifyPageIndex,
   verifyPostIndex,
 } from "@polyphony/fugue";
@@ -211,5 +213,29 @@ describe("acceptance: fugue.page's answer by Slot and by slug (PR 3)", () => {
     expect(whole.panelLeftOut).toBe(false);
     expect(cut.panelLeftOut).toBe(true);
     expect(JSON.stringify(cut.answer)).toBe(JSON.stringify(whole.answer));
+  });
+});
+
+describe("the Confirmation question for a Page (FUG-0018)", () => {
+  it("given a publish's next Page index, then the core's question about that draft; a forged handle or an unpublish's index has none", async () => {
+    const { config } = await world();
+    const index = await published(undefined, "welcome", "home");
+    const d = await drafted(pageText("about", 1));
+    const next = value(publishPageIndex(index, { slug: "about", version: d.version, text: d.text, slot: "home", replaces: 1 }, "staging", NOW, "", config));
+    expect(value(nextPageIndexQuestion(next))).toMatch(/^Publish this page on your site[?] .*in place of the page "welcome".*"about"/);
+    expect(value(nextPageIndexQuestion(next, { origin: "https://example.com", code: "0007" }))).toContain(" on example.com/draft/ and show the code 0007. ");
+    expect(errorOf(nextPageIndexQuestion({ ...next })).type).toBe("MalformedInput");
+    const gone = value(unpublishPageIndex(index, "welcome", 1, "staging", NOW, config));
+    expect(nextPageIndexQuestion(gone).ok).toBe(false);
+  });
+
+  it("given a listed Page's stored text that is missing, too long or another's, then a question without its title; a Page not listed has none", async () => {
+    const index = await published(undefined, "welcome", "home");
+    const d = await drafted(pageText("welcome", 1));
+    expect(value(unpublishPageQuestion(index, "welcome", d.text))).toMatch(/It's your home page.*its title is "Welcome"[.]$/);
+    for (const text of [undefined, "", "x".repeat(2 * 1024 * 1024), pageText("about", 1)]) expect(value(unpublishPageQuestion(index, "welcome", text))).toMatch(/Its slug is "welcome"[.]$/);
+    expect(unpublishPageQuestion(index, "about", d.text).ok).toBe(false);
+    expect(unpublishPageQuestion(index, "Not a slug", d.text).ok).toBe(false);
+    expect(errorOf(unpublishPageQuestion({ ...index }, "welcome", d.text)).type).toBe("MalformedInput");
   });
 });
