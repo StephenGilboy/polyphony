@@ -21,7 +21,7 @@ import { dirname, join, resolve } from "node:path";
 import { DEPLOY_CONFIG_VARS, MCP_SERVER_NAME_VAR, mcpServerNameProblem, cadenceGrantLimitProblem, cadenceHealthPolicyProblem, cadencePageLimitProblem, fermataLifetimesProblem, fermataOAuthLimitProblem, fermataSignInLimitsProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
 import { ownerSubjectProblem, parsePepper } from "./subject.mjs";
 import { ADD_KEY, READ_KEY, isOutsideKey, OUTSIDE_KEY_STAND_IN } from "../../backup/lib/outside-key.mjs";
-import { RECIPIENTS, RECOVERY_KEY, SIGNING_ROOT, SIGNING_ROOT_STAND_IN, VERIFYING_KEYS, backupVariableProblems, recoveryKeyProblem } from "../../backup/lib/recovery-keys.mjs";
+import { RECIPIENTS, RECOVERY_KEY, SIGNING_ROOT, SIGNING_ROOT_STAND_IN, VERIFYING_KEYS, backupVariableProblems, parseRecoveryKeys, recoveryKeyProblem } from "../../backup/lib/recovery-keys.mjs";
 import { PRIVATE_CONFIG } from "../../environments/lib/guard.mjs";
 import { tonicFrameProblem } from "../../environments/lib/tonic.mjs";
 import { FUGUE_CONFIG_PLACEHOLDER, FUGUE_CONFIG_VAR, fugueConfigProblem } from "../../environments/lib/fugue.mjs";
@@ -246,10 +246,12 @@ export function optionalSecretNames(job) {
 /**
  * The values derived from a job's secrets that must be masked on their own
  * (REP-0007): each private term of the Library config, since GitHub redacts
- * only the whole value. loadMasks: repertoire.mjs's repertoireMasks.
+ * only the whole value, and each recovery key inside its secret (OPS-0005).
+ * loadMasks: repertoire.mjs's repertoireMasks.
  */
 export function derivedMasks(job, env, loadMasks) {
-  return optionalSecretNames(job).includes(REPERTOIRE_CONFIG) ? loadMasks(env[REPERTOIRE_CONFIG]) : [];
+  const may = optionalSecretNames(job);
+  return [...(may.includes(REPERTOIRE_CONFIG) ? loadMasks(env[REPERTOIRE_CONFIG]) : []), ...(may.includes(RECOVERY_KEY) ? (parseRecoveryKeys(env[RECOVERY_KEY]) ?? []).map((k) => k.identity) : [])];
 }
 
 /**

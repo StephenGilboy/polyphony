@@ -99,14 +99,14 @@ function wayBack(s, usable) {
   return held ? `${undelete} The copy from ${day(chosen.set)} UTC has it.` : `${undelete} The copy from ${day(chosen.set)} UTC has nothing in it either, so nothing says whether it ever held data.`;
 }
 
-/** The keys for a Worker that is gone, from the newest copy that can be used and that this job can open. A job without the key itself only names the copy. */
+/** The keys for a Worker that is gone, from the newest copy that can be used and that this job can open. A job without the keys themselves only names the copy. */
 async function keysFor(d, candidates, openers, get) {
   let left = candidates;
   for (;;) {
     const { chosen, passedOver } = chooseCopy(describeCopies(d), left);
-    if (chosen === null || openers.key === undefined) return { chosen, passedOver, secrets: {} };
+    if (chosen === null || openers.keys === undefined) return { chosen, passedOver, secrets: {} };
     try {
-      return { chosen, passedOver, secrets: await openSecrets(d, chosen, openers.key, get) };
+      return { chosen, passedOver, secrets: await openSecrets(d, chosen, openers.keys, get) };
     } catch (e) {
       if (!(e instanceof BackupError)) throw e;
       left = left.map((c) => (c.set === chosen.set ? { ...c, refused: e.message } : c));
@@ -128,7 +128,7 @@ async function resume(d, first, live, { copies, openers, get }) {
     if (moved !== undefined) return { problem: `${name}: its restore marker names another ${moved.store} store than the one it has now, so it isn't followed.` };
     const named = openable(await copies(name), openers).find((c) => c.set === marker.set) ?? { refused: "it is gone" };
     if ("refused" in named) return { problem: `${name}: its restore marker names ${from}, which can't be used: ${named.refused}.` };
-    const secrets = openers.key === undefined || d.secrets.length === 0 ? {} : await openSecrets(d, named.index, openers.key, get);
+    const secrets = openers.keys === undefined || d.secrets.length === 0 ? {} : await openSecrets(d, named.index, openers.keys, get);
     return { restore: { component: name, marker: null, at: { kind: first.kind, resource: live.get(first.store).resource }, secrets }, line: `${name}: goes on with the restore from ${from}` };
   } catch (e) {
     if (!(e instanceof BackupError)) throw e;
