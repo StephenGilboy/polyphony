@@ -28,12 +28,12 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 8 | REP-0016 Search Lessons by meaning (also writes REP-0017 and REP-0018, which have no plan of their own yet) | round 3 | #526 | D-411, D-412, FU-920 | nothing for PR 1 (FU-894 merged in #529); OPS-0008's limits, and Stephen's spend cap for `repertoire-search`, for PR 2 | 5302f9dd |
 | 9 | OVT-0016 Every public page says what it is to search engines and link previews | round 4 | #667 | D-453, FU-1032, FU-1033 | nothing for PRs 1, 2 and 4a; FUG-0010 PR 1 for PRs 3 and 4b | ae383d4e |
 | 10 | FUG-0010 The blog's reading pages and feeds | round 3 | #522 | D-438 to D-440, FU-931 to FU-935 | OVT-0016 PR 1; FUG-0017 on production for PR 4 | 5302f9dd |
-| 11 | FER-0013 The Owner's sign-in in the browser, and a code that confirms what was shown | round 3 | #509 | D-426 | nothing | 1d622358 |
+| 11 | **(coming off in #720)** FER-0013 The Owner's sign-in in the browser, and a code that confirms what was shown | round 3 | #509 | D-426 | nothing | 1d622358 |
 | 12 | FER-0019 A mailed code before a new authenticator or backup codes | round 3 | #509 | D-441, FU-939 | FER-0013 PR 4 | 1d622358 |
 | 13 | FER-0018 Every app the Owner connects waits for a code (chosen by Stephen) | round 3 | #531 | D-443, closes OQ-25 | FER-0019; FER-0026; its plan read again and reviewed, below | 5302f9dd |
 | 14 | CAD-0014 The Tools the Owner's own pages may use | round 2 | #509 | D-429 | FER-0013, and a short plan review, below. Can run beside FER-0019 | 1d622358 |
 | 15 | REP-0015 Repertoire keeps the Owner's review and publishes the confirmed list | round 3 | #509 | D-435 | CAD-0014, and a short plan review for its label and site boxes, below | 1d622358 |
-| 16 | OVT-0015 Your Lessons, the approval page (design picked) | round 3 | #509 | D-436 | a plan change and its own review round (D-425, D-450, D-451 and D-465, below); REP-0015; FER-0019 live on production for PR 6; REP-0004 built, and a live report from REP-0006's harness that is current that day, for PR 8 | 1d622358 |
+| 16 | OVT-0015 Your Lessons, the approval page (design picked) | round 3 | #509 | D-436 | a plan change and its own review round (D-425, D-450, D-451 and D-465, below); REP-0015; FER-0019 live on production for PR 6; REP-0004 (done, open on production since #713), and a live report from REP-0006's harness that is current that day, for PR 8 | 1d622358 |
 | 17 | CTR-0012 The rules for approving a Motif from another repository | round 3 | #528 | D-416 to D-418 | KIT-0001, being built (CTR-0011 is done) | 1d622358 |
 | 18 | FER-0020 Your Motifs: look one up and approve one version | round 2 | #528 | D-414, D-415, FU-914, FU-916, FU-917 | FER-0013, CTR-0012 | 1d622358 |
 | 19 | FER-0021 Pause, start again and remove a Motif | round 2 | #528 | D-419, FU-918 | FER-0020 | 1d622358 |
@@ -81,6 +81,10 @@ Nothing here starts until Stephen has chosen.
   - **CAD-0014** shares the Reach `Page` with FUG-0019. A `Page` Scope proves nothing about who is looking, so each call also needs the Owner's verified Subject. Two new security lines, for a short plan review.
   - **REP-0008:** the accepted-risk text must say that a stolen agents' token can publish on the blog, by answering Fugue's question itself. Read in the same short review as its other change.
   - **FER-0013 and OVT-0015** were checked and need no change.
+- **When #720 (FER-0013) is on `main`, these change.** It was in plan review on 2026-12-27, so the texts here stay as they are until then. Read the merged text first.
+  - **FER-0019** waits for FER-0013's PR 3, the confirm page, not PR 4 (the chain is 1a, 1b, 2a, 2b, 3, 4). FER-0013 takes the next free Fermata migration numbers, 0015 on 2026-12-27, so FER-0019's number moves.
+  - **OVT-0015:** the setting `POLYPHONY_OWNER_SESSION_LIFETIME` is gone. A session lives 12 hours, a constant, and `OWNER_PAGES` in Fermata's `wrangler.jsonc` stays `off` on production. OVT-0015's PR 6 turns it on, takes its entry out of `parity-allowed.json` and changes the live check that expects a 404 at `/oauth/confirm`, unless OVT-0013 came first and did. It needs an acceptance line for that and `edge/workers/fermata/wrangler.jsonc` in its paths; the environments and live folders are there already. Its next plan round reads it.
+  - **CAD-0014** adds itself to OVT-0013's `depends_on` when it comes off.
 - **D-424** (INFRA-0009) was claimed on the ledger under TON-0006, the ID in #521's title. Use that ID with `numbers.sh check-claims`.
 - **INFRA-0009's** plan changed after its approval where round 3 asked for it (expired tokens are replaced, never renewed). Its PR 1's code review checks those points one by one.
 - **B27** in the threat model is the Motif kit's. A plan that says "the next free number" (OPS-0008, TON-0006) takes the one after whatever is on `main` by then, and adds its entries to `development/threat-proofs.toml`, with the file in the story's `paths:`. Neither plan says so yet.
