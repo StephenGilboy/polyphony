@@ -81,18 +81,20 @@ mod helpers {
         CallContext::page_scope(issuer(), scope(s), request())
     }
 
+    /// Claims for a call to the Motif of the first Scope of `held`.
     pub(crate) fn claims(
         subject: &Subject,
         grant: &str,
         held: ScopeSet,
     ) -> Result<ScopeClaims, CounterpointError> {
+        let audience: MotifId = held.iter().next().unwrap().motif().clone();
         ScopeClaims::new(ClaimsFields {
             issuer: issuer(),
-            audience: MotifId::try_from("fugue").unwrap(),
             call: NamedCall {
                 sha256: CallDigest::try_from("0".repeat(64)).unwrap(),
-                tool: tool("fugue.shared_draft"),
+                tool: tool(&format!("{audience}.shared_draft")),
             },
+            audience,
             subject: subject.clone(),
             grant: GrantId::try_from(grant).unwrap(),
             scopes: held,
@@ -257,6 +259,22 @@ mod security {
         // The page read's own claims, with a Public Scope, still pass.
         let [_, _, chat] = everyone();
         assert!(claims(&chat, "page", scopes(&["fugue:read"])).is_ok());
+    }
+
+    // The page Grant opens the claims for a page Scope only: any other Scope
+    // that isn't Public stays refused there, alone too (D-198).
+    #[test]
+    fn given_the_chat_subject_on_the_page_grant_then_no_other_scope_that_is_not_public_passes() {
+        let [_, _, chat] = everyone();
+        let (_, others) = pages_and_others();
+        for other in others.into_iter().chain(["fugue:previews", "tonic:admin"]) {
+            let made = claims(&chat, "page", scopes(&[other]));
+            if scope(other).is_public() {
+                assert!(made.is_ok(), "{other}");
+            } else {
+                assert_eq!(made, not_grantable(other), "{other}");
+            }
+        }
     }
 
     // "Given any app, the Owner's agents and the chat included, then the Tool

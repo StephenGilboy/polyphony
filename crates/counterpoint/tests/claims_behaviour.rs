@@ -743,6 +743,14 @@ mod acceptance {
                 "{subject} {held:?}"
             );
         }
+        // Nor does the page Grant let the chat Subject hold anything else.
+        for other in ["fugue:read_private", "fugue:write", "fugue:previews"] {
+            assert_eq!(
+                check("chat", &[other]),
+                Err(CounterpointError::ScopesNotGrantable(scope(other))),
+                "{other}"
+            );
+        }
     }
 
     // CTR-0005, D-198: claims carry a Subject, a SubjectId or exactly chat,
