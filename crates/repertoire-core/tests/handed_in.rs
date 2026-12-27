@@ -295,9 +295,9 @@ mod importing_an_agents_text {
 
     /// Small letters: mathematical bold, script bold, sans-serif and
     /// monospace; circled and in parentheses; full-width; as flags show them; outlined;
-    /// then small capitals (with a small `q` and `x`) and Cherokee, with
+    /// raised, as "tiny text" has them; then small capitals (with a small `q` and `x`) and Cherokee, with
     /// letters of other scripts for those it lacks.
-    const ALPHABETS: [&str; 11] = [
+    const ALPHABETS: [&str; 12] = [
         "\u{1D41A}",
         "\u{1D4EA}",
         "\u{1D5BA}",
@@ -307,6 +307,7 @@ mod importing_an_agents_text {
         "\u{FF41}",
         "\u{1F1E6}",
         "\u{1CCD6}",
+        "ᵃᵇᶜᵈᵉᶠᵍʰᶦʲᵏˡᵐⁿᵒᵖqʳˢᵗᵘᵛʷˣʸᶻ",
         "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘqʀꜱᴛᴜᴠᴡxʏᴢ",
         "ᎪᏴᏟᎠᎬꓝᏀᎻᎥᎫᏦᏞᎷⲚꓳᏢԚᏒᏚᎢꓴᏙᎳⲬᎩᏃ",
     ];
@@ -332,6 +333,70 @@ mod importing_an_agents_text {
             for (mine, agents) in [(&copy, &theirs), (&theirs, &copy)] {
                 let close = close_to_agents(&[mine.proposal().text()], &[agents_text(agents)]);
                 assert_eq!(close, [vec![agents.reference()]], "{to}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_changed_copy_with_only_some_letters_as_symbols_is_close_too() {
+        let theirs = stored(&sample(), 1);
+        for to in ["\u{249C}", "\u{1CCD6}", "\u{1F1E6}"] {
+            // The first letter of each word, then every second letter.
+            let first = |s: &str| {
+                let word = |w: &str| in_letters(&w[..1], to) + &w[1..];
+                let words: Vec<String> = s.to_lowercase().split(' ').map(word).collect();
+                words.join(" ")
+            };
+            let second = |s: &str| -> String {
+                let s = s.to_lowercase();
+                let letter = |(i, c): (usize, char)| match i % 2 {
+                    0 => c.to_string(),
+                    _ => in_letters(&c.to_string(), to),
+                };
+                s.chars().enumerate().map(letter).collect()
+            };
+            for letters in [&first as &dyn Fn(&str) -> String, &second] {
+                let mut copy = with(
+                    "title",
+                    json!(letters("Measure the gate before trimming it")),
+                );
+                copy["what_we_learned"] = json!(letters("Record one baseline first."));
+                copy["applies_when"] =
+                    json!(letters(theirs.proposal().text().applies_when.as_str()));
+                let copy = stored(&copy, 2);
+                for (mine, agents) in [(&copy, &theirs), (&theirs, &copy)] {
+                    let close = close_to_agents(&[mine.proposal().text()], &[agents_text(agents)]);
+                    assert_eq!(close, [vec![agents.reference()]], "{to}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_copy_is_close_whichever_way_each_side_shows_letters_as_symbols() {
+        let first = |s: &str| {
+            let word = |w: &str| in_letters(&w[..1], "\u{249C}") + &w[1..];
+            let words: Vec<String> = s.to_lowercase().split(' ').map(word).collect();
+            words.join(" ")
+        };
+        let flags = |s: &str| s.replace(' ', "🇩🇪");
+        let copy = |n: u64, shown: &dyn Fn(&str) -> String| {
+            let mut copy = with("title", json!(shown("Measure the gate before trimming it")));
+            copy["what_we_learned"] = json!(shown("Record one baseline first."));
+            let applies = stored(&sample(), 1);
+            copy["applies_when"] = json!(shown(applies.proposal().text().applies_when.as_str()));
+            stored(&copy, n)
+        };
+        let copies = [
+            copy(2, &first),
+            copy(3, &flags),
+            copy(4, &|s| flags(&first(s))),
+            copy(5, &str::to_owned),
+        ];
+        for mine in &copies {
+            for theirs in &copies {
+                let close = close_to_agents(&[mine.proposal().text()], &[agents_text(theirs)]);
+                assert_eq!(close, [vec![theirs.reference()]]);
             }
         }
     }

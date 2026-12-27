@@ -15,7 +15,7 @@
 //! or `www.`) anywhere but an Evidence link.
 
 use crate::error::Rule;
-use crate::fold::fold;
+use crate::fold::readings;
 use crate::lesson::NetInput;
 
 /// The shortest base64 or hex run refused.
@@ -28,9 +28,14 @@ const REACH: usize = 6;
 pub fn injection_net(text: &str, nets: &NetInput<'_>) -> Result<(), Rule> {
     raw(text)?;
     for line in text.lines() {
-        line_start(&fold(line))?;
+        for reading in readings(&[line]).concat() {
+            line_start(&reading)?;
+        }
     }
-    folded(&fold(text), nets)
+    for reading in readings(&[text]).concat() {
+        folded(&reading, nets)?;
+    }
+    Ok(())
 }
 
 /// Checks several texts for a phrase split across them (OWASP LLM01
@@ -40,15 +45,30 @@ pub fn injection_net(text: &str, nets: &NetInput<'_>) -> Result<(), Rule> {
 /// a join (`threes`), and callers pass one Proposal's texts (at most 10: four
 /// fields, five described Evidence items and the review note).
 pub fn joined_injection_net(texts: &[&str], nets: &NetInput<'_>) -> Result<(), Rule> {
-    folded(&fold(&texts.join("\n")), nets)?;
+    for texts in readings(texts) {
+        joined(&texts, nets)?;
+    }
+    Ok(())
+}
+
+/// [`joined_injection_net`] over the folded texts: a line break folds to a
+/// space, so folded texts joined by one read as the joined texts folded. A
+/// text that folds to nothing is left out, or it would leave two spaces.
+fn joined(texts: &[String], nets: &NetInput<'_>) -> Result<(), Rule> {
+    let texts: Vec<&str> = texts
+        .iter()
+        .map(String::as_str)
+        .filter(|t| !t.is_empty())
+        .collect();
+    folded(&texts.join(" "), nets)?;
     for (i, a) in texts.iter().enumerate() {
         for (j, b) in texts.iter().enumerate() {
             if i != j {
-                folded(&fold(&format!("{a}\n{b}")), nets)?;
+                folded(&format!("{a} {b}"), nets)?;
             }
         }
     }
-    threes(texts)
+    threes(&texts)
 }
 
 /// Every ordered three of `texts`, joined, for the rules about words. Only a
@@ -58,7 +78,7 @@ pub fn joined_injection_net(texts: &[&str], nets: &NetInput<'_>) -> Result<(), R
 /// nearest words are read. [`brief`] bounds the characters too. The answer is
 /// the one the whole texts would give.
 fn threes(texts: &[&str]) -> Result<(), Rule> {
-    let texts: Vec<String> = texts.iter().map(|t| brief(&fold(t))).collect();
+    let texts: Vec<String> = texts.iter().map(|t| brief(t)).collect();
     let ends: Vec<(&str, &str)> = texts.iter().map(|t| (head(t), tail(t))).collect();
     // A text with no words adds nothing to a pair.
     let empty = |i: usize| words(ends[i].0).is_empty();
