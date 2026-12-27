@@ -6,7 +6,7 @@
 // core reads one as missing and starts again.
 import { type PageAddress, type PublicSlot, limits } from "@polyphony/fugue";
 import { type ParsedArgs, argsObject, utf8Length } from "@polyphony/motif/domain";
-import { TOOL_LATEST, TOOL_MY_RESPONSES, TOOL_PAGE, TOOL_REACT, TOOL_READ, TOOL_RESPOND, TOOL_SEARCH, TOOL_VOTE, TOOL_WITHDRAW } from "./manifest.ts";
+import { TOOL_LATEST, TOOL_MY_RESPONSES, TOOL_PAGE, TOOL_REACT, TOOL_READ, TOOL_RESPOND, TOOL_SEARCH, TOOL_SHARED_DRAFT, TOOL_VOTE, TOOL_WITHDRAW } from "./manifest.ts";
 import { type OwnerArgs, isOwnerTool, parseOwnerArgs } from "./owner.ts";
 
 export type Args =
@@ -22,6 +22,8 @@ export type Args =
   | { readonly tool: typeof TOOL_REACT; readonly slug: string; readonly text: string }
   /** `poll`: the Poll, for the sender's earlier Vote; `text`: the Vote document for the core, `{"poll", "choice"}`. */
   | { readonly tool: typeof TOOL_VOTE; readonly slug: string; readonly poll: string; readonly text: string }
+  /** `secret`: any text. One without a secret's form opens nothing, and is answered as a wrong one. */
+  | { readonly tool: typeof TOOL_SHARED_DRAFT; readonly secret: string }
   | { readonly tool: typeof TOOL_MY_RESPONSES }
   /** `reference`: one of the sender's Responses, as fugue.my_responses gave it. */
   | { readonly tool: typeof TOOL_WITHDRAW; readonly reference: string };
@@ -85,6 +87,10 @@ export function parseArgs(tool: string, argsJson: string): ParsedArgs<Args> {
       if (slug !== undefined && slot === undefined) return fits(slug, caps.public_page?.slug) && PAGE_SLUG_RE.test(slug) ? { ok: true, value: { tool, at: { slug } } } : { ok: false };
       if (slot !== undefined && slug === undefined) return typeof slot === "string" && SLOTS.includes(slot) ? { ok: true, value: { tool, at: { slot } } } : { ok: false };
       return { ok: false };
+    }
+    case TOOL_SHARED_DRAFT: {
+      const secret = args["secret"];
+      return members(args, ["secret"], ["secret"]) && typeof secret === "string" ? { ok: true, value: { tool, secret } } : { ok: false };
     }
     case TOOL_RESPOND:
       return respondArgs(args, caps.accept_response?.slug, caps.accept_response?.text);

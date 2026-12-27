@@ -58,6 +58,7 @@ const ARGS: Record<string, unknown> = {
   "fugue.show_page_draft": { slug: "welcome", slot: "home" },
   "fugue.discard_page_draft": { slug: "welcome" },
   "fugue.draft_link": { slug: "first-post", kind: "post" },
+  "fugue.shared_draft": { secret: "A".repeat(43) },
   "fugue.publish_page": { slug: "welcome", version: "a".repeat(64), replaces: 1, slot: "home" },
   "fugue.unpublish_page": { slug: "welcome", replaces: 1 },
   "fugue.pages": {},

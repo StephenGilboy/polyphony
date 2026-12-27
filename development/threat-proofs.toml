@@ -299,6 +299,26 @@ guard = "a Motif whose Contract version can't read claims for one call isn't bou
 test = "edge/workers/cadence/test/one_call.test.ts"
 name = "given one in a snapshot with Tonic, then neither door calls it, its Tool is as unknown as one nobody has, and Tonic answers"
 
+[[B3]]
+guard = "only a page's own call holds the Scope that opens a draft link: the chat Subject, on the page Grant, with that Scope alone"
+rust = "crates/counterpoint/tests/page_reach.rs"
+name = "given_claims_with_a_page_scope_then_only_the_chat_subject_on_the_page_grant_with_it_alone"
+
+[[B3]]
+guard = "an app that holds everything the Owner can hold isn't told of the Tool behind a draft link, and can't call it"
+test = "edge/workers/cadence/test/draft_read.test.ts"
+name = "given an Owner's Grant that holds all it can, when it lists Tools or calls this one by name, then the same"
+
+[[B3]]
+guard = "a wrong secret gets the answer of a draft link that ended"
+test = "edge/workers/motif-fugue/test/shared-draft.test.ts"
+name = "given a guessed, cut, changed, long or odd secret, then the answer is an ended link's, byte for byte"
+
+[[B3]]
+guard = "tries at draft links have a count of their own"
+test = "edge/workers/cadence/test/draft_read.test.ts"
+name = "given tries past the count of draft pages, then Fugue is not asked, and the count is no other page's"
+
 # ---- B4 Fermata ↔ Cadence
 
 [[B4]]

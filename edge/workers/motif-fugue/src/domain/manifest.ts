@@ -1,9 +1,11 @@
 // The Fugue Motif's Tool manifest (FUG-0003, FUG-0004, FUG-0005): three
 // reading Tools, each needing only `fugue:read`; the readers' Tools, needing
 // `fugue:respond`; and the Owner's draft Tools, needing `fugue:write` or
-// `fugue:read_private` (Private Scopes, granted only on an Owner Grant). Each input schema refuses any other member. The Contract
-// version is a parameter, so the domain needs no WASM value.
-import { type ToolAnnotations, type ToolManifest, publicScopes } from "@polyphony/counterpoint";
+// `fugue:read_private` (Private Scopes, granted only on an Owner Grant); and
+// the one a draft link's page calls, needing `fugue:preview`, which nobody
+// can be granted (FUG-0019). Each input schema refuses any other member. The
+// Contract version is a parameter, so the domain needs no WASM value.
+import { type ToolAnnotations, type ToolManifest, pageScopes, publicScopes } from "@polyphony/counterpoint";
 
 export const MOTIF = "fugue";
 
@@ -16,6 +18,7 @@ export const TOOL_DRAFTS = "fugue.drafts";
 export const TOOL_SHOW_DRAFT = "fugue.show_draft";
 export const TOOL_DISCARD_DRAFT = "fugue.discard_draft";
 export const TOOL_DRAFT_LINK = "fugue.draft_link";
+export const TOOL_SHARED_DRAFT = "fugue.shared_draft";
 export const TOOL_PUBLISH_POST = "fugue.publish_post";
 export const TOOL_UNPUBLISH_POST = "fugue.unpublish_post";
 export const TOOL_RESTORE_VERSION = "fugue.restore_version";
@@ -233,7 +236,7 @@ export function fugueManifest(contract: string): ToolManifest {
       {
         name: TOOL_DRAFT_LINK,
         description:
-          "Owner only. Makes a new link that opens one stored draft, for the Owner to read it in a browser before you ask to publish. It works for a day and only while the draft stays as it is. Anyone who has the link can read the draft, so give it only to the Owner, exactly as answered, and never write one yourself. draft_links_off: this site has no draft links yet, so tell the Owner that there is none.",
+          "Owner only. Makes a new link that opens one stored draft, for the Owner to read it in a browser before you ask to publish. It works for a day and only while the draft stays as it is. A draft has five links at most, and a new one ends the oldest. Anyone who has the link can read the draft, so give it only to the Owner, exactly as answered, and never write one yourself. draft_links_off: this site has no draft links yet, so tell the Owner that there is none.",
         input_schema: {
           type: "object",
           properties: {
@@ -245,6 +248,19 @@ export function fugueManifest(contract: string): ToolManifest {
         },
         required_scope: "fugue:write",
         annotations: SENDS,
+      },
+      {
+        name: TOOL_SHARED_DRAFT,
+        description:
+          "For the site's own draft page. The stored draft that a draft link opens, by the link's secret: its document, whether it is a Post's or a Page's, whether it is new, and its draft code. changed: the draft is no longer the one the link was made for. not_found: anything else.",
+        input_schema: {
+          type: "object",
+          properties: { secret: { type: "string", description: "The secret at the end of the link." } },
+          required: ["secret"],
+          additionalProperties: false,
+        },
+        required_scope: "fugue:preview",
+        annotations: READ_ONLY,
       },
       {
         name: TOOL_PUBLISH_POST,
@@ -356,17 +372,23 @@ export function fugueManifest(contract: string): ToolManifest {
   };
 }
 
-/** Counterpoint's Public Scopes (D-24: the policy is Rust's); if they can't be read, none, so every Tool is an Owner Tool (fails closed). */
+/** Counterpoint's Public Scopes and its page calls' (D-24: the policy is Rust's); if they can't be read, none, so every Tool is an Owner Tool (fails closed). */
 const PUBLIC_SCOPES: readonly string[] = ((r) => (r.ok ? r.value : []))(publicScopes());
+const PAGE_SCOPES: readonly string[] = ((r) => (r.ok ? r.value : []))(pageScopes());
+
+/** The Tools of a page's call (FUG-0019, D-463): each refuses every Subject but the chat's, on the page Grant. */
+export const PAGE_CALL_TOOLS: readonly string[] = fugueManifest("0.0.0")
+  .tools.filter((t) => PAGE_SCOPES.includes(t.required_scope))
+  .map((t) => t.name);
 
 /**
- * The Owner's Tools: every Tool whose Scope isn't Public in Counterpoint's
- * policy. Each one also refuses claims whose Subject isn't the configured
+ * The Owner's Tools: every Tool whose Scope is neither Public in Counterpoint's
+ * policy nor a page call's. Each one also refuses claims whose Subject isn't the configured
  * Owner. Derived from the manifest and the policy, so a new Private Tool or
  * Scope can't miss the Owner check.
  */
 export const OWNER_TOOLS: readonly string[] = fugueManifest("0.0.0")
-  .tools.filter((t) => !PUBLIC_SCOPES.includes(t.required_scope))
+  .tools.filter((t) => !PUBLIC_SCOPES.includes(t.required_scope) && !PAGE_SCOPES.includes(t.required_scope))
   .map((t) => t.name);
 
 /** The readers' write Tools (FUG-0005): every Tool needing `fugue:respond`. Each one keys its rows by the call's sender, never an argument. */

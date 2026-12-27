@@ -32,7 +32,7 @@
 // One log line for the page and one per read tried, naming only the Motif,
 // its Tool and a code: never the Blocks, arguments, Copy keys, answer text
 // or how many Panels were left out.
-import { type CallFailure, type MotifState, type PagePlan, type PanelRead, type Registry, chatModelScopes, copyKey, planPage, planPageSource } from "@polyphony/counterpoint";
+import { type AllowedCall, type CallFailure, type MotifState, type PagePlan, type PanelRead, type Registry, chatModelScopes, copyKey, planPage, planPageSource } from "@polyphony/counterpoint";
 import { chatRequestId } from "../domain/chat.ts";
 import { MAX_PAGE_ANSWER_BYTES, MAX_PAGE_READS } from "../domain/limits.ts";
 import {
@@ -74,7 +74,7 @@ type Read = { readonly kind: string; readonly motif: string; readonly read: Pane
 type KeptPanel = { readonly section: number; readonly key: string };
 
 /** What every read of one page shares. */
-type Page = {
+export type Page = {
   readonly env: Env;
   readonly issuer: string;
   readonly requestId: string;
@@ -127,10 +127,10 @@ export function readSource(env: Env, ctx: WaitUntil, kind: unknown, argsText: un
 }
 
 /** Steps 1 to 3 around `body`, and the request's one log line however it ends. `texts` must all be text. */
-async function served<A>(
+export async function served<A>(
   env: Env,
   ctx: WaitUntil,
-  method: "page-read" | "source-read",
+  method: "page-read" | "source-read" | "draft-read",
   texts: readonly unknown[],
   request: Request,
   ceilingMs: number,
@@ -229,19 +229,28 @@ async function makeReads(page: Page, config: Config, count: PageCount, reads: Re
     const all = readResultOf(end === "deadline" ? { end, sent: false } : { end });
     return new Map(wanted.map(([key]) => [key, all]));
   };
-  // One count for the page, before any Motif is contacted.
+  const ready = await readyToRead(page, config, count);
+  if (!ready.ok) return stopped(ready.end, ready.outcome, ready.reason);
+  const { keys } = ready;
+  const scopes = chatModelScopes();
+  if (!scopes.ok) return stopped("unavailable", "internal", "scopes");
+
+  const ended = await Promise.all(wanted.map(([, r]) => loggedRead(page, r, scopes.value.join(" "), keys)));
+  recordReads(page, wanted.map(([, r], i) => ({ motif: r.motif, end: (ended[i] as Ended).end.end })));
+  return new Map(wanted.map(([key], i) => [key, (ended[i] as Ended).outcome]));
+}
+
+type Ready = { readonly ok: true; readonly keys: Keys } | { readonly ok: false; readonly end: "limited" | "unavailable" | "deadline"; readonly outcome: CadenceOutcome; readonly reason: string };
+
+/** Step 7: one count for the page, before any Motif is contacted, then the claim keys. */
+export async function readyToRead(page: Page, config: Config, count: PageCount): Promise<Ready> {
+  const stopped = (end: "limited" | "unavailable" | "deadline", outcome: CadenceOutcome, reason: string) => ({ ok: false, end, outcome, reason }) as const;
   const limit = await within(checkPageLimit(page.env, count), page.left(), "page limit").catch(() => null);
   if (limit === null) return stopped("deadline", "limit_unavailable", "deadline");
   if ("unavailable" in limit) return stopped("unavailable", "limit_unavailable", "page_limit");
   if (!limit.allowed) return stopped("limited", "limited", "page_limit");
   const keys = await keysFor(page.env, config);
-  if (!keys.ok) return stopped("unavailable", "refused", keys.reason);
-  const scopes = chatModelScopes();
-  if (!scopes.ok) return stopped("unavailable", "internal", "scopes");
-
-  const ended = await Promise.all(wanted.map(([, r]) => loggedRead(page, r, scopes.value.join(" "), keys)));
-  recordReads(page, wanted.map(([, r], i) => ({ motif: r.motif, end: (ended[i] as Ended).end })));
-  return new Map(wanted.map(([key], i) => [key, (ended[i] as Ended).outcome]));
+  return keys.ok ? { ok: true, keys } : stopped("unavailable", "refused", keys.reason);
 }
 
 type Ended = { readonly end: ReadEnd; readonly outcome: ReadOutcome };
@@ -274,23 +283,29 @@ async function oneRead(page: Page, r: Read, scopes: string, keys: Keys): Promise
   // D-60's one ordered check. Lockdown was answered above (off), so the gate holds it off.
   const allowed = routing.motifs.chatCheckCall(context, r.read.tool, now, { lockedDown: false, snapshot, breakers: breakersFor(env) }, policy);
   if (!allowed.ok) return { end: "not_allowed", error: allowed.error, held: routing.bindingOf.has(r.motif) };
-  const binding = routing.bindingOf.get(allowed.value.motif);
+  const sent = await sendRead(page, allowed.value, r.read.args, keys);
+  return sent.end === "answer" ? { ...sent, kind: r.kind } : sent;
+}
+
+/** Sends a call that Counterpoint allowed, within the page's time. */
+export async function sendRead(page: Page, allowed: AllowedCall, args: unknown, keys: Keys): Promise<{ readonly end: "answer"; readonly text: unknown } | Extract<ReadEnd, { end: "unrouted" | "deadline" | "transport" | "internal" }>> {
+  const binding = page.view.routing.bindingOf.get(allowed.motif);
   if (binding === undefined) return { end: "unrouted" };
   const time = page.left();
   if (time === 0) return { end: "deadline", sent: false };
   // No client is behind a page, so the Motif is told of no forms (CAD-0012).
-  const sent = await sendCall(env, binding, allowed.value, r.read.args, keys.signer, time, null);
-  if (sent.got === "answer") return { end: "answer", kind: r.kind, text: sent.text };
+  const sent = await sendCall(page.env, binding, allowed, args, keys.signer, time, null);
+  if (sent.got === "answer") return { end: "answer", text: sent.text };
   if (sent.got === "not_signed" || sent.got === "not_sendable") return { end: "internal" };
   return sent.failure === "Timeout" ? { end: "deadline", sent: true } : { end: "transport" };
 }
 
 /** Folds the page's settled reads into the breaker /mcp shares: at most one record per Motif, and none for a timeout (D-394). */
-function recordReads(page: Page, reads: readonly { motif: string; end: ReadEnd }[]): void {
+export function recordReads(page: Page, reads: readonly { motif: string; end: ReadEnd["end"] }[]): void {
   const records = new Map<string, CallFailure | null>();
   for (const { motif, end } of reads) {
-    if (end.end === "answer") records.set(motif, null);
-    else if (end.end === "transport" && !records.has(motif)) records.set(motif, "Transport");
+    if (end === "answer") records.set(motif, null);
+    else if (end === "transport" && !records.has(motif)) records.set(motif, "Transport");
   }
   for (const [motif, failure] of records) recordCall(page.env, motif, failure, Math.floor(Date.now() / 1000), page.view.snapshot.registry.version, page.view.policy);
 }

@@ -28,6 +28,7 @@ paths:
   - edge/workers/motif-fugue/**
   - edge/workers/cadence/src/**
   - edge/workers/cadence/test/**
+  - edge/workers/cadence/vitest.config.ts
   - edge/workers/overture/**
   - edge/packages/site-shell/**
   - edge/packages/testkit/src/environments.ts
