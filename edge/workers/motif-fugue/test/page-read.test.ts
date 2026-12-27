@@ -6,7 +6,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { INDEX_KEY, OWNER_SUBJECT } from "./fixtures/config.ts";
 import { DB, POSTS, type ToolResult, body, call, callLogged, confirmed, fugueClaims, fugueWith, reset, sha256, signIndex } from "./fixtures/world.ts";
-import { callAs } from "./helpers.ts";
 
 beforeEach(reset);
 
