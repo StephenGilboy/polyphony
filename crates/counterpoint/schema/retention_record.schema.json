@@ -39,6 +39,11 @@
       "const": "grants_session"
     },
     {
+      "description": "An Owner session: the Owner signed in to their own pages (FER-0013).",
+      "type": "string",
+      "const": "owner_session"
+    },
+    {
       "description": "A refresh token the OAuth library replaced, kept to catch its reuse\n(D-357, FU-726).",
       "type": "string",
       "const": "retired_refresh_token"

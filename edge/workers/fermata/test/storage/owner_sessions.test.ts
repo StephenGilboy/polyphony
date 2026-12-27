@@ -22,11 +22,11 @@ describe("security: given an Owner session's row", () => {
     expect(await rows("owner_sessions")).toHaveLength(1);
   });
 
-  it("when a start or a last use lies more than a minute after D1's own time, then it is refused", async () => {
+  it("when a start or a last use lies more than five minutes after D1's own time, then it is refused", async () => {
     const now = await d1Now();
-    expect(String(await refusal(() => insert({ at: now + 70 })))).toMatch(/ahead/);
+    expect(String(await refusal(() => insert({ at: now + 310 })))).toMatch(/ahead/);
     await insert({ at: now });
-    expect(String(await refusal(() => db.prepare("UPDATE owner_sessions SET last_seen = ?1").bind(now + 70).run()))).toMatch(/ahead/);
+    expect(String(await refusal(() => db.prepare("UPDATE owner_sessions SET last_seen = ?1").bind(now + 310).run()))).toMatch(/ahead/);
     await db.prepare("UPDATE owner_sessions SET last_seen = ?1").bind(now + 1).run();
   });
 

@@ -288,8 +288,7 @@ describe("given the Owner signs out", () => {
 
   it("when the Grants session has ended and the Owner session has not, then the Grants page still offers it, and it works", async () => {
     const f = fermata();
-    const s = await ownerSession(f, { begun: H });
-    await db.prepare("UPDATE owner_sessions SET last_seen = ?1").bind(now() - 60).run();
+    const s = await ownerSession(f, { begun: H, seen: 60 });
     const page = await (await get(f, s.cookie)).text();
     expect(page).toContain("See your connections</h1>");
     expect(page).toContain("You are still signed in to your own pages");

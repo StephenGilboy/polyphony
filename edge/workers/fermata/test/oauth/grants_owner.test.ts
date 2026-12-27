@@ -111,7 +111,7 @@ describe("given the Owner's Grants session, when a valid code is entered", () =>
     const fresh = newCookie(r);
     expect(fresh).toMatch(new RegExp(`^${GRANTS_COOKIE}=[A-Za-z0-9_-]{43}$`));
     expect(fresh).not.toBe(cookie);
-    expect(r.headers.get("set-cookie")).toBe(`${fresh}; Max-Age=${LIFETIMES.sign_in_link}; Secure; HttpOnly; SameSite=Strict; Path=/`);
+    expect(r.headers.getSetCookie()[0]).toBe(`${fresh}; Max-Age=${LIFETIMES.sign_in_link}; Secure; HttpOnly; SameSite=Strict; Path=/`);
     const now = await sessions();
     expect(now).toHaveLength(1);
     expect(now[0]?.["session_hash"]).not.toBe(hash);
