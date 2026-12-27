@@ -10,6 +10,7 @@ model_tier: top
 paths:
   - crates/counterpoint/src/owner_session.rs
   - crates/counterpoint/src/lib.rs
+  - crates/counterpoint/src/error.rs
   - crates/counterpoint/src/lockdown.rs
   - crates/counterpoint/src/retention.rs
   - crates/counterpoint/src/version.rs

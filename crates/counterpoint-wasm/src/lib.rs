@@ -60,7 +60,10 @@ pub use lockdown::{
 pub use manifest::{Manifest, visible_tools};
 pub use own_tools::{own_tools, own_tools_check_call, own_tools_visible};
 pub use owner_backup::{accept_backup, display_backup_code, owner_code_kind};
-pub use owner_session::{last_seen_due, owner_session_alive, owner_session_ends_at};
+pub use owner_session::{
+    check_confirmation, confirm_step, last_seen_due, owner_session_alive, owner_session_ends_at,
+    use_step,
+};
 pub use owner_totp::{
     accept_code, alert_window_since, attempt_allowed, candidate_steps, code_well_formed,
     failure_window_start, owner_totp_source, pending_expired,

@@ -587,6 +587,10 @@ export type CounterpointError =
       type: "RetryTooLarge";
     }
   | {
+      detail: string;
+      type: "InvalidConfirmation";
+    }
+  | {
       detail: {
         /**
          * The file's length in bytes.

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ConfirmationKind",
+  "description": "What a Confirmation can be for: a closed list. A story that needs another\nkind adds it here, with its words, its counts and where it returns to.",
+  "oneOf": [
+    {
+      "description": "The Owner's marks on the Lessons agents handed in (OVT-0015).",
+      "type": "string",
+      "const": "lessons_review"
+    }
+  ]
+}
