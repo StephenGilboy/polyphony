@@ -64,7 +64,7 @@
 // fingerprint instead (keyedSourceFingerprint, REP-0007): an HMAC under a key
 // derived from the environment's own secret, so a fingerprint read from a
 // version message confirms nothing. Every other Worker keeps the plain one.
-import { createHash, createHmac, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes } from "node:crypto";
+import { createHash, createHmac, createPrivateKey, createPublicKey, generateKeyPairSync, hkdfSync, randomBytes } from "node:crypto";
 import { parsePepper } from "./subject.mjs";
 import { ADD_KEY, isOutsideKey } from "../../backup/lib/outside-key.mjs";
 import { SIGNING_ROOT_PROBLEM, componentSigningJwk, isSigningRoot } from "../../backup/lib/recovery-keys.mjs";
@@ -349,8 +349,11 @@ export function manifestProblems({ manifest, env, deployed, absent = {} }) {
  * { put: { component: { NAME: value } }, problems: [..], source, masks };
  * masks: the derived pair's private and public values, for the deploy's
  * mask before anything runs. Nothing is put when there is any problem.
+ * restored: { component: { NAME: value } }, the keys opened from the copy of
+ * a component that is being restored (OPS-0005): each is put whatever is
+ * there, and none of them is ever made anew.
  */
-export function planGenerated({ manifest, env, existing = {}, deployed, current = [], liveSource = {}, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets = {}, repertoireConfig, backupSigningRoot, backupOutsideKey, gen = {} }) {
+export function planGenerated({ manifest, env, existing = {}, deployed, current = [], liveSource = {}, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets = {}, repertoireConfig, backupSigningRoot, backupOutsideKey, restored = {}, gen = {} }) {
   const g = { ...defaultGen, ...gen };
   const put = {};
   const problems = [...manifestProblems({ manifest, env, deployed }), ...repertoireConfigProblems({ manifest, env, deployed, repertoireConfig, passphrase, claimsSeed })];
@@ -381,6 +384,14 @@ export function planGenerated({ manifest, env, existing = {}, deployed, current 
         // The composed Library config, whole, beside the job's per-term masks (REP-0007).
         if (v !== null && KEYED.has(r.kind)) masks.push(v);
         if (v !== null && r.kind === "backup-signing-key") masks.push(JSON.parse(v).d, v);
+        continue;
+      }
+      const old = restored[c]?.[r.name];
+      if (old !== undefined) {
+        // Every SubjectId in the data comes from the pepper it was written with (D-206).
+        if (r.kind === "subject-pepper" && old !== subjectPepper) problems.push(`${at}: the copy's isn't this environment's POLYPHONY_SUBJECT_PEPPER, so its data belongs to another one`);
+        masks.push(old);
+        add(c, r.name, old);
         continue;
       }
       if (has(c, r.name)) continue;
@@ -424,7 +435,17 @@ export function planGenerated({ manifest, env, existing = {}, deployed, current 
     }
     // A holder this run doesn't deploy: none of its verifiers are deployed either (manifestProblems), so nothing to write.
     if (!deployed.includes(holder.c)) continue;
-    if (!has(holder.c, holder.name)) {
+    const old = restored[holder.c]?.[holder.name];
+    if (old !== undefined) {
+      const jwk = pairFrom(old);
+      if (jwk === null) {
+        problems.push(`pair ${name}: the copy's ${holder.c}.${holder.name} isn't a key pair`);
+        continue;
+      }
+      masks.push(jwk.d, old);
+      add(holder.c, holder.name, old);
+      for (const v of pubs) add(v.c, v.name, JSON.stringify({ keys: [{ kty: "OKP", crv: "Ed25519", kid: jwk.kid, x: jwk.x }] }));
+    } else if (!has(holder.c, holder.name)) {
       const jwk = g.ed25519();
       const kid = pairKid(name, jwk.x);
       add(holder.c, holder.name, JSON.stringify({ kty: "OKP", crv: "Ed25519", kid, x: jwk.x, d: jwk.d }));
@@ -447,6 +468,17 @@ export function planGenerated({ manifest, env, existing = {}, deployed, current 
   // The claims pair goes to every user this run deploys at once (D-332), when any is new, changed or stale.
   for (const k of claims) if (!k.ok(stale)) for (const [u, v] of k.users) add(u.c, u.name, v);
   return problems.length ? { put: {}, problems, source: {}, masks: [] } : { put, problems, source: fps, masks };
+}
+
+/** A stored private JWK as { kid, x, d }, its public half worked out from its private one; null when it isn't one, or says another half of itself. */
+function pairFrom(text) {
+  try {
+    const { kty, crv, kid, x, d } = JSON.parse(text);
+    const own = createPublicKey(createPrivateKey({ key: { kty, crv, x, d }, format: "jwk" })).export({ format: "jwk" });
+    return typeof kid === "string" && kid !== "" && own.crv === "Ed25519" && own.x === x ? { kid, x, d } : null;
+  } catch {
+    return null;
+  }
 }
 
 // The environment's derived claims pair as a private JWK, or null with a problem naming the variable (D-328, D-388).
