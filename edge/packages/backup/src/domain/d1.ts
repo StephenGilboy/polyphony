@@ -148,6 +148,16 @@ export function countRows(store: D1Store, tables: readonly TableRows[]): number 
   return tables.filter((t) => t.name !== MIGRATIONS_TABLE && !store.seeded?.includes(t.name)).reduce((n, t) => n + t.rows.length, 0);
 }
 
+/** Reads a pointer's floor from a live database (`Pointer.floor`). */
+export const floorSql = (table: string): string => `SELECT CAST(generation AS TEXT) AS floor FROM ${quoteName(table)} WHERE id = 1`;
+
+/** The same floor as a copy of the database holds it; 0 when the table isn't there yet. */
+export function floorIn(part: D1Part, table: string): number {
+  const t = part.tables.find((x) => x.name === table);
+  const cell = t?.rows[0]?.[t.columns.indexOf("generation")];
+  return Array.isArray(cell) ? Number(cell[1]) : 0;
+}
+
 const BINDS: Readonly<Record<string, string>> = { i: "CAST(? AS INTEGER)", r: "CAST(? AS REAL)", b: "unhex(?)" };
 
 /** Everything that puts a part back into an empty database, in the only order its triggers allow. */

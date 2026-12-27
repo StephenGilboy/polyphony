@@ -2,6 +2,7 @@
 // turn, then the signed index that makes them a copy. Any failure throws
 // before the index, so half a copy is never one.
 import type { CopyIndex, Environment, IndexedPart } from "../domain/copy-index.ts";
+import { type D1Part, floorIn } from "../domain/d1.ts";
 import type { Declaration } from "../domain/declaration.ts";
 import { BackupError, TooLarge } from "../domain/error.ts";
 import { type Part, SECRETS, encodePart } from "../domain/part.ts";
@@ -63,12 +64,17 @@ function storeError(store: string, e: unknown): BackupError {
   return new BackupError(`${store}: could not be read${code === undefined ? "" : ` (${code})`}`);
 }
 
+/** The keys of `d`'s stores that a D1 part's floors say were once there, as `<store>/<key>`. */
+const onceThere = (d: Declaration, part: D1Part) =>
+  d.stores.flatMap((s) => (s.kind === "d1" ? [] : (s.pointers ?? []).flatMap((p) => (p.floor?.store === part.store && floorIn(part, p.floor.table) > 0 ? [`${s.store}/${p.key}`] : []))));
+
 /** The copy's files in order, the signed index last. One store is held in memory at a time. */
 export async function* copyComponent(r: CopyRequest): AsyncGenerator<CopyFile, void, void> {
   const d = r.declaration;
   if (!acceptsSet(r.set, r.now)) throw new BackupError("the set isn't for now");
   const parts: IndexedPart[] = [];
   const tooLarge: string[] = [];
+  const once: string[] = [];
   const sources: readonly Source[] = [
     ...d.stores.map((s) => ({ store: s.store, kind: s.kind, resource: r.resources[s.store], read: async () => read(s, r.env, r.now), spare: s.kind !== "d1" && s.spareWhenTooLarge === true && s.mayBeEmpty === true })),
     ...(d.secrets.length === 0 ? [] : [{ store: SECRETS, kind: SECRETS, resource: "", read: async () => readSecrets(d, r.env), spare: false } satisfies Source]),
@@ -84,6 +90,11 @@ export async function* copyComponent(r: CopyRequest): AsyncGenerator<CopyFile, v
       continue;
     }
     const { part, count, nearLimit } = got;
+    if (part.kind === "d1") once.push(...onceThere(d, part));
+    // Such a copy would count as good, and the older ones that hold what was lost would go.
+    if ((part.kind === "kv" || part.kind === "r2") && once.some((k) => k.startsWith(`${s.store}/`) && !part.entries.some((e) => k === `${s.store}/${e.key}`))) {
+      throw new BackupError(`${s.store} lost an index it once had`);
+    }
     const bytes = await seal(encodePart(part), r.recipients);
     parts.push({ store: s.store, kind: s.kind, resource: s.resource, count, bytes: bytes.length, sha256: await sha256(bytes) });
     yield { path: partPath(r.set, d.component, parts.length - 1, s.store), bytes, nearLimit };
