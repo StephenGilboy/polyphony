@@ -18,9 +18,9 @@ const pageOf = (answer: unknown) => {
   return { ...made, html, read, flat: read.replace(/\s+/g, " ").trim() };
 };
 
-/** Every text in a document that a reader could read, by the member it is under; ids and kinds are for programs. */
+/** Every text in a document that its writer can choose. Only the names of kinds are left out: Fugue has a fixed list of them. */
 function texts(v: unknown, under = ""): string[] {
-  if (typeof v === "string") return ["kind", "type", "id"].includes(under) ? [] : [v];
+  if (typeof v === "string") return ["kind", "type"].includes(under) ? [] : [v];
   if (Array.isArray(v)) return v.flatMap((x) => texts(x, under));
   return typeof v === "object" && v !== null ? Object.entries(v).flatMap(([k, x]) => texts(x, k)) : [];
 }
@@ -72,6 +72,11 @@ describe("security: a draft's page shows all that publishing would make public",
     expect(flat).toContain("A quote with nothing in it to read. Quoted from: Words in the source A text with nothing in it to read.");
     const page = pageOf(shown("page", { ...PAGE, blocks: [{ type: "block", block: { kind: "quote", text: { nodes: [] }, attribution: "Words in the source" } }] }));
     expect(page.flat).toContain("Quoted from: Words in the source");
+  });
+
+  it("given a Prompt or a Poll, then each id stands beside its question or choice", () => {
+    expect(pageOf(shown("post", POST)).flat).toContain("A question for readers: The prompt's question? (id: ask-id) A poll: The poll's question? (id: poll-id) Choice one (id: choice-a) Choice two (id: choice-b)");
+    for (const id of [undefined, 7, ""]) for (const b of [{ kind: "prompt", id, question: "Why?" }, { kind: "poll", id: "a", question: "Why?", choices: [{ id, label: "A" }] }]) expect(pageOf(shown("post", { ...POST, blocks: [b] })).status).toBe(503);
   });
 
   it("given an address with a character that can't be seen, then it shows, percent-encoded", () => {
