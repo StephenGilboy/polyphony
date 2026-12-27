@@ -16,7 +16,8 @@
 //! of Panel kinds and the checks on a Page's Panel Blocks; CTR-0009), and
 //! the input-required Tool result: form elicitation requests and their
 //! checks (CTR-0010), and Cadence's own Tools (CAD-0008), and the Release
-//! file of a Motif from another repository (KIT-0001).
+//! file of a Motif from another repository (KIT-0001), and the Owner's
+//! browser session (FER-0013).
 //! Every function is pure: no IO, no clock, no randomness. Nothing is
 //! normalised: a look-alike name is refused, never quietly fixed. The one
 //! exception is an email address, trimmed and ASCII lower-cased (D-197).
@@ -36,6 +37,7 @@ mod lockdown;
 mod manifest;
 mod own_tools;
 mod owner_backup;
+mod owner_session;
 mod owner_totp;
 mod panels;
 mod policy;
@@ -101,6 +103,10 @@ pub use own_tools::OwnTools;
 pub use owner_backup::{
     BACKUP_CODE_CHARS, BACKUP_SET_SIZE, BackupCode, BackupDecision, BackupFound, OwnerCodeKind,
     accept_backup, display_backup_code, normalise_backup_code, owner_code_kind,
+};
+pub use owner_session::{
+    LAST_SEEN_INTERVAL_SECS, OWNER_CLOCK_SKEW_SECS, OWNER_SESSION_IDLE_SECS, OWNER_SESSION_SECS,
+    OwnerSession, last_seen_due, owner_session_alive, owner_session_ends_at,
 };
 pub use owner_totp::{
     ALERT_WINDOW_SECS, CODE_DIGITS, CodeDecision, FAILED_CODE_WINDOW_SECS, MAX_FAILED_CODES,

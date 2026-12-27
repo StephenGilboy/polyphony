@@ -133,6 +133,10 @@ export const CONTRACT_VERSION: string = rt.limits.contract_version;
 export const MAX_FAILED_CODES: number = rt.limits.max_failed_codes;
 /** How long a Pending owner grant waits for a code, in seconds (D-34): its cookie's Max-Age and the storage guard's cutoff. */
 export const PENDING_LIFETIME_SECS: number = rt.limits.pending_lifetime_secs;
+/** The longest an Owner session lives, in seconds (D-426), for the privacy page and the storage guard. */
+export const OWNER_SESSION_SECS: number = rt.limits.owner_session_secs;
+/** How long an Owner session may go unused, in seconds (D-426). */
+export const OWNER_SESSION_IDLE_SECS: number = rt.limits.owner_session_idle_secs;
 /** Codes in a backup set (D-36), for the shell that makes them. */
 export const BACKUP_SET_SIZE: number = rt.limits.backup_set_size;
 /** Characters in a backup code (D-36): 16 base32 characters, 80 bits. */
@@ -1394,6 +1398,28 @@ export function switchLockdown(read: LockdownRead, on: boolean): Result<Lockdown
   const a = lockdownArgs(read);
   if (a === undefined || typeof on !== "boolean") return fail(MALFORMED);
   return rt.call(() => raw.switch_lockdown(...a, on));
+}
+
+// ---------------------------------------------------------------- the Owner's browser session (FER-0013)
+
+/** An Owner session's row: D1's Unix seconds of its start and last use, and the Lockdown mark it began with. */
+export type OwnerSessionRow = { readonly createdAt: number; readonly lastSeen: number; readonly mark: number };
+
+/** Whether an Owner session still works at `now`: within its life, used within the hour, and no Lockdown on or begun since. */
+export function ownerSessionAlive(row: OwnerSessionRow, lockdown: LockdownRead, now: number): Result<boolean> {
+  const a = lockdownArgs(lockdown);
+  if (a === undefined || !isTime(row.createdAt) || !isTime(row.lastSeen) || !isTime(row.mark) || !isTime(now)) return fail(MALFORMED);
+  return rt.call(() => raw.owner_session_alive(row.createdAt, row.lastSeen, row.mark, now, ...a));
+}
+
+/** When an Owner session begun at `createdAt` ends at the latest. */
+export function ownerSessionEndsAt(createdAt: number): Result<number> {
+  return isTime(createdAt) ? rt.call(() => raw.owner_session_ends_at(createdAt)) : fail(MALFORMED);
+}
+
+/** Whether a use at `now` moves the row's last use: at most once a minute, never backwards. */
+export function lastSeenDue(lastSeen: number, now: number): Result<boolean> {
+  return isTime(lastSeen) && isTime(now) ? rt.call(() => raw.last_seen_due(lastSeen, now)) : fail(MALFORMED);
 }
 
 // ---------------------------------------------------------------- Retention (FER-0010)

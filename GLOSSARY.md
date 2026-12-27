@@ -75,6 +75,7 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Grants page** | `grantsView`, `renderGrants` | Fermata's page at `/oauth/grants` where a Visitor sees and revokes their own Grants, and the Owner, after a TOTP step, everyone's (D-325, D-326). |
 | **Grants link** | `grants_link_requests` | A Sign-in link whose purpose is the Grants page. A link has one purpose; a Grants link never completes an authorization (D-325). |
 | **Grants session** | `__Host-fermata-grants`, `grants_sessions` | The short session a Grants link starts in the browser that asked. Absolute: it ends the Sign-in link's lifetime after it started and is never renewed or extended (D-325). |
+| **Owner session** | `OwnerSession`, `owner_session_alive` | The session an Owner code at the Grants page's Owner step also starts, for the Owner's own pages on this site. It shows things and is never a Grant: 12 hours at most, one hour unused at most, and sign-out, Lockdown or a new authenticator end it (D-426). |
 
 ## Contract
 
