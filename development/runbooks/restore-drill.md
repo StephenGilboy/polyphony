@@ -23,20 +23,29 @@ Its report must end with `IT WORKED`. If the rehearsal fails, fix that before op
 
 It takes about a minute of the machine's time, plus the time to paste a key. The first build of the tools takes several minutes more.
 
-1. **See what the machine lacks.** This reads the names and values of public settings, and lists the bucket. It opens nothing.
+1. **Install what it needs**, also in a clone that was installed before: the drill uses a package that older ones lack.
+
+   ```sh
+   development/scripts/check.sh --only fetch
+   development/scripts/check.sh --only tools
+   development/scripts/check.sh --only edge-wasm
+   ```
+
+2. **See what the machine lacks.** This reads the names and values of public settings, and lists the bucket. It opens nothing.
 
    ```sh
    node development/scripts/backup/restore-drill.mjs --check
    ```
 
    It says `ready`, or names every missing thing and the command that fixes it. It uses the Owner's own `gh` and `wrangler` sign-ins.
-2. **Try the terminal, with made-up text.** On a machine that hasn't run the drill before, see for yourself that a paste doesn't show:
+3. **Try the terminal, with made-up text.** Do this in the same terminal program as the real run, on a machine that hasn't run the drill before:
 
    ```sh
    node development/scripts/backup/restore-drill.mjs --try-paste
    ```
 
-3. **Run it.**
+   Paste some made-up text while it waits, and again at the question. It is right when no letter of it shows anywhere, the number it prints is the length of the last paste, a letter typed afterwards shows as usual, and the up arrow brings back only the drill's command. If anything else happens, stop and tell an agent. Then run `--rehearse` on this machine too.
+4. **Run it.**
 
    Owner: in a terminal of your own, never through an agent, because it asks for the recovery key:
 
@@ -44,20 +53,20 @@ It takes about a minute of the machine's time, plus the time to paste a key. The
    node development/scripts/backup/restore-drill.mjs
    ```
 
-   It fetches the copies still sealed and checks who signed them. Then it asks for production's Owner recovery key ("Polyphony recovery key, production"), and after opening the copies for the address the Owner signs in with. **Wait for each question before you paste.** What comes earlier is thrown away. Nothing you type shows, and nothing is written down. A wrong answer is asked for again.
-4. **Read the report.** It worked when every check says `ok` and the last line of the report starts with `IT WORKED`.
-5. **Look around.** It prints the scratch site's address. The pages are the site as it was when it was copied. Signing in, sending mail and the chat don't work there, because nothing can go out. A link that names the live site opens the live site.
-6. **Press Enter.** The scratch site and everything opened are deleted, and the last line says `Deleted`. Ctrl-C, Ctrl-D, closing the window and a failure delete them too.
+   It fetches the copies still sealed and checks who signed them. Then it asks for production's Owner recovery key ("Polyphony recovery key, production"), and after opening the copies for the address the Owner signs in with. **Wait for each question before you paste.** What comes earlier is thrown away. Nothing you type shows, and nothing is written down. A wrong answer is asked for again. Paste nothing after the drill has ended: from then on the shell reads it.
+5. **Read the report.** It worked when every check says `ok` and the last line of the report starts with `IT WORKED`.
+6. **Look around.** It prints the scratch site's address. The pages are the site as it was when it was copied. Signing in, sending mail and the chat don't work there, because nothing can go out. A link that names the live site opens the live site.
+7. **Press Enter.** The scratch site and everything opened are deleted, and the last line says `Deleted`. Ctrl-C, Ctrl-D, closing the window, a failure and a crash of the drill delete them too. Ctrl-C can take five seconds.
 
 The report names each copy by its time and says `ok` or `FAIL` for each check. It never says what a copy holds, so it can be shared. Record the result where the drill was asked for.
 
-**If the last line wasn't `Deleted`**, because the machine stopped or the process was killed, delete what it left, with no drill running:
+**If the last line wasn't `Deleted`**, because the machine stopped or both of its processes were killed, delete what it left, with no drill running. `no matches found` is good news: nothing was left.
 
 ```sh
 rm -rf "${TMPDIR:-/tmp}"/polyphony-drill-*
 ```
 
-**If the key was ever shown, or landed in the shell's history**, treat it as leaked. Clear the terminal and delete that line from the history file, then tell an agent the same day. Whoever has the key still needs the sealed copies, which only the Cloudflare account, its tokens and the Backblaze account can reach, so check those first ([a leaked token](incidents/leaked-cloudflare-or-github-token.md)). Replacing the key while copies exist isn't built yet: [the bootstrap](bootstrap.md#the-recovery-keys) says what is.
+**If the key was ever shown, or landed in the shell's history**, treat it as leaked. Clear the terminal and delete that line from the history file, then tell an agent the same day. Whoever has the key still needs the sealed copies, which only the Cloudflare account, its tokens and the Backblaze account can reach, so check those first ([a leaked token](incidents/leaked-cloudflare-or-github-token.md)). The key that signs the copies comes from the same key, so whoever has it and can write to the bucket can also sign a false copy. Replacing the key while copies exist isn't built yet: [the bootstrap](bootstrap.md#the-recovery-keys) says what is.
 
 ## What each result means
 
@@ -74,6 +83,8 @@ rm -rf "${TMPDIR:-/tmp}"/polyphony-drill-*
 | `FAIL` on `left nothing out` | A store was too large to copy, so a restore would start it empty |
 | `FAIL` on `sealed to both recovery keys` | One of the two keys may not open that copy. Ask an agent the same day |
 | `then migrated` | Expected after a release: the copy is from before a database change, which was applied to it |
+| `the drill can't be loaded` | A package is missing or too old, or Node is. Nothing was asked or opened. Run the three commands it prints |
+| `ended from outside` | Something killed the drill's process. What it had opened is deleted. Run it again |
 | `could not be loaded`, or `isn't what its copy holds` | The restore itself is wrong. Open a follow-up the same day |
 | `FAIL` on `the home page's words are the live page's` | Expected if the page was published again since the copy, or this clone isn't the version production runs. `couldn't be read` means the live site didn't answer |
 | `FAIL` on `Lockdown reads as off` | Lockdown was on when the copy was made, or Fermata didn't start. With Lockdown on, the checks of what a visitor can read fail too |

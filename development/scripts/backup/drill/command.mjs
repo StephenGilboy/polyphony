@@ -12,15 +12,22 @@ import { madeUpCopies, rehearsalSettings } from "./rehearsal.mjs";
 import { REPO, buildGaps, settingsFor } from "./site.mjs";
 import { REAL } from "./sources.mjs";
 import { standIns } from "./stand-ins.mjs";
-import { DrillError } from "./terminal.mjs";
+import { DrillError, STOPPED } from "./terminal.mjs";
 
 const ENVIRONMENT = "production";
 const TRIES = 5;
 
+/** One answer from the process that keeps the terminal. */
+async function askOnce(terminal, question) {
+  const { answer, stopped } = await terminal.ask(question);
+  if (stopped === true) throw new DrillError(STOPPED);
+  return answer;
+}
+
 /** Asks until `problemOf` finds nothing wrong. A refused answer never ends the drill: the next paste would go to the shell. */
 async function askUntil(terminal, say, question, problemOf) {
   for (let left = TRIES; left > 0; left -= 1) {
-    const given = await terminal.ask(question);
+    const given = await askOnce(terminal, question);
     const problem = problemOf(given);
     if (problem === null) return given;
     say(`${problem}. ${left > 1 ? "Try again, or press Ctrl-C to stop." : ""}`);
@@ -83,7 +90,7 @@ async function drill({ dir, rehearse, terminal, sources, say, watch, onOpened })
     report(say, { checks, migrated, copies, watch });
     if (!rehearse) {
       say(`\nThe scratch site is at ${site.url}, for this machine alone.`);
-      await terminal.ask("Look around, then press Enter to delete it: ");
+      await askOnce(terminal, "Look around, then press Enter to delete it: ");
     }
     return checks.every((c) => c.ok) ? 0 : 1;
   } finally {
@@ -92,21 +99,26 @@ async function drill({ dir, rehearse, terminal, sources, say, watch, onOpened })
 }
 
 /** The whole command -> its exit code. */
-export async function runCommand(args, { terminal, sources = REAL, say = (line) => console.log(line), onStop = () => {} }) {
+export async function runCommand(args, { terminal, sources = REAL, say = (line) => console.log(line) }) {
   let opened = false;
   let folder = null;
   const watch = stopwatch(say);
-  const remove = () => {
-    if (folder !== null) rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
-  };
-  // Whatever ends the run, nothing it opened stays behind and nothing typed reaches the shell.
-  process.on("exit", remove);
-  const stop = async () => {
-    await terminal?.close().catch(() => {});
-    process.exit(130);
-  };
-  onStop(stop);
-  for (const s of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(s, stop);
+  // Whatever ends the run, nothing it opened stays behind.
+  process.on("exit", () => {
+    if (folder === null) return;
+    rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
+    say("\nDeleted: the scratch site and everything that was opened.");
+  });
+  const stop = () => process.exit(130);
+  for (const s of ["SIGINT", "SIGTERM", "SIGHUP", "disconnect"]) process.on(s, stop);
+  const unexpected = () => `something unexpected failed at "${watch.current() ?? "a point between two steps"}" (its own message isn't shown, because it could quote a copy)`;
+  // An error thrown outside the calls below, by the drill or by a package.
+  for (const s of ["uncaughtException", "unhandledRejection"]) {
+    process.on(s, () => {
+      console.error(`Stopped: ${unexpected()}`);
+      process.exit(2);
+    });
+  }
   try {
     if (args.length > 1 || args.some((a) => !["--rehearse", "--check", "--try-paste"].includes(a))) throw new DrillError("usage: restore-drill.mjs [--rehearse | --check | --try-paste]");
     if (args[0] === "--check") {
@@ -120,23 +132,20 @@ export async function runCommand(args, { terminal, sources = REAL, say = (line) 
     if (args[0] === "--try-paste") {
       say("Paste some made-up text a few times, now and at the question. None of it may show. Never use a real key here.");
       await new Promise((r) => setTimeout(r, 5000));
-      const got = await terminal.ask("Paste the made-up text, then Enter: ");
+      const got = await askOnce(terminal, "Paste the made-up text, then Enter: ");
       say(`${got.length} characters came. If you saw none of them above, this terminal hides what is pasted.`);
       return 0;
     }
     folder = mkdtempSync(join(tmpdir(), "polyphony-drill-"));
     chmodSync(folder, 0o700);
+    terminal?.folder(folder);
     // Miniflare keeps files of its own in the temporary folder too.
     process.env.TMPDIR = folder;
     return await drill({ dir: folder, rehearse, terminal, sources, say, watch, onOpened: () => (opened = true) });
   } catch (e) {
     // Anyone else's error could quote what was opened.
     const ours = !opened || e instanceof DrillError || e instanceof BackupError;
-    console.error(`Stopped: ${ours ? e.message : `something unexpected failed at "${watch.current() ?? "the end"}" (its own message isn't shown, because it could quote a copy)`}`);
+    console.error(`Stopped: ${ours ? e.message : unexpected()}`);
     return 2;
-  } finally {
-    remove();
-    if (folder !== null) say("\nDeleted: the scratch site and everything that was opened.");
-    await terminal?.close();
   }
 }

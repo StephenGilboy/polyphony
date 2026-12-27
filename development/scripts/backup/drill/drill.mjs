@@ -144,9 +144,11 @@ export async function restoreSite({ environment, parts, vars, ownerEmail, bundle
   const now = Math.floor(Date.now() / 1000);
   const mismatch = addressProblem(parts, vars, ownerEmail);
   if (mismatch !== null) throw new DrillError(mismatch);
-  const restored = Object.fromEntries(Object.entries(parts).map(([c, ps]) => [c, secretsIn(ps)]));
-  // The scratch Workers make no copies, so they get a signing root of their own.
-  const secrets = secretsFor({ environment, vars, restored, ownerEmail, subjectPepper: restored.fermata.SUBJECT_PEPPER, signingRoot: randomBytes(32).toString("base64url") });
+  const secrets = await watch.step("work out the site's secrets", async () => {
+    const restored = Object.fromEntries(Object.entries(parts).map(([c, ps]) => [c, secretsIn(ps)]));
+    // The scratch Workers make no copies, so they get a signing root of their own.
+    return secretsFor({ environment, vars, restored, ownerEmail, subjectPepper: restored.fermata.SUBJECT_PEPPER, signingRoot: randomBytes(32).toString("base64url") });
+  });
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const site = await watch.step("start the site on empty stores", () => startSite({ environment, bundles, dir: join(dir, "stores"), vars, secrets, commit, port, log }));
   try {

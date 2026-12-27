@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { EventEmitter } from "node:events";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -11,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { recoveryKeyProblem, stopwatch, wordsOf } from "../../../backup/drill/drill.mjs";
 import { rehearsalSettings } from "../../../backup/drill/rehearsal.mjs";
 import { migrate, statementsOf } from "../../../backup/drill/restore.mjs";
+import { openTerminal } from "../../../backup/drill/terminal.mjs";
 import { DECLARATIONS } from "../../../backup/lib/copies.mjs";
 import { VERIFYING_KEYS, newIdentity } from "../../../backup/lib/recovery-keys.mjs";
 
@@ -82,4 +84,20 @@ test("given a step and a wait, when both are timed, then the wait is marked as a
   await watch.step("restore", async () => (now += 2000));
   await watch.wait("a key", async () => (now += 60_000));
   assert.deepEqual(watch.steps, [{ name: "restore", seconds: 2, waiting: false }, { name: "a key", seconds: 60, waiting: true }]);
+});
+
+test("security: given a paste that is still coming when a question is due, then none of it answers that question", async () => {
+  const input = Object.assign(new EventEmitter(), { setRawMode() {}, setEncoding() {}, resume() {}, pause() {} });
+  const shown = [];
+  const terminal = openTerminal({ input, output: { write: (t) => shown.push(t) }, interrupted() {} });
+  const asked = terminal.ask("Key: ");
+  for (const part of ["early", " paste", "\r"]) {
+    await new Promise((r) => setTimeout(r, 60));
+    input.emit("data", part);
+  }
+  assert.deepEqual(shown, []);
+  while (shown.length === 0) await new Promise((r) => setTimeout(r, 10));
+  input.emit("data", "right\r");
+  assert.equal(await asked, "right");
+  assert.deepEqual(shown, ["Key: ", "\n"]);
 });

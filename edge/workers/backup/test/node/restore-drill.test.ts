@@ -4,12 +4,13 @@
 // Owner's side of it, in a terminal made for the test. Runs in Node: the
 // drill starts workerd itself.
 import { execFile, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { type Part, decodePart, encodePart, indexPath, open, parseSigner, partPath, seal, setIdAt, sha256, signIndex, verifyIndex, parseVerifiers } from "@polyphony/backup";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 // @ts-expect-error: a plain script, with no types.
 import { askSite, copyChecks, fetchCopies, openCopies, restoreSite, signedByKeyProblem, stopwatch } from "../../../../../development/scripts/backup/drill/drill.mjs";
 // @ts-expect-error: a plain script, with no types.
@@ -21,7 +22,7 @@ import { buildWorkers } from "../../../../../development/scripts/backup/drill/si
 // @ts-expect-error: a plain script, with no types.
 import { DECLARATIONS } from "../../../../../development/scripts/backup/lib/copies.mjs";
 // @ts-expect-error: a plain script, with no types.
-import { componentSigningJwk, newIdentity } from "../../../../../development/scripts/backup/lib/recovery-keys.mjs";
+import { componentSigningJwk, newIdentity, publicHalves } from "../../../../../development/scripts/backup/lib/recovery-keys.mjs";
 
 type Bucket = { list(): Promise<Map<string, number>>; get(key: string): Promise<Uint8Array | null> };
 type Check = { name: string; ok: boolean; why?: string };
@@ -50,7 +51,7 @@ const restore = async (name: string, from = files, over: object = {}): Promise<R
 const failures = (checks: Check[]) => checks.filter((c) => !c.ok).map((c) => `${c.name}: ${c.why}`);
 
 /** The night with one component's copy changed and signed anew, as only its own Worker or the holder of its key could. */
-async function resigned(component: string, change: { parts?: (p: Part[]) => Part[]; index?: object; at?: number }) {
+async function resigned(component: string, change: { parts?: (p: Part[]) => Part[]; index?: object; at?: number; root?: string }) {
   const night = new Map([...files].filter(([k]) => k.split("/")[2] !== component));
   const old = [...files.keys()].find((k) => k.endsWith(`/${component}/index.json`))?.split("/")[1] ?? "";
   const place = { environment, component, set: old } as const;
@@ -65,7 +66,7 @@ async function resigned(component: string, change: { parts?: (p: Part[]) => Part
     if (was === undefined) throw new Error("not a part of the copy");
     listed.push({ ...was, bytes: bytes.length, sha256: await sha256(bytes) });
   }
-  const signer = await parseSigner(JSON.stringify(componentSigningJwk(environment, settings.root, component)));
+  const signer = await parseSigner(JSON.stringify(componentSigningJwk(environment, change.root ?? settings.root, component)));
   night.set(indexPath(set, component), await signIndex({ ...index, set, parts: listed, ...change.index }, signer));
   return night;
 }
@@ -205,18 +206,21 @@ describe("security: Given the Owner at a terminal", () => {
   let runs = 0;
 
   /** Runs the drill on `from` in a terminal, then lets the shell that started it read what is left there. */
-  async function atTerminal(steps: Step[], { from = files, home = liveHome }: { from?: Map<string, Uint8Array>; home?: string } = {}) {
+  async function atTerminal(steps: Step[], { from = files, home = liveHome, vars = settings.vars, crash = "@", script = "" }: { from?: Map<string, Uint8Array>; home?: string; vars?: object; crash?: string; script?: string } = {}) {
     const at = join(dir, `run-${++runs}`);
     const temporary = join(at, "tmp");
     mkdirSync(temporary, { recursive: true });
-    writeFileSync(join(at, "night.json"), JSON.stringify({ vars: settings.vars, bundles, liveHome: home, files: [...from].map(([k, b]) => [k, Buffer.from(b).toString("base64")]) }));
-    const shell = `"$0" "$1" "$2"; code=$?; IFS= read -r -t 1 rest; echo "CODE=$code REST=[$rest]"`;
+    writeFileSync(join(at, "night.json"), JSON.stringify({ vars, bundles, liveHome: home, files: [...from].map(([k, b]) => [k, Buffer.from(b).toString("base64")]) }));
+    const shell = `"$0" ${script === "" ? '"$1" "$2" "$3"' : script}; code=$?; IFS= read -r -t 1 rest; echo "CODE=$code REST=[$rest]"`;
     const { stdout } = await promisify(execFile)(
       "python3",
-      ["-I", join(import.meta.dirname, "pty.py"), JSON.stringify(steps), "bash", "-c", shell, process.execPath, join(import.meta.dirname, "drill-on-fixture.mjs"), at],
+      ["-I", join(import.meta.dirname, "pty.py"), JSON.stringify(steps), "bash", "-c", shell, process.execPath, join(import.meta.dirname, "drill-on-fixture.mjs"), at, crash],
       { env: { ...process.env, TMPDIR: temporary }, maxBuffer: 10_000_000 },
     );
     const { out } = JSON.parse(stdout) as { out: string };
+    const group = Number(/STARTED (\d+)\./.exec(out)?.[1]);
+    // workerd is in the drill's group. A process that was just killed may take a moment to go.
+    if (script === "") await vi.waitFor(() => expect(() => process.kill(-group, 0), "what the drill started and left running").toThrow("ESRCH"), { timeout: 5000 });
     for (const secret of [settings.recoveryKey, settings.recoveryKey.slice(-20), settings.ownerEmail]) expect(out.toLowerCase()).not.toContain(secret.toLowerCase());
     expect(readdirSync(temporary), "what the drill left behind").toEqual([]);
     return { out, code: Number(/CODE=(\d+)/.exec(out)?.[1]), rest: /REST=\[(.*)\]/.exec(out)?.[1] };
@@ -274,21 +278,55 @@ describe("security: Given the Owner at a terminal", () => {
     expect(code).toBe(2);
   });
 
+  it.concurrent.each([
+    ["an error nobody catches", "throw", "Stopped: something unexpected failed"],
+    ["a promise nobody catches", "reject", "Stopped: something unexpected failed"],
+    ["kill -9", "kill", "Stopped: the drill was ended from outside"],
+  ])("when %s ends it, at the key's question or after opening, then a paste still isn't the shell's, and nothing opened is left", async (_, how, words) => {
+    const paste = { wait: "Stopped:", send: `${key()}\r` };
+    for (const [at, steps] of [
+      [KEY_ASKED, [paste]],
+      [LOOK, [...through({ wait: LOOK, send: key() }), paste]],
+    ] as const) {
+      const { out, code, rest } = await atTerminal([...steps], { crash: `${how}@${at}` });
+      expect(out).toContain(words);
+      expect(out).toContain("Deleted: the scratch site and everything that was opened.");
+      expect(out).not.toContain("kohlrabi");
+      expect({ code, rest }).toEqual({ code: 2, rest: "" });
+    }
+  });
+
+  it.concurrent.each(["", "--check", "--try-paste"])("when a package is missing and the key is pasted early (%s), then it says what to run, and the shell gets nothing", async (option) => {
+    const lacking = `data:text/javascript,${encodeURIComponent('import { registerHooks } from "node:module"; if (process.send) console.log("LOADING"); registerHooks({ resolve(s, c, next) { if (s === "miniflare") throw new Error("Cannot find package miniflare"); return next(s, c); } });')}`;
+    const real = join(import.meta.dirname, "../../../../../development/scripts/backup/restore-drill.mjs");
+    const { out, code, rest } = await atTerminal(["LOADING", "Stopped:"].map((wait) => ({ wait, send: `${key()}\r` })), { script: `--import '${lacking}' '${real}' ${option}` });
+    expect(out).toContain("Cannot find package miniflare");
+    expect(out).toContain("check.sh --only fetch");
+    expect({ code, rest }).toEqual({ code: 2, rest: "" });
+  });
+
+  it.concurrent("when a copy is signed with a key GitHub accepts but this recovery key doesn't give, then nothing is opened", async () => {
+    const other = randomBytes(32).toString("base64url");
+    const keys = JSON.parse(settings.vars.POLYPHONY_BACKUP_VERIFYING_KEYS);
+    const vars = { ...settings.vars, POLYPHONY_BACKUP_VERIFYING_KEYS: JSON.stringify({ ...keys, accepted: publicHalves(environment, other) }) };
+    const { out, code } = await atTerminal([{ wait: KEY_ASKED, send: `${key()}\r` }], { from: await resigned("motif-tonic", { root: other }), vars });
+    expect(out).toContain("Stopped: the copy of motif-tonic isn't signed with a key that comes from this recovery key");
+    expect(code).toBe(2);
+  });
+
   it.concurrent("when the drill is told to end by a signal, then the site and what was opened are gone", async () => {
-    // The signal goes to the drill itself, which the shell runs.
+    // The signal goes to the process that keeps the terminal. When that one is killed, the drill notices and ends.
     const at = `${dir}/run-signal`;
     mkdirSync(join(at, "tmp"), { recursive: true });
     writeFileSync(join(at, "night.json"), JSON.stringify({ vars: settings.vars, bundles, liveHome, files: [...files].map(([k, b]) => [k, Buffer.from(b).toString("base64")]) }));
-    // At the first question nothing but the drill itself listens for signals.
-    for (const [name, steps] of [["SIGTERM", [{ wait: KEY_ASKED, signal: "SIGTERM" }]], ["SIGHUP", [{ wait: KEY_ASKED, signal: "SIGHUP" }]], ["SIGTERM", through({ wait: LOOK, signal: "SIGTERM" })]] as const) {
+    for (const [name, steps] of [["SIGTERM", [{ wait: KEY_ASKED, signal: "SIGTERM" }]], ["SIGHUP", [{ wait: KEY_ASKED, signal: "SIGHUP" }]], ["SIGTERM", through({ wait: LOOK, signal: "SIGTERM" })], ["SIGKILL", through({ wait: LOOK, signal: "SIGKILL" })]] as const) {
       const { stdout } = await promisify(execFile)(
         "python3",
         ["-I", join(import.meta.dirname, "pty.py"), JSON.stringify(steps), process.execPath, join(import.meta.dirname, "drill-on-fixture.mjs"), at],
         { env: { ...process.env, TMPDIR: join(at, "tmp") }, maxBuffer: 10_000_000 },
       );
-      // Miniflare listens for signals too, and either may end the process first.
-      expect((JSON.parse(stdout) as { code: number }).code, name).toBeGreaterThan(128);
-      expect(readdirSync(join(at, "tmp"))).toEqual([]);
+      expect((JSON.parse(stdout) as { code: number }).code, name).toBe(name === "SIGKILL" ? -9 : 130);
+      await vi.waitFor(() => expect(readdirSync(join(at, "tmp"))).toEqual([]), { timeout: 5000 });
     }
   });
 });
