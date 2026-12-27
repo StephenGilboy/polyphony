@@ -100,3 +100,30 @@ test("given one statement, then d1Rows answers its rows, and a statement that fa
     await assert.rejects(pagesOf([page]).d1Rows("db", "SELECT 1"), (e) => /Cloudflare API POST/.test(e.message) && !/PRIVATE/.test(e.message));
   }
 });
+
+test("given an R2 list that says it is complete, then a cursor beside it isn't followed", async () => {
+  assert.deepEqual(await pagesOf([{ result: [], result_info: { cursor: "0", is_truncated: false } }]).r2Keys("store", ""), []);
+  assert.deepEqual(await pagesOf([{ result: [], result_info: { cursor: "1", is_truncated: true } }, { result: [{ key: "a" }] }]).r2Keys("store", ""), ["a"]);
+});
+
+test("given a Worker, then workerBindings names what it is bound to, null when there is none, and an error for anything else", async () => {
+  const bindings = [{ type: "d1", name: "DB", id: "d" }, { type: "kv_namespace", name: "KV", namespace_id: "k" }, { type: "r2_bucket", name: "R2", bucket_name: "r" }, { type: "secret_text", name: "S" }];
+  const seen = [];
+  assert.deepEqual(await pagesOf([{ result: { bindings } }], seen).workerBindings("w"), [{ type: "d1", name: "DB", resource: "d" }, { type: "kv_namespace", name: "KV", resource: "k" }, { type: "r2_bucket", name: "R2", resource: "r" }, { type: "secret_text", name: "S", resource: undefined }]);
+  assert.ok(seen[0].url.pathname.endsWith("/workers/scripts/w/settings"));
+  assert.equal(await pagesOf([404]).workerBindings("w"), null);
+  for (const page of [403, 500, { result: {} }]) await assert.rejects(pagesOf([page]).workerBindings("w"), /Cloudflare API GET/);
+});
+
+test("given one KV key, then it is read as text, null when it isn't there, put and deleted, and a refusal is an error without its value", async () => {
+  const calls = [];
+  const api = (status) => cfApi({ token: TOKEN, accountId: ACCOUNT, fetchImpl: async (url, init = {}) => (calls.push([init.method ?? "GET", new URL(url).pathname, init.body]), new Response("text", { status })) });
+  assert.equal(await api(200).kvGet("store", "a/b"), "text");
+  assert.equal(await api(404).kvGet("store", "a"), null);
+  await api(200).kvPut("store", "a", "PRIVATE");
+  await api(200).kvDelete("store", "a");
+  assert.deepEqual(calls.map(([method, path]) => `${method} ${path.slice(path.indexOf("/storage"))}`), ["GET /storage/kv/namespaces/store/values/a%2Fb", "GET /storage/kv/namespaces/store/values/a", "PUT /storage/kv/namespaces/store/values/a", "DELETE /storage/kv/namespaces/store/values/a"]);
+  assert.equal(calls[2][2], "PRIVATE");
+  for (const f of [(a) => a.kvGet("s", "k"), (a) => a.kvPut("s", "k", "PRIVATE"), (a) => a.kvDelete("s", "k")]) await assert.rejects(f(api(403)), (e) => /answered 403/.test(e.message) && !/PRIVATE/.test(e.message));
+  for (const f of [(a) => a.kvPut("s", "k", "v"), (a) => a.kvDelete("s", "k")]) await assert.rejects(f(api(404)), /answered 404/);
+});

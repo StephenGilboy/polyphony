@@ -194,6 +194,15 @@ export function parseRecipients(text) {
 // The bootstrap alone keeps values that are there, so these need the runbook first.
 const WAY_OUT = "see development/runbooks/bootstrap.md, The recovery keys (D-397)";
 
+/** Why GitHub's recovery key can't open the copies that are made now, or null. Never says the key. */
+export function recoveryKeyProblem(key, recipients) {
+  if (typeof key !== "string" || key === "") return `${RECOVERY_KEY} is not set, so no copy can be opened; ${WAY_OUT}`;
+  if (!isIdentity(key)) return `${RECOVERY_KEY} isn't a whole recovery key, so no copy can be opened; ${WAY_OUT}`;
+  const { id, recipient } = recipientEntry("github", key);
+  if ((parseRecipients(recipients) ?? []).some((r) => r.id === id && r.recipient === recipient)) return null;
+  return `${RECOVERY_KEY} isn't the key that ${RECIPIENTS} names, so it can't open the copies made now; ${WAY_OUT}`;
+}
+
 /**
  * What is wrong with an environment's backup variables, naming variables
  * only: they must read, and name every signer. With the signing root (the

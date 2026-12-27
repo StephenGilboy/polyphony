@@ -15,7 +15,10 @@
 // its migrations, then its storage check (checks/), and it is not deployed.
 //
 // Lost data (OPS-0005): before the first migration, a store or a Worker that
-// was lost with its data stops the run, instead of starting again empty.
+// was lost with its data stops the run, instead of starting again empty. A
+// Worker alone is given its old keys back from the copy (backup/lib/restore.mjs):
+// a restore marker goes into the component's storage before anything else is
+// written, and off again after the tagged deploy.
 //
 // Staging's seed (REP-0007): on staging only, a Worker with a seed gets its
 // synthetic sample rows after its migrations and storage check, before any
@@ -26,6 +29,7 @@ import { join } from "node:path";
 import { NEVER_PRODUCTION, storageKey } from "../../../../edge/packages/testkit/src/environments.ts";
 import { readJsonc } from "../../environments/lib/jsonc.mjs";
 import { ratelimitFill } from "../../environments/lib/rules.mjs";
+import { markers } from "../../backup/lib/marker.mjs";
 import { planGenerated, repertoireConfigProblems, sourceFromMessage } from "./generated.mjs";
 
 /** Worker directories (edge/workers/<component>/wrangler.jsonc), sorted. */
@@ -198,6 +202,16 @@ export async function boundNameProblems({ config, env, api, component }) {
   return out;
 }
 
+/** Whether a live Worker is bound to other stores than its config names (OPS-0005): a store was restored under a new id. live: its bindings (cf-api's workerBindings). */
+export function bindsOtherStores(config, live) {
+  const bound = (type, binding, resource) => (live ?? []).some((b) => b.type === type && b.name === binding && b.resource === resource);
+  return !(
+    (config.d1_databases ?? []).every((b) => bound("d1", b.binding, b.database_id)) &&
+    (config.kv_namespaces ?? []).every((b) => bound("kv_namespace", b.binding, b.id)) &&
+    (config.r2_buckets ?? []).every((b) => bound("r2_bucket", b.binding, b.bucket_name))
+  );
+}
+
 function call(guard, component, args, what) {
   const r = guard(component, args);
   if (!r || r.status !== 0) throw new Error(`${component}: wrangler ${what} failed`);
@@ -208,9 +222,12 @@ function call(guard, component, args, what) {
  * guard(component, args) -> { status, stdout }; api.liveTag(script) -> tag,
  * "" or null (no Worker yet); checkNames(component) -> problems, run for
  * every deployed and prepared Worker before the first migration (required
- * when the run migrates or prepares anything); checkLosses() -> { lines, problems }
+ * when the run migrates or prepares anything); checkLosses() -> { lines, problems, restores }
  * (OPS-0005, backup/lib/losses.mjs), run after it and before the first
- * migration (required when the run migrates anything): a problem stops the run;
+ * migration (required when the run migrates anything): a problem stops the run,
+ * and each restore's Worker is deployed with the keys from its copy;
+ * bindsElsewhere(component) -> whether its live version is bound to other
+ * stores than its config (bindsOtherStores), asked before a Worker is skipped;
  * stagingOnly and held: the Workers componentsFor left out, named in the
  * lines (held first); prepare: held Workers whose storage this run prepares
  * (FER-0004), with configs (each Worker's parsed wrangler.jsonc, for the
@@ -226,7 +243,7 @@ function call(guard, component, args, what) {
  * staging seed, and seedStorage(component) -> how many sample Lessons it
  * wrote, or a throw (REP-0007); a list for any other environment is refused.
  */
-export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets, repertoireConfig, backupSigningRoot, backupOutsideKey, checkNames, checkLosses, stagingOnly = [], held = [], prepare = [], configs = {}, checkStorage, storageChecked = [], seeded = [], seedStorage, mask = () => {} }) {
+export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets, repertoireConfig, backupSigningRoot, backupOutsideKey, checkNames, checkLosses, bindsElsewhere = async () => false, stagingOnly = [], held = [], prepare = [], configs = {}, checkStorage, storageChecked = [], seeded = [], seedStorage, mask = () => {} }) {
   if (seeded.length && env !== "staging") throw new Error(`staging seed: refused for ${env}: only staging is seeded`);
   const lines = [
     ...held.map((c) => (prepare.includes(c) ? `${c}: held; storage prepared (migrations applied, storage check passed); not deployed to ${env}` : `${c}: held (FU-360); not deployed to ${env}`)),
@@ -250,10 +267,13 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
   // OPS-0005: a lost store or Worker stops the run here. A migration, a key or a Worker made after a loss
   // would make the new, empty store look like the real one. A tree with no Worker has none to lose.
   if (!checkLosses && targets.length) throw new Error("lost data (OPS-0005): no check for it is wired, so no migration runs");
+  let restores = [];
   if (checkLosses && components.length + prepare.length > 0) {
     const found = await checkLosses();
     if (found.problems.length) throw new Error(`lost data (OPS-0005): nothing was migrated or deployed: ${found.problems.join(" ")}`);
     lines.push(...found.lines);
+    restores = found.restores ?? [];
+    for (const r of restores) if (r.marker !== null) await markers(api).write(r.at, r.marker);
   }
   for (const c of targets) {
     for (const d of levelOf(configs[c], env).d1_databases ?? []) {
@@ -295,7 +315,7 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
       existing[c] = JSON.parse(r.stdout || "[]").map((s) => s.name);
     }
   }
-  const plan = planGenerated({ manifest, env, existing, deployed: components, current: components.filter((c) => tags[c] === sha), liveSource, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets, repertoireConfig, backupSigningRoot, backupOutsideKey });
+  const plan = planGenerated({ manifest, env, existing, deployed: components, current: components.filter((c) => tags[c] === sha), liveSource, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets, repertoireConfig, backupSigningRoot, backupOutsideKey, restored: Object.fromEntries(restores.map((r) => [r.component, r.secrets])) });
   if (plan.problems.length) throw new Error(`generated secrets: ${plan.problems.join("; ")}`);
   // Never in a log line: Actions logs are public, so each fingerprint, and the derived claims pair's
   // values (D-388: only its kid may show), are masked before any deploy runs.
@@ -315,7 +335,8 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
   for (const c of components) {
     const put = plan.put[c] ?? {};
     const names = Object.keys(put);
-    if (tags[c] === sha && names.length === 0) {
+    const restore = restores.find((r) => r.component === c);
+    if (tags[c] === sha && names.length === 0 && restore === undefined && !(await bindsElsewhere(c))) {
       skipped.push(c);
       lines.push(`${c}: live version already tagged ${short}; skipped`);
       continue;
@@ -333,8 +354,12 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
       }
       deploy(c);
     }
+    // Last: until here, the next run would finish this restore from the same copy.
+    if (restore !== undefined) await markers(api).remove(restore.at);
     deployed.push(c);
-    lines.push(`${c}: deployed ${short}${names.length ? `; generated ${names.join(", ")}` : ""}`);
+    const old = Object.keys(restore?.secrets ?? {});
+    const made = names.filter((n) => !old.includes(n));
+    lines.push(`${c}: deployed ${short}${old.length ? `; given back ${old.join(", ")}` : ""}${made.length ? `; generated ${made.join(", ")}` : ""}`);
   }
   return { deployed, skipped, lines };
 }

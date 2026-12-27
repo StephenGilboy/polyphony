@@ -31,12 +31,15 @@ Three things differ:
 
 Before its first migration, every deploy looks for a store or a Worker that was lost, and `production-plan` looks before you are asked to approve. The run is red with `lost data (OPS-0005)` or, from the dry run, `dry-run: refused:`, and names the component, the store and the newest copy that has the data. Nothing was migrated, no Worker was deployed and no key was made. It only reads, and it reads the copies only when something looks wrong.
 
+**A Worker that is gone needs nothing from you.** When Fermata's, Fugue's or Tonic's Worker was deleted and its data is there, the deploy goes on: it says `the new one gets its old keys back, from the copy of ...`, and the new Worker gets the keys its data was written with. `production-plan` says the same before you approve. The keys are the ones in that copy, so a key that was replaced since comes back as it was. While this runs, the component's storage holds a restore marker, and its nightly copy fails with an undeclared table or key; if the deploy stops half-way, run it again and it finishes from the same copy.
+
 | The message says | What was lost | What to do |
 | --- | --- | --- |
 | `d1 store is lost` | a database | undelete it within 7 days, [below](#a-deleted-database) |
 | `posts store is lost`, `profile store is lost` | Fugue's bucket or Tonic's KV | nothing brings it back yet, and every deploy to that environment waits until OPS-0005's PR 6c. No copy is kept past 90 days, so ask an agent the same day |
 | `store has lost index/current` or `pages/index/current` | the list of Fugue's published Posts or Pages, though something else is in its bucket: often a first Page published after the bucket was lost | **every deploy to that environment waits until OPS-0005's PR 8, not until 6c**, because no deploy may write over a bucket with something in it. Don't empty the bucket to get past it. Ask an agent the same day |
-| `Worker is gone while its data is there` | the Worker, and with it the keys its data needs | don't make it by hand: it would get new keys. Every deploy to that environment waits until PR 6b |
+| `Worker is gone while its data is there` | the Worker, and with it the keys its data needs, and this time the copy can't give them back; the message says why | don't make the Worker by hand: it would get new keys. `sealed to no recovery key` means the job's own key is no good ([bootstrap](bootstrap.md#the-recovery-keys)). `another ... store` means the data isn't the data the copy was made of: ask an agent |
+| `its restore marker ...`, `its restore can't go on` or `stopped while its data was being loaded` | nothing new: an earlier restore isn't finished, and this run can't finish it safely | don't remove the marker by hand: without it the next deploy would make new keys. Ask an agent |
 | `there is no copy to compare it with` | perhaps nothing: a store is empty or a Worker is missing, in a component that has had good copies, and none can be checked | the daily check below says why. Repair the copies first, or find out who removed them |
 | `the check for lost data failed`, or an error from Cloudflare's API | nothing is known to be lost: Cloudflare couldn't be asked | run the job again; a refusal (401 or 403) needs the token looked at ([bootstrap](bootstrap.md)) |
 
@@ -51,7 +54,7 @@ Act the same day: after 7 days Cloudflare refuses.
 
 Owner: undelete it with Cloudflare's D1 undelete API (https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/undelete/). Nothing in this repo does it yet.
 
-If the Worker is gone too, undelete the database first. The deploy then stops because the Worker is gone, and that waits for an agent: a new Worker would get new keys, and data signed or sealed with the old ones can't be used with them.
+If the Worker is gone too, undelete the database first. The next deploy then gives the new Worker its old keys, as above.
 
 ## The nightly copies
 

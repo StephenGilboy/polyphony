@@ -3,138 +3,11 @@
 // signed copies, and a stand-in for what Cloudflare holds.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { fileURLToPath } from "node:url";
-import { deployWorkers, readConfigs } from "../../../deploy/lib/workers.mjs";
+import { deployWorkers } from "../../../deploy/lib/workers.mjs";
 import { readManifest } from "../../../deploy/lib/generated.mjs";
-import { componentSigningJwk, newIdentity, publicHalves, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
-import { DECLARATIONS } from "../../../backup/lib/copies.mjs";
-import { KV_SETTLES_MS, findLosses } from "../../../backup/lib/losses.mjs";
-import { indexPath, parseSigner, partPath, setIdAt, setTime, sha256, signIndex } from "../../../../../edge/packages/backup/src/index.ts";
-
-const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
-const ENV = "production";
-const DAY = 86_400;
-const NIGHT = Date.UTC(2026, 11, 27, 8, 41) / 1000;
-const COMPONENTS = DECLARATIONS.map((d) => d.component);
-const ROOT = signingRootOf(ENV, newIdentity());
-const VERIFYING = JSON.stringify({ current: publicHalves(ENV, ROOT), accepted: [] });
-const FERMATA = "polyphony-fermata-production";
-const FUGUE = "polyphony-fugue-production";
-const TONIC = "polyphony-tonic-production";
-const REPERTOIRE = "polyphony-repertoire-production";
-const MIGRATIONS = {
-  fermata: ["0001_fermata_storage.sql"],
-  "motif-fugue": ["0001_fugue.sql", "0005_fugue_pages.sql"],
-  "motif-repertoire": ["0001_repertoire.sql"],
-};
-const configs = readConfigs(REPO, COMPONENTS);
-
-/** An environment in good health, whose stores a test then loses. Ids are the stores' names with a number. */
-function world() {
-  const d1 = new Map();
-  const kv = new Map([["tonic-1", new Set(["profile/current", "profile/v/1"])]]);
-  const r2 = new Map([
-    ["polyphony-fugue-production", { madeAt: NIGHT - 90 * DAY, keys: new Set(["index/current", "posts/a"]) }],
-    ["polyphony-backup-production", { madeAt: NIGHT - 90 * DAY, keys: null }],
-  ]);
-  const ids = { fermata: "fermata-1", "motif-fugue": "fugue-1", "motif-repertoire": "repertoire-1", "motif-tonic": "tonic-1" };
-  const workers = new Set(COMPONENTS.map((c) => `polyphony-${c}-production`));
-  const files = new Map();
-  const seen = { copies: 0, waits: [], calls: [] };
-  const w = { d1, kv, r2, ids, workers, files, seen, roster: COMPONENTS, keys: VERIFYING };
-
-  /** A component's database: null for none yet, or migrated and then given `rows`. */
-  w.database = (component, id, rows, migrations = MIGRATIONS[component]) => {
-    const db = new DatabaseSync(":memory:");
-    if (rows !== null) for (const f of migrations) db.exec(readFileSync(join(REPO, `edge/workers/${component}/migrations`, f), "utf8"));
-    if (rows) db.exec(rows);
-    d1.set(id, db);
-    ids[component] = id;
-  };
-  w.database("fermata", "fermata-1", `INSERT INTO audit_log (event, subject_id) VALUES ('granted', '${"s".repeat(43)}')`);
-  w.database("motif-fugue", "fugue-1", "UPDATE index_state SET generation = 4");
-  w.database("motif-repertoire", "repertoire-1", "");
-
-  /** A signed copy of a component as it stood `nights` ago: `counts` by store. */
-  w.copy = async (component, nights, counts, { resources = {}, ...over } = {}) => {
-    const set = setIdAt(NIGHT - nights * DAY);
-    const names = { d1: ids[component], profile: ids[component], posts: "polyphony-fugue-production", clients: "clients-1", safety: "polyphony-fermata-production", ...resources };
-    const parts = [];
-    const d = DECLARATIONS.find((x) => x.component === component);
-    for (const [i, [store, count]] of Object.entries(counts).entries()) {
-      const bytes = new TextEncoder().encode(`sealed ${store} ${set}`);
-      files.set(partPath(set, component, i, store), bytes);
-      parts.push({ store, kind: d.stores.find((s) => s.store === store).kind, resource: names[store], count, bytes: bytes.length, sha256: await sha256(bytes) });
-    }
-    const index = { v: 1, environment: ENV, component, set, madeAt: setTime(set), commit: "c", sealedTo: ["owner-1"], startedEmpty: [], tooLarge: [], parts, ...over };
-    files.set(indexPath(set, component), await signIndex(index, await parseSigner(JSON.stringify(componentSigningJwk(ENV, ROOT, component)))));
-    return set;
-  };
-  /** The same good copies on each of these nights. */
-  w.nights = async (...list) => {
-    for (const n of list) for (const [c, counts] of Object.entries(FULL)) await w.copy(c, n, counts);
-  };
-
-  const under = (keys, prefix) => [...keys].filter((k) => k.startsWith(prefix));
-  w.api = {
-    liveTag: async (script) => (workers.has(script) ? "b".repeat(40) : null),
-    workerMadeAt: async (script) => (workers.has(script) ? NIGHT - 90 * DAY : null),
-    d1Name: async (id) => (d1.has(id) ? "a name" : null),
-    d1Rows: async (id, sql) => {
-      assert.match(sql, /^SELECT /);
-      return d1.get(id).prepare(sql).all();
-    },
-    kvTitle: async (id) => (kv.has(id) ? "a title" : null),
-    kvKeys: async (id, prefix) => under(kv.get(id), prefix),
-    r2MadeAt: async (name) => r2.get(name)?.madeAt ?? null,
-    r2Keys: async (name, prefix) => under(r2.get(name).keys, prefix),
-    r2List: async (name) => {
-      assert.ok(r2.has(name), "Cloudflare refuses to list a bucket that isn't there");
-      seen.copies += 1;
-      return new Map([...files].map(([k, v]) => [k, v.length]));
-    },
-    r2Get: async (_, key) => files.get(key) ?? null,
-  };
-  const configOf = (c) => {
-    const level = configs[c].env[ENV];
-    return {
-      d1_databases: level.d1_databases?.map((b) => ({ ...b, database_id: ids[c] })),
-      kv_namespaces: level.kv_namespaces?.map((b) => ({ ...b, id: ids[c] })),
-      r2_buckets: level.r2_buckets,
-    };
-  };
-  w.losses = () => findLosses({ environment: ENV, components: COMPONENTS, configOf, api: w.api, verifyingKeys: w.keys, roster: w.roster, wait: async (ms) => { seen.waits.push(ms); w.settle?.(); } });
-  /** A whole deploy. Nothing but reads may happen before the check has passed. */
-  w.deploy = async () => {
-    const guard = (component, args) => {
-      seen.calls.push([component, ...args.slice(0, 2)].join(" "));
-      return { status: 0, stdout: "[]" };
-    };
-    return deployWorkers({ components: COMPONENTS, env: ENV, sha: "a".repeat(40), guard, api: w.api, manifest: readManifest({ workers: {} }), checkNames: async () => [], checkLosses: w.losses, configs });
-  };
-  w.passes = async () => {
-    const { lines, deployed } = await w.deploy();
-    assert.deepEqual(deployed, COMPONENTS.toSorted());
-    return lines.join("\n");
-  };
-  w.stops = async () => {
-    let said = null;
-    await assert.rejects(w.deploy(), (e) => {
-      said = e.message;
-      return true;
-    });
-    assert.deepEqual(seen.calls, [], "nothing is migrated, deployed or given a key");
-    assert.match(said, /^lost data \(OPS-0005\): nothing was migrated or deployed: .* See development\/runbooks\/restore\.md\.$/);
-    return said;
-  };
-  return w;
-}
-const FULL = { fermata: { d1: 40, clients: 5, safety: 2 }, "motif-fugue": { d1: 20, posts: 3 }, "motif-repertoire": { d1: 30 }, "motif-tonic": { profile: 3 } };
-const emptied = (w, bucket = FUGUE) => w.r2.get(bucket).keys.clear();
-const remade = (w, keys = []) => w.r2.set(FUGUE, { madeAt: NIGHT + DAY / 2, keys: new Set(keys) });
+import { KV_SETTLES_MS } from "../../../backup/lib/losses.mjs";
+import { indexPath, partPath, setIdAt } from "../../../../../edge/packages/backup/src/index.ts";
+import { COMPONENTS, DAY, ENV, FERMATA, FULL, FUGUE, NIGHT, REPERTOIRE, TONIC, configs, emptied, remade, world } from "./losses-world.mjs";
 
 test("given nothing was lost, then the deploy goes on without reading a copy or waiting, so a broken backup never holds up a release", async () => {
   const w = world();
@@ -256,15 +129,6 @@ test("given Fermata's client registrations and safety log lost, then they never 
   w.r2.set(FERMATA, { madeAt: NIGHT + DAY / 2, keys: new Set() });
   await w.passes();
   assert.equal(w.seen.copies, 0);
-});
-
-test("given a Worker that is gone while its data is there, then the deploy stops before it gets new keys, and names the copy with the old ones", async () => {
-  for (const component of ["fermata", "motif-fugue", "motif-tonic"]) {
-    const w = world();
-    await w.nights(1, 0);
-    w.workers.delete(`polyphony-${component}-production`);
-    assert.ok((await w.stops()).includes(`${component}'s Worker is gone while its data is there, and a new one would get new keys, which its data can't be used with. The copy from 2026-12-27 08:41 UTC has the old ones.`));
-  }
 });
 
 test("given Repertoire's Worker gone, which seals no key, then it is deployed again as it was", async () => {
@@ -414,4 +278,32 @@ test("security: given losses, then what the public log gets names components, st
   emptied(w);
   const { lines, problems } = await w.losses();
   assert.doesNotMatch([...lines, ...problems].join("\n"), /fermata-[12]|tonic-[12]|polyphony-fugue|backup-|owner-1/);
+});
+
+test("given a bucket whose Post index lists nothing, since the only Post was taken down, then nothing was lost", async () => {
+  const w = world();
+  await w.nights(1, 0);
+  w.r2.get(FUGUE).keys = new Set(["index/current"]);
+  await w.passes();
+  assert.equal(w.seen.copies, 0);
+});
+
+test("security: given a held Worker whose storage this run prepares, when its database was lost, then the run stops before the migrations that would hide it", async () => {
+  const w = world();
+  await w.nights(1, 0);
+  w.components = COMPONENTS.filter((c) => c !== "motif-repertoire");
+  w.prepared = ["motif-repertoire"];
+  w.workers.delete("polyphony-motif-repertoire-production");
+  w.database("motif-repertoire", "repertoire-2", null);
+  assert.match(await w.stops(), /motif-repertoire's d1 store is lost: a new, empty one is in its place/);
+});
+
+test("given a held Worker whose storage this run prepares, when only its Worker isn't there, then it lost nothing and gets no marker", async () => {
+  const w = world();
+  await w.nights(1, 0);
+  w.components = COMPONENTS.filter((c) => c !== "motif-fugue");
+  w.prepared = ["motif-fugue"];
+  w.loseWorker("motif-fugue");
+  await w.passes();
+  assert.equal(w.marker("motif-fugue"), null);
 });
