@@ -132,6 +132,8 @@ describe("the retried call at the edge", () => {
     expect(answer({ action: "accept" })).toEqual({ outcome: "accepted", values: {} });
     expect(answer({ action: "accept", content: {} })).toEqual({ outcome: "accepted", values: {} });
     expect(answer({ action: "accept", content: { confirm: true } })).toEqual({ outcome: "invalid", fields: ["confirm"] });
+    expect(answer({ action: "accept", content: { Publish: false } })).toEqual({ outcome: "invalid", fields: [] });
+    expect(answer({ action: "accept", content: { "not-now": true } })).toEqual({ outcome: "invalid", fields: [] });
     expect(answer({ action: "decline" })).toEqual({ outcome: "declined" });
     expect(answer({ action: "cancel" })).toEqual({ outcome: "cancelled" });
   });

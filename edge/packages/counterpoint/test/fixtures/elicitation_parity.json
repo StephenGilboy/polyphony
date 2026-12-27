@@ -154,6 +154,17 @@
       "out": {
         "ok": true,
         "value": {
+          "fields": [],
+          "outcome": "invalid"
+        }
+      },
+      "response": "{\"action\":\"accept\",\"content\":{\"Publish\":false}}"
+    },
+    {
+      "form": "{\"fields\":{},\"message\":\"Publish this Post?\"}",
+      "out": {
+        "ok": true,
+        "value": {
           "outcome": "declined"
         }
       },
@@ -690,7 +701,8 @@
               "content": {
                 "confirm": true,
                 "n": null
-              }
+              },
+              "other_keys": true
             }
           }
         }

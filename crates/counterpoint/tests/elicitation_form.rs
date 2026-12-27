@@ -138,6 +138,7 @@ mod elicitation_form {
         );
         for (message, why) in [
             ("", F::EmptyMessage),
+            (&"m".repeat(MAX_FORM_MESSAGE_CHARS + 1), F::MessageTooLong),
             ("Publish \"see www.example.com\"?", F::Link),
             ("Publish\u{202E}?", F::ControlCharacter),
         ] {

@@ -965,6 +965,8 @@ impl JsonSchema for AnswerValue {
 pub struct ElicitResponse {
     action: ElicitAction,
     content: BTreeMap<FieldName, AnswerValue>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    other_keys: bool,
 }
 
 impl ElicitResponse {
@@ -976,11 +978,18 @@ impl ElicitResponse {
     pub fn content(&self) -> &BTreeMap<FieldName, AnswerValue> {
         &self.content
     }
+    /// Whether the content also held a key that isn't a field name. The key
+    /// and its value are dropped; that there was one is kept, because an
+    /// accept of a form with no fields may hold nothing at all.
+    pub fn other_keys(&self) -> bool {
+        self.other_keys
+    }
 
     /// One response from its JSON value: an object with `action` (accept,
     /// decline, cancel) and an optional `content` object; any other shape
     /// is not a form answer (`None`). Content keys that aren't field names
-    /// are dropped.
+    /// are dropped, and `other_keys` says so. A response read before keeps
+    /// it; a client that sends it itself only makes its own answer stricter.
     fn of(v: &Value) -> Option<Self> {
         let o = v.as_object()?;
         let action = match o.get("action")?.as_str()? {
@@ -1001,7 +1010,15 @@ impl ElicitResponse {
                 .collect(),
             Some(_) => return None,
         };
-        Some(Self { action, content })
+        let other_keys = o.get("other_keys") == Some(&Value::Bool(true))
+            || o.get("content")
+                .and_then(Value::as_object)
+                .is_some_and(|c| c.len() > content.len());
+        Some(Self {
+            action,
+            content,
+            other_keys,
+        })
     }
 
     /// One response from JSON text (as the binding receives it back): at
@@ -1024,6 +1041,9 @@ struct RawElicitResponse {
     action: ElicitAction,
     /// The values sent, by field name.
     content: BTreeMap<String, AnswerValue>,
+    /// True when the content also held a key that isn't a field name, dropped here.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    other_keys: bool,
 }
 
 impl JsonSchema for ElicitResponse {
@@ -1194,9 +1214,9 @@ fn value_ok(field: &FormField, v: &AnswerValue) -> bool {
 /// fields.
 ///
 /// A form with no fields asked for a plain yes, so an accept is `Accepted`
-/// (with no values) only when it holds none; any value makes it `Invalid`,
-/// since it answers something else than what was asked. (A key that isn't a
-/// field name never gets here: [`ElicitResponse`] drops it, for every form.)
+/// (with no values) only when it holds nothing; any value, under any key,
+/// makes it `Invalid`, since it answers something else than what was asked.
+/// `fields` names only the keys that a field could have.
 ///
 /// Check against the form the Motif built from its own trusted state (its
 /// stored record), never one rebuilt from the retry's data.
@@ -1206,7 +1226,7 @@ pub fn check_answers(form: &FormRequest, response: &ElicitResponse) -> Answers {
         ElicitAction::Cancel => return Answers::Cancelled,
         ElicitAction::Accept => {}
     }
-    if form.fields().is_empty() && !response.content().is_empty() {
+    if form.fields().is_empty() && (!response.content().is_empty() || response.other_keys()) {
         let fields = response.content().keys().map(|n| n.as_str().to_owned());
         return Answers::Invalid {
             fields: fields.collect(),

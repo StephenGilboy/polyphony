@@ -218,6 +218,28 @@ mod elicitation_retry {
         assert_eq!(check_answers(&bare(), &r), invalid(&["confirm"]));
         let r = response(json!({"action": "decline", "content": {"confirm": true}}));
         assert_eq!(check_answers(&bare(), &r), Answers::Declined);
+        // A key no field could have is still something in the answer, also
+        // once readRetry has read it and the binding hands it back.
+        for content in [
+            json!({"Publish": false}),
+            json!({"not-now": true}),
+            json!({"": null}),
+        ] {
+            let sent = json!({"confirm": {"action": "accept", "content": content}}).to_string();
+            let read = read_retry("s", &sent).unwrap();
+            let r = read.responses().values().next().unwrap();
+            let again = response(serde_json::to_value(r).unwrap());
+            assert_eq!(check_answers(&bare(), r), invalid(&[]), "{content}");
+            assert_eq!(check_answers(&bare(), &again), invalid(&[]), "{content}");
+        }
+    }
+
+    #[test]
+    fn a_key_no_field_could_have_changes_nothing_for_a_form_with_fields() {
+        assert_eq!(
+            accept(json!({"confirm": true, "Not A Name": 1})),
+            accept(json!({"confirm": true}))
+        );
     }
 
     #[test]

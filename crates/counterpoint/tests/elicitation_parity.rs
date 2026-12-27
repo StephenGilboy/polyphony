@@ -143,6 +143,7 @@ mod elicitation_parity {
             json!({"action": "accept"}),
             json!({"action": "accept", "content": {}}),
             json!({"action": "accept", "content": {"confirm": true}}),
+            json!({"action": "accept", "content": {"Publish": false}}),
             json!({"action": "decline"}),
         ] {
             let t = r.to_string();
