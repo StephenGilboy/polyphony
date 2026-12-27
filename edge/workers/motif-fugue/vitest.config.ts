@@ -22,8 +22,10 @@ const bindings = {
 
 function workers(name: string, environment: "staging" | "production" | undefined, include: string[]) {
   const wrangler = environment === undefined ? { configPath: "./wrangler.jsonc" } : { configPath: "./wrangler.jsonc", environment };
+  // The deploy fills SITE_ORIGIN on staging and production; local has no site (FUG-0019).
+  const site = environment === undefined ? {} : { SITE_ORIGIN: "https://example.com" };
   return {
-    plugins: [cloudflareTest({ wrangler, miniflare: { bindings } })],
+    plugins: [cloudflareTest({ wrangler, miniflare: { bindings: { ...bindings, ...site } } })],
     // CI runs every package's tests at once, and a project's first test also pays
     // workerd's cold start, which can pass Vitest's 5 s default (FU-500). 20 s
     // still shows a real hang.
