@@ -51,8 +51,10 @@ come from the JSON Schemas: never edit them, run `pnpm run gen`.
 - **Call contexts:** `claimsForCall` takes a token's context, whose
   `subject` is always a SubjectId (`chat` is refused). The public chat uses
   `chatClaimsForCall`, whose context has no subject and holds Public Scopes
-  only. A Tool behind a missing non-Public Scope answers `UnknownTool`
-  (D-196).
+  only. A page's call uses `pageCheckCall`, whose context names one Scope of
+  the Reach `Page` and nothing about who asks (D-463); `pageScopes` lists
+  them. No other context can hold one, and no Tool list shows their Tools. A
+  Tool behind a missing non-Public Scope answers `UnknownTool` (D-196).
 - **May write** (D-404): `may_write` in `BoundMotifs.route`'s answer says whether calling a Tool
   may change something: its `readOnlyHint`, then its `destructiveHint`, then
   its required Scope. Never an access rule.

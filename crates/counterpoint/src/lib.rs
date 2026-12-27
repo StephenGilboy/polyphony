@@ -60,7 +60,7 @@ pub use calls::{
 };
 pub use claims::{
     CallDigest, CallTexts, ClaimsFields, Issuer, MAX_CALL_TEXT_BYTES, MAX_SIGNED_CLAIMS_BYTES,
-    NamedCall, ScopeClaims, UnixSeconds,
+    NamedCall, PAGE_GRANT, ScopeClaims, UnixSeconds,
 };
 pub use digest::Sha256Digest;
 pub use elicitation::{

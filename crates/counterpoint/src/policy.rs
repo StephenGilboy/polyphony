@@ -5,7 +5,9 @@
 //!
 //! - Public Scopes may be granted to anyone; Private ones only to the
 //!   configured Owner (D-104: a SubjectId from config, never an address).
-//! - A Scope the policy doesn't list is neither, and never grantable.
+//! - A `Page` Scope is grantable to nobody: only a page call of Cadence's
+//!   carries one (D-463).
+//! - A Scope the policy doesn't list is none of these, and never grantable.
 //! - The chat Subject is never the Owner and holds the Public scope set at
 //!   most (D-198).
 
@@ -25,13 +27,18 @@ use crate::error::CounterpointError;
 use crate::ids::{MotifId, Subject, SubjectId};
 use crate::scope::{Scope, ScopeSet};
 
-/// Who a Scope may be granted to.
+/// Who may hold a Scope.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Reach {
     /// Anyone, a Visitor or the chat Subject included.
     Public,
     /// Only the configured Owner.
     Private,
+    /// Nobody: it is never offered, granted or accepted in a token. Only
+    /// claims Cadence makes for a call from a page of ours carry it, one
+    /// alone (`CallContext::page_scope`, D-463). It says that a page asked,
+    /// and proves nothing about who is looking.
+    Page,
 }
 
 /// What a Scope lets its holder do.
@@ -81,6 +88,11 @@ impl Scope {
     pub fn is_public(&self) -> bool {
         matches!(scope_policy(self), Some((Reach::Public, _)))
     }
+
+    /// Whether the policy lists this Scope as a page call's (D-463).
+    pub fn is_page(&self) -> bool {
+        matches!(scope_policy(self), Some((Reach::Page, _)))
+    }
 }
 
 impl ScopeSet {
@@ -95,6 +107,12 @@ impl ScopeSet {
     /// Scope (D-91).
     pub fn chat_model() -> ScopeSet {
         policy_scopes(|reach, effect| reach == Reach::Public && effect == Effect::Read)
+    }
+
+    /// The Scopes of a page call (D-463): a Motif refuses their Tools to
+    /// every Subject but a page's.
+    pub fn page() -> ScopeSet {
+        policy_scopes(|reach, _| reach == Reach::Page)
     }
 
     /// The Scopes the Owner's agents hold: exactly `fugue:read`,
@@ -168,10 +186,10 @@ pub fn is_owner(subject: &Subject, owner: Option<&OwnerSubject>) -> bool {
 }
 
 /// The Scopes `subject` may be granted: the Public scope set, plus every
-/// Private Scope for the configured Owner.
+/// Private Scope for the configured Owner. Never a `Page` Scope (D-463).
 pub fn grantable_scopes(subject: &Subject, owner: Option<&OwnerSubject>) -> ScopeSet {
     if is_owner(subject, owner) {
-        policy_scopes(|_, _| true)
+        policy_scopes(|reach, _| reach != Reach::Page)
     } else {
         ScopeSet::public()
     }
@@ -198,6 +216,14 @@ pub fn check_held_scopes(
 ) -> Result<(), CounterpointError> {
     let grantable = grantable_scopes(subject, owner);
     match held.iter().find(|scope| !grantable.allows(scope)) {
+        Some(scope) => Err(CounterpointError::ScopesNotGrantable(scope.clone())),
+        None => Ok(()),
+    }
+}
+
+/// Refuses a `Page` Scope (D-463), naming the first (`ScopesNotGrantable`).
+pub(crate) fn refuse_page_scopes(held: &ScopeSet) -> Result<(), CounterpointError> {
+    match held.iter().find(|scope| scope.is_page()) {
         Some(scope) => Err(CounterpointError::ScopesNotGrantable(scope.clone())),
         None => Ok(()),
     }

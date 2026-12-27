@@ -38,8 +38,8 @@ mod view;
 
 pub use access::{access_key_for, check_access_assertion, split_access_assertion};
 pub use calls::{
-    Bound, CallContextWire, ChatCallContextWire, last_used_due, last_used_interval_secs,
-    motif_for_binding,
+    Bound, CallContextWire, ChatCallContextWire, PageCallContextWire, last_used_due,
+    last_used_interval_secs, motif_for_binding,
 };
 pub use claims::{Keys, assemble, call_digest, claims_for, signing_input, split};
 pub use elicitation::{
@@ -69,7 +69,8 @@ pub use panels::{
 pub use policy::{
     can_publish, chat_model_scopes, check_held_scopes, check_live_scopes, grant_scopes,
     grantable_scopes, is_owner, is_owner_agents, live_scopes, normalise_email, owner_agent_scopes,
-    owner_subject, public_scopes, split_scope_request, subject_id_from_digest, subject_kind,
+    owner_subject, page_scopes, public_scopes, split_scope_request, subject_id_from_digest,
+    subject_kind,
 };
 pub use release::check_release;
 pub use retention::{

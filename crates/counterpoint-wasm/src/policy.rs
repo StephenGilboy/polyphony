@@ -35,6 +35,12 @@ pub fn chat_model_scopes() -> String {
     answer::<ScopeSet>(Ok(ScopeSet::chat_model()))
 }
 
+/// The Scopes of a page call (D-463).
+#[wasm_bindgen]
+pub fn page_scopes() -> String {
+    answer::<ScopeSet>(Ok(ScopeSet::page()))
+}
+
 /// The Scopes the Owner's agents hold (D-345, D-449, D-461).
 #[wasm_bindgen]
 pub fn owner_agent_scopes() -> String {
