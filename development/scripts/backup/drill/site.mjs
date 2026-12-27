@@ -8,9 +8,9 @@
 // credential. The stores live under `dir`, which the caller deletes.
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import { Miniflare, Response, convertV4MiniflareOptions } from "../../../../edge/workers/backup/scripts/local-workers.ts";
 import { dryRunBundle } from "../../edge/bundle.mjs";
 import { planGenerated, randomTotpSecret, readManifest } from "../../deploy/lib/generated.mjs";
 import { readJsonc } from "../../environments/lib/jsonc.mjs";
@@ -21,9 +21,6 @@ export const REPO = join(dirname(fileURLToPath(import.meta.url)), "../../../..")
 const EDGE = join(REPO, "edge");
 /** What serves the site; `backup` has nothing to do in a scratch copy. */
 export const WORKERS = Object.freeze(["fermata", "cadence", "motif-fugue", "motif-repertoire", "motif-tonic", "overture"]);
-
-const wrangler = createRequire(join(EDGE, "package.json")).resolve("wrangler/package.json");
-const { Miniflare, Response, convertV4MiniflareOptions } = await import(pathToFileURL(createRequire(wrangler).resolve("miniflare")).href);
 
 const read = (path) => readFileSync(join(REPO, path), "utf8");
 /** Its tests name these folders themselves, so a new migration runs them (affected.py). */

@@ -5,13 +5,11 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { parseVerifiers } from "../../../../edge/packages/backup/src/index.ts";
 import { ownerSubjectProblem } from "../../deploy/lib/subject.mjs";
-import { COMPONENTS } from "../lib/copies.mjs";
+import { COMPONENTS, DECLARATIONS } from "../lib/copies.mjs";
 import { VERIFYING_KEYS, isIdentity, parseVerifyingKeys, publicHalves, signingRootOf } from "../lib/recovery-keys.mjs";
 import { fetchCopy, migrate, openCopy, restoreStore } from "./restore.mjs";
 import { secretsFor, startSite } from "./site.mjs";
 
-const DECLARATIONS = Object.fromEntries(await Promise.all(COMPONENTS.map(async ({ component }) => [component, (await import(`../../../../edge/workers/${component}/src/shell/backup.ts`)).backup])));
-export const DESCRIBED = Object.values(DECLARATIONS);
 
 /** Times each step. Waiting for a person is its own kind, so it never counts as the restore's time. */
 export function stopwatch(say = () => {}, clock = () => performance.now()) {
@@ -102,7 +100,7 @@ export async function restoreSite({ environment, copies, vars, recoveryKey, owne
   const site = await watch.step("start the site on empty stores", () => startSite({ environment, bundles, dir: join(dir, "stores"), vars, secrets, commit, port, log }));
   try {
     const migrated = {};
-    for (const { component, stores } of DESCRIBED) {
+    for (const { component, stores } of DECLARATIONS) {
       await watch.step(`restore ${component} and compare it with its copy`, async () => {
         for (const declared of stores) {
           const part = parts[component].find((p) => p.store === declared.store);

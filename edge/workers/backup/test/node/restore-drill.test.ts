@@ -7,11 +7,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // @ts-expect-error: a plain script, with no types.
-import { DESCRIBED, fetchCopies, restoreSite, stopwatch } from "../../../../../development/scripts/backup/drill/drill.mjs";
+import { fetchCopies, restoreSite, stopwatch } from "../../../../../development/scripts/backup/drill/drill.mjs";
 // @ts-expect-error: a plain script, with no types.
 import { HOME_WORDS, LESSON_WORDS, madeUpCopies, rehearsalSettings } from "../../../../../development/scripts/backup/drill/rehearsal.mjs";
 // @ts-expect-error: a plain script, with no types.
 import { buildWorkers } from "../../../../../development/scripts/backup/drill/site.mjs";
+// @ts-expect-error: a plain script, with no types.
+import { DECLARATIONS } from "../../../../../development/scripts/backup/lib/copies.mjs";
 // @ts-expect-error: a plain script, with no types.
 import { newIdentity } from "../../../../../development/scripts/backup/lib/recovery-keys.mjs";
 
@@ -40,7 +42,7 @@ const restore = async (name: string, over: object = {}): Promise<{ site: Site; c
 
 beforeAll(async () => {
   buildWorkers(bundles, environment);
-  ({ bucket, liveHome } = await madeUpCopies({ environment, settings, bundles, dir: join(dir, "source"), commit, described: DESCRIBED }));
+  ({ bucket, liveHome } = await madeUpCopies({ environment, settings, bundles, dir: join(dir, "source"), commit, declarations: DECLARATIONS }));
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 

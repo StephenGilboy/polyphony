@@ -11,10 +11,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { cfApi } from "../deploy/lib/cf-api.mjs";
-import { DESCRIBED, fetchCopies, recoveryKeyProblem, restoreSite, stopwatch } from "./drill/drill.mjs";
+import { fetchCopies, recoveryKeyProblem, restoreSite, stopwatch } from "./drill/drill.mjs";
 import { madeUpCopies, rehearsalSettings } from "./drill/rehearsal.mjs";
 import { REPO, buildGaps, buildWorkers } from "./drill/site.mjs";
 import { PUBLIC_VARS, standIns } from "./drill/stand-ins.mjs";
+import { DECLARATIONS } from "./lib/copies.mjs";
 import { VERIFYING_KEYS } from "./lib/recovery-keys.mjs";
 
 const ENVIRONMENT = "production";
@@ -128,7 +129,7 @@ export async function main(argv) {
       settings = { vars: { ...standIns(), ...ready.vars } };
     }
     await watch.step("build the six Workers", async () => buildWorkers(bundles, ENVIRONMENT));
-    if (rehearse) ({ bucket, liveHome } = await watch.step("make up a site, publish to it and copy it (rehearsal only)", () => madeUpCopies({ environment: ENVIRONMENT, settings, bundles, dir: join(dir, "source"), commit, described: DESCRIBED })));
+    if (rehearse) ({ bucket, liveHome } = await watch.step("make up a site, publish to it and copy it (rehearsal only)", () => madeUpCopies({ environment: ENVIRONMENT, settings, bundles, dir: join(dir, "source"), commit, declarations: DECLARATIONS })));
     const copies = await watch.step("fetch the newest copies, still sealed, and check their signatures", () => fetchCopies({ environment: ENVIRONMENT, bucket, vars: settings.vars }));
     if (!rehearse) {
       liveHome = await watch.step("read the live home page, as any visitor does", async () => (await fetch(`https://${settings.vars.POLYPHONY_PRODUCTION_HOST}/`)).text());

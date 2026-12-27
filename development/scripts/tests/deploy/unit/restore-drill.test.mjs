@@ -8,9 +8,10 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { DESCRIBED, recoveryKeyProblem, stopwatch, wordsOf } from "../../../backup/drill/drill.mjs";
+import { recoveryKeyProblem, stopwatch, wordsOf } from "../../../backup/drill/drill.mjs";
 import { rehearsalSettings } from "../../../backup/drill/rehearsal.mjs";
 import { migrate, statementsOf } from "../../../backup/drill/restore.mjs";
+import { DECLARATIONS } from "../../../backup/lib/copies.mjs";
 import { VERIFYING_KEYS, newIdentity } from "../../../backup/lib/recovery-keys.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
@@ -22,7 +23,7 @@ const d1Over = (db) => {
 const schemaOf = (db) => db.prepare("SELECT type, name, sql FROM sqlite_master ORDER BY rowid").all();
 
 test("given each component's migrations, when they are split into statements, then they make the same database as the whole files", () => {
-  const withD1 = DESCRIBED.filter((d) => d.stores.some((s) => s.kind === "d1"));
+  const withD1 = DECLARATIONS.filter((d) => d.stores.some((s) => s.kind === "d1"));
   assert.equal(withD1.length, 3);
   for (const { component } of withD1) {
     const [whole, split] = [new DatabaseSync(":memory:"), new DatabaseSync(":memory:")];

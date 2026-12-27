@@ -94,12 +94,12 @@ async function publishAll(owner) {
  * copies of it. -> { bucket: { list, get }, liveHome }, the
  * home page as that site serves it.
  */
-export async function madeUpCopies({ environment, settings, bundles, dir, commit, log, described }) {
+export async function madeUpCopies({ environment, settings, bundles, dir, commit, log, declarations }) {
   const { sourceVars: vars, root, subjectPepper, ownerEmail } = settings;
   const secrets = secretsFor({ environment, vars, ownerEmail, subjectPepper, signingRoot: root });
   const site = await startSite({ environment, bundles, dir, vars, secrets, commit, log });
   try {
-    for (const d of described) for (const s of d.stores) if (s.kind === "d1") await migrate(await site.store(d.component, s), d.component);
+    for (const d of declarations) for (const s of d.stores) if (s.kind === "d1") await migrate(await site.store(d.component, s), d.component);
     const subject = vars.POLYPHONY_OWNER_SUBJECT_ID;
     const db = await site.store("fermata", { kind: "d1", binding: "DB" });
     const now = Math.floor(Date.now() / 1000);
@@ -113,7 +113,7 @@ export async function madeUpCopies({ environment, settings, bundles, dir, commit
     const issuer = `https://${vars[`POLYPHONY_${environment.toUpperCase()}_HOST`]}/mcp`;
     await publishAll(ownerCaller(site, { issuer, subject, kid: jwk.kid, key: createPrivateKey({ key: jwk, format: "jwk" }) }));
     const files = new Map();
-    for (const [i, { component }] of described.entries()) {
+    for (const [i, { component }] of declarations.entries()) {
       const set = setIdAt(now + i);
       for (const f of await site.copy(component, set)) files.set(f.path, f.bytes);
     }

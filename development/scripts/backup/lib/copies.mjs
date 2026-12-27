@@ -13,8 +13,11 @@ import { readFileSync } from "node:fs";
 import { chooseCopy, describeCopies, indexPath, missingPart, partPath, parseVerifiers, setTime, sha256, shrunkStores, verifyIndex, BackupError } from "../../../../edge/packages/backup/src/index.ts";
 import { SOURCES } from "../../../../edge/workers/backup/src/shell/night.ts";
 
-/** Each component the nightly run copies, as its own Worker declares it. */
-export const COMPONENTS = await Promise.all(Object.keys(SOURCES).map(async (c) => describeCopies((await import(`../../../../edge/workers/${c}/src/shell/backup.ts`)).backup)));
+/** Each component's stores and secrets, as its own Worker declares them. */
+export const DECLARATIONS = await Promise.all(Object.keys(SOURCES).map(async (c) => (await import(`../../../../edge/workers/${c}/src/shell/backup.ts`)).backup));
+
+/** What judging a copy needs of each. */
+export const COMPONENTS = DECLARATIONS.map(describeCopies);
 
 /** One night can fail and clear by itself (development/runbooks/restore.md); two in a row can't be ignored. */
 export const STALE_SECONDS = 2 * 24 * 60 * 60;
