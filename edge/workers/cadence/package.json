@@ -10,17 +10,17 @@
     "dev": "node test/dev/run.ts"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.5.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "@polyphony/access-gate": "workspace:*",
     "@polyphony/counterpoint": "workspace:*",
     "@polyphony/logging": "workspace:*"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.11.3",
-    "@modelcontextprotocol/client": "2.5.0",
+    "@cloudflare/vitest-plugin": "1.13.0",
+    "@modelcontextprotocol/client": "2.6.0",
     "@polyphony/testkit": "workspace:*",
     "@types/node": "26.6.12",
     "vitest": "5.1.2",
-    "wrangler": "4.173.1"
+    "wrangler": "4.176.0"
   }
 }

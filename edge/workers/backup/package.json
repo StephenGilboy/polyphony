@@ -13,11 +13,11 @@
     "@polyphony/logging": "workspace:*"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.11.3",
+    "@cloudflare/vitest-plugin": "1.13.0",
     "@types/node": "26.6.12",
-    "age-encryption": "0.3.1",
-    "miniflare": "5.20261208.1",
+    "age-encryption": "0.4.0",
+    "miniflare": "5.20261216.0",
     "vitest": "5.1.2",
-    "wrangler": "4.173.1"
+    "wrangler": "4.176.0"
   }
 }
