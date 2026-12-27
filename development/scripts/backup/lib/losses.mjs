@@ -107,14 +107,14 @@ function wayBack(s, { chosen, passedOver }) {
 
 const countIn = (index, s) => index.parts.find((p) => p.store === s.store)?.count ?? 0;
 
-/** The newest copy that can be used and that this job can open, with the keys and the parts of `stores` opened. A job without the key itself only names the copy. */
+/** The newest copy that can be used and that this job can open, with the keys and the parts of `stores` opened. A job without the keys themselves only names the copy. */
 async function openCopy(d, stores, candidates, openers, get) {
   let left = candidates;
   for (;;) {
     const { chosen, passedOver } = chooseCopy(describeCopies(d), left);
-    if (chosen === null || openers.key === undefined) return { chosen, passedOver, secrets: {}, parts: new Map() };
+    if (chosen === null || openers.keys === undefined) return { chosen, passedOver, secrets: {}, parts: new Map() };
     try {
-      return { chosen, passedOver, secrets: await openSecrets(d, chosen, openers.key, get), parts: await openStores(stores.filter((s) => countIn(chosen, s) > 0), chosen, openers.key, get) };
+      return { chosen, passedOver, secrets: await openSecrets(d, chosen, openers.keys, get), parts: await openStores(stores.filter((s) => countIn(chosen, s) > 0), chosen, openers.keys, get) };
     } catch (e) {
       if (!(e instanceof BackupError)) throw e;
       left = left.map((c) => (c.set === chosen.set ? { ...c, refused: e.message } : c));
@@ -191,9 +191,9 @@ async function resume(d, first, live, { copies, openers, get, api, wait, prepare
     if ("refused" in named) return { ...known, problem: `${name}: its restore marker names ${from}, which can't be used: ${named.refused}.` };
     const line = `${name}: goes on with the restore from ${from}`;
     const stores = served ? [] : d.stores.filter((s) => names.has(s.store) && (stage === "loading" || s.pointers !== undefined));
-    if (openers.key === undefined) return { ...known, line, restore: restoreOf(d, live, { marker, again: true, parts: new Map(), secrets: {}, api, wait }) };
-    const secrets = await openSecrets(d, named.index, openers.key, get);
-    const parts = await openStores(stores, named.index, openers.key, get);
+    if (openers.keys === undefined) return { ...known, line, restore: restoreOf(d, live, { marker, again: true, parts: new Map(), secrets: {}, api, wait }) };
+    const secrets = await openSecrets(d, named.index, openers.keys, get);
+    const parts = await openStores(stores, named.index, openers.keys, get);
     return { ...known, line, restore: restoreOf(d, live, { marker: { ...marker, stage }, again: true, parts, secrets, api, wait }) };
   } catch (e) {
     if (!(e instanceof BackupError)) throw e;
@@ -279,7 +279,7 @@ async function judgeComponent(d, { environment, config, api, wait, rostered, pre
   for (const s of lostSpare) {
     try {
       if (countIn(chosen, s) === 0) throw new BackupError("it has none");
-      if (openers.key !== undefined) for (const [k, part] of await openStores([s], chosen, openers.key, get)) parts.set(k, part);
+      if (openers.keys !== undefined) for (const [k, part] of await openStores([s], chosen, openers.keys, get)) parts.set(k, part);
       load.push(s);
     } catch (e) {
       if (!(e instanceof BackupError)) throw e;
@@ -299,7 +299,7 @@ async function judgeComponent(d, { environment, config, api, wait, rostered, pre
     else lines.push(`${name}: its ${lostSpare.map((s) => s.store).join(" and ")} store stays empty. ${why}`);
     return result();
   }
-  if (openers.key !== undefined && lost.length > 0 && problems.length === 0) {
+  if (openers.keys !== undefined && lost.length > 0 && problems.length === 0) {
     const floors = await checkFloors(d, live, parts, api).catch((e) => {
       if (!(e instanceof BackupError)) throw e;
       return { problems: [e.message], lines: [] };

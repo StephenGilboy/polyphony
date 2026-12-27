@@ -12,7 +12,7 @@ import { newIdentity, recipientEntry } from "../../../backup/lib/recovery-keys.m
 import { MARKER_KEY, MARKER_TABLE } from "../../../backup/lib/marker.mjs";
 import { newMarker, openersOf, parseMarker } from "../../../backup/lib/restore.mjs";
 import { SCHEMA_SQL, isCopied, partPath, planDump, setIdAt } from "../../../../../edge/packages/backup/src/index.ts";
-import { COMPONENTS, DAY, ENV, FULL, FUGUE, KEY, NIGHT, OLD, PEPPER, RECIPIENT, SHA, TEXTS, emptied, remade, sealKeys, signingKey, world } from "./losses-world.mjs";
+import { COMPONENTS, DAY, ENV, FULL, FUGUE, KEY, NIGHT, OLD, PEPPER, RECIPIENT, SHA, TEXTS, emptied, remade, sealKeys, signingKey, stored, world } from "./losses-world.mjs";
 
 const SEALING = ["fermata", "motif-fugue", "motif-tonic"];
 const LAST = setIdAt(NIGHT);
@@ -182,8 +182,8 @@ test("security: given a part swapped for one of the same size after it was signe
 });
 
 test("given a job whose recovery key is missing, damaged or another one, then a healthy environment deploys, and one with a Worker gone stops", async () => {
-  for (const recoveryKey of ["", "AGE-SECRET-KEY-PQ-1NOTAKEY", newIdentity()]) {
-    const openers = openersOf({ recoveryKey, recipients: JSON.stringify([RECIPIENT]) });
+  for (const recoveryKey of ["", "AGE-SECRET-KEY-PQ-1NOTAKEY", KEY, stored(KEY).slice(0, -1), stored(newIdentity())]) {
+    const openers = openersOf({ recoveryKey, recipients: JSON.stringify([recipientEntry("owner", newIdentity()), RECIPIENT]) });
     const w = world();
     await w.nights(1, 0);
     w.openers = openers;
@@ -192,6 +192,13 @@ test("given a job whose recovery key is missing, damaged or another one, then a 
     gone.openers = openers;
     assert.match(await gone.stops(), /it is sealed to no recovery key this job may use/);
   }
+});
+
+test("given GitHub's recovery key was replaced since the copy, then the older one it still accepts opens it", async () => {
+  const w = await lost("motif-tonic");
+  w.openers = openersOf({ recoveryKey: stored(newIdentity(), [newIdentity(), KEY]) });
+  await w.passes();
+  isBack(w, "motif-tonic");
 });
 
 test("security: given a job that may not hold the recovery key, then it names the copy, opens nothing and writes nothing", async () => {

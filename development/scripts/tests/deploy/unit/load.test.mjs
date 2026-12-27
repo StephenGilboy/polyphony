@@ -7,7 +7,7 @@ import { checkLoadable, comparable, loadStores } from "../../../backup/lib/load.
 import { newIdentity, recipientEntry } from "../../../backup/lib/recovery-keys.mjs";
 import { openersOf } from "../../../backup/lib/restore.mjs";
 import { partPath, setIdAt } from "../../../../../edge/packages/backup/src/index.ts";
-import { DAY, FUGUE, NIGHT, OLD, RECIPIENT, SHA, emptied, pageIndex, postIndex, remade, signingKey, world } from "./losses-world.mjs";
+import { DAY, FUGUE, KEY, NIGHT, OLD, RECIPIENT, SHA, emptied, pageIndex, postIndex, remade, signingKey, stored, world } from "./losses-world.mjs";
 
 const LAST = setIdAt(NIGHT);
 const lose = {
@@ -313,6 +313,21 @@ test("given only Fugue's database lost, then what was published since the copy i
     change(v.r2.get(FUGUE).keys);
     assert.match(await v.stops(), said);
   }
+});
+
+test("given GitHub's recovery key was replaced since the copy, then the older one it still accepts loads the lost stores, also after a stop, and a key that never sealed it loads nothing", async () => {
+  const make = async () => {
+    const w = await after(lose.fugueD1, lose.posts);
+    w.openers = openersOf({ recoveryKey: stored(newIdentity(), [newIdentity(), KEY]) });
+    return w;
+  };
+  for (const w of [await make(), await stopBefore(make, /^d1 UPDATE restore_marker/)]) {
+    await w.passes();
+    assert.deepEqual(await now(w, "motif-fugue", ["d1", "posts"]), w.before["motif-fugue"]);
+  }
+  const other = await after(lose.repertoire);
+  other.openers = openersOf({ recoveryKey: stored(newIdentity()) });
+  assert.match(await other.stops(), /it is sealed to no recovery key this job may use/);
 });
 
 test("security: given a job that may not hold the recovery key, when stores are lost, then it names what would come back, opens nothing and writes nothing", async () => {

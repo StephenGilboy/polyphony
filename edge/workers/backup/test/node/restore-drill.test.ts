@@ -188,7 +188,7 @@ describe("Given an environment that lost its stores and its Workers, on real D1,
       },
     });
     const run = async () => {
-      const found = await findLosses({ environment, components: Object.keys(configs), configOf: (c: string) => configs[c], api, verifyingKeys: settings.vars.POLYPHONY_BACKUP_VERIFYING_KEYS, openers: { ids: [recipientEntry("owner", settings.recoveryKey).id], key: settings.recoveryKey }, roster: Object.keys(configs), wait: async () => {} });
+      const found = await findLosses({ environment, components: Object.keys(configs), configOf: (c: string) => configs[c], api, verifyingKeys: settings.vars.POLYPHONY_BACKUP_VERIFYING_KEYS, openers: { ids: [recipientEntry("owner", settings.recoveryKey).id], keys: [{ id: recipientEntry("owner", settings.recoveryKey).id, identity: settings.recoveryKey }] }, roster: Object.keys(configs), wait: async () => {} });
       expect(found.problems).toEqual([]);
       for (const r of found.restores) if (r.marker !== null) await markers(api).write(r.at, r.marker);
       for (const r of found.restores) await r.load?.();

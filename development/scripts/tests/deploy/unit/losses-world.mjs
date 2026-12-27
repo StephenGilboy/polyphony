@@ -9,6 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { bindsOtherStores, deployWorkers, readConfigs } from "../../../deploy/lib/workers.mjs";
 import { readManifest } from "../../../deploy/lib/generated.mjs";
+import { openersOf } from "../../../backup/lib/restore.mjs";
 import { componentSigningJwk, newIdentity, publicHalves, recipientEntry, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
 import { DECLARATIONS } from "../../../backup/lib/copies.mjs";
 import { findLosses } from "../../../backup/lib/losses.mjs";
@@ -38,6 +39,8 @@ const SEALED = Object.fromEntries(DECLARATIONS.map((d) => [d.component, d.secret
 /** GitHub's recovery key for these tests, and what the copies are sealed to. */
 export const KEY = newIdentity();
 export const RECIPIENT = recipientEntry("github", KEY);
+/** What the environment secret POLYPHONY_RECOVERY_KEY holds, spelled out: the bootstrap has stored it like this since OPS-0005 PR 2. */
+export const stored = (current, accepted = []) => JSON.stringify({ current: { id: recipientEntry("github", current).id, identity: current }, accepted: accepted.map((k) => ({ id: recipientEntry("github", k).id, identity: k })) });
 export const PEPPER = randomBytes(32).toString("base64url");
 export const signingKey = (kid) => {
   const { x, d } = generateKeyPairSync("ed25519").privateKey.export({ format: "jwk" });
@@ -86,7 +89,7 @@ export function world() {
   const tags = new Map(COMPONENTS.map((c) => [c, "b".repeat(40)]));
   const bound = new Map();
   // `beside` is what an object has besides its bytes, by its key.
-  const w = { d1, kv, r2, ids, workers, files, seen, roster: COMPONENTS, keys: VERIFYING, held, tags, bound, answers: [], beside: new Map(), openers: { ids: [RECIPIENT.id], key: KEY }, components: COMPONENTS, prepared: [], stopBefore: Infinity };
+  const w = { d1, kv, r2, ids, workers, files, seen, roster: COMPONENTS, keys: VERIFYING, held, tags, bound, answers: [], beside: new Map(), openers: openersOf({ recoveryKey: stored(KEY) }), components: COMPONENTS, prepared: [], stopBefore: Infinity };
   /** Every change to Cloudflare passes here, so that a test can stop a run before any of them. */
   const write = (what) => {
     if (seen.writes.length === w.stopBefore) throw new Error("the run stopped here");
