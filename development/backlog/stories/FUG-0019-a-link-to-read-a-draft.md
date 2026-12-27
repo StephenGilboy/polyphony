@@ -29,6 +29,7 @@ paths:
   - edge/packages/site-shell/**
   - edge/packages/testkit/src/environments.ts
   - edge/packages/testkit/test/**
+  - edge/packages/backup/test/round-trip.test.ts
   - development/scripts/deploy/**
   - development/scripts/environments/**
   - development/scripts/infra/**
