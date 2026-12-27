@@ -15,6 +15,7 @@ paths:
   - crates/counterpoint/src/version.rs
   - crates/counterpoint/src/visibility.rs
   - crates/counterpoint/src/lib.rs
+  - crates/counterpoint/src/ids.rs
   - crates/counterpoint/schema/**
   - crates/counterpoint/Cargo.toml
   - Cargo.lock

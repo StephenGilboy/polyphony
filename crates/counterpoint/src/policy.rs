@@ -9,7 +9,7 @@
 //!   carries one (D-463).
 //! - A Scope the policy doesn't list is none of these, and never grantable.
 //! - The chat Subject is never the Owner and holds the Public scope set at
-//!   most (D-198).
+//!   most (D-198), but for the one Scope of a page call (D-463).
 
 mod email;
 mod request;
