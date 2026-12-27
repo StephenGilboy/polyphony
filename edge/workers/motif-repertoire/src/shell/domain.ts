@@ -4,10 +4,10 @@
 // a Tool in plain Node, without the Worker's entrypoint.
 import { limits } from "@polyphony/repertoire";
 import { type Args, type ArgCaps, parseArgs } from "../domain/args.ts";
-import { MOTIF, TOOL_PROPOSE, TOOL_READ, TOOL_SEARCH, TOOL_THEMES, repertoireManifest } from "../domain/manifest.ts";
+import { MOTIF, TOOL_MY_PROPOSALS, TOOL_PROPOSE, TOOL_READ, TOOL_SEARCH, TOOL_THEMES, repertoireManifest } from "../domain/manifest.ts";
 import { type ToolOutcome, outcome, UNAVAILABLE } from "../domain/tools.ts";
 import { curationTool } from "./curation.ts";
-import { proposeTool } from "./propose.ts";
+import { myProposalsTool, proposeTool } from "./propose.ts";
 import { type ToolContext, readTool, searchTool, themesTool } from "./reading.ts";
 
 /** The argument caps, from Rust's limits(): read's id is framed_lookup's, search's words are search_words', a Proposal imported or handed in is propose's. */
@@ -27,6 +27,8 @@ async function runTool(args: Args, ctx: ToolContext): Promise<ToolOutcome> {
         return await readTool(ctx, args.id);
       case TOOL_PROPOSE:
         return await proposeTool(ctx, args.proposal);
+      case TOOL_MY_PROPOSALS:
+        return await myProposalsTool(ctx);
       default:
         return await curationTool(args, ctx);
     }

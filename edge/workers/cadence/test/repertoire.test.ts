@@ -15,7 +15,7 @@ const READING_TOOLS = ["repertoire.read", "repertoire.search", "repertoire.theme
 const CURATION_TOOLS = ["repertoire.approve", "repertoire.audience_set", "repertoire.decline", "repertoire.import", "repertoire.proposal", "repertoire.proposals", "repertoire.withdraw"];
 
 /** What the Owner's agents hand Lessons in with (REP-0004): repertoire:propose, a Private Scope. */
-const HAND_IN_TOOLS = ["repertoire.propose"];
+const HAND_IN_TOOLS = ["repertoire.my_proposals", "repertoire.propose"];
 
 /** The JSON-RPC message in an answer sent as JSON or as one server-sent event. */
 async function rpcOf(r: Response): Promise<Record<string, unknown>> {
@@ -95,7 +95,7 @@ describe("given a Grant of the Owner's agents, with repertoire:propose and reper
     return [call.body, { ...call.headers, authorization: `Bearer ${testToken("owner")}` }] as const;
   };
 
-  it("when the client lists tools, then the reading Tools and repertoire.propose are listed, and no curation Tool", async () => {
+  it("when the client lists tools, then the reading Tools and the two that hand Lessons in are listed, and no curation Tool", async () => {
     const h = await harness(freshEnv(), agents());
     const client = await connect(h, "2026-07-28", "owner");
     expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual([...HAND_IN_TOOLS, ...READING_TOOLS].sort());

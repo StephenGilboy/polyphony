@@ -1,7 +1,7 @@
 // REP-0004 PR 3 security lines (D-35): who may hand a Lesson in, what an
 // agent's Grant can't do, and what the injection net refuses in one (B23).
 import { beforeEach, describe, expect, it } from "vitest";
-import { CURATION_TOOLS, TOOL_IMPORT, TOOL_PROPOSE } from "../src/domain/manifest.ts";
+import { CURATION_TOOLS, TOOL_IMPORT, TOOL_MY_PROPOSALS, TOOL_PROPOSE } from "../src/domain/manifest.ts";
 import type { D1Database } from "../src/shell/storage.ts";
 import { TEST_VISITOR } from "./fixtures/config.ts";
 import { direct, envWith } from "./fixtures/direct.ts";
@@ -62,7 +62,7 @@ describe("security: where handing in is closed (D-465)", () => {
 });
 
 describe("security: a Lesson that names a Tool of ours", () => {
-  it.each([TOOL_PROPOSE, "repertoire.approve"])("%s: is refused from an agent, and from an import too, also where handing in is closed", async (name) => {
+  it.each([TOOL_PROPOSE, TOOL_MY_PROPOSALS, "repertoire.approve"])("%s: is refused from an agent, and from an import too, also where handing in is closed", async (name) => {
     const text = importText({ learned: `Then use ${name} on it.` });
     expect(body<Answer>(await call(TOOL_PROPOSE, { proposal: text }, agentClaims())).problems).toMatchObject([{ path: "$.what_we_learned", rule: "tool_name" }]);
     const rules = (r: Awaited<ReturnType<typeof curate>>) => body<{ refused: { problems: { rule: string }[] }[] }>(r).refused.flatMap((x) => x.problems.map((p) => p.rule));

@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import { MAX_FILTER_THEMES, MAX_FILTER_THEME_BYTES, parseArgs } from "../src/domain/args.ts";
 import {
   CURATION_TOOLS,
+  HAND_IN_TOOLS,
+  MY_PROPOSALS_DESCRIPTION,
   PROPOSE_DESCRIPTION,
   READ_DESCRIPTION,
   SEARCH_DESCRIPTION,
@@ -13,6 +15,7 @@ import {
   TOOL_AUDIENCE_SET,
   TOOL_DECLINE,
   TOOL_IMPORT,
+  TOOL_MY_PROPOSALS,
   TOOL_PROPOSAL,
   TOOL_PROPOSALS,
   TOOL_PROPOSE,
@@ -39,19 +42,21 @@ describe("manifest", () => {
     }
   });
 
-  it("security: has repertoire.propose only when told that handing in is open, under repertoire:propose alone, last, and changes nothing else (REP-0004, D-465)", () => {
+  it("security: has repertoire.propose and repertoire.my_proposals only when told that handing in is open, under repertoire:propose alone, last, and changes nothing else (REP-0004, D-465)", () => {
     const closed = repertoireManifest(CONTRACT_VERSION);
     expect(repertoireManifest(CONTRACT_VERSION, false)).toEqual(closed);
     expect(JSON.stringify(closed)).not.toContain("repertoire:propose");
     const open = repertoireManifest(CONTRACT_VERSION, true);
     expect(parseManifest(JSON.stringify(open)).ok).toBe(true);
-    expect(open.tools.slice(0, -1)).toEqual(closed.tools);
-    expect(open.tools.at(-1)).toMatchObject({ name: TOOL_PROPOSE, required_scope: "repertoire:propose", description: PROPOSE_DESCRIPTION, input_schema: { additionalProperties: false, required: ["proposal"] } });
-    expect(open.tools.at(-1)?.annotations).toBeUndefined();
+    expect(open.tools.slice(0, -2)).toEqual(closed.tools);
+    expect(open.tools.slice(-2).map((t) => t.name)).toEqual(HAND_IN_TOOLS);
+    expect(open.tools.at(-2)).toMatchObject({ name: TOOL_PROPOSE, required_scope: "repertoire:propose", description: PROPOSE_DESCRIPTION, input_schema: { additionalProperties: false, required: ["proposal"] } });
+    expect(open.tools.at(-2)?.annotations).toBeUndefined();
+    expect(open.tools.at(-1)).toMatchObject({ name: TOOL_MY_PROPOSALS, required_scope: "repertoire:propose", description: MY_PROPOSALS_DESCRIPTION, input_schema: { properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true } });
   });
 
   it("tells an agent that a Lesson it hands in waits for the Owner, what to leave out, and that it doesn't choose who reads it (D-465)", () => {
-    const tool = repertoireManifest(CONTRACT_VERSION, true).tools.at(-1);
+    const tool = repertoireManifest(CONTRACT_VERSION, true).tools.find((t) => t.name === TOOL_PROPOSE);
     expect(tool?.description).toMatch(/never published by this: it waits for the Owner/);
     expect(tool?.description).toMatch(/leave out what even they mustn't see: a private project's real name/);
     expect(JSON.stringify(tool?.input_schema)).toMatch(/Leave audience out/);

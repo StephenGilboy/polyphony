@@ -1450,8 +1450,88 @@ rust = "crates/fugue-core/tests/readers.rs"
 name = "given_a_featured_response_when_its_public_form_is_built_then_it_holds_the_name_or_a_reader_kind_and_cleaned_text_labelled_as_theirs"
 
 [[B23]]
-guard = "an Agent Grant never holds the curate Scope, and an agent's Sketches and Proposals are capped"
+guard = "an Agent Grant never holds the curate Scope"
+test = "edge/workers/fermata/test/oauth/agents_question.test.ts"
+name = "for an app that asked for %s, then exactly the five are held, and the code releases them"
+
+[[B23]]
+guard = "an agent's Sketches are capped"
 unproven = "FU-975"
+
+[[B23]]
+guard = "what agents hand in is capped over all the Owner's Grants together"
+test = "edge/workers/motif-repertoire/test/propose.test.ts"
+name = "security: count over all the Owner's Grants, so a new sign-in doesn't start again"
+
+[[B23]]
+guard = "two calls at once can't both take the last place"
+test = "edge/workers/motif-repertoire/test/propose.test.ts"
+name = "security: given two calls at once for the day's last place, the agents' last open place or the queue's, then one is stored"
+
+[[B23]]
+guard = "agents at their cap leave the Owner's import its room"
+test = "edge/workers/motif-repertoire/test/propose.test.ts"
+name = "leave the Owner's imports out, both ways: they use none of the day, and one of 25 has room when agents are at the most the core allows (D-451)"
+
+[[B23]]
+guard = "without the Owner's caps agents can hand nothing in"
+test = "edge/workers/motif-repertoire/test/propose.test.ts"
+name = "security: given none in the Library config, then handing in is closed, whatever is sent, and nothing is counted"
+
+[[B23]]
+guard = "only the exact word opens handing in"
+test = "edge/workers/motif-repertoire/test/propose-security.test.ts"
+name = "given REPERTOIRE_PROPOSE is %j, then a call by name is refused as a Tool that isn't there and nothing is stored"
+
+[[B23]]
+guard = "production doesn't serve what agents hand Lessons in with"
+test = "edge/workers/cadence/test/env/production.test.ts"
+name = "Repertoire's manifest there has its reading and curation Tools and none that hands one in"
+
+[[B23]]
+guard = "another Subject with the propose Scope can't hand anything in"
+test = "edge/workers/motif-repertoire/test/propose-security.test.ts"
+name = "given claims for a Subject that is not the Owner, with repertoire:propose, then it is refused before anything is read or counted"
+
+[[B23]]
+guard = "an agent's Proposal gets no form and is never published"
+test = "edge/workers/motif-repertoire/test/handed-in.test.ts"
+name = "given repertoire.approve for it, then no form is shown, no request is opened, nothing is published, and the answer says that it waits for the page"
+
+[[B23]]
+guard = "the table refuses to approve an agent's Proposal, whatever the code"
+test = "edge/workers/motif-repertoire/test/handed-in.test.ts"
+name = "given the statements an older Worker approves with, then the table aborts the whole batch and no Lesson is stored"
+
+[[B23]]
+guard = "an import of an agent's text is refused, also when the two arrive together"
+test = "edge/workers/motif-repertoire/test/handed-in.test.ts"
+name = "given an agent's Proposal that arrives after the import was checked, then the import's own batch refuses it"
+
+[[B23]]
+guard = "a Proposal turned down as not_shareable leaves no copy of its text in a form"
+test = "edge/workers/motif-repertoire/test/handed-in.test.ts"
+name = "security: given a form opened before, answered or not, then the form's copy goes too, and answering it publishes nothing"
+
+[[B23]]
+guard = "each answer about a private term costs one of the day's Proposals"
+test = "edge/workers/motif-repertoire/test/propose.test.ts"
+name = "costs one of the day's Proposals for a yes and for a no"
+
+[[B23]]
+guard = "calls sent at once learn no more about the private terms than one after another"
+test = "edge/workers/motif-repertoire/test/propose.test.ts"
+name = "learns no more from calls sent at once than from calls one after another: with one refusal a day, 5 calls tell 6 patterns apart and not 32"
+
+[[B23]]
+guard = "the agents' own list gives no words of a Proposal"
+test = "edge/workers/motif-repertoire/test/my-proposals.test.ts"
+name = "never a title, text, review note, Theme, link or Grant"
+
+[[B23]]
+guard = "another Subject with the propose Scope can't read the agents' list"
+test = "edge/workers/motif-repertoire/test/my-proposals.test.ts"
+name = "given claims for a Subject that is not the Owner, with repertoire:propose, then it is refused before anything is read"
 
 [[B23]]
 guard = "a new Evidence site needs its own tick"

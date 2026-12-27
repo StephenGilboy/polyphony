@@ -6,7 +6,7 @@
 import { TEST_KEY, OTHER_TEST_KEY } from "@polyphony/testkit/claims";
 import type { ReceivedCall } from "@polyphony/counterpoint";
 import { beforeEach, describe, expect, it } from "vitest";
-import { CURATION_TOOLS, TOOL_PROPOSE, TOOL_READ, TOOL_SEARCH, TOOL_THEMES } from "../src/domain/manifest.ts";
+import { CURATION_TOOLS, HAND_IN_TOOLS, TOOL_READ, TOOL_SEARCH, TOOL_THEMES } from "../src/domain/manifest.ts";
 import { REFUSED, claimsNow, logsOf, received, send, sign } from "./helpers.ts";
 import { direct, envWith } from "./fixtures/direct.ts";
 import { CHAT, DB, MISSING_ID, OWNER, TOOLS, VISITOR, body, call, lesson, motif, proposal, repertoireClaims, reset, textOf, withdrawn } from "./fixtures/world.ts";
@@ -105,11 +105,11 @@ describe("security: Scope claims (B3)", () => {
       ];
     };
     const lines = await logsOf(async () => {
-      // The last case's claims are valid: a curation Tool needs the Private repertoire:curate and repertoire.propose the Private repertoire:propose, so Counterpoint hides it (not_found, REP-0005).
+      // The last case's claims are valid: a curation Tool needs the Private repertoire:curate and what hands Lessons in the Private repertoire:propose, so Counterpoint hides it (not_found, REP-0005).
       for (const tool of TOOLS) {
         const sent = received(tool, ARGS[tool] ?? "{}");
         const cases = await casesFor(sent);
-        for (const [i, c] of cases.entries()) expect(await send(motif, c, sent)).toEqual(i === cases.length - 1 && [...CURATION_TOOLS, TOOL_PROPOSE].includes(tool) ? HIDDEN : REFUSED);
+        for (const [i, c] of cases.entries()) expect(await send(motif, c, sent)).toEqual(i === cases.length - 1 && [...CURATION_TOOLS, ...HAND_IN_TOOLS].includes(tool) ? HIDDEN : REFUSED);
       }
     });
     for (const l of lines) expect(JSON.parse(l).counts).toEqual({ items: 0, hits: 0, appended: 0, synced: 0 });

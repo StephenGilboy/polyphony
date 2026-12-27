@@ -1,10 +1,10 @@
-// What repertoire.propose answers an agent of the Owner's (REP-0004, D-465).
-// Always an `ok` answer, for import's reason: Cadence replaces the text of a
+// What repertoire.propose and repertoire.my_proposals answer an agent of the
+// Owner's (REP-0004, D-465). propose's is always an `ok` answer, for import's reason: Cadence replaces the text of a
 // Motif's error with a fixed one, so an error could never say what to do.
 // `proposal` is the reference when the Lesson is in the queue, else null. No
 // answer holds a word of the Proposal, the Grant, a cap's number or anything
 // about other agents' Proposals. Pure, and imports no WASM package.
-import type { ProposalSummary } from "@polyphony/repertoire";
+import type { MyProposal, ProposalSummary } from "@polyphony/repertoire";
 import { FIXES, HOW_TO_READ, MAX_NAMED_PER_PROPOSAL, type NamedProblem, type RefusedProposal, shownProblems } from "./refusals.ts";
 import { type ToolOutcome, okAnswer, outcome } from "./tools.ts";
 
@@ -91,4 +91,19 @@ export const NO_CAPS = "Handing in isn't set up here yet. Keep the Lesson, and t
 
 export function notSetUp(): ToolOutcome {
   return notTaken(NO_CAPS, "propose:no_agent_caps");
+}
+
+/** How many Proposals one repertoire.my_proposals answer lists. */
+export const MY_PROPOSALS_PAGE = 20;
+
+/** repertoire.my_proposals with nothing to list. */
+export const NONE_HANDED_IN = "The Owner's agents have handed in no Lessons.";
+
+/** One row of the agents' own list: what the core lets it show, and what became of it. */
+export type MyRow = { readonly shown: MyProposal; readonly state: string; readonly declineReason: string | null; readonly thisConnection: boolean };
+
+/** repertoire.my_proposals: the newest page, and how many more there are. Never a word of a Proposal (D-420). */
+export function myProposalsAnswer(rows: readonly MyRow[], more: number): ToolOutcome {
+  const proposals = rows.map((r) => ({ ...r.shown, state: r.state, ...(r.declineReason === null ? {} : { decline_reason: r.declineReason }), this_connection: r.thisConnection }));
+  return outcome(okAnswer({ proposals, more, ...(rows.length === 0 ? { note: NONE_HANDED_IN } : {}) }), null, { items: rows.length, hits: 0, appended: 0, synced: 0 });
 }

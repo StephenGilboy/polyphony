@@ -232,7 +232,7 @@ async function audienceSetTool(ctx: ToolContext, id: string, audience: string, a
 }
 
 /** The curation Tools' Args. */
-export type CurationArgs = Exclude<Args, { tool: "repertoire.themes" | "repertoire.search" | "repertoire.read" | "repertoire.propose" }>;
+export type CurationArgs = Exclude<Args, { tool: "repertoire.themes" | "repertoire.search" | "repertoire.read" | "repertoire.propose" | "repertoire.my_proposals" }>;
 
 /**
  * Runs one curation Tool: first who may curate (the core's Viewer for the
