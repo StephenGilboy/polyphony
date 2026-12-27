@@ -33,7 +33,7 @@ use crate::limits::{
 };
 use crate::owner::{OwnerRules, no_sample};
 use crate::page::{PageDiff, SitePage, check_page_draft, page_diff};
-use crate::question::publish_page_question;
+use crate::question::{PublishQuestion, publish_page_question};
 
 /// A named place on the site that one published Page fills. The list is
 /// closed: `home` only.
@@ -478,7 +478,7 @@ pub struct SignablePageIndex {
     index: PageIndex,
     bytes: Vec<u8>,
     slots: Vec<SlotChange>,
-    question: Option<String>,
+    question: Option<Box<PublishQuestion>>,
 }
 
 impl SignablePageIndex {
@@ -498,7 +498,7 @@ impl SignablePageIndex {
     }
     /// What the Owner is asked before this index is signed, for a publish
     /// (FUG-0018). None for an unpublish: that Page's text isn't read here.
-    pub fn question(&self) -> Option<&str> {
+    pub fn question(&self) -> Option<&PublishQuestion> {
         self.question.as_deref()
     }
 }
@@ -597,12 +597,12 @@ pub fn next_page_index(
                     .into_iter()
                     .find(|s| holder_after(previous, slug, slot, *s).as_ref() == Some(&e.slug));
             }
-            Some(publish_page_question(
+            Some(Box::new(publish_page_question(
                 previous,
                 draft.page(),
                 same_version,
                 &planned,
-            ))
+            )))
         }
         PageIndexChange::Unpublish { slug } => {
             let Some(at) = pages.iter().position(|e| e.slug() == slug) else {

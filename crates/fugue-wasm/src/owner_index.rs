@@ -12,8 +12,9 @@
 use counterpoint::KeyId;
 use fugue_core::{
     ContentHash, Environment, FeedConfig, Generation, IndexChange, NextIndex as CoreNextIndex,
-    OwnerRules, PostIndex, PostSlug, PushToFeed, SignableIndex, UnixSeconds, assemble, check_draft,
-    next_post_index, post_document, restored_draft, signing_input, stored_version,
+    OwnerRules, PostIndex, PostSlug, PublishQuestion, PushToFeed, SignableIndex, UnixSeconds,
+    assemble, check_draft, next_post_index, post_document, restored_draft, signing_input,
+    stored_version,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -54,7 +55,7 @@ pub fn next_index_status(next: &NextIndex) -> String {
 
 impl NextIndex {
     /// The publish's question the core built with this index.
-    pub(crate) fn question(&self) -> Result<&str, BindingError> {
+    pub(crate) fn question(&self) -> Result<&PublishQuestion, BindingError> {
         match self.0.as_ref().map_err(Clone::clone)? {
             (Some(s), _) => s.question().ok_or_else(|| shape("question")),
             (None, _) => Err(shape("unchanged")),

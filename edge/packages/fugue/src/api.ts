@@ -600,13 +600,29 @@ export function unpublishIndex(previous: PostIndex, slug: string, replaces: numb
   return nextFrom(() => withRaw(new raw.OwnerRun(environment, now, "", c.get()), (run) => raw.unpublish_index(p.get(), slug, replaces, run)));
 }
 
+/** Where a stored draft is read, and the draft code its page shows (FUG-0019, D-463). `origin` is the site's own, from its config. */
+export type DraftPage = { readonly origin: string; readonly code: string };
+
+/** The host a question names for the site at `origin`, or a refusal if it isn't a plain origin. */
+export function draftPageHost(origin: string): Result<string> {
+  const problem = rt.check(origin, "draft_page_host", "origin");
+  return problem ? fail(problem) : rt.call(() => raw.draft_page_host(origin));
+}
+
+function publishQuestion(entry: "next_index_question" | "next_page_index_question", page: DraftPage | undefined, ask: (origin: string, code: string) => string): Result<string> {
+  const { origin, code } = page ?? { origin: "", code: "" };
+  const problem = firstProblem(rt.check(origin, entry, "origin"), rt.check(code, entry, "code"));
+  return problem ? fail(problem) : rt.call(() => ask(origin, code));
+}
+
 /**
  * What the Owner is asked before `next`, a publish's index, is signed
  * (FUG-0018, D-462). The core built it from the same draft and index.
+ * `page` is where that draft is read: its host and code go into the words.
  */
-export function nextIndexQuestion(next: NextPostIndex): Result<string> {
+export function nextIndexQuestion(next: NextPostIndex, page?: DraftPage): Result<string> {
   const n = stateOf(nextIndexes, next);
-  return n === undefined ? fail(MALFORMED) : rt.call(() => raw.next_index_question(n.get()));
+  return n === undefined ? fail(MALFORMED) : publishQuestion("next_index_question", page, (origin, code) => raw.next_index_question(n.get(), origin, code));
 }
 
 /** A question about a stored version. A text that is missing, too long or not that version's gives one without its title, never a refusal. */
@@ -885,10 +901,10 @@ export function unpublishPageIndex(previous: PageIndex, slug: string, replaces: 
   return nextPageFrom(() => withRaw(new raw.OwnerRun(environment, now, "", c.get()), (run) => raw.unpublish_page_index(p.get(), slug, replaces, run)));
 }
 
-/** What the Owner is asked before `next`, a Page publish's index, is signed (FUG-0018), as `nextIndexQuestion`. */
-export function nextPageIndexQuestion(next: NextPageIndex): Result<string> {
+/** What the Owner is asked before `next`, a Page publish's index, is signed (FUG-0018), as `nextIndexQuestion`; one that only moves a Slot names no code. */
+export function nextPageIndexQuestion(next: NextPageIndex, page?: DraftPage): Result<string> {
   const n = stateOf(nextPageIndexes, next);
-  return n === undefined ? fail(MALFORMED) : rt.call(() => raw.next_page_index_question(n.get()));
+  return n === undefined ? fail(MALFORMED) : publishQuestion("next_page_index_question", page, (origin, code) => raw.next_page_index_question(n.get(), origin, code));
 }
 
 /** What the Owner is asked before the Page `index` lists under `slug` is taken down; `text` is the listed version's, if it could be read. */

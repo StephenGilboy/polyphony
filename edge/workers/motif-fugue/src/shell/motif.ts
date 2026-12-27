@@ -4,7 +4,7 @@
 // Tools (FUG-0003). The package checks every call before any of them runs.
 // Every decision here is a domain function's or fugue-core's (D-24, D-30),
 // and nothing before a Tool runs reads D1 or R2 or sends to the Queue.
-import { type FugueConfig, type FugueKeys, type IndexVerifyingKeys, asksFirst, callSender, createIndexVerifyingKeys, createKeys, isOwner, loadConfig } from "@polyphony/fugue";
+import { type FugueConfig, type FugueKeys, type IndexVerifyingKeys, asksFirst, callSender, createIndexVerifyingKeys, createKeys, draftPageHost, isOwner, loadConfig } from "@polyphony/fugue";
 import type { MotifDefinition, MotifEnv } from "@polyphony/motif";
 import { parseKeyConfig } from "@polyphony/motif/domain";
 import { type Args, parseArgs } from "../domain/args.ts";
@@ -29,6 +29,8 @@ export interface Env extends MotifEnv {
   readonly FUGUE_CURSOR_KEYS?: string;
   /** The index signing key, a private JWK (FUG-0004). Drafts read only its text; publishing imports it. */
   readonly FUGUE_INDEX_SIGNING_KEY?: string;
+  /** The site's origin, such as `https://example.com`, once drafts can be read there (FUG-0019). No deploy sets it yet. */
+  readonly SITE_ORIGIN?: string;
   readonly DB: D1Database;
   readonly POSTS: R2Bucket;
   /** The moderation Queue's producer (FUG-0005): each stored Response's reference, nothing else. */
@@ -40,6 +42,7 @@ type State = {
   readonly fugueKeys: FugueKeys;
   readonly indexKeys: IndexVerifyingKeys;
   readonly store: FugueStore;
+  readonly siteOrigin: string | undefined;
 };
 
 const lasting = (problem: string) => ({ ok: false, problem, mayPass: false }) as const;
@@ -64,6 +67,8 @@ export const definition: MotifDefinition<Args, Env, State, never, never, ToolCon
     if (!owned.ok) return lasting(owned.problem);
     const config = loadConfig(owned.value);
     if (!config.ok) return refusedBy("fugue-config", config.error);
+    // One that can't be named in a question stops Fugue: without it a question would lose its line in silence.
+    if (env.SITE_ORIGIN !== undefined && !draftPageHost(env.SITE_ORIGIN).ok) return lasting("malformed-site-origin");
     const entries = parseKeyConfig(env.FUGUE_INDEX_VERIFYING_KEYS);
     if (!entries.ok) return lasting(`index-keys:${entries.problem}`);
     const indexKeys = await createIndexVerifyingKeys(entries.value);
@@ -74,7 +79,7 @@ export const definition: MotifDefinition<Args, Env, State, never, never, ToolCon
     if (!cursorKeys.ok) return lasting(cursorKeys.problem);
     const fugueKeys = createKeys(duplicate.value, { current: cursorKeys.value.current, accepted: [...cursorKeys.value.accepted] });
     if (!fugueKeys.ok) return refusedBy("fugue-keys", fugueKeys.error);
-    return { ok: true, state: { config: config.value, fugueKeys: fugueKeys.value, indexKeys: indexKeys.value, store: new FugueStore(env.DB, env.POSTS) } };
+    return { ok: true, state: { config: config.value, fugueKeys: fugueKeys.value, indexKeys: indexKeys.value, store: new FugueStore(env.DB, env.POSTS), siteOrigin: env.SITE_ORIGIN } };
   },
   admit(tool, { caller, env, state }) {
     const readers = RESPOND_TOOLS.includes(tool);
@@ -108,6 +113,7 @@ export const definition: MotifDefinition<Args, Env, State, never, never, ToolCon
       signingKeyText,
       sender: admitted,
       asker: asks.ok && asks.value === true ? { subject: caller.subject, grant: caller.grant, input } : undefined,
+      siteOrigin: state.siteOrigin,
       queue: env.MODERATION,
     });
     note({ counts });

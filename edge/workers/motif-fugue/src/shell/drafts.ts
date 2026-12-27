@@ -3,7 +3,7 @@
 // here: the draft check, the diff and the Owner check are fugue-core's, and
 // every answer is built by domain/owner.ts. Reached only after Counterpoint
 // granted the Tool's Scope and the core named the claims' Subject the Owner.
-import { type CheckedDraft, type PostDiff, type Result, checkDraft, postDiff } from "@polyphony/fugue";
+import { type CheckedDraft, type DraftPage, type PostDiff, type Result, checkDraft, postDiff } from "@polyphony/fugue";
 import {
   type OwnerAnswer,
   discardedAnswer,
@@ -16,6 +16,7 @@ import {
 } from "../domain/owner.ts";
 import { reasonOf } from "../domain/tools.ts";
 import type { ToolContext } from "./reading.ts";
+import type { Writing } from "./storage.ts";
 
 /** The most drafts fugue.drafts lists; past it the answer says there are more. Structural, not a limit on drafts. */
 export const MAX_DRAFTS_LISTED = 100;
@@ -74,7 +75,25 @@ export async function showDraft(ctx: ToolContext, slug: string): Promise<OwnerAn
   return showDraftAnswer(checked.value, diff, reason);
 }
 
+/**
+ * `slug`'s stored draft to publish, and where the Owner reads it (FUG-0019):
+ * the site's origin and the draft code, read with the text. With an origin
+ * there is always a code: one that can't be given fails the call, so a
+ * question never leaves the line out in silence.
+ */
+export async function draftToPublish(ctx: ToolContext, slug: string, w: Writing): Promise<{ readonly text: string; readonly page: DraftPage | undefined } | undefined> {
+  let draft = await ctx.store.codedDraft(slug, w);
+  if (draft === undefined || ctx.siteOrigin === undefined) return draft && { text: draft.text, page: undefined };
+  if (draft.code === null) {
+    await ctx.store.giveCode(slug, draft.version, ctx.now, w);
+    draft = await ctx.store.codedDraft(slug, w);
+  }
+  if (draft === undefined) return undefined;
+  if (draft.code === null) throw new Error("the draft changed while its code was given");
+  return { text: draft.text, page: { origin: ctx.siteOrigin, code: draft.code } };
+}
+
 /** fugue.discard_draft: deletes the slug's draft; the published Post is untouched. */
 export async function discardDraft(ctx: ToolContext, slug: string): Promise<OwnerAnswer> {
-  return (await ctx.store.discardDraft(slug)) ? discardedAnswer() : notFoundAnswer();
+  return (await ctx.store.discardDraft(slug, ctx.now)) ? discardedAnswer() : notFoundAnswer();
 }
