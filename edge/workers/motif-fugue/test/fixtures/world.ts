@@ -211,9 +211,36 @@ export async function seedNote(id: string, words: string, publishedAt: number, o
     .run();
 }
 
+// ------------------------------------------------ between two round trips
+
+/** `DB`, with `between` run before its `at`-th round trip. */
+export function interrupted(at: number, between: () => Promise<unknown>): { db: unknown; trips: () => number } {
+  let trips = 0;
+  const trip = async () => {
+    if (trips++ === at) await between();
+  };
+  type Statement = ReturnType<typeof DB.prepare>;
+  const real = new WeakMap<object, Statement>();
+  const wrap = (s: Statement): object => {
+    const o = {
+      bind: (...v: unknown[]) => wrap(s.bind(...v)),
+      first: async () => (await trip(), s.first()),
+      all: async () => (await trip(), s.all()),
+      run: async () => (await trip(), s.run()),
+    };
+    real.set(o, s);
+    return o;
+  };
+  const db = {
+    prepare: (sql: string) => wrap(DB.prepare(sql)),
+    batch: async (list: object[]) => (await trip(), DB.batch(list.map((s) => real.get(s) as Statement))),
+  };
+  return { db, trips: () => trips };
+}
+
 // ------------------------------------------------------------- reset
 
-const TABLES = ["notes", "feed_log", "search", "search_posts", "search_notes", "responses", "reactions", "votes", "muted_senders", "drop_counts", "duplicate_keys", "post_drafts", "post_history", "sends", "page_drafts", "page_history", "confirmations", "draft_codes"];
+const TABLES = ["notes", "feed_log", "search", "search_posts", "search_notes", "responses", "reactions", "votes", "muted_senders", "drop_counts", "duplicate_keys", "post_drafts", "post_history", "sends", "page_drafts", "page_history", "confirmations", "draft_codes", "draft_links"];
 
 /** Empties D1 and R2, and puts back the two one-row tables' rows. */
 export async function reset(): Promise<void> {

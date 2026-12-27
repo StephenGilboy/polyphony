@@ -80,6 +80,7 @@ const NEW_TOOLS: [string, unknown][] = [
   ["fugue.restore_version", { slug: "first-post", version: "a".repeat(64) }],
   ["fugue.post_versions", { slug: "first-post" }],
   ["fugue.withdraw_version", { slug: "first-post", version: "a".repeat(64) }],
+  ["fugue.draft_link", { slug: "first-post", kind: "post" }],
 ];
 
 // ------------------------------------------------------------ security

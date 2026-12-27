@@ -244,6 +244,7 @@ mod question {
             "fugue.restore_version",
             "fugue.draft_page",
             "fugue.discard_page_draft",
+            "fugue.draft_link",
         ] {
             assert_eq!(asks_first(tool), Some(false), "{tool}");
         }

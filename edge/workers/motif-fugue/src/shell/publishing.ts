@@ -46,7 +46,7 @@ import {
 } from "../domain/publishing.ts";
 import { reasonOf } from "../domain/tools.ts";
 import { type Gate, asking } from "./asking.ts";
-import { diffOf, draftToPublish } from "./drafts.ts";
+import { diffOf, draftToPublish, linkToStored } from "./drafts.ts";
 import type { ToolContext } from "./reading.ts";
 import type { OwnerIndexRead } from "./storage.ts";
 
@@ -154,7 +154,7 @@ export async function restoreVersion(ctx: ToolContext, slug: string, version: st
   if (!draft.ok) return refusedDraftAnswer(draft.error);
   await ctx.store.putDraft(draft.value.slug, draft.value.text, draft.value.version, ctx.now);
   const { diff, reason } = await diffOf(ctx, draft.value);
-  return draftAnswer(draft.value, diff, reason);
+  return draftAnswer(draft.value, diff, reason, await linkToStored(ctx, draft.value, "post"));
 }
 
 /**

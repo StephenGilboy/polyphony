@@ -37,7 +37,8 @@ function formsShown(input: CallInput): boolean {
   return declared.ok && declared.value;
 }
 
-async function sha256(text: string): Promise<string> {
+/** The SHA-256 of `text`, in hex. */
+export async function sha256(text: string): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
   return [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
 }

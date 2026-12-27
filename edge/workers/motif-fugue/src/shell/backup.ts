@@ -35,7 +35,7 @@ export const backup: Declaration = {
         "post_drafts", "post_history", "page_drafts", "page_history", "page_index_state", "draft_codes",
       ],
       seeded: ["index_state", "page_index_state", "search_state"],
-      leftOut: { responses: READERS, reactions: READERS, votes: READERS, muted_senders: READERS, sends: SHORT, drop_counts: SHORT, duplicate_keys: SHORT, confirmations: "short-lived: a question the Owner has minutes to answer" },
+      leftOut: { responses: READERS, reactions: READERS, votes: READERS, muted_senders: READERS, sends: SHORT, drop_counts: SHORT, duplicate_keys: SHORT, confirmations: "short-lived: a question the Owner has minutes to answer", draft_links: "short-lived: a link works for a day, and a new one is one call away" },
     },
     {
       store: "posts",

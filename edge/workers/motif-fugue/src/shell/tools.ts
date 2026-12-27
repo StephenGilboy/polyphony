@@ -12,6 +12,7 @@ import {
   TOOL_PUBLISH_PAGE,
   TOOL_SHOW_PAGE_DRAFT,
   TOOL_UNPUBLISH_PAGE,
+  TOOL_DRAFT_LINK,
   TOOL_DRAFT_POST,
   TOOL_LATEST,
   TOOL_MY_RESPONSES,
@@ -31,7 +32,7 @@ import {
 } from "../domain/manifest.ts";
 import type { OwnerAnswer } from "../domain/owner.ts";
 import { NO_COUNTS, type ToolOutcome, outcome } from "../domain/tools.ts";
-import { discardDraft, draftPost, drafts, showDraft } from "./drafts.ts";
+import { discardDraft, draftLink, draftPost, drafts, showDraft } from "./drafts.ts";
 import { discardPageDraft, draftPage, pages, publishPage, showPageDraft, unpublishPage } from "./page-tools.ts";
 import { postVersions, publishPost, restoreVersion, unpublishPost, withdrawVersion } from "./publishing.ts";
 import { type ToolContext, latest, read, readPage, search, storageFailure } from "./reading.ts";
@@ -73,6 +74,8 @@ export async function runTool(args: Args, ctx: ToolContext): Promise<ToolOutcome
         return owned(await showDraft(ctx, args.slug));
       case TOOL_DISCARD_DRAFT:
         return owned(await discardDraft(ctx, args.slug));
+      case TOOL_DRAFT_LINK:
+        return owned(await draftLink(ctx, args.slug, args.kind));
       case TOOL_PUBLISH_POST:
         return owned(await publishPost(ctx, args.slug, args.version, args.replaces, args.push));
       case TOOL_UNPUBLISH_POST:

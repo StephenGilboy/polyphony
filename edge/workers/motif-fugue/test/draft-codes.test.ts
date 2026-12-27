@@ -6,9 +6,10 @@ import { checkInputRequired } from "@polyphony/counterpoint";
 import type { TestClaims } from "@polyphony/testkit/claims";
 import { beforeEach, describe, expect, it } from "vitest";
 import { CODE_REST_SECS, CODE_TRIES, draftCode } from "../src/domain/draft-code.ts";
+import { LINK_SECS } from "../src/domain/draft-link.ts";
 import { FugueStore, type Writing } from "../src/shell/storage.ts";
 import { INDEX_KEY, OWNER_SUBJECT } from "./fixtures/config.ts";
-import { type Asked, DB, FORM_META, POSTS, TOOLS, type ToolResult, YES, base, body, callWith, confirmed, count, fugueClaims, fugueWith, now, postText, reset, sha256 } from "./fixtures/world.ts";
+import { type Asked, DB, FORM_META, POSTS, TOOLS, type ToolResult, YES, base, body, callWith, confirmed, count, fugueClaims, fugueWith, interrupted, now, postText, reset, sha256 } from "./fixtures/world.ts";
 import { logsOf } from "./helpers.ts";
 
 beforeEach(reset);
@@ -80,31 +81,6 @@ function storeWith(...codes: string[]): FugueStore {
   });
 }
 
-/** `DB`, with `between` run before its `at`-th round trip. */
-function interrupted(at: number, between: () => Promise<unknown>): { db: unknown; trips: () => number } {
-  let trips = 0;
-  const trip = async () => {
-    if (trips++ === at) await between();
-  };
-  type Statement = ReturnType<typeof DB.prepare>;
-  const real = new WeakMap<object, Statement>();
-  const wrap = (s: Statement): object => {
-    const o = {
-      bind: (...v: unknown[]) => wrap(s.bind(...v)),
-      first: async () => (await trip(), s.first()),
-      all: async () => (await trip(), s.all()),
-      run: async () => (await trip(), s.run()),
-    };
-    real.set(o, s);
-    return o;
-  };
-  const db = {
-    prepare: (sql: string) => wrap(DB.prepare(sql)),
-    batch: async (list: object[]) => (await trip(), DB.batch(list.map((s) => real.get(s) as Statement))),
-  };
-  return { db, trips: () => trips };
-}
-
 // ------------------------------------------------------------ security
 
 describe("security: an Owner who read one text can tell that another is about to go out", () => {
@@ -134,19 +110,26 @@ describe("security: an Owner who read one text can tell that another is about to
     expect((await POSTS.list()).objects).toEqual([]);
   });
 
-  it.each(KINDS)("given another %s stored at any moment of a question, then the question never names its code", async (w) => {
+  it.each(KINDS.flatMap((w) => [true, false].map((coded) => [w, coded] as const)))("given another %s stored at any moment of a question, then the question never names its code (the first draft has a code: %s)", async (w, coded) => {
     const quiet = fugue();
     let asked = 0;
     for (let at = 0; ; at++) {
       await reset();
       const a = await draft(quiet, "What the Owner read.", w);
+      if (!coded) await DB.batch([DB.prepare(`UPDATE ${TABLE[w]} SET code = NULL, code_version = NULL`), DB.prepare("DELETE FROM draft_codes")]);
       const read = await pageCode(w);
-      const { db, trips } = interrupted(at, () => draft(quiet, "What the Owner never saw.", w));
+      let other: string | null | undefined;
+      const { db, trips } = interrupted(at, async () => {
+        await draft(quiet, "What the Owner never saw.", w);
+        other = await pageCode(w);
+      });
       const r = await callWith(fugue({ DB: db }), owner(), ...publishCall(w, a), FORMS);
       if (trips() <= at) break;
       if (r.kind === "input_required") {
         asked++;
-        expect(codeIn(r), `trip ${at}`).toBe(read);
+        expect(codeIn(r), `trip ${at}`).toMatch(/^[0-9]{4}$/);
+        expect(codeIn(r), `trip ${at}`).not.toBe(other);
+        if (coded) expect(codeIn(r), `trip ${at}`).toBe(read);
       } else expect(body(r), `trip ${at}`).toMatchObject({ done: false });
     }
     expect(asked).toBeGreaterThan(0);
@@ -231,7 +214,7 @@ describe("security: no two drafts share a code, for two days after the last one 
   it("given the same text stored again, or a newer draft than the one published, then the draft keeps its code and none is used up", async () => {
     const at = now();
     await storeWith("0001").putDraft("a", "{}", "v1", at);
-    await storeWith("0001").putDraft("a", "{}", "v1", at + 5);
+    await storeWith("0002").putDraft("a", "{}", "v1", at + 5);
     await storeWith().dropDraftIf("a", "v0", at + 6);
     expect(await pageCode("post", "a")).toBe("0001");
     expect((await DB.prepare("SELECT code, free_after FROM draft_codes").all()).results).toEqual([{ code: "0001", free_after: null }]);
@@ -258,6 +241,13 @@ describe("security: a code that older code left on other text never counts (a ro
       // The code the Owner may still have open stays out of use.
       expect(await count("draft_codes", `code = '${read}' AND free_after IS NOT NULL`)).toBe(1);
     }
+  });
+
+  it.each(KINDS)("given a %s that was replaced before its code is given, then the code is not put on the other text, and none is used up", async (w) => {
+    await olderCodeStores("{ }", w, "a");
+    await storeWith("0001").giveCode("a", await sha256("{}"), now(), w);
+    expect(await DB.prepare(`SELECT code, code_version FROM ${TABLE[w]}`).first()).toEqual({ code: null, code_version: null });
+    expect(await count("draft_codes")).toBe(0);
   });
 
   it("given older code replaced a coded draft, when the first text is stored again, then it gets a new code that no other draft can take", async () => {
@@ -365,6 +355,10 @@ describe("given a site where drafts can be read", () => {
     const version = await draft(m, "Some words.", w);
     expect(body(await confirmed(m, owner(), ...publishCall(w, version)))).toMatchObject({ done: true, version, generation: 1 });
     expect(await count("draft_codes", "free_after IS NOT NULL")).toBe(1);
+  });
+
+  it("a code rests for two days, twice as long as a link lives", () => {
+    expect([LINK_SECS, CODE_REST_SECS]).toEqual([86_400, 172_800]);
   });
 
   it("a code is four digits, whatever the random number", () => {
