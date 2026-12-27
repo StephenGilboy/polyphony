@@ -50,6 +50,7 @@ const PUBLIC_NAMES = [
   "acceptPost",
   "acceptResponse",
   "acknowledgement",
+  "asksFirst",
   "callSender",
   "checkDraft",
   "checkNote",
@@ -78,6 +79,7 @@ const PUBLIC_NAMES = [
   "moderationGate",
   "myResponses",
   "nextIndexGeneration",
+  "nextIndexQuestion",
   "notFound",
   "noteMarkdown",
   "noteSearchRow",
@@ -113,9 +115,11 @@ const PUBLIC_NAMES = [
   "unpublishEntry",
   "unpublishIndex",
   "unpublishPageIndex",
+  "unpublishQuestion",
   "verifyPageIndex",
   "verifyPostIndex",
   "voteChange",
+  "withdrawQuestion",
   "withdrawn",
 ];
 

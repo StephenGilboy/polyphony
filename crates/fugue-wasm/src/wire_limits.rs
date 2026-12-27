@@ -85,6 +85,9 @@ pub const WIRE_OWN_CREDENTIAL_BYTES: usize = 43;
 /// A Post slug passed as a plain string.
 pub const WIRE_SLUG_BYTES: usize = MAX_SLUG_CHARS;
 
+/// A Tool's name, as `asks_first` takes it.
+pub const WIRE_TOOL_BYTES: usize = 128;
+
 /// A Page's Slot argument: `""` (keep), `none` or a Slot's name.
 pub const WIRE_SLOT_BYTES: usize = max(MAX_SLOT_CHARS, fugue_core::SlotChoice::NONE.len());
 /// A Poll id passed as a plain string.
@@ -502,6 +505,13 @@ pub(crate) fn caps() -> Vec<Cap> {
         core("publish_first_index", "draft_text", MAX_POST_BYTES),
         wire("publish_first_index", "push", wire_push_bytes()),
         wire("unpublish_index", "slug", WIRE_SLUG_BYTES),
+        wire("unpublish_question", "slug", WIRE_SLUG_BYTES),
+        wire("unpublish_question", "version", wire_version_bytes()),
+        core("unpublish_question", "stored_text", MAX_POST_BYTES),
+        wire("withdraw_question", "slug", WIRE_SLUG_BYTES),
+        wire("withdraw_question", "version", wire_version_bytes()),
+        core("withdraw_question", "stored_text", MAX_POST_BYTES),
+        wire("asks_first", "tool", WIRE_TOOL_BYTES),
         wire("index_signing_input", "kid", MAX_KEY_ID_BYTES),
         core(
             "assemble_signed_index",

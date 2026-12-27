@@ -21,6 +21,8 @@ paths:
   - edge/packages/fugue/**
   - edge/workers/motif-fugue/**
   - edge/workers/cadence/test/**
+  - edge/workers/cadence/vitest.config.ts
+  - development/scripts/deploy/checks/fugue-d1.mjs
   - development/runbooks/home-page.md
   - development/runbooks/owner-sign-in.md
   - development/runbooks/deploy.md

@@ -30,6 +30,7 @@ export const FUGUE_D1_CHECK = Object.freeze({
     "page_drafts",
     "page_history",
     "page_index_state",
+    "confirmations",
   ]),
   indexes: Object.freeze([
     "feed_log_post",
@@ -40,6 +41,7 @@ export const FUGUE_D1_CHECK = Object.freeze({
     "sends_sender_post",
     "sends_kind",
     "responses_sender",
+    "confirmations_expires",
   ]),
 });
 

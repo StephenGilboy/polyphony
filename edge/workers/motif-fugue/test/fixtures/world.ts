@@ -77,6 +77,34 @@ export async function callLogged(m: { call(s: string, t: string, a: string): Pro
   return { result: r as ToolResult, line: JSON.parse(lines[0] ?? "") as Record<string, unknown>, raw: lines[0] ?? "", signed };
 }
 
+// ------------------------------------------ the Confirmation question (FUG-0018)
+
+/** A request _meta declaring that the client shows forms, as Claude Code sends it. */
+export const FORM_META = JSON.stringify({ "io.modelcontextprotocol/clientCapabilities": { elicitation: { form: {}, url: {} } } });
+/** What a client sends back when the person presses Submit on a form with no fields. */
+export const YES = JSON.stringify({ confirm: { action: "accept", content: {} } });
+
+/** What a call carries besides its arguments (CTR-0010). */
+export type CallExtra = { readonly meta?: string | null; readonly requestState?: string | null; readonly inputResponses?: string | null };
+export type Asked = { kind: "input_required"; request_state: string; requests: { confirm: { message: string; fields: Record<string, unknown> } } };
+export type FullCaller = { call(...a: never[]): Promise<string> };
+
+/** Calls `tool` with the call's extra input. */
+export async function callWith(m: FullCaller, claims: TestClaims, tool: string, args: unknown, extra: CallExtra = {}): Promise<ToolResult | Asked> {
+  const sent = received(tool, JSON.stringify(args), extra.meta ?? null, extra.requestState ?? null, extra.inputResponses ?? null);
+  const rpc = m as unknown as { call(...a: unknown[]): Promise<string> };
+  return JSON.parse(await rpc.call(await sign(claims, sent), sent.tool, sent.argsJson, sent.metaJson, sent.requestState, sent.inputResponsesJson)) as ToolResult | Asked;
+}
+
+/** Calls `tool` in a client that shows forms and, if the Owner is asked, answers yes. */
+export async function confirmed(m: FullCaller, claims: TestClaims, tool: string, args: unknown): Promise<ToolResult> {
+  const first = await callWith(m, claims, tool, args, { meta: FORM_META });
+  if (first.kind !== "input_required") return first;
+  const second = await callWith(m, claims, tool, args, { meta: FORM_META, requestState: first.request_state, inputResponses: YES });
+  if (second.kind === "input_required") throw new Error("asked twice");
+  return second;
+}
+
 // ------------------------------------------------------------- Posts
 
 /** A Post document; `at` is its published and updated time (a listed entry's feed_at must be one of them). */
@@ -185,7 +213,7 @@ export async function seedNote(id: string, words: string, publishedAt: number, o
 
 // ------------------------------------------------------------- reset
 
-const TABLES = ["notes", "feed_log", "search", "search_posts", "search_notes", "responses", "reactions", "votes", "muted_senders", "drop_counts", "duplicate_keys", "post_drafts", "post_history", "sends", "page_drafts", "page_history"];
+const TABLES = ["notes", "feed_log", "search", "search_posts", "search_notes", "responses", "reactions", "votes", "muted_senders", "drop_counts", "duplicate_keys", "post_drafts", "post_history", "sends", "page_drafts", "page_history", "confirmations"];
 
 /** Empties D1 and R2, and puts back the two one-row tables' rows. */
 export async function reset(): Promise<void> {

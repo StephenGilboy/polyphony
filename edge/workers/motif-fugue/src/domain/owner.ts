@@ -5,7 +5,7 @@
 // shows a client only a fixed text for a Tool error. Every check on a
 // draft is fugue-core's (checkDraft, postDiff, isOwner); the shell only
 // reads and writes D1 and R2.
-import type { ToolResult } from "@polyphony/counterpoint";
+import type { AnyToolResult } from "@polyphony/counterpoint";
 import type { BindingError, CheckedDraft, PageDiff, PostDiff, PushToFeed, Result, SlotWord } from "@polyphony/fugue";
 import { type ArgBytes, type CallAnswer, MAX_ARGS_BYTES, type ParsedArgs, refusedFor, utf8Length } from "@polyphony/motif/domain";
 import {
@@ -208,7 +208,7 @@ export function findingsOf(error: BindingError): Finding[] | undefined {
 }
 
 /** What a draft Tool answered, with a fixed reason for the log. */
-export type OwnerAnswer = { readonly result: ToolResult; readonly reason: string | null };
+export type OwnerAnswer = { readonly result: AnyToolResult; readonly reason: string | null };
 
 const NOT_FOUND_ANSWER = okAnswer({ done: false, refusal: "not_found" });
 

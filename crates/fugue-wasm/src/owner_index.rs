@@ -52,6 +52,16 @@ pub fn next_index_status(next: &NextIndex) -> String {
     }))
 }
 
+impl NextIndex {
+    /// The publish's question the core built with this index.
+    pub(crate) fn question(&self) -> Result<&str, BindingError> {
+        match self.0.as_ref().map_err(Clone::clone)? {
+            (Some(s), _) => s.question().ok_or_else(|| shape("question")),
+            (None, _) => Err(shape("unchanged")),
+        }
+    }
+}
+
 /// The text to sign for the key `kid`:
 /// `fugue-post-index-v1.<kid>.<payload>` over the exact bytes the core
 /// built into `next`. Refused for an unchanged index.

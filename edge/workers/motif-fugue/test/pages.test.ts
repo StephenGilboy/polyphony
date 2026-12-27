@@ -4,7 +4,7 @@
 // then acceptance in the story's words (D-32). Every value is synthetic.
 import { beforeEach, describe, expect, it } from "vitest";
 import { INDEX_KEY, OWNER_SUBJECT } from "./fixtures/config.ts";
-import { DB, PAGE_TOOLS, POSTS, type ToolResult, body, count, fugueClaims, fugueWith, postText, putIndex, reset, sha256, signIndex } from "./fixtures/world.ts";
+import { DB, PAGE_TOOLS, POSTS, type ToolResult, body, confirmed, count, fugueClaims, fugueWith, postText, putIndex, reset, sha256, signIndex } from "./fixtures/world.ts";
 import { REFUSED, callAs, logsOf } from "./helpers.ts";
 
 beforeEach(reset);
@@ -107,6 +107,21 @@ describe("security: only the Owner, with the Tool's Scope, reaches a Page Tool",
     expect(await asOwner(m, "fugue.draft_page", { page: "{}" })).toEqual(INVALID);
     expect(await asOwner(m, "fugue.pages", { all: true })).toEqual(INVALID);
     expect(await r2Keys()).toEqual([]);
+  });
+});
+
+describe("security: fugue.draft_page takes a whole document, and no more (KIT-0002's review)", () => {
+  it("given arguments over 256 KiB, then invalid_arguments before they are parsed; between 64 and 256 KiB they reach the core", async () => {
+    const m = fugue();
+    // Exactly the bound, and one byte over it: only the first is read, and the core refuses its document.
+    const pad = (bytes: number) => ({ page: { pad: "x".repeat(bytes - JSON.stringify({ page: { pad: "" } }).length) } });
+    expect(await asOwner(m, "fugue.draft_page", pad(256 * 1024 + 1))).toEqual(INVALID);
+    expect(body(await asOwner(m, "fugue.draft_page", pad(256 * 1024)))).toMatchObject({ stored: false });
+    const block = { kind: "text", text: "Long ".repeat(3_000).trim() };
+    const wide = page("welcome", 1, "Words.", [block, block, block, block, block]);
+    expect(JSON.stringify(wide).length).toBeGreaterThan(64 * 1024);
+    expect(body(await asOwner(m, "fugue.draft_page", { page: wide }))).toMatchObject({ stored: true });
+    expect(await count("page_drafts")).toBe(1);
   });
 });
 
@@ -383,7 +398,7 @@ describe("acceptance: the Owner drafts, previews and publishes Pages into the ho
     const m = fugue();
     await publish(m, "welcome", 0, "home");
     const postVersion = body<{ version: string }>(await asOwner(m, "fugue.draft_post", { post: JSON.parse(postText("first-post", 1, "Words.", [], PAST)) as unknown })).version;
-    expect(body(await asOwner(m, "fugue.publish_post", { slug: "first-post", version: postVersion, replaces: 0 }))).toMatchObject({ done: true, generation: 1 });
+    expect(body(await confirmed(m, fugueClaims({ subject: OWNER_SUBJECT, scopes: OWNER_SCOPES }), "fugue.publish_post", { slug: "first-post", version: postVersion, replaces: 0 }))).toMatchObject({ done: true, generation: 1 });
     expect(await pageFloor()).toBe(1);
     expect((await r2Keys()).filter((k) => k.endsWith("current"))).toEqual(["index/current", "pages/index/current"]);
   });
