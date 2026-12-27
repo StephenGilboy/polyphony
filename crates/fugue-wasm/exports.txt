@@ -19,6 +19,7 @@ check_draft: text environment own_credential
 check_note: text
 check_page_draft_text: text
 check_post: text
+draft_page_host: origin
 drop_count_expired:
 duplicate_key_expired:
 feature: row
@@ -42,9 +43,9 @@ moderate: facts gate_sender_key sender_key safety sorter
 moderation_gate: facts sender_key
 my_responses: rows
 next_index_generation:
-next_index_question:
+next_index_question: origin code
 next_index_status:
-next_page_index_question:
+next_page_index_question: origin code
 next_page_index_status:
 not_found:
 note_markdown: text

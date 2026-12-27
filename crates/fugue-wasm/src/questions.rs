@@ -2,7 +2,9 @@
 //! publish it comes with the next index the core built, so the words can't
 //! be about another draft than the one to be signed.
 
-use fugue_core::{ContentHash, Post, PostSlug, Slot, stored_page_version, stored_version};
+use fugue_core::{
+    ContentHash, DraftMark, Post, PostSlug, Slot, draft_host, stored_page_version, stored_version,
+};
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::envelope::{BindingError, answer, shape};
@@ -11,11 +13,40 @@ use crate::pages::{NextPageIndexHandle, PageIndexHandle};
 use crate::publishing::slug;
 use crate::wire_limits::fit;
 
-/// What the Owner is asked before `next` is signed. Only a publish's index
-/// has one: an unpublish's or an unchanged one is refused.
+/// How the Owner can tell the draft's page: both empty while there is no
+/// draft page to read (no origin configured), or both given. One alone, or
+/// one that isn't an origin or a draft code, is refused, never left out.
+fn mark(entry: &str, origin: &str, code: &str) -> Result<Option<DraftMark>, BindingError> {
+    fit(entry, "origin", origin)?;
+    fit(entry, "code", code)?;
+    if origin.is_empty() && code.is_empty() {
+        return Ok(None);
+    }
+    draft_host(origin).ok_or_else(|| shape("origin"))?;
+    DraftMark::new(origin, code)
+        .map(Some)
+        .ok_or_else(|| shape("code"))
+}
+
+/// The host of `origin` as a question names it (FUG-0019), or a refusal: a
+/// configured origin that can't be named must stop Fugue, not lose the line.
 #[wasm_bindgen]
-pub fn next_index_question(next: &NextIndex) -> String {
-    answer(next.question())
+pub fn draft_page_host(origin: &str) -> String {
+    answer(
+        fit("draft_page_host", "origin", origin)
+            .and_then(|()| draft_host(origin).ok_or_else(|| shape("origin"))),
+    )
+}
+
+/// What the Owner is asked before `next` is signed. Only a publish's index
+/// has one: an unpublish's or an unchanged one is refused. `origin` and
+/// `code` name the draft's page (FUG-0019), or are both empty.
+#[wasm_bindgen]
+pub fn next_index_question(next: &NextIndex, origin: &str, code: &str) -> String {
+    answer((|| {
+        let mark = mark("next_index_question", origin, code)?;
+        Ok(next.question()?.words(mark.as_ref()))
+    })())
 }
 
 /// The slug, the version and the Post `stored_text` is, if it is that
@@ -58,10 +89,14 @@ pub fn withdraw_question(slug: &str, version: &str, stored_text: &str) -> String
 }
 
 /// What the Owner is asked before the Page index `next` is signed. Only a
-/// publish's index has one, as for [`next_index_question`].
+/// publish's index has one, as for [`next_index_question`]; one that only
+/// moves a Slot names no code, whatever is given.
 #[wasm_bindgen]
-pub fn next_page_index_question(next: &NextPageIndexHandle) -> String {
-    answer(next.question())
+pub fn next_page_index_question(next: &NextPageIndexHandle, origin: &str, code: &str) -> String {
+    answer((|| {
+        let mark = mark("next_page_index_question", origin, code)?;
+        Ok(next.question()?.words(mark.as_ref()))
+    })())
 }
 
 /// What the Owner is asked before the Page that `index` lists under `slug`

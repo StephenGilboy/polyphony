@@ -99,6 +99,9 @@ describe("the Confirmation question (FUG-0018)", () => {
     const d = await drafted(postText("third-post", 1));
     const next = value(publishIndex(index, { slug: "third-post", version: d.version, text: d.text, push: "use_default", replaces: 3 }, "staging", NOW, "", config));
     expect(value(nextIndexQuestion(next))).toMatch(/^Publish this post on your blog[?] .*"third-post"/);
+    const site = "https://www.example.com";
+    expect(value(nextIndexQuestion(next, { origin: site, code: "4821" }))).toContain(" on example.com/draft/ and show the code 4821. ");
+    for (const page of [{ origin: site, code: "" }, { origin: "", code: "4821" }, { origin: "example.com", code: "4821" }, { origin: site, code: "48211" }]) expect(nextIndexQuestion(next, page).ok, JSON.stringify(page)).toBe(false);
     expect(errorOf(nextIndexQuestion({ ...next })).type).toBe("MalformedInput");
     const gone = value(unpublishIndex(index, "first-post", 3, "staging", NOW, config));
     expect(nextIndexQuestion(gone).ok).toBe(false);

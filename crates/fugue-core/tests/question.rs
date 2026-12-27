@@ -73,6 +73,7 @@ mod question {
             &entry,
             draft.post(),
         )
+        .words(None)
     }
 
     fn feed(push_edits_default: bool) -> FeedConfig {
@@ -348,18 +349,18 @@ mod question {
         assert_eq!(
             unpublish_question(slug, Some(draft.post())),
             "Take this post off your blog? Submit or Accept takes it down now. Decline changes nothing. \
-             Its versions stay stored. Its slug is \"first-post\" and its title is \"A title\"."
+             It's the version that is already published. Its versions stay stored. Its slug is \"first-post\" and its title is \"A title\"."
         );
         assert_eq!(
             unpublish_question(slug, None),
             "Take this post off your blog? Submit or Accept takes it down now. Decline changes nothing. \
-             Its versions stay stored. Its slug is \"first-post\"."
+             It's the version that is already published. Its versions stay stored. Its slug is \"first-post\"."
         );
         let version = ContentHash::try_from("1a2b3c4d".repeat(8).as_str()).unwrap();
         assert_eq!(
             withdraw_question(slug, &version, Some(draft.post())),
             "Delete this stored version of a post for good? Submit or Accept deletes it now. Decline changes nothing. \
-             It isn't public now. It's revision 3, and its version starts with 1a2b3c4d. \
+             It isn't public now. It's revision 3, updated on 2026-01-02, and its version starts with 1a2b3c4d. \
              Its slug is \"first-post\" and its title is \"A title\"."
         );
         assert_eq!(
@@ -382,16 +383,13 @@ mod question {
             panic!("something to sign");
         };
         assert_eq!(
-            s.question(),
-            Some(
-                asked(
-                    None,
-                    &post("first-post", 1, "A first title"),
-                    PushToFeed::UseDefault,
-                    false
-                )
-                .as_str()
-            )
+            s.question().map(|q| q.words(None)),
+            Some(asked(
+                None,
+                &post("first-post", 1, "A first title"),
+                PushToFeed::UseDefault,
+                false
+            ))
         );
     }
 
@@ -404,6 +402,7 @@ mod question {
             "revision": revision,
             "blocks": [
                 {"kind": "text", "text": "Four words are here. [An example](https://example.org/a)."},
+                {"kind": "panel", "panel": "fugue.latest", "args": {}},
                 {"kind": "panel", "panel": "fugue.latest", "args": {}},
             ],
         })
@@ -437,7 +436,7 @@ mod question {
             .unwrap()
             .question()
             .unwrap()
-            .to_owned()
+            .words(None)
     }
 
     /// The index with `v` listed, holding `slot`.
@@ -454,14 +453,14 @@ mod question {
         assert_eq!(
             page_asked(None, &about, SlotChoice::Keep),
             format!(
-                "{PAGE_START}It's new: 6 words, 1 link, 1 panel. Your home page stays as it is. \
+                "{PAGE_START}It's new: 6 words, 1 link, 2 panels. Your home page stays as it is. \
                  Its slug is \"about\" and its title is \"About me\"."
             )
         );
         assert_eq!(
             page_asked(None, &welcome, SlotChoice::Take(Slot::Home)),
             format!(
-                "{PAGE_START}It's new: 6 words, 1 link, 1 panel. It becomes your home page. \
+                "{PAGE_START}It's new: 6 words, 1 link, 2 panels. It becomes your home page. \
                  Its slug is \"welcome\" and its title is \"Hello there\"."
             )
         );
@@ -481,7 +480,7 @@ mod question {
             SlotChoice::Take(Slot::Home),
         );
         let v = page("welcome", 2, "Hello again");
-        let change = "It changes a page that is public now: 6 words, 1 link, 1 panel. ";
+        let change = "It changes a page that is public now: 6 words, 1 link, 2 panels. ";
         for (slot, words) in [
             (SlotChoice::Keep, "It's your home page, and stays so. "),
             (
@@ -518,7 +517,7 @@ mod question {
         assert_eq!(gone.question(), None);
         assert!(
             page_asked(Some(gone.index()), &v, SlotChoice::Keep)
-                .contains("It brings back a page you took down: 6 words, 1 link, 1 panel. ")
+                .contains("It brings back a page you took down: 6 words, 1 link, 2 panels. ")
         );
     }
 
@@ -532,14 +531,14 @@ mod question {
         assert_eq!(
             page_asked(Some(&two), &about, SlotChoice::Take(Slot::Home)),
             "Change your home page? Submit or Accept changes it now. Decline changes nothing. \
-             This page's text stays the same. \
+             It's the version that is already published, and its text stays the same. \
              It becomes your home page in place of the page \"welcome\", which stays public. \
              Its slug is \"about\" and its title is \"About me\"."
         );
         assert_eq!(
             page_asked(Some(&two), &welcome, SlotChoice::Clear),
             "Change your home page? Submit or Accept changes it now. Decline changes nothing. \
-             This page's text stays the same. \
+             It's the version that is already published, and its text stays the same. \
              It stops being your home page, and no page takes its place. \
              Its slug is \"welcome\" and its title is \"Hello there\"."
         );
@@ -549,7 +548,7 @@ mod question {
     fn taking_a_page_down_says_whether_it_is_the_home_page() {
         let draft = page_draft(&page("welcome", 1, "Hello there")).unwrap();
         let slug = draft.page().slug();
-        let start = "Take this page off your site? Submit or Accept takes it down now. Decline changes nothing. ";
+        let start = "Take this page off your site? Submit or Accept takes it down now. Decline changes nothing. It's the version that is already published. ";
         assert_eq!(
             unpublish_page_question(slug, true, Some(draft.page())),
             format!(
@@ -607,6 +606,125 @@ mod question {
                     prop_assert!(!q.contains('\n'));
                 }
             }
+        }
+    }
+
+    // ------------------------------------------ the draft code (FUG-0019)
+
+    fn mark(origin: &str, code: &str) -> DraftMark {
+        DraftMark::new(origin, code).unwrap()
+    }
+
+    /// The question before the first publish of `v`, for a page that shows `code`.
+    fn told(v: &Value, m: &DraftMark) -> String {
+        let draft = checked(v).unwrap();
+        let change = IndexChange::Publish {
+            slug: draft.post().slug(),
+            version: draft.version(),
+            bytes: draft.bytes(),
+            push: PushToFeed::UseDefault,
+        };
+        let NextIndex::Next(s) =
+            next_post_index(None, None, change, &rules(), &feed(false)).unwrap()
+        else {
+            panic!("something to sign");
+        };
+        s.question().unwrap().words(Some(m))
+    }
+
+    #[test]
+    fn security_the_question_names_the_real_host_and_the_code_in_its_second_sentence() {
+        for origin in [
+            "https://example.com",
+            "https://www.example.com",
+            "https://www.www.example.com",
+        ] {
+            let q = told(&post("first-post", 1, "A title"), &mark(origin, "0482"));
+            assert!(
+                q.starts_with(
+                    "Publish this post on your blog? \
+                     The page you read must be on example.com/draft/ and show the code 0482. \
+                     Submit or Accept makes it public now. "
+                ),
+                "{q}"
+            );
+            assert_eq!(check_form_text(&q), Ok(()), "{origin}");
+        }
+        let v = page("about", 1, "About me");
+        let q = next_page(None, &v, SlotChoice::Keep)
+            .unwrap()
+            .question()
+            .unwrap()
+            .words(Some(&mark("http://localhost:8787", "9999")));
+        assert!(
+            q.starts_with(
+                "Publish this page on your site? \
+                 The page you read must be on localhost:8787/draft/ and show the code 9999. "
+            ),
+            "{q}"
+        );
+        assert_eq!(check_form_text(&q), Ok(()));
+    }
+
+    #[test]
+    fn security_a_slot_move_of_the_published_version_names_no_code_whatever_is_given() {
+        let v = page("about", 1, "About me");
+        let index = page_listed(None, &v, SlotChoice::Keep);
+        let next = next_page(Some(&index), &v, SlotChoice::Take(Slot::Home)).unwrap();
+        let q = next.question().unwrap();
+        let told = q.words(Some(&mark("https://example.com", "4821")));
+        assert_eq!(told, q.words(None));
+        assert!(
+            !told.contains("4821") && !told.contains("/draft/"),
+            "{told}"
+        );
+        assert!(
+            told.contains("It's the version that is already published"),
+            "{told}"
+        );
+    }
+
+    #[test]
+    fn security_only_a_plain_origin_and_four_digits_make_a_mark() {
+        for origin in [
+            "",
+            "example.com",
+            "https://",
+            "https://www.",
+            "https://example.com/",
+            "https://example.com/other",
+            "https://user@example.com",
+            "https://example.com?x",
+            "https://example.com#x",
+            "https://example..com",
+            "https://-example.com",
+            "https://Example.com",
+            "https://example.com:",
+            "https://example.com:port",
+            "https://example.com:123456",
+            "https://example.com and more",
+            "https://ex\u{E4}mple.com",
+            "ftp://example.com",
+            "https://https://example.com",
+            "javascript:alert",
+        ] {
+            assert_eq!(draft_host(origin), None, "{origin}");
+            assert_eq!(DraftMark::new(origin, "4821"), None, "{origin}");
+        }
+        for code in ["", "482", "48211", "48a1", " 482", "\u{0664}\u{0664}"] {
+            assert_eq!(DraftMark::new("https://example.com", code), None, "{code}");
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn security_no_title_hides_the_code_or_stops_the_question(title in "\\PC{1,90}", code in "[0-9]{4}") {
+            let v = post("first-post", 1, &title);
+            prop_assume!(checked(&v).is_ok());
+            let q = told(&v, &mark("https://www.example.com", &code));
+            let line = format!("on example.com/draft/ and show the code {code}. ");
+            prop_assert_eq!(q.find(&line), Some("Publish this post on your blog? The page you read must be ".len()));
+            prop_assert_eq!(check_form_text(&q), Ok(()));
         }
     }
 }

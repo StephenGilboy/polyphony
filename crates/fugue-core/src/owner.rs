@@ -25,7 +25,7 @@ use crate::index::{
 use crate::limits::{MAX_INDEX_POSTS, MAX_INDEX_UNPUBLISHED, MAX_REVISION};
 use crate::markdown::shown_strings;
 use crate::post::{Post, check_post};
-use crate::question::publish_question;
+use crate::question::{PublishQuestion, publish_question};
 
 /// The slug prefix kept for staging's live checks; production refuses it.
 pub const SYNTHETIC_SLUG_PREFIX: &str = "synthetic-";
@@ -307,7 +307,7 @@ pub enum IndexChange<'a> {
 pub struct SignableIndex {
     index: PostIndex,
     bytes: Vec<u8>,
-    question: Option<String>,
+    question: Option<Box<PublishQuestion>>,
 }
 
 impl SignableIndex {
@@ -322,7 +322,7 @@ impl SignableIndex {
     }
     /// What the Owner is asked before this index is signed, for a publish
     /// (FUG-0018). None for an unpublish: that Post's text isn't read here.
-    pub fn question(&self) -> Option<&str> {
+    pub fn question(&self) -> Option<&PublishQuestion> {
         self.question.as_deref()
     }
 }
@@ -408,7 +408,7 @@ pub fn next_post_index(
                 None if full => return Err(one(FugueError::new("$.posts", Rule::TooMany))),
                 None => posts.push(entry),
             }
-            Some(question)
+            Some(Box::new(question))
         }
         IndexChange::Unpublish { slug } => {
             let Some(at) = posts.iter().position(|e| e.slug() == slug) else {

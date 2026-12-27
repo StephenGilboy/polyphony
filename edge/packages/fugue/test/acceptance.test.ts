@@ -58,6 +58,7 @@ const PUBLIC_NAMES = [
   "checkPost",
   "createIndexVerifyingKeys",
   "createKeys",
+  "draftPageHost",
   "dropCountExpired",
   "duplicateKeyExpired",
   "feature",

@@ -79,8 +79,8 @@ pub use publishing::{
     unpublish_entry,
 };
 pub use questions::{
-    asks_first, next_index_question, next_page_index_question, unpublish_page_question,
-    unpublish_question, withdraw_question,
+    asks_first, draft_page_host, next_index_question, next_page_index_question,
+    unpublish_page_question, unpublish_question, withdraw_question,
 };
 pub use reading::{
     AnswersWire, FeaturedRowsWire, acknowledgement, feature, featured_list, latest_empty,

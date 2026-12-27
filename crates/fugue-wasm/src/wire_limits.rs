@@ -25,7 +25,7 @@ use fugue_core::limits::{
     MAX_SORTER_BYTES, MAX_TALLY_BYTES,
 };
 use fugue_core::{
-    Confirmation, ContentHash, Environment, FugueError, MAX_LISTED_RESPONSES,
+    Confirmation, ContentHash, DRAFT_CODE_DIGITS, Environment, FugueError, MAX_LISTED_RESPONSES,
     MAX_SIGNED_INDEX_BYTES, MAX_SIGNED_PAGE_INDEX_BYTES, PushToFeed, Rule,
 };
 use schemars::JsonSchema;
@@ -84,6 +84,10 @@ pub const WIRE_OWN_CREDENTIAL_BYTES: usize = 43;
 
 /// A Post slug passed as a plain string.
 pub const WIRE_SLUG_BYTES: usize = MAX_SLUG_CHARS;
+
+/// The site's origin, as the publish questions take it: a host's 253
+/// characters, its scheme and its port.
+pub const WIRE_ORIGIN_BYTES: usize = 272;
 
 /// A Tool's name, as `asks_first` takes it.
 pub const WIRE_TOOL_BYTES: usize = 128;
@@ -505,6 +509,11 @@ pub(crate) fn caps() -> Vec<Cap> {
         core("publish_first_index", "draft_text", MAX_POST_BYTES),
         wire("publish_first_index", "push", wire_push_bytes()),
         wire("unpublish_index", "slug", WIRE_SLUG_BYTES),
+        wire("draft_page_host", "origin", WIRE_ORIGIN_BYTES),
+        wire("next_index_question", "origin", WIRE_ORIGIN_BYTES),
+        wire("next_index_question", "code", DRAFT_CODE_DIGITS),
+        wire("next_page_index_question", "origin", WIRE_ORIGIN_BYTES),
+        wire("next_page_index_question", "code", DRAFT_CODE_DIGITS),
         wire("unpublish_question", "slug", WIRE_SLUG_BYTES),
         wire("unpublish_question", "version", wire_version_bytes()),
         core("unpublish_question", "stored_text", MAX_POST_BYTES),

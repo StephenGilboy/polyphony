@@ -46,7 +46,7 @@ import {
 } from "../domain/publishing.ts";
 import { reasonOf } from "../domain/tools.ts";
 import { type Gate, asking } from "./asking.ts";
-import { diffOf } from "./drafts.ts";
+import { diffOf, draftToPublish } from "./drafts.ts";
 import type { ToolContext } from "./reading.ts";
 import type { OwnerIndexRead } from "./storage.ts";
 
@@ -98,17 +98,18 @@ export async function publishPost(ctx: ToolContext, slug: string, version: strin
 async function publishing(ctx: ToolContext, gate: Gate, slug: string, version: string, replaces: number, push: PushToFeed): Promise<OwnerAnswer> {
   const r = await ready(ctx);
   if (isAnswer(r)) return r;
-  const text = await ctx.store.draft(slug);
-  if (text === undefined) return refusalAnswer("not_found");
+  const draft = await draftToPublish(ctx, slug, "post");
+  if (draft === undefined) return refusalAnswer("not_found");
+  const { text, page } = draft;
   const next = publishIndex(indexOf(r.read), { slug, version, text, push, replaces }, ctx.environment, ctx.now, ctx.ownCredential, ctx.config);
   if (!next.ok) return nextRefusedAnswer(next.error, generationOf(r.read));
   if (next.value.status.unchanged) return publishedAnswer(slug, version, next.value.status.generation, true);
-  const stop = await gate(nextIndexQuestion(next.value), generationOf(r.read));
+  const stop = await gate(nextIndexQuestion(next.value, page), generationOf(r.read));
   if (stop !== undefined) return stop;
   const done = await signAndSwap(ctx, r, next.value, () => ctx.store.putPost(version, text));
   if (typeof done !== "number") return done;
   await ctx.store.recordListed(slug, version, ctx.now, done);
-  await ctx.store.dropDraftIf(slug, version);
+  await ctx.store.dropDraftIf(slug, version, ctx.now);
   return publishedAnswer(slug, version, done, false);
 }
 

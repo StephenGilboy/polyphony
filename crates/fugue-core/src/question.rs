@@ -10,7 +10,7 @@
 
 use counterpoint::check_form_text;
 
-use crate::ids::{ContentHash, PostSlug};
+use crate::ids::{ContentHash, PostSlug, Timestamp};
 use crate::index::{IndexEntry, PreviousEntry};
 use crate::owner::post_strings;
 use crate::page::{PageItem, SitePage, page_strings};
@@ -141,6 +141,97 @@ fn shown_title(title: &str) -> String {
     out
 }
 
+/// How the Owner tells the page they read is this draft's (FUG-0019,
+/// D-463): the host a real draft page is on, and the draft code it shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DraftMark {
+    host: String,
+    code: String,
+}
+
+/// How many digits a draft code has.
+pub const DRAFT_CODE_DIGITS: usize = 4;
+
+/// The host of `origin` as a question shows it: without its scheme or a
+/// leading `www.`, since Counterpoint refuses both in a form. None for
+/// anything but `https://` (or `http://`, for a local site) and a plain
+/// host, with or without a port.
+pub fn draft_host(origin: &str) -> Option<&str> {
+    let mut host = origin
+        .strip_prefix("https://")
+        .or_else(|| origin.strip_prefix("http://"))?;
+    while let Some(rest) = host.strip_prefix("www.") {
+        host = rest;
+    }
+    let (name, port) = match host.split_once(':') {
+        Some((name, port)) => (name, Some(port)),
+        None => (host, None),
+    };
+    let name_fits = name.split('.').all(|label| {
+        !label.is_empty()
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    });
+    let port_fits =
+        port.is_none_or(|p| (1..=5).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit()));
+    let fits = name.len() <= 253 && name_fits && port_fits;
+    (fits && check_form_text(&page_line(host, "0000")).is_ok()).then_some(host)
+}
+
+/// The line that says how to tell the page the Owner read.
+fn page_line(host: &str, code: &str) -> String {
+    format!("The page you read must be on {host}/draft/ and show the code {code}.")
+}
+
+impl DraftMark {
+    /// The mark of the draft whose code is `code`, on the site at `origin`.
+    /// None if either isn't one.
+    pub fn new(origin: &str, code: &str) -> Option<Self> {
+        let host = draft_host(origin)?.to_owned();
+        (code.len() == DRAFT_CODE_DIGITS && code.bytes().all(|b| b.is_ascii_digit())).then(|| {
+            Self {
+                host,
+                code: code.to_owned(),
+            }
+        })
+    }
+}
+
+/// A publish's question, before it is known how the draft can be told.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublishQuestion {
+    /// The question itself, one sentence.
+    asks: &'static str,
+    /// The rest of the fixed words, the facts among them.
+    facts: String,
+    slug: PostSlug,
+    title: String,
+    /// Whether the stored draft is what goes out. A Slot move has none.
+    of_draft: bool,
+}
+
+impl PublishQuestion {
+    /// The finished question. With `mark` it names the host and the code of
+    /// the draft page, in its second sentence, but only if a stored draft
+    /// is what would be published: a code beside anything else would vouch
+    /// for a page that shows other words.
+    pub fn words(&self, mark: Option<&DraftMark>) -> String {
+        let fixed = match mark {
+            Some(m) if self.of_draft => format!(
+                "{} {} {}",
+                self.asks,
+                page_line(&m.host, &m.code),
+                self.facts
+            ),
+            _ => format!("{} {}", self.asks, self.facts),
+        };
+        finished(&fixed, &self.slug, Some(&self.title))
+    }
+}
+
 /// `fixed` with the slug and, last, the title, if it may be shown.
 fn finished(fixed: &str, slug: &PostSlug, title: Option<&str>) -> String {
     let alone = format!("{fixed} Its slug is \"{}\".", slug.as_str());
@@ -164,7 +255,7 @@ pub fn publish_question(
     previous: Option<PreviousEntry<'_>>,
     entry: &IndexEntry,
     post: &Post,
-) -> String {
+) -> PublishQuestion {
     let (what, feed_before) = match previous {
         None => ("It's new", None),
         Some(PreviousEntry::Listed(e)) => (
@@ -181,21 +272,31 @@ pub fn publish_question(
         Some(before) if before == entry.feed_revision() => "It keeps its place in the Feed.",
         Some(_) => "It goes into the Feed again.",
     };
-    let fixed = format!(
-        "Publish this post on your blog? Submit or Accept makes it public now. Decline changes nothing. {what}: {}. {feed}",
-        size(post_strings(post))
-    );
-    finished(&fixed, post.slug(), Some(post.title().as_str()))
+    PublishQuestion {
+        asks: "Publish this post on your blog?",
+        facts: format!(
+            "Submit or Accept makes it public now. Decline changes nothing. {what}: {}. {feed}",
+            size(post_strings(post))
+        ),
+        slug: post.slug().clone(),
+        title: post.title().as_str().to_owned(),
+        of_draft: true,
+    }
 }
 
 /// The question before the Post listed under `slug` is taken down; `post` is
 /// its text, if it could be read.
 pub fn unpublish_question(slug: &PostSlug, post: Option<&Post>) -> String {
     finished(
-        "Take this post off your blog? Submit or Accept takes it down now. Decline changes nothing. Its versions stay stored.",
+        "Take this post off your blog? Submit or Accept takes it down now. Decline changes nothing. It's the version that is already published. Its versions stay stored.",
         slug,
         post.map(|p| p.title().as_str()),
     )
+}
+
+/// The day of `at`, as `2027-01-31`.
+fn day(at: &Timestamp) -> String {
+    at.as_str().chars().take(10).collect()
 }
 
 /// The question before the stored `version` of `slug` is deleted; `post` is
@@ -204,8 +305,9 @@ pub fn withdraw_question(slug: &PostSlug, version: &ContentHash, post: Option<&P
     let start: String = version.as_str().chars().take(VERSION_SHOWN).collect();
     let which = match post {
         Some(p) => format!(
-            "It's revision {}, and its version starts with {start}.",
-            p.revision().get()
+            "It's revision {}, updated on {}, and its version starts with {start}.",
+            p.revision().get(),
+            day(p.updated())
         ),
         None => format!("Its version starts with {start}."),
     };
@@ -238,7 +340,7 @@ pub(crate) fn publish_page_question(
     page: &SitePage,
     same_text: bool,
     slots: &[SlotChange],
-) -> String {
+) -> PublishQuestion {
     let slug = page.slug();
     let before = previous.and_then(|p| p.entry(slug));
     let home = home_words(
@@ -246,10 +348,11 @@ pub(crate) fn publish_page_question(
         before.is_some_and(|e| e.slot() == Some(Slot::Home)),
         slots,
     );
-    let fixed = if same_text {
-        format!(
-            "Change your home page? Submit or Accept changes it now. Decline changes nothing. This page's text stays the same. {home}"
-        )
+    let (asks, facts) = if same_text {
+        let facts = format!(
+            "Submit or Accept changes it now. Decline changes nothing. It's the version that is already published, and its text stays the same. {home}"
+        );
+        ("Change your home page?", facts)
     } else {
         let what = if before.is_some() {
             "It changes a page that is public now"
@@ -263,13 +366,20 @@ pub(crate) fn publish_page_question(
             .iter()
             .filter(|b| matches!(b, PageItem::Panel { .. }))
             .count();
-        format!(
-            "Publish this page on your site? Submit or Accept makes it public now. Decline changes nothing. {what}: {}, {}. {home}",
+        let facts = format!(
+            "Submit or Accept makes it public now. Decline changes nothing. {what}: {}, {}. {home}",
             size(page_strings(page)),
             counted(panels, "panel")
-        )
+        );
+        ("Publish this page on your site?", facts)
     };
-    finished(&fixed, slug, Some(page.title().as_str()))
+    PublishQuestion {
+        asks,
+        facts,
+        slug: slug.clone(),
+        title: page.title().as_str().to_owned(),
+        of_draft: !same_text,
+    }
 }
 
 /// The question before the Page listed under `slug` is taken down; `home`
@@ -282,7 +392,7 @@ pub fn unpublish_page_question(slug: &PostSlug, home: bool, page: Option<&SitePa
         "Your home page stays as it is."
     };
     let fixed = format!(
-        "Take this page off your site? Submit or Accept takes it down now. Decline changes nothing. {place}"
+        "Take this page off your site? Submit or Accept takes it down now. Decline changes nothing. It's the version that is already published. {place}"
     );
     finished(&fixed, slug, page.map(|p| p.title().as_str()))
 }
