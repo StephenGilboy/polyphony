@@ -3,17 +3,18 @@
 // production plan before the approval: a deploy that went on would start
 // again with an empty store and new keys, and say nothing. It only reads.
 //
-// One loss needs no stop: a Worker that is gone while its data is there. The
-// copy has the keys that data was written with, so the deploy is handed them
-// for its next Worker (restore.mjs), and a restore that stopped half-way is
-// handed over again until it is finished.
+// What a copy can bring back needs no stop. For a store that was lost the
+// deploy is handed the copy's part to load (load.mjs), and for a Worker that
+// is gone the keys its data was written with (restore.mjs). A restore that
+// stopped half-way is handed over again until it is finished.
 //
 // Copies are read only when something looks wrong, so a broken backup never
 // holds up a release of an environment that has lost nothing.
-import { BackupError, chooseCopy, describeCopies, floorSql, judgeStore, judgingCopy, ownTables, parseVerifiers, quoteName, SCHEMA_SQL } from "../../../../edge/packages/backup/src/index.ts";
+import { BackupError, chooseCopy, describeCopies, floorSql, judgeStore, judgingCopy, ownTables, parseVerifiers, quoteName, SCHEMA_SQL, floorIn } from "../../../../edge/packages/backup/src/index.ts";
 import { DECLARATIONS, NO_INDEX, STARTED, candidatesOf, day } from "./copies.mjs";
+import { loadStores, readKey } from "./load.mjs";
 import { MARKER_KEY, MARKER_SQL, MARKER_TABLE } from "./marker.mjs";
-import { newMarker, openSecrets, openable, parseMarker } from "./restore.mjs";
+import { newMarker, openSecrets, openStores, openable, parseMarker } from "./restore.mjs";
 
 /** How long KV may go on giving an old answer; its list is asked again after it before "empty" is believed. */
 export const KV_SETTLES_MS = 65_000;
@@ -21,6 +22,8 @@ export const KV_SETTLES_MS = 65_000;
 const RUNBOOK = "See development/runbooks/restore.md.";
 const GONE = { empty: true, missing: true, resource: "" };
 const never = async () => false;
+/** What a deploy can't restore yet: someone may have used Forget me since the copy, or ended access, and Fermata's last step (OPS-0005 PR 7), which does that again, isn't built. */
+const NOT_YET = { fermata: { d1: "OPS-0005's PR 7" } };
 
 function boundTo(config, list, s, field) {
   const found = (config[list] ?? []).find((b) => b.binding === s.binding);
@@ -56,6 +59,8 @@ const look = {
     if ((await api.kvTitle(id)) === null) return { ...GONE, hasData: never };
     const ask = async () => ({ empty: (await api.kvKeys(id, "")).every((k) => k === MARKER_KEY), marker: await api.kvGet(id, MARKER_KEY) });
     let found = await ask();
+    // Nobody counts on what may be empty, and nothing is loaded beside a bound Worker, so then it isn't worth a wait.
+    if (s.mayBeEmpty === true && (!found.empty || (await worker(id)).bound)) return { ...found, empty: false, resource: id };
     // A restore may have stopped here: its Worker isn't bound to this store yet, or has no keys yet. An old answer
     // that there is no marker would let a half-restored store be served, or new keys be made over its data.
     const { bound, whole } = await worker(id);
@@ -90,23 +95,26 @@ async function lostKeys(s, live) {
   return out;
 }
 
-/** What a person can do about a lost store now, and which copy holds it. */
-function wayBack(s, usable) {
-  const undelete = s.kind === "d1" ? " First try Cloudflare's undelete, which loses nothing and works for 7 days after the deletion." : "";
-  const { chosen, passedOver } = usable;
-  if (chosen === null) return `${undelete} No copy of it can be restored: ${passedOver.map((p) => `${day(p.set)}: ${p.reason}`).join("; ")}.`;
-  const held = (chosen.parts.find((p) => p.store === s.store)?.count ?? 0) > 0;
-  return held ? `${undelete} The copy from ${day(chosen.set)} UTC has it.` : `${undelete} The copy from ${day(chosen.set)} UTC has nothing in it either, so nothing says whether it ever held data.`;
+const passed = (passedOver) => passedOver.map((p) => `${day(p.set)}: ${p.reason}`).join("; ");
+const UNDELETE = "Cloudflare's undelete, which loses nothing and works for 7 days after the deletion";
+
+/** Why a lost store can't be loaded, and what a person can do about it now. */
+function wayBack(s, { chosen, passedOver }) {
+  const undelete = s.kind === "d1" ? ` First try ${UNDELETE}.` : "";
+  if (chosen === null) return `${undelete} No copy of it can be restored: ${passed(passedOver)}.`;
+  return `${undelete} The copy from ${day(chosen.set)} UTC has nothing in it either, so nothing says whether it ever held data.`;
 }
 
-/** The keys for a Worker that is gone, from the newest copy that can be used and that this job can open. A job without the key itself only names the copy. */
-async function keysFor(d, candidates, openers, get) {
+const countIn = (index, s) => index.parts.find((p) => p.store === s.store)?.count ?? 0;
+
+/** The newest copy that can be used and that this job can open, with the keys and the parts of `stores` opened. A job without the key itself only names the copy. */
+async function openCopy(d, stores, candidates, openers, get) {
   let left = candidates;
   for (;;) {
     const { chosen, passedOver } = chooseCopy(describeCopies(d), left);
-    if (chosen === null || openers.key === undefined) return { chosen, passedOver, secrets: {} };
+    if (chosen === null || openers.key === undefined) return { chosen, passedOver, secrets: {}, parts: new Map() };
     try {
-      return { chosen, passedOver, secrets: await openSecrets(d, chosen, openers.key, get) };
+      return { chosen, passedOver, secrets: await openSecrets(d, chosen, openers.key, get), parts: await openStores(stores.filter((s) => countIn(chosen, s) > 0), chosen, openers.key, get) };
     } catch (e) {
       if (!(e instanceof BackupError)) throw e;
       left = left.map((c) => (c.set === chosen.set ? { ...c, refused: e.message } : c));
@@ -114,27 +122,86 @@ async function keysFor(d, candidates, openers, get) {
   }
 }
 
+/**
+ * Whether each signed index will be at or above its floor once `parts` are
+ * loaded: Fugue serves nothing from one that is below it. An index that is
+ * in the bucket stays, so only a missing one comes from the copy. With the
+ * index beside a database that comes back older, says what that one lacks.
+ */
+async function checkFloors(d, live, parts, api) {
+  const problems = [];
+  const lines = [];
+  for (const s of d.stores) {
+    const found = live.get(s.store);
+    // An empty store that isn't being loaded was emptied, which is left alone.
+    if (found === undefined || (found.empty && !parts.has(s.store))) continue;
+    for (const p of s.pointers ?? []) {
+      if (p.floor === undefined) continue;
+      const database = parts.get(p.floor.store);
+      const floor = database === undefined ? ((await live.get(p.floor.store).floor?.(p.floor.table)) ?? 0) : floorIn(database, p.floor.table);
+      const there = found.empty ? null : await readKey[s.kind](api, found.resource, p.key);
+      const value = there ?? parts.get(s.store)?.entries.find((e) => e.key === p.key)?.value;
+      const { generation, items } = value === undefined ? { generation: 0, items: [] } : p.floor.read(value);
+      if (generation < floor) problems.push(`the ${there === null ? "copy's " : ""}${p.key} ${value === undefined ? "is missing" : "is older than the newest one its database has seen"}, so ${d.component} would serve nothing from it. Putting both stores back to one copy needs the one-component command (OPS-0005's PR 8)`);
+      if (there === null || database === undefined) continue;
+      const history = database.tables.find((t) => t.name === p.floor.history);
+      const known = new Set((history?.rows ?? []).map((r) => `${r[history.columns.indexOf("slug")]} ${r[history.columns.indexOf("version")]}`));
+      const newer = items.filter((i) => !known.has(`${i.slug} ${i.version}`)).map((i) => i.slug);
+      if (newer.length > 0) lines.push(`${d.component}: published after that copy, still served, and without its draft and history: ${newer.join(", ")}`);
+    }
+  }
+  return { problems, lines };
+}
+
 const isSame = (found, named, madeAt) => found?.resource === named.resource && (found.createdAt === undefined || madeAt === undefined || found.createdAt <= madeAt);
 
-/** Goes on with the restore that a component's marker names, from that copy and no other. -> { restore } or { problem } */
-async function resume(d, first, live, { copies, openers, get }) {
+/** What the deploy does for one component: the marker to write (null for one that is there), the keys, and the stores to load. */
+function restoreOf(d, live, { marker, again, parts, secrets, api, wait }) {
+  const first = d.stores[0];
+  const at = { kind: first.kind, resource: live.get(first.store).resource };
+  const stores = d.stores.filter((s) => parts.has(s.store)).map((s) => ({ s, resource: live.get(s.store).resource, part: parts.get(s.store) }));
+  const from = `the copy of ${day(marker.set)} UTC`;
+  return { component: d.component, marker: again ? null : marker, at, secrets, ...(stores.length === 0 ? {} : { load: () => loadStores({ component: d.component, from, api, wait, at, marker, again, stores }) }) };
+}
+
+const NONE = new Set();
+/**
+ * Goes on with the restore that a component's marker names, from that copy
+ * and no other. -> { restore } or { problem }; `loading` holds the stores
+ * that aren't whole yet, `pending` those whose pointers may still be missing.
+ */
+async function resume(d, first, live, { copies, openers, get, api, wait, prepared }) {
   const name = d.component;
+  let known = { loading: NONE, pending: NONE };
   try {
     const marker = parseMarker(live.get(first.store).marker);
     const from = `the copy of ${day(marker.set)} UTC`;
-    // Beside a Worker that is bound to it, a KV's `loading` is an old answer: the Worker is deployed only once it is loaded, and no load starts on a store that has one.
-    if (marker.stage === "loading" && live.get(first.store).bound !== true) return { problem: `${name}: a restore from ${from} stopped while its data was being loaded, and this deploy can't go on with that.` };
+    const names = new Set(marker.stores.map((s) => s.store));
+    // A KV that a Worker is bound to was loaded whole, pointer and all, before that Worker was deployed: no load
+    // starts on a store that has one. So `loading` beside it is an old answer.
+    const served = live.get(first.store).bound === true;
+    const stage = served ? "loaded" : marker.stage;
+    known = { loading: stage === "loading" ? names : NONE, pending: names };
     const moved = marker.stores.find((s) => !isSame(live.get(s.store), s, s.createdAt));
-    if (moved !== undefined) return { problem: `${name}: its restore marker names another ${moved.store} store than the one it has now, so it isn't followed.` };
+    if (moved !== undefined) return { ...known, problem: `${name}: its restore marker names another ${moved.store} store than the one it has now, so it isn't followed.` };
+    const later = [...known.loading].map((store) => NOT_YET[name]?.[store]).find((x) => x !== undefined);
+    if (later !== undefined) return { ...known, problem: `${name}: its restore marker says its data was being loaded, which no deploy does before ${later}.` };
+    if (prepared && stage === "loading") return { ...known, problem: `${name}: a restore from ${from} stopped while its data was being loaded, and only a run that deploys its Worker goes on with it.` };
     const named = openable(await copies(name), openers).find((c) => c.set === marker.set) ?? { refused: "it is gone" };
-    if ("refused" in named) return { problem: `${name}: its restore marker names ${from}, which can't be used: ${named.refused}.` };
-    const secrets = openers.key === undefined || d.secrets.length === 0 ? {} : await openSecrets(d, named.index, openers.key, get);
-    return { restore: { component: name, marker: null, at: { kind: first.kind, resource: live.get(first.store).resource }, secrets }, line: `${name}: goes on with the restore from ${from}` };
+    if ("refused" in named) return { ...known, problem: `${name}: its restore marker names ${from}, which can't be used: ${named.refused}.` };
+    const line = `${name}: goes on with the restore from ${from}`;
+    const stores = served ? [] : d.stores.filter((s) => names.has(s.store) && (stage === "loading" || s.pointers !== undefined));
+    if (openers.key === undefined) return { ...known, line, restore: restoreOf(d, live, { marker, again: true, parts: new Map(), secrets: {}, api, wait }) };
+    const secrets = await openSecrets(d, named.index, openers.key, get);
+    const parts = await openStores(stores, named.index, openers.key, get);
+    return { ...known, line, restore: restoreOf(d, live, { marker: { ...marker, stage }, again: true, parts, secrets, api, wait }) };
   } catch (e) {
     if (!(e instanceof BackupError)) throw e;
-    return { problem: `${name}: its restore can't go on: ${e.message}.` };
+    return { ...known, problem: `${name}: its restore can't go on: ${e.message}.` };
   }
 }
+
+const UNITS = { d1: "rows", kv: "keys", r2: "objects" };
 
 async function judgeComponent(d, { environment, config, api, wait, rostered, prepared, copies, openers, get }) {
   const name = d.component;
@@ -143,68 +210,121 @@ async function judgeComponent(d, { environment, config, api, wait, rostered, pre
     const bindings = (await api.workerBindings(script)) ?? [];
     return { bound: bindings.some((b) => b.resource === id), whole: d.secrets.every((n) => bindings.some((b) => b.name === n)) };
   };
-  // A store that may be empty (Fermata's client registrations and its safety log) never stops a deploy.
-  const stores = d.stores.filter((s) => s.mayBeEmpty !== true);
-  const live = new Map(await Promise.all(stores.map(async (s) => [s.store, await look[s.kind](s, config, { api, wait, worker })])));
+  const looked = d.stores.filter((s) => s.neverRestored !== true);
+  const live = new Map(await Promise.all(looked.map(async (s) => [s.store, await look[s.kind](s, config, { api, wait, worker })])));
+  // A store that may be empty (Fermata's client registrations) never stops a deploy, but is loaded when it was lost.
+  const stores = looked.filter((s) => s.mayBeEmpty !== true);
+  const spare = looked.filter((s) => s.mayBeEmpty === true);
   const lines = [];
   const problems = [];
-  for (const s of stores) {
-    const keys = await lostKeys(s, live);
-    if (keys.length > 0) problems.push(`${name}'s ${s.store} store has lost ${keys.join(" and ")}, though something else is in it. No deploy may write over it, so every deploy to ${environment} waits until it is put right.`);
-  }
-  const empty = stores.filter((s) => live.get(s.store).empty);
   // Each component keeps its marker in its first store, whatever is being restored.
   const first = stores[0];
   const marked = typeof live.get(first.store).marker === "string";
-  let restore;
-  if (marked) {
-    const found = await resume(d, first, live, { copies, openers, get });
-    if (found.problem !== undefined) problems.push(found.problem);
-    // A held Worker isn't deployed, so its restore waits, marker and all, for the run that does.
-    else if (!prepared) restore = found.restore;
-    if (found.line !== undefined) lines.push(prepared ? `${name}: a restore waits for its Worker, which this run doesn't deploy` : found.line);
+  const found = marked ? await resume(d, first, live, { copies, openers, get, api, wait, prepared }) : { loading: NONE, pending: NONE };
+  if (found.problem !== undefined) problems.push(found.problem);
+  if (found.line !== undefined) lines.push(prepared ? `${name}: a restore waits for its Worker, which this run doesn't deploy` : found.line);
+  for (const s of stores) {
+    const keys = found.pending.has(s.store) ? [] : await lostKeys(s, live);
+    if (keys.length > 0) problems.push(`${name}'s ${s.store} store has lost ${keys.join(" and ")}, though something else is in it. No deploy may write over it, so every deploy to ${environment} waits until it is put right.`);
   }
+  const empty = stores.filter((s) => live.get(s.store).empty && !found.loading.has(s.store));
+  const spareEmpty = marked || prepared ? [] : spare.filter((s) => live.get(s.store).empty);
+  // A held Worker isn't deployed, so its restore waits, marker and all, for the run that does.
+  const result = (restore) => ({ lines, problems, restore });
   // Without its Worker, a component's generated secrets are gone too. One that seals none has lost nothing by it,
   // a held one has no Worker to lose, and a restore that is under way brings them back.
   const workerGone = !prepared && !marked && d.secrets.length > 0 && (await api.workerMadeAt(script)) === null;
-  if (empty.length === 0 && !workerGone) return { lines, problems, restore };
+  if (empty.length === 0 && spareEmpty.length === 0 && !workerGone) return result(prepared ? undefined : found.restore);
 
   const candidates = openable(await copies(name), openers);
   const described = describeCopies(d);
   const judging = judgingCopy(described, candidates);
-  const usable = chooseCopy(described, candidates);
   if (judging === null) {
     const what = [...empty.map((s) => `its ${s.store} store is empty`), ...(workerGone ? ["its Worker is gone"] : [])].join(" and ");
+    if (what === "") return result(found.restore);
     // An index that is there and can't be used is a copy someone made: not a first install.
-    const refused = usable.passedOver.filter((p) => p.reason !== NO_INDEX);
-    if (rostered || refused.length > 0) problems.push(`${name}: ${what}, and there is no copy to compare it with${refused.length > 0 ? ` (${refused.map((p) => `${day(p.set)}: ${p.reason}`).join("; ")})` : ""}, so whether it lost data can't be told.`);
+    const refused = chooseCopy(described, candidates).passedOver.filter((p) => p.reason !== NO_INDEX);
+    if (rostered || refused.length > 0) problems.push(`${name}: ${what}, and there is no copy to compare it with${refused.length > 0 ? ` (${passed(refused)})` : ""}, so whether it lost data can't be told.`);
     else lines.push(`${name}: ${what}, and it has never had a copy: a first install, nothing to restore`);
-    return { lines, problems, restore };
+    return result(prepared ? undefined : found.restore);
   }
+  const lost = [];
   for (const s of empty) {
-    const found = live.get(s.store);
-    const state = judgeStore(found, judging, s.store);
-    const startedEmpty = candidates.some((c) => c.index?.startedEmpty.includes(s.store)) && judging.parts.find((p) => p.store === s.store)?.count === 0;
-    if (state === "lost" && !startedEmpty) problems.push(`${name}'s ${s.store} store is lost: ${found.missing ? "it is gone" : "a new, empty one is in its place"}.${wayBack(s, usable)}`);
+    const store = live.get(s.store);
+    const state = judgeStore(store, judging, s.store);
+    const startedEmpty = candidates.some((c) => c.index?.startedEmpty.includes(s.store)) && countIn(judging, s) === 0;
+    if (state === "lost" && !startedEmpty) lost.push(s);
     else lines.push(`${name}: its ${s.store} store is empty and ${state === "emptied" ? "is the one its copies name, so it wasn't lost" : state === "lost" ? "was started empty" : "is newer than its copies"}; left alone`);
   }
-  if (workerGone && (await Promise.all(stores.map((s) => live.get(s.store).hasData()))).includes(true)) {
-    const { chosen, passedOver, secrets } = await keysFor(d, candidates, openers, get);
-    // The keys are the right ones only for the stores the copy was made of.
-    const other = stores.find((s) => {
-      const named = chosen?.parts.find((p) => p.store === s.store);
-      return named !== undefined && !live.get(s.store).empty && !isSame(live.get(s.store), named, chosen.madeAt);
-    });
-    const gone = `${name}'s Worker is gone while its data is there, and a new one would get new keys, which its data can't be used with.`;
-    if (chosen === null) problems.push(`${gone} No copy that can be restored has the old ones${passedOver.length > 0 ? `: ${passedOver.map((p) => `${day(p.set)}: ${p.reason}`).join("; ")}` : ""}.`);
-    else if (other !== undefined) problems.push(`${gone} The copy from ${day(chosen.set)} UTC is of another ${other.store} store than the one it has now, so its keys may not be the right ones.`);
-    else if (problems.length > 0) problems.push(`${gone} The copy from ${day(chosen.set)} UTC has the old ones, once the rest is put right.`);
-    else {
-      restore = { component: name, marker: newMarker(chosen.set), at: { kind: first.kind, resource: live.get(first.store).resource }, secrets };
-      lines.push(`${name}: its Worker is gone while its data is there; the new one gets its old keys back, from the copy of ${day(chosen.set)} UTC`);
+  const how = (s) => (live.get(s.store).missing ? "it is gone" : "a new, empty one is in its place");
+  const needsKeys = workerGone && (await Promise.all(stores.map((s) => live.get(s.store).hasData()))).includes(true);
+  const lostSpare = spareEmpty.filter((s) => judgeStore(live.get(s.store), judging, s.store) === "lost");
+  if (marked || prepared) {
+    for (const s of lost) problems.push(`${name}'s ${s.store} store is lost: ${how(s)}, ${marked ? "and an earlier restore isn't finished" : "and only a run that deploys its Worker loads it"}.`);
+    return result(prepared ? undefined : found.restore);
+  }
+  if (lost.length === 0 && lostSpare.length === 0 && !needsKeys) return result();
+
+  const copy = await openCopy(d, lost, candidates, openers, get);
+  const { chosen, passedOver, secrets, parts } = copy;
+  for (const s of lost) {
+    const later = NOT_YET[name]?.[s.store];
+    if (later !== undefined) problems.push(`${name}'s ${s.store} store is lost: ${how(s)}. First try ${UNDELETE}. No deploy can load it before ${later}.`);
+    else if (chosen === null || countIn(chosen, s) === 0) problems.push(`${name}'s ${s.store} store is lost: ${how(s)}.${wayBack(s, copy)}`);
+  }
+  const goneWithKeys = `${name}'s Worker is gone while its data is there, and a new one would get new keys, which its data can't be used with.`;
+  if (needsKeys && chosen === null) problems.push(`${goneWithKeys} No copy that can be restored has the old ones${passedOver.length > 0 ? `: ${passed(passedOver)}` : ""}.`);
+  if (chosen === null) return result();
+  const load = [...lost];
+  for (const s of lostSpare) {
+    try {
+      if (countIn(chosen, s) === 0) throw new BackupError("it has none");
+      if (openers.key !== undefined) for (const [k, part] of await openStores([s], chosen, openers.key, get)) parts.set(k, part);
+      load.push(s);
+    } catch (e) {
+      if (!(e instanceof BackupError)) throw e;
+      lines.push(`${name}: its ${s.store} store is new and empty, and the copy from ${day(chosen.set)} UTC can't fill it: ${e.message}`);
     }
   }
-  return { lines, problems, restore };
+  if (load.length === 0 && !needsKeys) return result();
+  // The copy's keys are the right ones only for the stores it was made of, or that are loaded from it.
+  const other = d.secrets.length === 0 ? undefined : stores.find((s) => {
+    const named = chosen.parts.find((p) => p.store === s.store);
+    return !lost.includes(s) && named !== undefined && !live.get(s.store).empty && !isSame(live.get(s.store), named, chosen.madeAt);
+  });
+  if (other !== undefined) {
+    const why = `The copy from ${day(chosen.set)} UTC is of another ${other.store} store than the one it has now, so its keys may not be the right ones.`;
+    if (needsKeys) problems.push(`${goneWithKeys} ${why}`);
+    else if (lost.length > 0) problems.push(`${name}'s ${lost.map((s) => s.store).join(" and ")} store is lost. ${why}`);
+    else lines.push(`${name}: its ${lostSpare.map((s) => s.store).join(" and ")} store stays empty. ${why}`);
+    return result();
+  }
+  if (openers.key !== undefined && lost.length > 0 && problems.length === 0) {
+    const floors = await checkFloors(d, live, parts, api).catch((e) => {
+      if (!(e instanceof BackupError)) throw e;
+      return { problems: [e.message], lines: [] };
+    });
+    problems.push(...floors.problems.map((p) => `${name}'s ${lost.map((s) => s.store).join(" and ")} store is lost, and can't be loaded from the copy of ${day(chosen.set)} UTC: ${p}.`));
+    lines.push(...floors.lines);
+  }
+  if (problems.length > 0) {
+    if (needsKeys) problems.push(`${goneWithKeys} The copy from ${day(chosen.set)} UTC has the old ones, once the rest is put right.`);
+    return result();
+  }
+  const newer = passedOver.length > 0 ? ` (newer ones passed over: ${passed(passedOver)})` : "";
+  for (const s of load) {
+    const undelete = s.kind === "d1" ? ` What was written since is lost; ${UNDELETE}, would keep it.` : "";
+    lines.push(`${name}: its ${s.store} store is lost: ${how(s)}; ${countIn(chosen, s)} ${UNITS[s.kind]} come back from the copy of ${day(chosen.set)} UTC${newer}.${undelete}`);
+  }
+  if (workerGone) lines.push(`${name}: its Worker is gone ${needsKeys ? "while its data is there" : "too"}; the new one gets its old keys back, from the copy of ${day(chosen.set)} UTC`);
+  try {
+    const marker = newMarker(chosen.set, load.map((s) => ({ store: s.store, kind: s.kind, resource: live.get(s.store).resource, createdAt: live.get(s.store).createdAt, workerBound: live.get(s.store).bound === true })));
+    return result(restoreOf(d, live, { marker, again: false, parts, secrets, api, wait }));
+  } catch (e) {
+    if (!(e instanceof BackupError)) throw e;
+    problems.push(`${name}'s store can't be loaded: ${e.message}.`);
+    return result();
+  }
 }
 
 /**
@@ -215,9 +335,11 @@ async function judgeComponent(d, { environment, config, api, wait, rostered, pre
  * run migrates and doesn't deploy; `openers` the recovery keys that count
  * (restore.mjs, openersOf). -> { lines, problems, restores }: the first two
  * hold components, stores and times only, since they go to a public log. A
- * restore is { component, marker, at, secrets }: the marker to write, or null
- * for one that is there already, where it lives, and the opened keys, which
- * go nowhere but into the new Worker.
+ * restore is { component, marker, at, secrets, load }: the marker to write, or
+ * null for one that is there already, where it lives, the opened keys, which
+ * go nowhere but into the new Worker, and what loads its stores once every
+ * marker is written, when it has any to load. The copy's parts are already
+ * open and checked by then, so nothing is written for one that can't be used.
  */
 export async function findLosses({ environment, components, configOf, api, verifyingKeys, openers, prepared = [], roster = STARTED[environment] ?? [], declarations = DECLARATIONS, wait = (ms) => new Promise((done) => setTimeout(done, ms)) }) {
   const bucketName = `polyphony-backup-${environment}`;

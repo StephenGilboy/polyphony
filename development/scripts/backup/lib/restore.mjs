@@ -7,6 +7,7 @@
 // No declaration names the marker, so while it is there the component's
 // nightly copy fails and no half-restored store is ever copied.
 import { BackupError, SECRETS, decodePart, open, partPath, setTime, sha256 } from "../../../../edge/packages/backup/src/index.ts";
+import { checkLoadable } from "./load.mjs";
 import { isIdentity, parseRecipients, recipientEntry } from "./recovery-keys.mjs";
 
 /**
@@ -24,16 +25,34 @@ export function openersOf({ recoveryKey, recipients }) {
 export const openable = (candidates, { ids }) =>
   candidates.map((c) => ("refused" in c || c.index.sealedTo.some((id) => ids.includes(id)) ? c : { ...c, refused: "it is sealed to no recovery key this job may use" }));
 
-/** The generated secrets in a component's copy, by name. Throws a BackupError, which quotes nothing, unless every one its declaration seals is there. */
+/** One part of a component's copy, opened in memory. Throws a BackupError, which quotes nothing. */
+async function openPart(index, store, kind, key, get) {
+  const what = store === SECRETS ? "keys" : `${store} part`;
+  const order = index.parts.findIndex((p) => p.store === store);
+  const bytes = order < 0 ? null : await get(partPath(index.set, index.component, order, store));
+  if (bytes === null) throw new BackupError(`its ${what} ${store === SECRETS ? "are" : "is"} missing`);
+  if ((await sha256(bytes)) !== index.parts[order].sha256) throw new BackupError(`its ${what} ${store === SECRETS ? "were" : "was"} altered`);
+  return decodePart(await open(bytes, key), { store, kind });
+}
+
+/** The generated secrets in a component's copy, by name. Throws unless every one its declaration seals is there. */
 export async function openSecrets(declaration, index, key, get) {
-  const order = index.parts.findIndex((p) => p.store === SECRETS);
-  const bytes = order < 0 ? null : await get(partPath(index.set, index.component, order, SECRETS));
-  if (bytes === null) throw new BackupError("its keys are missing");
-  if ((await sha256(bytes)) !== index.parts[order].sha256) throw new BackupError("its keys were altered");
-  const { values } = decodePart(await open(bytes, key), { store: SECRETS, kind: "secrets" });
+  if (declaration.secrets.length === 0) return {};
+  const { values } = await openPart(index, SECRETS, "secrets", key, get);
   const lacks = declaration.secrets.filter((n) => typeof values[n] !== "string" || values[n] === "");
   if (lacks.length > 0) throw new BackupError(`it lacks ${lacks.join(", ")}`);
   return Object.fromEntries(declaration.secrets.map((n) => [n, values[n]]));
+}
+
+/** What the copy holds of some of a component's stores (their declarations), by store. Throws for one that couldn't be loaded whole. */
+export async function openStores(stores, index, key, get) {
+  const out = new Map();
+  for (const s of stores) {
+    const part = await openPart(index, s.store, s.kind, key, get);
+    checkLoadable(s, part);
+    out.set(s.store, part);
+  }
+  return out;
 }
 
 /** A marker as it was stored. Throws for one that doesn't read: nobody but the deploy writes it, so guessing could cost data. */
