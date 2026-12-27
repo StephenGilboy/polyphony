@@ -36,7 +36,7 @@ function fakes({ fail = {} } = {}) {
     const key = `${component} ${args.slice(0, 3).join(" ")}`;
     return { status: fail[key] ? 1 : 0, stdout: "" };
   };
-  return { calls, guard, api: { liveTag: async () => null }, checkNames: async () => [] };
+  return { calls, guard, api: { liveTag: async () => null }, checkNames: async () => [], checkLosses: async () => ({ lines: [], problems: [] }) };
 }
 
 test("given the held list's prepare_storage, staging prepares those held Workers and production prepares none; a name not held is refused", () => {
