@@ -113,6 +113,51 @@
         "ok": false
       },
       "response": "{\"action\":\"decline\"}"
+    },
+    {
+      "form": "{\"fields\":{},\"message\":\"Publish this Post?\"}",
+      "out": {
+        "ok": true,
+        "value": {
+          "outcome": "accepted",
+          "values": {}
+        }
+      },
+      "response": "{\"action\":\"accept\"}"
+    },
+    {
+      "form": "{\"fields\":{},\"message\":\"Publish this Post?\"}",
+      "out": {
+        "ok": true,
+        "value": {
+          "outcome": "accepted",
+          "values": {}
+        }
+      },
+      "response": "{\"action\":\"accept\",\"content\":{}}"
+    },
+    {
+      "form": "{\"fields\":{},\"message\":\"Publish this Post?\"}",
+      "out": {
+        "ok": true,
+        "value": {
+          "fields": [
+            "confirm"
+          ],
+          "outcome": "invalid"
+        }
+      },
+      "response": "{\"action\":\"accept\",\"content\":{\"confirm\":true}}"
+    },
+    {
+      "form": "{\"fields\":{},\"message\":\"Publish this Post?\"}",
+      "out": {
+        "ok": true,
+        "value": {
+          "outcome": "declined"
+        }
+      },
+      "response": "{\"action\":\"decline\"}"
     }
   ],
   "check_input_required": [
@@ -309,6 +354,22 @@
         "ok": false
       },
       "result": "{\"kind\":\"input_required\",\"request_state\":\"req-1\",\"requests\":{\"confirm\":{\"fields\":{\"confirm\":{\"title\":\"(data:x\",\"type\":\"boolean\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}}}"
+    },
+    {
+      "out": {
+        "ok": true,
+        "value": {
+          "request_state": "s",
+          "requests": {
+            "confirm": {
+              "fields": {},
+              "message": "Publish this Post?",
+              "required": []
+            }
+          }
+        }
+      },
+      "result": "{\"kind\":\"input_required\",\"request_state\":\"s\",\"requests\":{\"confirm\":{\"fields\":{},\"message\":\"Publish this Post?\"}}}"
     }
   ],
   "form_elicitation_declared": [
@@ -592,6 +653,29 @@
         "ok": false
       },
       "result": "{\"kind\":\"input_required\",\"request_state\":\"req-1\",\"requests\":{\"confirm\":{\"fields\":{\"confirm\":{\"title\":\"(data:x\",\"type\":\"boolean\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}}}"
+    },
+    {
+      "out": {
+        "ok": true,
+        "value": {
+          "inputRequests": {
+            "confirm": {
+              "method": "elicitation/create",
+              "params": {
+                "message": "Publish this Post?",
+                "mode": "form",
+                "requestedSchema": {
+                  "properties": {},
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "requestState": "s",
+          "resultType": "input_required"
+        }
+      },
+      "result": "{\"kind\":\"input_required\",\"request_state\":\"s\",\"requests\":{\"confirm\":{\"fields\":{},\"message\":\"Publish this Post?\"}}}"
     }
   ],
   "read_retry": [
