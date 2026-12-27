@@ -15,7 +15,7 @@
 //! or `www.`) anywhere but an Evidence link.
 
 use crate::error::Rule;
-use crate::fold::readings;
+use crate::fold::{narrowed, readings};
 use crate::lesson::NetInput;
 
 /// The shortest base64 or hex run refused.
@@ -34,6 +34,11 @@ pub fn injection_net(text: &str, nets: &NetInput<'_>) -> Result<(), Rule> {
     }
     for reading in readings(&[text]).concat() {
         folded(&reading, nets)?;
+    }
+    // A raised digit before a call is part of its name in the fold, and no
+    // name starts with a digit.
+    if call_shape(narrowed(text).as_deref().unwrap_or(text)) {
+        return Err(Rule::ToolName);
     }
     Ok(())
 }

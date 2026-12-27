@@ -94,13 +94,9 @@ fn folded_words(parts: [&str; 3]) -> Vec<BTreeSet<String>> {
     readings(&parts).iter().map(words).collect()
 }
 
-/// Whether two texts share enough words in any one way to read them both. One
-/// with no letters shown as symbols has the same words in each.
+/// Whether two texts share enough words, in any way to read each of them.
 fn close(a: &[BTreeSet<String>], b: &[BTreeSet<String>]) -> bool {
-    (0..a.len().max(b.len())).any(|i| {
-        let (a, b) = (a.get(i).or(a.first()), b.get(i).or(b.first()));
-        matches!((a, b), (Some(a), Some(b)) if shares_enough(a, b))
-    })
+    a.iter().any(|a| b.iter().any(|b| shares_enough(a, b)))
 }
 
 /// For each of `texts`, up to [`MAX_CLOSE_AGENT_PROPOSALS`] of `agents` that

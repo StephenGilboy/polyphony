@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 
 use crate::credentials::{self, Shape};
 use crate::error::Rule;
-use crate::fold::{fold, readings};
+use crate::fold::{fold, narrowed, readings};
 use crate::pii::{contains_email_address, contains_phone_number};
 use crate::themes::runs;
 
@@ -52,8 +52,12 @@ pub fn shareable_net(text: &str, private_terms: &[&str]) -> Result<(), Rule> {
 pub(crate) fn shareable_text(text: &str, terms: &Terms) -> Result<(), Rule> {
     let folded = readings(&[text]).concat();
     // The id and address checks ignore case, so they run over the fold
-    // too: full-width digits and dots read as ASCII there.
-    let both = |check: fn(&str) -> bool| check(text) || folded.iter().any(|f| check(f));
+    // too: full-width digits and dots read as ASCII there. And over the text
+    // with only those made plain, where a look-alike letter isn't part of one.
+    let narrow = narrowed(text);
+    let both = |check: fn(&str) -> bool| {
+        check(text) || narrow.as_deref().is_some_and(check) || folded.iter().any(|f| check(f))
+    };
     if both(contains_uuid) {
         return Err(Rule::Uuid);
     }
@@ -92,9 +96,8 @@ pub(crate) fn shareable_name(text: &str, terms: &Terms) -> Result<(), Rule> {
     if spaced != text {
         shareable_text(&spaced, terms)?;
     }
-    let whole =
-        |folded: &String| runs(&words_of(folded)).any(|run| terms.whole.contains(&run.concat()));
-    if readings(&[&spaced]).concat().iter().any(whole) {
+    // Letters shown as symbols are spaces here, so there is one reading.
+    if runs(&words_of(&fold(&spaced))).any(|run| terms.whole.contains(&run.concat())) {
         Err(Rule::PrivateTerm)
     } else {
         Ok(())

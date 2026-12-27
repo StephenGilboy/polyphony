@@ -313,6 +313,15 @@ fn narrow(c: char) -> char {
     }
 }
 
+/// `s` with only its full-width characters made plain, if it has any. In the
+/// fold a look-alike becomes part of the word beside it, which can hide where
+/// an address, an id or a call starts or ends; here it still ends one.
+pub(crate) fn narrowed(s: &str) -> Option<String> {
+    s.chars()
+        .any(|c| narrow(c) != c)
+        .then(|| s.chars().map(narrow).collect())
+}
+
 /// The letter or digit a table of runs has for `c`, as text.
 fn in_runs(runs: &[(char, &'static str)], c: char) -> Option<&'static str> {
     let after = runs.partition_point(|(first, _)| *first <= c);

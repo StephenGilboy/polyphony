@@ -373,6 +373,35 @@ mod importing_an_agents_text {
     }
 
     #[test]
+    fn a_copy_is_close_whichever_way_each_side_shows_letters_as_symbols() {
+        let first = |s: &str| {
+            let word = |w: &str| in_letters(&w[..1], "\u{249C}") + &w[1..];
+            let words: Vec<String> = s.to_lowercase().split(' ').map(word).collect();
+            words.join(" ")
+        };
+        let flags = |s: &str| s.replace(' ', "🇩🇪");
+        let copy = |n: u64, shown: &dyn Fn(&str) -> String| {
+            let mut copy = with("title", json!(shown("Measure the gate before trimming it")));
+            copy["what_we_learned"] = json!(shown("Record one baseline first."));
+            let applies = stored(&sample(), 1);
+            copy["applies_when"] = json!(shown(applies.proposal().text().applies_when.as_str()));
+            stored(&copy, n)
+        };
+        let copies = [
+            copy(2, &first),
+            copy(3, &flags),
+            copy(4, &|s| flags(&first(s))),
+            copy(5, &str::to_owned),
+        ];
+        for mine in &copies {
+            for theirs in &copies {
+                let close = close_to_agents(&[mine.proposal().text()], &[agents_text(theirs)]);
+                assert_eq!(close, [vec![theirs.reference()]]);
+            }
+        }
+    }
+
+    #[test]
     fn texts_in_other_scripts_that_differ_keep_different_keys() {
         for (a, b) in [
             (
