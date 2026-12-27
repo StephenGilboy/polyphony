@@ -37,6 +37,9 @@
 // (src/domain/compose/config.ts, D-452). The deploy counts SITE_NUMBERS
 // from the commit. Local has neither, so `/` is the config's home.
 //
+// DRAFT_LINKS (FUG-0019, D-463) opens a draft's page at /draft/<secret>, only
+// when exactly `open`. No level names it, so /draft/ is an ordinary 404.
+//
 // HOME_COPY (OVT-0011, D-402) is a KV namespace of Overture's own, with one
 // key: the last good answer for the home Page. It is a cache of what is
 // public, so nothing backs it up.

@@ -121,6 +121,15 @@ pub fn check_post(text: &str) -> String {
     )
 }
 
+/// Checks a Page document, as [`check_post`] does a Post: the checked Page,
+/// its Text and Quotes as the tree a renderer draws (FUG-0019).
+#[wasm_bindgen]
+pub fn check_page(text: &str) -> String {
+    answer(
+        fit("check_page", "text", text).and_then(|()| Ok(fugue_core::check_page(text.as_bytes())?)),
+    )
+}
+
 /// Checks a Note.
 #[wasm_bindgen]
 pub fn check_note(text: &str, config: &Config) -> String {

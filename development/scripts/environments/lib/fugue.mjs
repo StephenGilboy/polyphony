@@ -25,6 +25,7 @@
 // gate's edge-wasm step (deploy/setup.sh --workers does it in every job that
 // fills a Worker's config); without it, the check says so and refuses.
 import { createHash } from "node:crypto";
+import { HOST_VARS, originFor } from "../../../../edge/packages/testkit/src/environments.ts";
 
 const fugue = await import("../../../../edge/packages/fugue/src/node.ts").catch(() => null);
 
@@ -142,6 +143,24 @@ export function readFugueConfig(raw, sources = {}) {
     return fail(problems.map((p) => `${FUGUE_CONFIG_VAR}: Fugue refuses ${named(p?.path)} (${String(p?.rule ?? "refused")})`));
   }
   return { ok: true, value: JSON.stringify(composed) };
+}
+
+/** Fugue's SITE_ORIGIN (FUG-0019): where a draft's link points, and the host its question names. */
+export const SITE_ORIGIN_PLACEHOLDER = "{{site-origin}}";
+
+/**
+ * What Fugue's SITE_ORIGIN is filled with, from the environment's own host:
+ * { ok, value } or { ok: false, reason }. An address that a question can't
+ * name would stop all of Fugue, the public blog with it, once draft links
+ * are open, so Fugue's own rule judges it here, before a deploy. Never
+ * echoes the value.
+ */
+export function siteOrigin(env, hosts) {
+  const origin = originFor(env, hosts);
+  if (!origin.ok) return origin;
+  if (fugue === null) return { ok: false, reason: "Fugue's SITE_ORIGIN can't be checked: Fugue's core isn't built here (development/scripts/check.sh --only edge-wasm)" };
+  if (!fugue.draftPageHost(origin.value).ok) return { ok: false, reason: `${HOST_VARS[env]?.host ?? "the host"} can't be Fugue's SITE_ORIGIN: the question before publishing can't name it` };
+  return { ok: true, value: origin.value };
 }
 
 /** What is wrong with POLYPHONY_FUGUE_CONFIG and its sources in a process environment (every gap, joined), or null. */
