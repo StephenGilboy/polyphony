@@ -10,6 +10,8 @@ mod elicitation_retry {
         MAX_FORM_INTEGER, MAX_RETRY_BYTES, RetryRefusal, check_answers, form_elicitation_declared,
         read_retry,
     };
+    use std::collections::BTreeMap;
+
     use proptest::prelude::*;
     use serde_json::{Value, json};
 
@@ -158,6 +160,37 @@ mod elicitation_retry {
         assert_eq!(values.keys().collect::<Vec<_>>(), ["confirm"]);
     }
 
+    /// FUG-0018's shape: a question and nothing to fill in.
+    fn bare() -> FormRequest {
+        FormRequest::from_json(r#"{"message": "Publish this Post?", "fields": {}}"#).unwrap()
+    }
+
+    #[test]
+    fn a_form_with_no_fields_is_accepted_by_an_accept_with_nothing_in_it() {
+        for v in [
+            json!({"action": "accept"}),
+            json!({"action": "accept", "content": {}}),
+            json!({"action": "accept", "content": null}),
+        ] {
+            let r = check_answers(&bare(), &response(v));
+            assert_eq!(
+                r,
+                Answers::Accepted {
+                    values: BTreeMap::new()
+                }
+            );
+        }
+        for (action, want) in [
+            ("decline", Answers::Declined),
+            ("cancel", Answers::Cancelled),
+        ] {
+            assert_eq!(
+                check_answers(&bare(), &response(json!({"action": action}))),
+                want
+            );
+        }
+    }
+
     #[test]
     fn invalid_is_reported_before_missing() {
         assert_eq!(accept(json!({"count": 9})), invalid(&["count"]));
@@ -172,6 +205,19 @@ mod elicitation_retry {
             panic!("{r:?}")
         };
         assert_eq!(values.keys().collect::<Vec<_>>(), ["confirm"]);
+    }
+
+    #[test]
+    fn security_an_accept_that_holds_a_value_is_invalid_for_a_form_with_no_fields() {
+        // The form asked nothing, so a value is an answer to another form.
+        let r = response(
+            json!({"action": "accept", "content": {"publish": false, "choice": "not_now"}}),
+        );
+        assert_eq!(check_answers(&bare(), &r), invalid(&["choice", "publish"]));
+        let r = response(json!({"action": "accept", "content": {"confirm": null}}));
+        assert_eq!(check_answers(&bare(), &r), invalid(&["confirm"]));
+        let r = response(json!({"action": "decline", "content": {"confirm": true}}));
+        assert_eq!(check_answers(&bare(), &r), Answers::Declined);
     }
 
     #[test]

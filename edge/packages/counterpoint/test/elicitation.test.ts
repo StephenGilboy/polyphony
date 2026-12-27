@@ -114,6 +114,28 @@ describe("the retried call at the edge", () => {
     expect(value(checkAnswers(own, response))).toEqual({ outcome: "accepted", values: { confirm: true } });
   });
 
+  it("takes a form with no fields through the whole round trip, and only an empty accept is a yes", () => {
+    const text = JSON.stringify({
+      kind: "input_required",
+      requests: { confirm: { message: "Publish this Post?", fields: {} } },
+      request_state: "req-1",
+    });
+    expect(value(mcpInputRequired(text))).toMatchObject({
+      inputRequests: { confirm: { params: { requestedSchema: { type: "object", properties: {} } } } },
+    });
+    const own = value(checkInputRequired(text)).requests.confirm;
+    const answer = (sent: unknown) => {
+      const response = value(readRetry("req-1", JSON.stringify({ confirm: sent }))).responses.confirm;
+      if (own === undefined || response === undefined) throw new Error("missing");
+      return value(checkAnswers(own, response));
+    };
+    expect(answer({ action: "accept" })).toEqual({ outcome: "accepted", values: {} });
+    expect(answer({ action: "accept", content: {} })).toEqual({ outcome: "accepted", values: {} });
+    expect(answer({ action: "accept", content: { confirm: true } })).toEqual({ outcome: "invalid", fields: ["confirm"] });
+    expect(answer({ action: "decline" })).toEqual({ outcome: "declined" });
+    expect(answer({ action: "cancel" })).toEqual({ outcome: "cancelled" });
+  });
+
   it("says no form capability for anything but a form or empty elicitation object", () => {
     const caps = (e: unknown) => ({ "io.modelcontextprotocol/clientCapabilities": { elicitation: e } });
     expect(value(formElicitationDeclared(caps({})))).toBe(true);

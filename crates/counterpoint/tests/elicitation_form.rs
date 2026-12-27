@@ -108,6 +108,49 @@ mod elicitation_form {
     }
 
     #[test]
+    fn a_form_with_no_fields_asks_for_a_plain_yes_or_no() {
+        // FUG-0018. MCP: "To ask only for approval, use `properties: {}`".
+        for v in [
+            result_with(json!({}), json!([])),
+            json!({
+                "kind": "input_required",
+                "requests": {"confirm": {"message": "Please confirm.", "fields": {}}},
+                "request_state": "h-1",
+            }),
+        ] {
+            let input = read(&v).unwrap();
+            assert_eq!(
+                mcp_input_required(&input)["inputRequests"]["confirm"]["params"],
+                json!({
+                    "mode": "form",
+                    "message": "Please confirm.",
+                    "requestedSchema": {"type": "object", "properties": {}},
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn security_a_form_with_no_fields_keeps_every_other_rule() {
+        assert_eq!(
+            refusal(&result_with(json!({}), json!(["confirm"]))),
+            F::UnknownRequired
+        );
+        for (message, why) in [
+            ("", F::EmptyMessage),
+            ("Publish \"see www.example.com\"?", F::Link),
+            ("Publish\u{202E}?", F::ControlCharacter),
+        ] {
+            let v = json!({
+                "kind": "input_required",
+                "requests": {"confirm": {"message": message, "fields": {}}},
+                "request_state": "h-1",
+            });
+            assert_eq!(refusal(&v), why, "{message:?}");
+        }
+    }
+
+    #[test]
     fn ok_and_err_results_serialise_exactly_as_before() {
         let ok = r#"{"kind":"ok","content":[{"type":"text","text":"hi"}]}"#;
         let err = r#"{"kind":"err","code":"not_found","message":"x"}"#;
@@ -302,7 +345,6 @@ mod elicitation_form {
 
     #[test]
     fn field_counts_titles_and_descriptions_hold_their_limits() {
-        assert_eq!(refusal(&result_with(json!({}), json!([]))), F::FieldCount);
         let many = (0..=MAX_FORM_FIELDS)
             .map(|i| (format!("f{i}"), json!({"type": "boolean", "title": "T"})))
             .collect::<serde_json::Map<_, _>>();
