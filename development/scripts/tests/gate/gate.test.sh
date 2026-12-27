@@ -461,7 +461,7 @@ security_given_a_workflow_file_with_an_unusual_extension_when_the_gate_runs_then
 
 security_given_a_tampered_tool_checksum_when_fetching_then_the_tool_is_refused() {
     local tool ws out
-    for tool in gitleaks shellcheck zizmor tofu tofu-provider-cloudflare wasm-bindgen cargo-deny; do
+    for tool in gitleaks gitleaks-rules shellcheck zizmor tofu tofu-provider-cloudflare wasm-bindgen cargo-deny; do
         ws="$SCRATCH/tamper-$tool"
         given "the pinned sha256 for $tool changed by one character"
         repo_copy "$ws"
@@ -478,6 +478,104 @@ security_given_a_tampered_tool_checksum_when_fetching_then_the_tool_is_refused()
         if out="$(gate_in "$ws" --only tools)"; then fail "$tool with a wrong sha256 was accepted: $out"; fi
         grep -q "sha256 mismatch for $tool" <<<"$out" || fail "failed for another reason: $out"
     done
+}
+
+security_given_gitleaks_rules_missing_stale_or_changed_then_only_the_pinned_ones_inside_gitleaks_are_used() {
+    local ws="$SCRATCH/rules" rules out
+    given "a copy with no rules file fetched, and a curl that always fails (FU-1065)"
+    repo_copy "$ws"
+    rules="$ws/target/gate/dl/gitleaks.toml"
+    rm -f "$rules" "$ws/target/gate/bin/gitleaks-rules" "$ws/target/gate/bin/gitleaks-rules.sha256"
+    mkdir -p "$SCRATCH/nocurl"
+    printf '#!/bin/sh\necho "curl was called: $*" >&2\nexit 22\n' >"$SCRATCH/nocurl/curl"
+    chmod +x "$SCRATCH/nocurl/curl"
+    when "the gate fetches its tools"
+    # The advisory data after it needs the network, so only fetch_tools runs.
+    # shellcheck disable=SC2016 # expanded by the inner shell
+    out="$(PATH="$SCRATCH/nocurl:$PATH" bash -c 'set -euo pipefail; source "$1/development/scripts/lib/tools.sh"; fetch_tools "$1"' _ "$ws" 2>&1)" ||
+        { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the rules needed a download"; }
+    then_ "it has the rules, and the secrets step passes with them"
+    [[ -s "$rules" ]] || fail "no rules file"
+    # CI unset: a copy has no base commit, which the step refuses in CI.
+    out="$(unset CI; gate_in "$ws" --only secrets)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the secrets step failed"; }
+    given "a fetched rules file someone emptied of its rules"
+    printf 'title = "nothing"\n' >"$rules"
+    then_ "the secrets step refuses it"
+    if out="$(unset CI; gate_in "$ws" --only secrets)"; then fail "changed rules were used"; fi
+    grep -q "gitleaks-rules is missing or changed" <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "failed for another reason"; }
+    given "a gitleaks that doesn't hold the rules"
+    # shellcheck source=development/scripts/lib/tools.sh
+    source "$ROOT/development/scripts/lib/tools.sh"
+    printf 'no rules here\n' >"$SCRATCH/not-gitleaks"
+    then_ "cutting them out fails, saying so"
+    if out="$(gitleaks_rules_inside "$SCRATCH/not-gitleaks" inside:gitleaks:10/gitleaks.toml "$SCRATCH/cut" 2>&1)"; then fail "a gitleaks without rules was accepted"; fi
+    grep -q "doesn't hold its default rules" <<<"$out" || fail "failed for another reason: $out"
+}
+
+security_given_a_download_that_keeps_failing_when_fetching_tools_then_the_step_fails_and_nothing_is_skipped() {
+    local ws="$SCRATCH/no-download" out
+    given "a copy where shellcheck isn't fetched yet, and a curl that always fails"
+    repo_copy "$ws"
+    rm -f "$ws"/target/gate/dl/shellcheck-*.tar.xz
+    mkdir -p "$SCRATCH/nocurl2"
+    printf '#!/bin/sh\nexit 22\n' >"$SCRATCH/nocurl2/curl"
+    chmod +x "$SCRATCH/nocurl2/curl"
+    when "the gate fetches its tools"
+    # fetch_tools alone: the advisory data after it needs the network too, so
+    # the whole step would fail here even if the download had been skipped.
+    then_ "it fails naming the tool, and goes no further"
+    # shellcheck disable=SC2016 # expanded by the inner shell
+    if out="$(PATH="$SCRATCH/nocurl2:$PATH" bash -c 'set -euo pipefail; source "$1/development/scripts/lib/tools.sh"; fetch_tools "$1"' _ "$ws" 2>&1)"; then fail "a failed download passed: $out"; fi
+    grep -q "download failed for shellcheck" <<<"$out" || fail "failed for another reason: $out"
+    ! grep -Eq '^  (shellcheck|zizmor|gitleaks-rules|tofu|cargo-deny|wasm-bindgen) ok' <<<"$out" || fail "it went on after the failed download: $out"
+}
+
+given_a_host_that_answers_503_for_a_moment_when_downloading_then_it_tries_again_but_a_404_fails_at_once() {
+    local out port rc=0
+    given "a server on this machine that answers 503 twice, then the file, and 404 for another"
+    cat >"$SCRATCH/busy.py" <<'PY'
+import http.server, sys
+seen = 0
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        global seen
+        with open(sys.argv[2], "a") as f:
+            f.write(self.path + "\n")
+        if self.path == "/missing":
+            code = 404
+        else:
+            seen += 1
+            code = 503 if seen <= 2 else 200
+        self.send_response(code)
+        self.end_headers()
+        self.wfile.write(b"the file\n")
+    def log_message(self, *args):
+        pass
+s = http.server.HTTPServer(("127.0.0.1", 0), H)
+with open(sys.argv[1], "w") as f:
+    f.write(str(s.server_port) + "\n")
+s.serve_forever()
+PY
+    # The suites run in a namespace whose loopback is down (check.sh's own fix).
+    # shellcheck disable=SC1090 # one function of check.sh
+    source <(sed -n '/^loopback_up() {$/,/^}$/p' "$ROOT/development/scripts/check.sh")
+    loopback_up
+    python3 -I "$SCRATCH/busy.py" "$SCRATCH/port" "$SCRATCH/asked" &
+    # shellcheck disable=SC2064 # this server, now
+    trap "kill $! 2>/dev/null || true" EXIT
+    for _ in $(seq 100); do [[ -s "$SCRATCH/port" ]] && break; sleep 0.1; done
+    port="$(cat "$SCRATCH/port")"
+    # shellcheck source=development/scripts/lib/tools.sh
+    source "$ROOT/development/scripts/lib/tools.sh"
+    export NO_PROXY=127.0.0.1 no_proxy=127.0.0.1
+    when "each is downloaded"
+    out="$(download "$SCRATCH/got" "http://127.0.0.1:$port/file" 2>&1)" || fail "gave up on a 503 that passed: $out"
+    then_ "the first arrives on the third try"
+    [[ "$(cat "$SCRATCH/got")" == "the file" && "$(grep -c '^/file$' "$SCRATCH/asked")" == 3 ]] || fail "asked: $(cat "$SCRATCH/asked")"
+    download "$SCRATCH/got2" "http://127.0.0.1:$port/missing" 2>/dev/null || rc=$?
+    then_ "the 404 fails after one try"
+    ((rc != 0)) || fail "a 404 passed"
+    [[ "$(grep -c '^/missing$' "$SCRATCH/asked")" == 1 ]] || fail "a 404 was tried again"
 }
 
 # -------------------------------------------------------------- acceptance
@@ -2786,6 +2884,9 @@ scenarios=(
     security_given_a_secret_placed_where_default_rules_look_away_when_the_gate_runs_then_it_still_fails
     security_given_a_workflow_file_with_an_unusual_extension_when_the_gate_runs_then_it_is_refused
     security_given_a_tampered_tool_checksum_when_fetching_then_the_tool_is_refused
+    security_given_gitleaks_rules_missing_stale_or_changed_then_only_the_pinned_ones_inside_gitleaks_are_used
+    security_given_a_download_that_keeps_failing_when_fetching_tools_then_the_step_fails_and_nothing_is_skipped
+    given_a_host_that_answers_503_for_a_moment_when_downloading_then_it_tries_again_but_a_404_fails_at_once
     given_the_committed_ci_workflow_then_it_runs_the_gate_on_pull_requests_and_main_on_a_pinned_hosted_runner
     given_the_committed_workflows_when_the_gate_runs_then_they_pass_the_workflow_checks
     given_the_gate_when_listing_steps_then_every_named_step_is_there_and_fast_skips_only_doc_and_wasm32
