@@ -5,7 +5,7 @@
 //
 // One loss needs no stop: a Worker that is gone while its data is there. The
 // copy has the keys that data was written with, so the deploy is handed them
-// for the new Worker (restore.mjs), and a restore that stopped half-way is
+// for its next Worker (restore.mjs), and a restore that stopped half-way is
 // handed over again until it is finished.
 //
 // Copies are read only when something looks wrong, so a broken backup never
