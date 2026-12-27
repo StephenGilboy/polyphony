@@ -1,6 +1,6 @@
-// FUG-0018 PR 2, through a real FugueMotif over local D1 and R2: Fugue asks
-// the Owner before a Post is published, taken down or a stored version is
-// deleted. Security scenarios first (D-35), then acceptance in the story's
+// FUG-0018, through a real FugueMotif over local D1 and R2: Fugue asks the
+// Owner before a Post or a Page is published or taken down, the home Slot
+// moves, or a stored version is deleted. Security scenarios first (D-35), then acceptance in the story's
 // words (D-32). Every value is synthetic.
 import { asksFirst } from "@polyphony/fugue";
 import type { TestClaims } from "@polyphony/testkit/claims";
@@ -32,6 +32,11 @@ async function draft(m: Motif, slug: string, revision: number, words = "Kohlrabi
   return body<{ version: string }>((await callWith(m, owner(), "fugue.draft_post", { post })) as ToolResult).version;
 }
 
+async function draftPage(m: Motif, slug: string, revision: number, words = "Kohlrabi words.", title = `About ${slug}`): Promise<string> {
+  const page = { slug, title, ...PAST, revision, blocks: [{ kind: "text", text: words }, { kind: "panel", panel: "fugue.latest", args: {} }] };
+  return body<{ version: string }>((await callWith(m, owner(), "fugue.draft_page", { page })) as ToolResult).version;
+}
+
 /** Calls and expects to be asked. */
 async function ask(m: Motif, [tool, args]: Call, over: Partial<TestClaims> = {}): Promise<Asked> {
   const r = await callWith(m, owner(over), tool, args, FORMS);
@@ -47,26 +52,34 @@ async function answer(m: Motif, [tool, args]: Call, asked: Asked, inputResponses
 /** Everything the public can see or that a yes would delete: every R2 object, the floor and the history. */
 async function publicState(): Promise<string> {
   const objects = await Promise.all((await POSTS.list()).objects.map(async (o) => [o.key, await (await POSTS.get(o.key))?.text()]));
-  const rows = await DB.prepare("SELECT (SELECT generation FROM index_state) AS floor, (SELECT group_concat(slug || version || generation) FROM post_history) AS history").first();
+  const rows = await DB.prepare("SELECT (SELECT generation FROM index_state) AS floor, (SELECT group_concat(slug || version || generation) FROM post_history) AS history, " +
+      "(SELECT generation FROM page_index_state) AS page_floor, (SELECT group_concat(slug || version || generation) FROM page_history) AS page_history").first();
   return JSON.stringify([objects, rows]);
 }
 
 const refusal = (word: string) => ({ done: false, refusal: word, note: expect.stringMatching(/^(Nothing changed: |This call changed nothing: )[^.]+[.]$/) as unknown });
 
-/** A world with a listed Post, an older stored version of it and a new draft: each Tool's call would change something. */
-async function world(): Promise<{ m: Motif; calls: Record<"publish" | "unpublish" | "withdraw", Call> }> {
+type Name = "publish" | "unpublish" | "withdraw" | "publishPage" | "unpublishPage";
+
+/** A world with a listed Post, an older stored version of it and a new draft, a home Page, and a second Page with a new draft: each Tool's call would change something. */
+async function world(): Promise<{ m: Motif; calls: Record<Name, Call> }> {
   const m = fugue();
   const one = await draft(m, "first-post", 1);
   await confirmed(m, owner(), "fugue.publish_post", { slug: "first-post", version: one, replaces: 0 });
   const two = await draft(m, "first-post", 2, "Second words.");
   await confirmed(m, owner(), "fugue.publish_post", { slug: "first-post", version: two, replaces: 1 });
   const three = await draft(m, "first-post", 3, "Third words.");
+  await confirmed(m, owner(), "fugue.publish_page", { slug: "welcome", version: await draftPage(m, "welcome", 1), replaces: 0, slot: "home" });
+  await confirmed(m, owner(), "fugue.publish_page", { slug: "about", version: await draftPage(m, "about", 1), replaces: 1 });
+  const about = await draftPage(m, "about", 2, "Second words.");
   return {
     m,
     calls: {
       publish: ["fugue.publish_post", { slug: "first-post", version: three, replaces: 2 }],
       unpublish: ["fugue.unpublish_post", { slug: "first-post", replaces: 2 }],
       withdraw: ["fugue.withdraw_version", { slug: "first-post", version: one }],
+      publishPage: ["fugue.publish_page", { slug: "about", version: about, replaces: 2 }],
+      unpublishPage: ["fugue.unpublish_page", { slug: "welcome", replaces: 2 }],
     },
   };
 }
@@ -121,7 +134,7 @@ describe("security: a yes covers one question, once", () => {
   });
 
   it("given a yes sent again, after it was used, then nothing more changes, for each Tool", async () => {
-    for (const name of ["publish", "withdraw", "unpublish"] as const) {
+    for (const name of ["publish", "withdraw", "unpublish", "publishPage", "unpublishPage"] as const) {
       await reset();
       const { m, calls } = await world();
       const asked = await ask(m, calls[name]);
@@ -155,7 +168,7 @@ describe("security: a yes covers one question, once", () => {
   });
 
   it("given two retries with one yes at the same moment, then exactly one changes something, for each Tool", async () => {
-    for (const name of ["publish", "unpublish", "withdraw"] as const) {
+    for (const name of ["publish", "unpublish", "withdraw", "publishPage", "unpublishPage"] as const) {
       await reset();
       const { m, calls } = await world();
       const asked = await ask(m, calls[name]);
@@ -218,6 +231,55 @@ describe("security: a yes works only for who asked, and for what", () => {
     expect(await publicState()).toBe(before);
   });
 
+  it("given a yes for one stored version, when sent to delete another, then nothing changes and the question stays open", async () => {
+    const { m, calls } = await world();
+    // A second version that is stored and not listed, so either could be deleted.
+    await answer(m, calls.publish, await ask(m, calls.publish));
+    const [tool, args] = calls.withdraw;
+    const rows = body<{ versions: { version: string; listed: boolean }[] }>((await callWith(m, owner(), "fugue.post_versions", { slug: "first-post" })) as ToolResult).versions;
+    const second = rows.find((v) => !v.listed && v.version !== args["version"])?.version;
+    const other: Call = [tool, { ...args, version: second }];
+    expect((await callWith(m, owner(), other[0], other[1], FORMS)).kind).toBe("input_required");
+    const before = await publicState();
+    const asked = await ask(m, calls.withdraw);
+    expect(await answer(m, other, asked)).toEqual(refusal("question_closed"));
+    expect(await publicState()).toBe(before);
+    expect(await answer(m, calls.withdraw, asked)).toEqual({ done: true });
+  });
+
+  it("given a Post and a Page with one slug and one generation, then a yes to take down one never takes down the other", async () => {
+    const m = fugue();
+    await confirmed(m, owner(), "fugue.publish_post", { slug: "same", version: await draft(m, "same", 1), replaces: 0 });
+    await confirmed(m, owner(), "fugue.publish_page", { slug: "same", version: await draftPage(m, "same", 1), replaces: 0 });
+    const before = await publicState();
+    const post: Call = ["fugue.unpublish_post", { slug: "same", replaces: 1 }];
+    const page: Call = ["fugue.unpublish_page", { slug: "same", replaces: 1 }];
+    expect(await answer(m, page, await ask(m, post))).toEqual(refusal("question_closed"));
+    expect(await answer(m, post, await ask(m, page))).toEqual(refusal("question_closed"));
+    expect(await publicState()).toBe(before);
+  });
+
+  it("given a yes for a Page, when sent with another slot, version or replaces, then nothing changes and the question stays open", async () => {
+    const { m, calls } = await world();
+    const before = await publicState();
+    const [tool, args] = calls.publishPage;
+    const asked = await ask(m, calls.publishPage);
+    for (const other of [{ slot: "home" }, { slot: "none" }, { replaces: 1 }, { version: "a".repeat(64) }, { slug: "welcome" }]) {
+      expect(await answer(m, [tool, { ...args, ...other }], asked), JSON.stringify(other)).toEqual(refusal("question_closed"));
+    }
+    expect(await publicState()).toBe(before);
+    expect(await answer(m, calls.publishPage, asked)).toMatchObject({ done: true, generation: 3, slots: [] });
+  });
+
+  it("given a Page draft swapped after the question, then the yes publishes neither text", async () => {
+    const { m, calls } = await world();
+    const before = await publicState();
+    const asked = await ask(m, calls.publishPage);
+    await draftPage(m, "about", 2, "Swapped words.");
+    expect(await answer(m, calls.publishPage, asked)).toMatchObject({ done: false, refusal: "refused", findings: [{ path: "$", rule: "hash_mismatch" }] });
+    expect(await publicState()).toBe(before);
+  });
+
   it("given a draft swapped after the question, then the yes publishes neither text", async () => {
     const { m, calls } = await world();
     const before = await publicState();
@@ -237,6 +299,23 @@ describe("security: a yes works only for who asked, and for what", () => {
       expect(await answer(m, calls[name], asked), name).toMatchObject({ done: false, refusal: word });
       expect(await publicState()).toBe(before);
     }
+  });
+
+  it("given a Page published after the question, then the yes changes no Page; a Post published after it doesn't matter", async () => {
+    for (const name of ["publishPage", "unpublishPage"] as const) {
+      await reset();
+      const { m, calls } = await world();
+      const asked = await ask(m, calls[name]);
+      await confirmed(m, owner(), "fugue.publish_page", { slug: "contact", version: await draftPage(m, "contact", 1), replaces: 2 });
+      const before = await publicState();
+      expect(await answer(m, calls[name], asked), name).toMatchObject({ done: false, refusal: "replaces_stale" });
+      expect(await publicState()).toBe(before);
+    }
+    await reset();
+    const { m, calls } = await world();
+    const asked = await ask(m, calls.publishPage);
+    await answer(m, calls.publish, await ask(m, calls.publish));
+    expect(await answer(m, calls.publishPage, asked)).toMatchObject({ done: true, generation: 3 });
   });
 
   it("given a stored question whose words are no longer the ones asked, then question_changed and nothing is published", async () => {
@@ -327,10 +406,10 @@ describe("security: every Tool that can write is in one of the two lists", () =>
     expect(MANIFEST.tools.filter((t) => t.required_scope !== "fugue:write" && asks(t.name) !== null)).toEqual([]);
   });
 
-  it("given the Tools that ask, then these tests cover each one but the two Page Tools, which PR 3 adds", async () => {
+  it("given the Tools that ask, then these tests cover each one", async () => {
     const { calls } = await world();
     const covered = Object.values(calls).map(([tool]) => tool);
-    expect([...covered, "fugue.publish_page", "fugue.unpublish_page"].sort()).toEqual(WRITE_TOOLS.filter((t) => asks(t) === true).sort());
+    expect(covered.sort()).toEqual(WRITE_TOOLS.filter((t) => asks(t) === true).sort());
   });
 });
 
@@ -378,6 +457,62 @@ describe("security: what is public is only what a question named and a yes cover
   });
 });
 
+describe("security: which Pages are public, and which is home, is only what a question named and a yes covered", () => {
+  it("given any order of drafting, asking and answering, then each change follows a yes to a question about it", async () => {
+    let seed = 20261228;
+    const pick = (n: number): number => (seed = (seed * 48271) % 2147483647) % n;
+    let changed = 0;
+    for (let run = 0; run < 6; run++) {
+      await reset();
+      const m = fugue();
+      const slugs = ["welcome", "about"] as const;
+      const listed = new Map<string, string>();
+      const versions = new Map<string, string>();
+      let home: string | null = null;
+      let generation = 0;
+      let revision = 1;
+      for (const slug of slugs) versions.set(slug, await draftPage(m, slug, revision));
+      const open: { call: Call; asked: Asked }[] = [];
+      for (let step = 0; step < 16; step++) {
+        const before = await publicState();
+        const what = pick(5);
+        const slug = slugs[pick(2)] as string;
+        if (what === 0) versions.set(slug, await draftPage(m, slug, ++revision, `Words ${run} ${step}.`));
+        if (what === 1 || what === 2) {
+          const slot = [{}, { slot: "home" }, { slot: "none" }][pick(3)];
+          const call: Call = pick(4) === 0 ? ["fugue.unpublish_page", { slug, replaces: generation }] : ["fugue.publish_page", { slug, version: versions.get(slug), replaces: generation, ...slot }];
+          const r = await callWith(m, owner(), call[0], call[1], FORMS);
+          if (r.kind === "input_required") open.push({ call, asked: r });
+        }
+        if (what < 3 || open.length === 0) {
+          expect(await publicState()).toBe(before);
+          continue;
+        }
+        const { call, asked } = open[pick(3) === 0 ? pick(open.length) : open.length - 1] as { call: Call; asked: Asked };
+        const yes = pick(4) > 0;
+        const r = await answer(m, call, asked, yes ? YES : JSON.stringify({ confirm: { action: "decline" } }));
+        if (r["done"] !== true) {
+          expect(await publicState()).toBe(before);
+          continue;
+        }
+        expect(yes).toBe(true);
+        changed += 1;
+        const args = call[1] as { slug: string; version?: string; slot?: string; replaces: number };
+        expect(args.replaces).toBe(generation);
+        generation += 1;
+        if (args.version === undefined) listed.delete(args.slug);
+        else listed.set(args.slug, args.version);
+        if (args.slot === "home") home = args.slug;
+        else if (home === args.slug && (args.version === undefined || args.slot === "none")) home = null;
+      }
+      const now = body<{ pages: { slug: string; version: string }[]; slots: { home: string | null } }>((await callWith(m, owner(), "fugue.pages", {})) as ToolResult);
+      expect(new Map(now.pages.map((p) => [p.slug, p.version]))).toEqual(listed);
+      expect(now.slots.home).toBe(home);
+    }
+    expect(changed).toBeGreaterThan(6);
+  });
+});
+
 // ---------------------------------------------------------- acceptance
 
 describe("given a stored draft and an app that shows forms", () => {
@@ -411,6 +546,48 @@ describe("given a stored draft and an app that shows forms", () => {
     expect(await answer(m, calls.unpublish, down)).toEqual({ done: true, slug: "first-post", generation: 3 });
   });
 
+  it("when a Page is published, then the Owner is asked in Fugue's words, the home page named; a yes publishes that version", async () => {
+    const m = fugue();
+    const version = await draftPage(m, "welcome", 1);
+    const before = await publicState();
+    const call: Call = ["fugue.publish_page", { slug: "welcome", version, replaces: 0, slot: "home" }];
+    const asked = await ask(m, call);
+    expect(asked.requests.confirm).toEqual({
+      message:
+        "Publish this page on your site? Submit or Accept makes it public now. Decline changes nothing. It's new: 2 words, 0 links, 1 panel. It becomes your home page. " +
+        'Its slug is "welcome" and its title is "About welcome".',
+      fields: {},
+    });
+    expect(await publicState()).toBe(before);
+    expect(await answer(m, call, asked)).toEqual({ done: true, slug: "welcome", version, generation: 1, slots: [{ slot: "home", from: null, to: "welcome" }] });
+  });
+
+  it("when only the home Slot moves, or a Page is taken down, then the Owner is asked in the same way before anything changes", async () => {
+    const { m, calls } = await world();
+    const before = await publicState();
+    const pages = body<{ pages: { slug: string; version: string }[] }>((await callWith(m, owner(), "fugue.pages", {})) as ToolResult).pages;
+    const move: Call = ["fugue.publish_page", { slug: "about", version: pages.find((p) => p.slug === "about")?.version, replaces: 2, slot: "home" }];
+    expect((await ask(m, move)).requests.confirm.message).toBe(
+      "Change your home page? Submit or Accept changes it now. Decline changes nothing. This page's text stays the same. " +
+        'It becomes your home page in place of the page "welcome", which stays public. Its slug is "about" and its title is "About about".',
+    );
+    const down = await ask(m, calls.unpublishPage);
+    expect(down.requests.confirm.message).toBe(
+      "Take this page off your site? Submit or Accept takes it down now. Decline changes nothing. It's your home page, and no page takes its place. " +
+        'Its slug is "welcome" and its title is "About welcome".',
+    );
+    expect(await publicState()).toBe(before);
+    expect(await answer(m, move, await ask(m, move))).toMatchObject({ done: true, generation: 3, slots: [{ slot: "home", from: "welcome", to: "about" }] });
+  });
+
+  it("when a listed Page's stored text is gone, then it can still be taken down, asked without its title", async () => {
+    const { m, calls } = await world();
+    for (const o of (await POSTS.list()).objects) if (/^pages[/][0-9a-f]{64}$/.test(o.key)) await POSTS.delete(o.key);
+    const asked = await ask(m, calls.unpublishPage);
+    expect(asked.requests.confirm.message.endsWith('Its slug is "welcome".')).toBe(true);
+    expect(await answer(m, calls.unpublishPage, asked)).toMatchObject({ done: true, slots: [{ slot: "home", from: "welcome", to: null }] });
+  });
+
   it("when the listed Post's stored text is gone, then it can still be taken down, asked without its title", async () => {
     const { m, calls } = await world();
     for (const o of (await POSTS.list()).objects) if (o.key.startsWith("posts/")) await POSTS.delete(o.key);
@@ -424,6 +601,7 @@ describe("given a stored draft and an app that shows forms", () => {
     await DB.prepare("DELETE FROM confirmations").run();
     const [publish, args] = calls.publish;
     const listed = body<{ versions: { version: string; listed: boolean }[] }>((await callWith(m, owner(), "fugue.post_versions", { slug: "first-post" })) as ToolResult).versions.find((v) => v.listed)?.version ?? "";
+    const home = body<{ pages: { slug: string; version: string }[] }>((await callWith(m, owner(), "fugue.pages", {})) as ToolResult).pages.find((p) => p.slug === "welcome")?.version;
     const cases: [Call, Record<string, unknown>][] = [
       [[publish, { ...args, replaces: 1 }], { done: false, refusal: "replaces_stale", generation: 2 }],
       [[publish, { ...args, slug: "no-draft" }], { done: false, refusal: "not_found" }],
@@ -431,6 +609,11 @@ describe("given a stored draft and an app that shows forms", () => {
       [["fugue.unpublish_post", { slug: "no-draft", replaces: 2 }], { done: false, refusal: "not_listed" }],
       [["fugue.withdraw_version", { slug: "first-post", version: listed }], { done: false, refusal: "listed" }],
       [["fugue.withdraw_version", { slug: "first-post", version: "a".repeat(64) }], { done: false, refusal: "not_found" }],
+      [["fugue.publish_page", { ...calls.publishPage[1], replaces: 1 }], { done: false, refusal: "replaces_stale", generation: 2 }],
+      [["fugue.publish_page", { ...calls.publishPage[1], slug: "no-draft" }], { done: false, refusal: "not_found" }],
+      [["fugue.publish_page", { ...calls.publishPage[1], version: "a".repeat(64) }], { done: false, refusal: "refused" }],
+      [["fugue.publish_page", { slug: "welcome", version: home, replaces: 2, slot: "home" }], { done: true, unchanged: true, generation: 2 }],
+      [["fugue.unpublish_page", { slug: "no-page", replaces: 2 }], { done: false, refusal: "not_listed" }],
     ];
     for (const extra of [FORMS, {}]) {
       for (const [[tool, a], expected] of cases) expect(body((await callWith(m, owner(), tool, a, extra)) as ToolResult), JSON.stringify(a)).toMatchObject(expected);
@@ -445,6 +628,8 @@ describe("given a stored draft and an app that shows forms", () => {
     for (const extra of [FORMS, {}]) {
       expect(body((await callWith(m, owner(), "fugue.restore_version", { slug: "first-post", version }, extra)) as ToolResult)).toMatchObject({ stored: true });
       expect(body((await callWith(m, owner(), "fugue.discard_draft", { slug: "first-post" }, extra)) as ToolResult)).toMatchObject({ done: true });
+      await draftPage(m, "about", 3);
+      expect(body((await callWith(m, owner(), "fugue.discard_page_draft", { slug: "about" }, extra)) as ToolResult)).toMatchObject({ done: true });
     }
   });
 });
