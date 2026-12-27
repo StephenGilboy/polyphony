@@ -14,6 +14,10 @@
       "additionalProperties": {
         "$ref": "#/$defs/AnswerValue"
       }
+    },
+    "other_keys": {
+      "description": "True when the content also held a key that isn't a field name, dropped here.",
+      "type": "boolean"
     }
   },
   "required": [
