@@ -13,6 +13,8 @@ paths:
   - crates/counterpoint/src/calls.rs
   - crates/counterpoint/src/claims.rs
   - crates/counterpoint/src/version.rs
+  - crates/counterpoint/src/visibility.rs
+  - crates/counterpoint/src/lib.rs
   - crates/counterpoint/schema/**
   - crates/counterpoint/Cargo.toml
   - Cargo.lock
