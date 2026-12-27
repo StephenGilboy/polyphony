@@ -13,8 +13,11 @@ import { readFileSync } from "node:fs";
 import { chooseCopy, describeCopies, indexPath, missingPart, partPath, parseVerifiers, setTime, sha256, shrunkStores, verifyIndex, BackupError } from "../../../../edge/packages/backup/src/index.ts";
 import { SOURCES } from "../../../../edge/workers/backup/src/shell/night.ts";
 
-/** Each component the nightly run copies, as its own Worker declares it. */
-export const COMPONENTS = await Promise.all(Object.keys(SOURCES).map(async (c) => describeCopies((await import(`../../../../edge/workers/${c}/src/shell/backup.ts`)).backup)));
+/** Each component's stores and secrets, as its own Worker declares them. */
+export const DECLARATIONS = await Promise.all(Object.keys(SOURCES).map(async (c) => (await import(`../../../../edge/workers/${c}/src/shell/backup.ts`)).backup));
+
+/** What judging a copy needs of each. */
+export const COMPONENTS = DECLARATIONS.map(describeCopies);
 
 /** One night can fail and clear by itself (development/runbooks/restore.md); two in a row can't be ignored. */
 export const STALE_SECONDS = 2 * 24 * 60 * 60;
@@ -37,7 +40,7 @@ const NO_INDEX = "it has no index";
 const day = (set) => new Date(setTime(set) * 1000).toISOString().slice(0, 16).replace("T", " ");
 
 /** Every copy of a component: its index verified, and its parts there in the size it signs for. */
-async function candidatesOf(bucket, files, environment, component, verifiers) {
+export async function candidatesOf(bucket, files, environment, component, verifiers) {
   const sets = [...new Set([...files.keys()].map((k) => k.split("/")).filter(([, set = "", c]) => c === component && setTime(set) !== null).map(([, set]) => set))];
   return Promise.all(
     sets.map(async (set) => {

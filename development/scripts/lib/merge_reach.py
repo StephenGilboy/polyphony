@@ -147,6 +147,7 @@ KNOWN_DYNAMIC = {
 # pnpm-lock.yaml pins their code, and no fix PR may change it.
 KNOWN_PACKAGES = {
     "edge/packages/backup/src/shell/seal.ts": "age-encryption",
+    "edge/workers/backup/scripts/local-workers.ts": "miniflare",
 }
 # Git-ignored build output a reached file imports, as `folder: crate`: the
 # WASM glue check.sh's edge-wasm step builds from crates/<crate> (setup.sh
