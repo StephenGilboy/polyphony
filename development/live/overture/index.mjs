@@ -4,11 +4,13 @@
 // staging before production (CAD-0005's launch found it in production).
 // Read-only; production's own check is production.legal-pages. The chat's
 // staging checks (OVT-0007) are in chat.mjs, the home page's in
-// home.mjs (OVT-0011) and doors.mjs (OVT-0017).
+// home.mjs (OVT-0011) and doors.mjs (OVT-0017), a draft's page in draft.mjs
+// (FUG-0019).
 import ASSETS from "../../../edge/packages/site-shell/asset-manifest.json" with { type: "json" };
 import { fail, guarded, pass } from "../fermata/scenarios.mjs";
 import { chatScenarios } from "./chat.mjs";
 import { checkDoors } from "./doors.mjs";
+import { checkDraft } from "./draft.mjs";
 import { checkHome } from "./home.mjs";
 import { checkRobots } from "./robots.mjs";
 
@@ -58,6 +60,15 @@ export const scenarios = [
     needs: ["access"],
     targets: (ctx) => (ctx.components.deployed.includes("overture") ? ["overture"] : []),
     run: guarded((ctx) => checkDoors(ctx, { withAccess: true, pageRequired: true })),
+  },
+  {
+    id: "overture.draft-link",
+    title: "Given staging, when a draft link that nobody made is opened through Access, then the draft page's own 404 answers, which nothing keeps, indexes or frames, and no script runs on it",
+    boundary: "B16",
+    environments: ["staging"],
+    needs: ["access"],
+    targets: (ctx) => (ctx.components.deployed.includes("overture") ? ["overture"] : []),
+    run: guarded((ctx) => checkDraft(ctx, { withAccess: true })),
   },
   ...chatScenarios,
 ];

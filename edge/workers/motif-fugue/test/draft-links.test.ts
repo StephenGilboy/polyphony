@@ -28,7 +28,7 @@ type Stored = { readonly stored: boolean; readonly version: string; readonly lin
 type Row = { secret_sha256: string; kind: Writing; slug: string; version: string; code: string; ends: number };
 
 function fugue(over: Record<string, unknown> = {}): Motif {
-  return fugueWith({ FUGUE_INDEX_SIGNING_KEY: SIGNING_KEY, DRAFT_LINKS: "open", SITE_ORIGIN: SITE, ...over });
+  return fugueWith({ FUGUE_INDEX_SIGNING_KEY: SIGNING_KEY, SITE_ORIGIN: SITE, ...over });
 }
 
 function owner(over: Partial<TestClaims> = {}): TestClaims {

@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import pageSchema from "../../../../../crates/fugue-core/schema/site_page.schema.json" with { type: "json" };
 import postSchema from "../../../../../crates/fugue-core/schema/post.schema.json" with { type: "json" };
-import { checkDraftAnswer, draftLinksOpen } from "../../src/domain/draft-answer.ts";
+import { checkDraftAnswer } from "../../src/domain/draft-answer.ts";
 import { draftPage } from "../../src/domain/draft-page.ts";
 import { renderPage } from "../../src/domain/render-html.ts";
 import { PAGE, POST, shown } from "../fixtures/draft.ts";
@@ -165,9 +165,4 @@ describe("given an answer from Cadence", () => {
     expect(status).toBe(503);
     expect(html).not.toContain("The title");
   });
-});
-
-it("only the exact word opens draft links", () => {
-  expect(draftLinksOpen("open")).toBe(true);
-  for (const v of [undefined, "", "closed", "on", "Open", "open ", true, 1]) expect(draftLinksOpen(v)).toBe(false);
 });

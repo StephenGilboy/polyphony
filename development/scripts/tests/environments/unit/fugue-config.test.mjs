@@ -219,7 +219,7 @@ test("given the guard, it carries POLYPHONY_FUGUE_CONFIG and the licence request
 
 // ------------------------------------------- where drafts are read (FUG-0019)
 
-test("given an environment's host, then its Fugue gets SITE_ORIGIN from it, and no committed config opens draft links", () => {
+test("given an environment's host, then its Fugue gets SITE_ORIGIN from it, and no Worker names a switch for draft links", () => {
   assert.deepEqual(VAR_PLACEHOLDERS[SITE_ORIGIN_PLACEHOLDER], ["staging", "production"]);
   assert.ok(PUBLIC_PLACEHOLDERS.includes(SITE_ORIGIN_PLACEHOLDER));
   const c = fugueWrangler();
@@ -231,8 +231,24 @@ test("given an environment's host, then its Fugue gets SITE_ORIGIN from it, and 
   }
   const overture = readJsonc(readFileSync(join(REPO, "edge/workers/overture/wrangler.jsonc"), "utf8"));
   assert.ok(overture.ok);
-  // Opening them is FUG-0019's last PR, with the Owner's OK for exactly that.
+  // PR 3's switch is gone: one left in a config would look as if it closed something.
   for (const w of [c, overture.value]) for (const level of [w, w.env.staging, w.env.production]) assert.equal(level.vars.DRAFT_LINKS, undefined, level.name);
+});
+
+test("security: given a deployed Fugue without its site's address, or with one written down, then the check before every deploy refuses it: its questions would lose the line with the code, or name another site", () => {
+  assert.deepEqual(checkWorker("motif-fugue", fugueWrangler()).findings, []);
+  for (const env of ["staging", "production"]) {
+    for (const value of [undefined, "", "https://example.com", "{{mcp-url}}"]) {
+      const c = fugueWrangler();
+      if (value === undefined) delete c.env[env].vars.SITE_ORIGIN;
+      else c.env[env].vars.SITE_ORIGIN = value;
+      const { findings } = checkWorker("motif-fugue", c);
+      assert.deepEqual(findings.map((f) => [f.path, f.rule]), [[`env.${env}.vars.SITE_ORIGIN`, "site-origin"]], `${env}: ${value}`);
+    }
+    const none = fugueWrangler();
+    delete none.env[env].vars;
+    assert.ok(checkWorker("motif-fugue", none).findings.some((f) => f.rule === "site-origin"), env);
+  }
 });
 
 test("security: given a host that the question before publishing can't name, then the deploy stops, naming the variable and never the value", () => {

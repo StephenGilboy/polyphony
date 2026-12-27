@@ -10,6 +10,8 @@ import { METADATA_PATH } from "../../../../../edge/workers/cadence/src/domain/au
 import { MAX_REQUEST_BYTES } from "../../../../../edge/workers/cadence/src/domain/limits.ts";
 import { readFileSync } from "node:fs";
 import { ROBOTS } from "../../../../live/overture/robots.mjs";
+import { NO_SUCH_DRAFT } from "../../../../live/overture/draft.mjs";
+import { noSuchDraft } from "./draft-page.mjs";
 import { honestFermata } from "../fermata-fake.mjs";
 
 export const STAGING = "staging.example.test";
@@ -364,6 +366,8 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     if (["/", "/index.md", "/privacy", "/privacy.md", "/terms", "/terms.md"].includes(url.pathname) || url.pathname.startsWith("/connect/assets/")) return m("overture-unconfigured") ? html(503) : html(200, overture);
     // FU-909: the crawlers' rules, byte for byte.
     if (url.pathname === "/robots.txt") return m("overture-unconfigured") ? html(503) : new Response(ROBOTS, { status: 200, headers: { "content-type": "text/plain; charset=utf-8", ...overture } });
+    // FUG-0019: a draft link that nobody made.
+    if (url.pathname === NO_SUCH_DRAFT) return m("overture-unconfigured") ? html(503) : noSuchDraft();
     // OVT-0007: staging's chat, wired (fakeChat below plays Overture's chat routes).
     // Access answers a service token with its own CF_Authorization cookie, on refusals too (FU-825).
     const access = { "set-cookie": "CF_Authorization=fixture; Path=/; Secure; HttpOnly; SameSite=None" };
