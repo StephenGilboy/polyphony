@@ -2046,20 +2046,21 @@ given_an_unlisted_scenario() { :; }' "$ROOT/development/scripts/tests/gate/gate.
 }
 
 given_the_merge_suites_when_listing_then_every_scenario_is_listed_once_as_a_lane_unit() {
-    local n out fx="$SCRATCH/listmerge" f
-    for n in merge reviews; do
-        given "$n.test.sh --list"
-        out="$("$ROOT/development/scripts/tests/merge/$n.test.sh" --list)" || fail "--list failed: $out"
+    local suite n out fx="$SCRATCH/listmerge" f
+    for suite in "$ROOT/development/scripts/tests/merge/merge.test.sh" "$ROOT/development/scripts/tests/merge/reviews.test.sh"; do
+        n="$(basename "$suite")"
+        given "$n --list"
+        out="$("$suite" --list)" || fail "--list failed: $out"
         then_ "it names every scenario function in the file once, each as lane"
-        [[ "$(sort <<<"$out")" == "$(sed -nE 's/^((given|security)_[A-Za-z0-9_]+)\(\).*/lane \1/p' "$ROOT/development/scripts/tests/merge/$n.test.sh" | sort)" ]] ||
+        [[ "$(sort <<<"$out")" == "$(sed -nE 's/^((given|security)_[A-Za-z0-9_]+)\(\).*/lane \1/p' "$suite" | sort)" ]] ||
             fail "--list differs from the scenario functions: $out"
         mkdir -p "$fx"
         cp "$ROOT/development/scripts/tests/merge/lib.sh" "$fx/"
-        f="$fx/$n.test.sh"
+        f="$fx/$n"
 
         given "a copy with a scenario function left out of scenarios=( )"
         sed '/^scenarios=($/i\
-given_an_unlisted_scenario() { :; }' "$ROOT/development/scripts/tests/merge/$n.test.sh" >"$f"
+given_an_unlisted_scenario() { :; }' "$suite" >"$f"
         then_ "--list fails, naming it"
         if out="$(bash "$f" --list 2>&1)"; then fail "--list passed with an unlisted scenario"; fi
         grep -q 'not in scenarios=( ): given_an_unlisted_scenario' <<<"$out" || fail "refused for another reason: $out"
@@ -2067,7 +2068,7 @@ given_an_unlisted_scenario() { :; }' "$ROOT/development/scripts/tests/merge/$n.t
         given "a copy whose scenarios=( ) names a function that is not there, twice"
         sed '/^scenarios=($/a\
     given_no_such_scenario\
-    given_no_such_scenario' "$ROOT/development/scripts/tests/merge/$n.test.sh" >"$f"
+    given_no_such_scenario' "$suite" >"$f"
         then_ "--list fails, saying both"
         if out="$(bash "$f" --list 2>&1)"; then fail "--list passed with an unknown scenario"; fi
         grep -q 'names no function: given_no_such_scenario' <<<"$out" || fail "the missing function is not named: $out"
@@ -2076,13 +2077,13 @@ given_an_unlisted_scenario() { :; }' "$ROOT/development/scripts/tests/merge/$n.t
 }
 
 given_a_long_suite_in_suites_by_scenario_when_the_suites_step_runs_then_each_of_its_scenarios_is_a_unit() {
-    local ws="$SCRATCH/byscenario" out rel listed
+    local ws="$SCRATCH/byscenario" out f listed
     given "every suite check.sh names in SUITES_BY_SCENARIO"
     listed="$(sed -n '/^SUITES_BY_SCENARIO=($/,/^)$/p' "$ROOT/development/scripts/check.sh" | grep -oE '[a-z-]+/[a-z-]+\.test\.sh' | sort | tr '\n' ',')"
     [[ "$listed" == "gate/gate.test.sh,merge/merge.test.sh,merge/reviews.test.sh," ]] || fail "SUITES_BY_SCENARIO holds: $listed"
     then_ "it is there (a renamed one would go back to a single unit)"
-    for rel in gate/gate.test.sh merge/merge.test.sh merge/reviews.test.sh; do
-        [[ -x "$ROOT/development/scripts/tests/$rel" ]] || fail "no such suite: $rel"
+    for f in "$ROOT/development/scripts/tests/gate/gate.test.sh" "$ROOT/development/scripts/tests/merge/merge.test.sh" "$ROOT/development/scripts/tests/merge/reviews.test.sh"; do
+        [[ -x "$f" ]] || fail "no such suite: $f"
     done
 
     given "suite a, and a merge/reviews.test.sh with lane scenarios s1, s2 and alone scenario s3"
