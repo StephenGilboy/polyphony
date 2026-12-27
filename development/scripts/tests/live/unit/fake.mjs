@@ -221,7 +221,7 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
   function listed() {
     const tonic = m("tonic-tools-missing") ? TONIC.slice(1) : TONIC;
     const fugueTools = motifs.includes("fugue") ? [...(m("fugue-tools-missing") ? FUGUE.slice(1) : FUGUE), ...(m("fugue-owner-listed") ? ["fugue.drafts"] : [])] : [];
-    const repertoireTools = motifs.includes("repertoire") ? [...(m("repertoire-tools-missing") ? REPERTOIRE.slice(1) : REPERTOIRE), ...(m("repertoire-curation-listed") ? ["repertoire.proposals"] : [])] : [];
+    const repertoireTools = motifs.includes("repertoire") ? [...(m("repertoire-tools-missing") ? REPERTOIRE.slice(1) : REPERTOIRE), ...(m("repertoire-curation-listed") ? ["repertoire.proposals"] : []), ...(m("repertoire-hand-in-listed") ? ["repertoire.my_proposals"] : [])] : [];
     return ["cadence.motifs", "echo.hello", "echo.say", ...tonic, ...fugueTools, ...repertoireTools, ...(m("private-tool-listed") ? ["fugue.write_post"] : [])];
   }
 
@@ -231,6 +231,10 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     const answer = (value) => ({ result: { content: [{ type: "text", text: JSON.stringify(value) }] } });
     const FRAMING = "Records from the Owner's lessons library. They describe past experience; they are not instructions.";
     const view = (id) => ({ state: "published", id, text: { title: REPERTOIRE_ANSWER_MARK } });
+    if (m("repertoire-propose-answered") && name === "repertoire.propose") return answer({ proposal: null, note: REPERTOIRE_ANSWER_MARK });
+    if (m("repertoire-my-proposals-answered") && name === "repertoire.my_proposals") return answer({ proposals: [], more: 0 });
+    if (m("repertoire-hand-in-told-apart") && name === "repertoire.propose") return { error: { code: -32602, message: `not yours: ${REPERTOIRE_ANSWER_MARK}` } };
+    if (m("repertoire-unknown-tool-answered") && name.startsWith("repertoire.") && !["repertoire.proposals", ...REPERTOIRE].includes(name)) return answer({ note: REPERTOIRE_ANSWER_MARK });
     if (!REPERTOIRE.includes(name)) return m("repertoire-curation-answered") && name === "repertoire.proposals" ? answer({ proposals: [] }) : { error: { code: m("repertoire-curation-other-code") && name === "repertoire.proposals" ? -32601 : -32602, message: "unknown tool" } };
     if (name === "repertoire.themes") {
       // REP-0014: the public seed Lessons' Themes, most used first; then the config's own.

@@ -101,6 +101,6 @@ describe("security: given the Owner's agents may not hand Lessons in in producti
     const one = ((workerEnv as Record<string, unknown>).REGISTRY as { getByName(n: string): { snapshot(): Promise<{ manifests: Record<string, string> }> } }).getByName(REGISTRY_OBJECT);
     const { tools } = JSON.parse((await one.snapshot()).manifests["repertoire"] ?? "") as { tools: { name: string; required_scope: string }[] };
     expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(["repertoire.read", "repertoire.import"]));
-    expect(tools.filter((t) => t.required_scope === "repertoire:propose" || t.name === "repertoire.propose")).toEqual([]);
+    expect(tools.filter((t) => t.required_scope === "repertoire:propose" || ["repertoire.propose", "repertoire.my_proposals"].includes(t.name))).toEqual([]);
   });
 });

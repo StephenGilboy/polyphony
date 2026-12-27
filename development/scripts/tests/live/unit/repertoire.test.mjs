@@ -3,7 +3,8 @@
 // token that Cadence's and Fermata's metadata list repertoire:read. On a run
 // that may send a Sign-in mail, the token checks share the run's one
 // sign-in, a Visitor's Public Grant: the Tool list, a curation Tool's
-// unknown-Tool error, the seed's public Lesson read with its framing line, a
+// unknown-Tool error, the same for what the Owner's agents hand Lessons in
+// with (REP-0004), the seed's public Lesson read with its framing line, a
 // search that finds only Lessons a Visitor may read (B24), the Theme list in
 // the order the public seed Lessons give (REP-0014), and the
 // Owner-only seed Lesson answering as a missing id. Each passes against the
@@ -13,7 +14,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runLive } from "../../../../live/lib/main.mjs";
-import { CURATION_TOOL, LIBRARY_FRAMING, MISSING_ID, REPERTOIRE_PUBLIC_TOOLS, SEED, SEED_THEMES } from "../../../../live/repertoire/index.mjs";
+import { CURATION_TOOL, HAND_IN_CALLS, LIBRARY_FRAMING, MISSING_ID, REPERTOIRE_PUBLIC_TOOLS, SEED, SEED_THEMES } from "../../../../live/repertoire/index.mjs";
 import { PUBLIC_TOOLS } from "../../../../live/tonic/index.mjs";
 import { PUBLIC_SCOPES } from "../../../../live/fermata/scenarios.mjs";
 import { stagingSeed } from "../../../../live/repertoire/staging-seed/seed.mjs";
@@ -23,7 +24,7 @@ import { fakeWorld, vars, sink, WORKERS_DEV, STAGING_COMPONENTS, REPERTOIRE_ANSW
 const DEPLOYED = { components: [...STAGING_COMPONENTS.components, "motif-repertoire", "mail-capture"], stagingOnly: [], held: [] };
 const MOTIFS = ["echo", "tonic", "repertoire"];
 const MAIL = { POLYPHONY_LIVE_SIGN_IN_MAIL: "1" };
-const IDS = ["repertoire.scope-advertised", "repertoire.tools-listed", "repertoire.curation-hidden", "repertoire.read-public", "repertoire.search-lessons", "repertoire.themes-listed", "repertoire.owner-only-hidden"];
+const IDS = ["repertoire.scope-advertised", "repertoire.tools-listed", "repertoire.curation-hidden", "repertoire.hand-in-hidden", "repertoire.read-public", "repertoire.search-lessons", "repertoire.themes-listed", "repertoire.owner-only-hidden"];
 
 async function run(world, { over = MAIL, components = DEPLOYED, select = "component:repertoire" } = {}) {
   const s = sink();
@@ -40,6 +41,13 @@ test("given Repertoire's manifest, the reading Tools are exactly its Tools with 
   assert.equal(tools.find((t) => t.name === CURATION_TOOL)?.scope, "repertoire:curate", "the curation Tool the nightly calls is a curation Tool");
   assert.equal(repertoireManifest("0.0.0").tools.find((t) => t.name === CURATION_TOOL)?.annotations?.readOnlyHint, true, "and it only reads");
   for (const t of REPERTOIRE_PUBLIC_TOOLS) assert.ok(PUBLIC_TOOLS.includes(t), t);
+});
+
+test("given Repertoire's manifest where handing in is open, the Tools the live check calls are the ones that need repertoire:propose, with arguments that could store nothing (REP-0004)", () => {
+  const tools = repertoireManifest("0.0.0", true).tools.filter((t) => t.required_scope === "repertoire:propose");
+  assert.deepEqual(HAND_IN_CALLS.map(([name]) => name).sort(), tools.map((t) => t.name).sort());
+  for (const [name, args] of HAND_IN_CALLS) assert.deepEqual(Object.keys(args), tools.find((t) => t.name === name).input_schema.required, name);
+  assert.equal(HAND_IN_CALLS.find(([name]) => name === "repertoire.propose")[1].proposal, "{}", "a Proposal with no member is refused");
 });
 
 test("given the staging seed, the ids the live checks use are its Lessons': the first public, the second the Owner's alone, the third public and superseding the first", () => {
@@ -84,6 +92,11 @@ for (const [misbehave, id] of [
   ["repertoire-curation-listed", "repertoire.tools-listed"],
   ["repertoire-curation-answered", "repertoire.curation-hidden"],
   ["repertoire-curation-other-code", "repertoire.curation-hidden"],
+  ["repertoire-hand-in-listed", "repertoire.tools-listed"],
+  ["repertoire-propose-answered", "repertoire.hand-in-hidden"],
+  ["repertoire-my-proposals-answered", "repertoire.hand-in-hidden"],
+  ["repertoire-hand-in-told-apart", "repertoire.hand-in-hidden"],
+  ["repertoire-unknown-tool-answered", "repertoire.hand-in-hidden"],
   ["repertoire-read-fails", "repertoire.read-public"],
   ["repertoire-read-unframed", "repertoire.read-public"],
   ["repertoire-read-other", "repertoire.read-public"],
