@@ -67,6 +67,16 @@ export type QuestionRow = { readonly question: string; readonly generation: numb
 /** What the Owner writes: a Post or a Page (FUG-0014). */
 export type Writing = "post" | "page";
 
+/** A draft link as stored (FUG-0019): the SHA-256 of its secret, the draft it opens, and when it ends. */
+export type DraftLinkRow = {
+  readonly secret_sha256: string;
+  readonly kind: Writing;
+  readonly slug: string;
+  readonly version: string;
+  readonly code: string;
+  readonly ends: number;
+};
+
 /** Where each kind of writing lives. Fixed names only: nothing here comes from a caller. */
 const STORES = {
   post: { index: INDEX_KEY, floor: "index_state", drafts: "post_drafts", history: "post_history" },
@@ -633,6 +643,24 @@ export class FugueStore {
       .bind(slug)
       .first<{ text: string; version: string; code: string | null }>();
     return r ?? undefined;
+  }
+
+  /**
+   * Stores a link to the draft that had `code` (FUG-0019), in one
+   * transaction: at most `sweep` ended links go, and all but the newest
+   * `most` of this draft's. A code is one stored draft's alone for longer
+   * than a link lives, so a draft that changed starts a new count, and the
+   * links to its earlier texts stay to say so.
+   */
+  async addLink(link: DraftLinkRow, now: number, most: number, sweep: number): Promise<void> {
+    await this.db.batch([
+      this.db.prepare("DELETE FROM draft_links WHERE secret_sha256 IN (SELECT secret_sha256 FROM draft_links WHERE ends <= ?1 ORDER BY ends LIMIT ?2)").bind(now, sweep),
+      this.db
+        .prepare("INSERT INTO draft_links (secret_sha256, kind, slug, version, code, ends) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
+        .bind(link.secret_sha256, link.kind, link.slug, link.version, link.code, link.ends),
+      // By rowid, the order they were stored in: two isolates' clocks may differ.
+      this.db.prepare("DELETE FROM draft_links WHERE code = ?1 AND rowid NOT IN (SELECT rowid FROM draft_links WHERE code = ?1 ORDER BY rowid DESC LIMIT ?2)").bind(link.code, most),
+    ]);
   }
 
   /** `slug`'s stored draft text, or undefined. The stored hash is never trusted: the core hashes the text again. */

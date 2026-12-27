@@ -35,12 +35,13 @@ const ASKS: [&str; 5] = [
 ];
 
 /// The Tools that need `fugue:write` and change nothing public.
-const DOES_NOT_ASK: [&str; 5] = [
+const DOES_NOT_ASK: [&str; 6] = [
     "fugue.draft_post",
     "fugue.discard_draft",
     "fugue.restore_version",
     "fugue.draft_page",
     "fugue.discard_page_draft",
+    "fugue.draft_link",
 ];
 
 /// Whether `tool` asks the Owner before it changes anything, or none for a

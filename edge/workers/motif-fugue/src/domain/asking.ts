@@ -14,7 +14,7 @@ export const CONFIRM_KEY = "confirm";
 /** How long a question may be answered, in seconds (D-462). */
 export const QUESTION_SECS = 600;
 
-/** How many ended questions one new question deletes (the Worker has no cron). */
+/** How many ended questions one new question deletes, and ended draft links one new link (the Worker has no cron). */
 export const ENDED_SWEEP = 20;
 
 /** The question as a form with no fields: the person reads it and presses one of the client's two buttons. */

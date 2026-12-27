@@ -48,7 +48,7 @@ import { pagePublishedAnswer, pageUnpublishedAnswer, pagesAnswer } from "../doma
 import { cannotPublish, nextRefusedAnswer, refusalAnswer, staleAnswer } from "../domain/publishing.ts";
 import { reasonOf } from "../domain/tools.ts";
 import { type Gate, asking } from "./asking.ts";
-import { MAX_DRAFTS_LISTED, draftToPublish } from "./drafts.ts";
+import { MAX_DRAFTS_LISTED, draftToPublish, linkToStored } from "./drafts.ts";
 import type { ToolContext } from "./reading.ts";
 import type { OwnerIndexRead } from "./storage.ts";
 
@@ -89,7 +89,7 @@ export async function draftPage(ctx: ToolContext, text: string): Promise<OwnerAn
   if (!checked.ok) return refusedDraftAnswer(checked.error);
   await ctx.store.putDraft(checked.value.slug, checked.value.text, checked.value.version, ctx.now, "page");
   const { diff, reason } = await diffOf(ctx, checked.value, undefined);
-  return draftAnswer(checked.value, diff, reason);
+  return draftAnswer(checked.value, diff, reason, await linkToStored(ctx, checked.value, "page"));
 }
 
 /** fugue.show_page_draft: the stored Page draft checked again, with its diff and the Slot changes `slot` would make; a row the core refuses is never echoed. */
