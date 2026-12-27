@@ -430,6 +430,7 @@ export class RepertoireStore {
       db.prepare(`SELECT ${TAKES} AS took FROM propose_days WHERE day = ?1`).bind(...bound),
       db.prepare(`UPDATE propose_days SET tries = tries + 1, places = places + (${TAKES} = 'taken') WHERE day = ?1 AND ${TAKES} NOT IN ('tries', 'closed')`).bind(...bound),
     ])) as { results?: { took?: Cap | "taken" }[] }[];
+    // No row: a later day has one. The last write (ENDS) is the second guard, since a day with no row counts as used up there too.
     return results[2]?.results?.[0]?.took ?? "closed";
   }
 
