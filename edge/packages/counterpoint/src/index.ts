@@ -1621,7 +1621,8 @@ export function readRetry(requestState: string, inputResponses: string): Result<
  * Checks one response (as readRetry gave it) against the form it answers
  * (CTR-0010): `accepted` with only the form's fields, each of its type and
  * within its bounds; `declined`; `cancelled`; `missing` (ask again) or
- * `invalid`, naming the fields. Pass the form the Motif built from its own
+ * `invalid`, naming the fields. A form with no fields is `accepted` only by
+ * an accept that holds nothing, under any key (FUG-0018). Pass the form the Motif built from its own
  * stored state, never one rebuilt from the retry. An optional field left
  * out is absent, never its default.
  */
