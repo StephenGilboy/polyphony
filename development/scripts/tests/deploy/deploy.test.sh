@@ -718,11 +718,14 @@ security_given_a_home_page_whose_words_this_release_would_take_away_then_both_pr
     use_fake_pnpm
     api "[$(live_home config),$(production_routes),$(gh_routes | sed '1s/^\[//; $s/\]$//')]"
     export EXPECTED_DIGEST="$digest" EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts"
+    # The dry run needs it. Without it the dry run refuses too, and hides whether home-words does.
+    export POLYPHONY_OWNER_TOTP_SECRET="$STAGING_TOTP"
     production_outputs
     when "production.sh runs"
     if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
-    then_ "it refuses after the digest matches, and nothing is applied or deployed"
+    then_ "it refuses after the digest matches, for the home page's words alone, and nothing is applied or deployed"
     grep -q 'production: the plan matches the one approved' <<<"$out" || { show "$out"; fail "it refused before the digest check"; }
+    if grep -Eq '^(dry-run: refused|production: pre-flight refused)' <<<"$out"; then show "$out"; fail "something else refused too, so this proves nothing about the home page"; fi
     grep -q '^home-words: refused: ' <<<"$out" || { show "$out"; fail "the refusal isn't said"; }
     grep -q 'production: refused before any apply or deploy' <<<"$out" || { show "$out"; fail "no refusal line"; }
     if grep -q '^apply ' "$STUB_LOG"; then show "$(cat "$STUB_LOG")"; fail "it applied"; fi
