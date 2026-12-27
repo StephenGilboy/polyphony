@@ -49,6 +49,42 @@ const BLOCKS: Readonly<Record<string, readonly [names: readonly string[], also?:
   poll: [["kind", "id", "question", "choices"]],
 };
 
+/** The members of a Text's tree: the tree itself, its nodes, and what stands in a line. */
+const TREE: Readonly<Record<string, readonly string[]>> = {
+  paragraph: ["kind", "content"],
+  heading: ["kind", "level", "content"],
+  list: ["kind", "ordered", "items"],
+  text: ["kind", "text"],
+  code: ["kind", "text"],
+  emphasis: ["kind", "content"],
+  strong: ["kind", "content"],
+  link: ["kind", "content", "url"],
+  soft_break: ["kind"],
+};
+
+/** Whether nothing in a Text's tree, nested at any depth, is unknown here. Called on a tree that has been drawn, so its depth has its limit. */
+function knownTree(v: unknown): boolean {
+  if (Array.isArray(v)) return v.every(knownTree);
+  const f = fields(v);
+  if (f === null) return true;
+  const members = typeof f.kind === "string" && Object.hasOwn(TREE, f.kind) ? TREE[f.kind] : undefined;
+  return members !== undefined && holds(f, members) && Object.values(f).every(knownTree);
+}
+
+/** Whether all that is inside a Block is known: its Text's tree, and a Poll's choices. */
+function knownInside(f: Fields): boolean {
+  if (f.kind === "poll") return Array.isArray(f.choices) && f.choices.every((c) => holds(fields(c) ?? {}, ["id", "label"]));
+  if (f.kind !== "text" && f.kind !== "quote") return true;
+  const text = fields(f.text);
+  return text !== null && holds(text, ["nodes"]) && knownTree(text.nodes);
+}
+
+/** A Block with nothing in it to read, such as a quote of one space: said in words, with a quote's source, which is public all the same. */
+function blank(f: Fields): Block[] {
+  const by = line(f.attribution);
+  return [p(f.kind === "quote" ? "A quote with nothing in it to read." : "A text with nothing in it to read."), ...(by === null ? [] : [{ kind: "paragraph", role: "date", inline: [words(`Quoted from: ${by}`)] } as const])];
+}
+
 /** A UTC time, `2026-12-12T09:30:00Z`, as the document holds it but for its letters. */
 const time = (v: unknown): string | null => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(v) ? v.replace("T", " ").replace("Z", " UTC") : null);
 
@@ -69,7 +105,9 @@ function blocksOf(draft: ShownDraft, body: Fields): Block[] | null {
     const members = typeof f?.kind === "string" && Object.hasOwn(BLOCKS, f.kind) ? BLOCKS[f.kind] : undefined;
     if (f === null || members === undefined || !holds(f, ...members)) return null;
     const blocks = block(f, "written-out", at);
-    return blocks === null || f.kind !== "code" || typeof f.language !== "string" ? blocks : [{ kind: "paragraph", role: "date", inline: [words(`Code, ${f.language}:`)] }, ...blocks];
+    if (blocks === null || !knownInside(f)) return null;
+    if (blocks.length === 0) return blank(f);
+    return f.kind !== "code" || typeof f.language !== "string" ? blocks : [{ kind: "paragraph", role: "date", inline: [words(`Code, ${f.language}:`)] }, ...blocks];
   };
   if (draft.kind === "post") return each(body.blocks, drawn)?.flat() ?? null;
   return (
