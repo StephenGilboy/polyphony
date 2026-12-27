@@ -1,12 +1,12 @@
-//! The one reviewed table of every Motif's Scopes (CTR-0005): Public or
-//! Private, read or write. A row is added or changed only with the pinned
+//! The one reviewed table of every Motif's Scopes (CTR-0005): Public,
+//! Private or a page call's, read or write. A row is added or changed only with the pinned
 //! table test in `tests/policy_security.rs`. Nothing here names a person, an
 //! address or a SubjectId (D-104).
 
 use super::{Effect, Reach};
 
 /// Every Scope the policy knows, with its Reach and Effect. A Scope not
-/// listed here is neither Public nor Private and is never grantable.
+/// listed here has no Reach and is never grantable.
 ///
 /// - `antiphon:send` (D-91), `antiphon:read_private`, `antiphon:write` (D-96)
 /// - `arpeggio:read` (D-71), `arpeggio:read_private`, `arpeggio:write` (D-72)
@@ -16,7 +16,8 @@ use super::{Effect, Reach};
 /// - `echo:read` (MOT-0001; Echo is never bound in production, so there it
 ///   reaches nothing)
 /// - `fugue:read`, `fugue:respond` (D-113), `fugue:read_private`,
-///   `fugue:write` (D-115)
+///   `fugue:write` (D-115), `fugue:preview` (D-463: the draft behind a Draft
+///   link, for the page that shows it)
 /// - `repertoire:read` (D-345, REP-0003: any caller reads published
 ///   Lessons; the chat too), `repertoire:join` (D-352: a Visitor redeems an
 ///   Invite; a write, so never in the chat model set), `repertoire:shelf`,
@@ -38,6 +39,7 @@ pub const SCOPE_POLICY: &[(&str, Reach, Effect)] = &[
     ("fugue:respond", Reach::Public, Effect::Write),
     ("fugue:read_private", Reach::Private, Effect::Read),
     ("fugue:write", Reach::Private, Effect::Write),
+    ("fugue:preview", Reach::Page, Effect::Read),
     ("repertoire:read", Reach::Public, Effect::Read),
     ("repertoire:join", Reach::Public, Effect::Write),
     ("repertoire:shelf", Reach::Private, Effect::Write),

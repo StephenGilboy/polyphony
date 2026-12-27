@@ -113,7 +113,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FUG-0013 Publishing core for readers' words - Responses, the Disposition policy, featuring, limits, Reactions, Votes, the Feed cursor and retention | FUG-0001 merged | yes |
 | unplaced | FUG-0014 Pages - Owner-written Pages with Slots and Panel Blocks, and the fugue.page Tool | FUG-0004 and CTR-0009 merged | yes |
 | unplaced | FUG-0015 Readers' Responses open in production | FUG-0006, FUG-0007, FUG-0009, FUG-0011 and OPS-0008 merged | no |
-| unplaced | FUG-0018 The blog asks the Owner before anything changes in public | FUG-0014, CTR-0010, CAD-0012 and KIT-0002 merged | no |
+| unplaced | FUG-0018 The blog asks the Owner before anything changes in public | FUG-0014, CTR-0010, CAD-0012 and KIT-0002 merged | yes |
 | unplaced | FUG-0019 A link that opens one draft for the Owner to read | FUG-0018, CAD-0011 and OVT-0011 merged | no |
 | unplaced | INFRA-0007 Staging's mail capture store - Email Routing to a staging-only Worker, read only by CI through Access | OPS-0003, FER-0004, INFRA-0005 and OVT-0001 merged | yes |
 | unplaced | INFRA-0008 Agent access to staging - the coding agents' own Access service token, never production | INFRA-0005 and OPS-0003 merged | yes |

@@ -24,9 +24,9 @@ mod health_parity {
         BoundMotifs, CONTRACT_VERSION, CallContext, CallFailure, CallGate, CallTexts,
         CounterpointError, GrantId, HealthEvent, HealthPolicy, HealthPolicyFields, IsolateBreakers,
         Issuer, LockdownGate, ManifestDigest, MotifHealth, MotifId, OwnTools, OwnerAction,
-        OwnerVia, ProbeAnswer, ProbeOutcome, Reason, Registry, RequestId, ScopeSet, SubjectId,
-        ToolManifest, ToolName, UnixSeconds, fold, judge_probe, motif_status_for, snapshot_use,
-        visible_tools_available,
+        OwnerVia, ProbeAnswer, ProbeOutcome, Reason, Registry, RequestId, Scope, ScopeSet,
+        SubjectId, ToolManifest, ToolName, UnixSeconds, fold, judge_probe, motif_status_for,
+        snapshot_use, visible_tools_available,
     };
     use serde::Serialize;
     use serde_json::{Value, json};
@@ -352,7 +352,7 @@ mod health_parity {
                         GrantId::try_from("grant-1").unwrap(),
                         ScopeSet::parse_oauth_string(scopes).unwrap(),
                         RequestId::try_from("req-1").unwrap(),
-                    )
+                    ).unwrap()
                 };
                 let gate = CallGate {
                     lockdown: if locked { LockdownGate::LockedDown } else { LockdownGate::Open },
@@ -388,6 +388,76 @@ mod health_parity {
                     "out": envelope(out)})
             })
             .collect()
+    }
+
+    /// `check_call` for a page call (FUG-0019, D-463), whose context names one
+    /// Scope and no Subject or Grant: the page's Tool, another Tool, Scopes
+    /// that aren't a page's, Lockdown and no snapshot.
+    fn page_check_cases() -> Vec<Value> {
+        let text = manifest_json(
+            "fugue",
+            &[
+                ("fugue.read", "fugue:read"),
+                ("fugue.shared_draft", "fugue:preview"),
+            ],
+        );
+        let digest = ManifestDigest::of(&parsed(&text));
+        let up = HealthEvent::Probe(ProbeOutcome::Accepted {
+            digest,
+            latency_ms: 10,
+        });
+        let r = Registry::new()
+            .apply(&motif("fugue"), &up, secs(NOW), &policy())
+            .unwrap()
+            .0;
+        let mut motifs = BoundMotifs::new();
+        motifs
+            .accept_manifest(motif("fugue"), parsed(&text))
+            .unwrap();
+        let breakers = IsolateBreakers::default();
+        [
+            ("fugue:preview", "fugue.shared_draft", false, true),
+            ("fugue:preview", "fugue.read", false, true),
+            ("fugue:read", "fugue.read", false, true),
+            ("fugue:write", "fugue.shared_draft", false, true),
+            ("Fugue:preview", "fugue.shared_draft", false, true),
+            ("fugue:preview", "fugue.shared_draft", true, true),
+            ("fugue:preview", "fugue.shared_draft", false, false),
+        ]
+        .into_iter()
+        .map(|(scope, tool, locked, snapshot)| {
+            let gate = CallGate {
+                lockdown: if locked {
+                    LockdownGate::LockedDown
+                } else {
+                    LockdownGate::Open
+                },
+                snapshot: snapshot.then_some((&r, secs(NOW))),
+                breakers: &breakers,
+            };
+            let texts = CallTexts {
+                arguments: "{}",
+                capabilities: None,
+                request_state: None,
+                input_responses: None,
+            };
+            let name = ToolName::try_from(tool).unwrap();
+            let out = Scope::try_from(scope)
+                .and_then(|scope| {
+                    let request = RequestId::try_from("req-1").unwrap();
+                    CallContext::page_scope(Issuer::try_from(ISSUER).unwrap(), scope, request)
+                })
+                .and_then(|ctx| motifs.check_call(&gate, &ctx, &name, secs(NOW + 1), &policy()))
+                .and_then(|allowed| allowed.claims_for(&texts));
+            json!({"manifests": [text],
+                "ctx": {"issuer": ISSUER, "scope": scope, "request": "req-1"},
+                "tool": tool, "now": NOW + 1,
+                "gate": {"locked_down": locked,
+                    "snapshot": snapshot.then(|| json!({"registry": r, "read_at": NOW})),
+                    "breakers": breakers},
+                "policy": fields(), "texts": {"argsJson": "{}"}, "out": envelope(out)})
+        })
+        .collect()
     }
 
     fn list_cases() -> (Vec<Value>, Vec<Value>) {
@@ -465,7 +535,8 @@ mod health_parity {
                 GrantId::try_from("grant-1").unwrap(),
                 ScopeSet::parse_oauth_string(scopes).unwrap(),
                 RequestId::try_from("req-1").unwrap(),
-            );
+            )
+            .unwrap();
             let name = ToolName::try_from(tool).unwrap();
             let out = own.check_call(&gate, &parsed_ctx, &name, secs(NOW), &policy());
             json!({"manifest": text, "ctx": ctx(scopes), "tool": tool, "now": NOW,
@@ -568,6 +639,7 @@ mod health_parity {
             "breaker_step": steps,
             "breaker_allows": allows,
             "check_call": check_cases(),
+            "page_check_call": page_check_cases(),
             "visible_tools_available": visible,
             "motif_status_for": status,
             "snapshot_use": snapshot_use_cases(),

@@ -374,19 +374,19 @@ mod acceptance {
     }
 
     #[test]
-    fn given_the_crate_version_when_read_as_the_contract_version_then_it_is_0_2_3() {
+    fn given_the_crate_version_when_read_as_the_contract_version_then_it_is_0_2_4() {
         assert_eq!(
             CONTRACT_VERSION,
             ContractVersion {
                 major: 0,
                 minor: 2,
-                patch: 3
+                patch: 4
             }
         );
-        assert_eq!(CONTRACT_VERSION.to_string(), "0.2.3");
+        assert_eq!(CONTRACT_VERSION.to_string(), "0.2.4");
         assert_eq!(
             serde_json::to_string(&CONTRACT_VERSION).unwrap(),
-            r#""0.2.3""#
+            r#""0.2.4""#
         );
         // CTR-0010: a patch in the same class as 0.2.0, both ways.
         let v020 = ContractVersion::try_from("0.2.0").unwrap();

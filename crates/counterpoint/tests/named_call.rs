@@ -232,7 +232,8 @@ mod allowed_call {
             GrantId::try_from("grant-1").unwrap(),
             ScopeSet::parse_oauth_string("echo:read echo:write").unwrap(),
             RequestId::try_from("req-1").unwrap(),
-        );
+        )
+        .unwrap();
         motifs
             .claims_for_call(&ctx, &tool("echo.say"), secs(NOW))
             .unwrap()

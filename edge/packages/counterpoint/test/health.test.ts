@@ -110,6 +110,16 @@ describe("parity with native Counterpoint, one case list per export", () => {
     }
   });
 
+  it("pageCheckCall (FUG-0019, D-463)", () => {
+    for (const c of parity.page_check_call as Case[]) {
+      const g = c.gate as { locked_down: boolean; snapshot: { registry: Registry; read_at: number } | null; breakers: IsolateBreakers };
+      const snapshot = g.snapshot === null ? undefined : { registry: g.snapshot.registry, readAt: g.snapshot.read_at };
+      const gate = { lockedDown: g.locked_down, snapshot, breakers: g.breakers };
+      const r = bound(c.manifests as string[]).pageCheckCall(c.ctx as never, c.tool as string, c.now as number, gate, c.policy as HealthPolicy);
+      expect(plain(r.ok ? claimsFor(r.value, c.texts as CallTexts) : r)).toEqual(c.out);
+    }
+  });
+
   it("visibleToolsAvailable", () => {
     for (const c of parity.visible_tools_available as Case[]) {
       const r = visibleToolsAvailable(c.manifests as string[], c.registry as Registry, c.scopes as string);
