@@ -213,7 +213,7 @@ export async function seedNote(id: string, words: string, publishedAt: number, o
 
 // ------------------------------------------------------------- reset
 
-const TABLES = ["notes", "feed_log", "search", "search_posts", "search_notes", "responses", "reactions", "votes", "muted_senders", "drop_counts", "duplicate_keys", "post_drafts", "post_history", "sends", "page_drafts", "page_history", "confirmations"];
+const TABLES = ["notes", "feed_log", "search", "search_posts", "search_notes", "responses", "reactions", "votes", "muted_senders", "drop_counts", "duplicate_keys", "post_drafts", "post_history", "sends", "page_drafts", "page_history", "confirmations", "draft_codes"];
 
 /** Empties D1 and R2, and puts back the two one-row tables' rows. */
 export async function reset(): Promise<void> {

@@ -86,7 +86,7 @@ describe("security: what a Tool is given", () => {
 
   it.each(Object.entries({ ...READING, ...READERS, ...OWNERS }))("%s gets neither the environment nor the claims", async (tool, args) => {
     const ctx = await givenTo(tool, args, tool in OWNERS ? OWNER_SUBJECT : fugueClaims().subject);
-    expect(Object.keys(ctx).sort()).toEqual(["asker", "config", "environment", "indexKeys", "keys", "now", "ownCredential", "queue", "sender", "signingKeyText", "store"]);
+    expect(Object.keys(ctx).sort()).toEqual(["asker", "config", "environment", "indexKeys", "keys", "now", "ownCredential", "queue", "sender", "signingKeyText", "siteOrigin", "store"]);
   });
 
   it.each(Object.entries({ ...READING, ...READERS, ...OWNERS }))("%s gets who called and what came with the call only if it asks the Owner first", async (tool, args) => {

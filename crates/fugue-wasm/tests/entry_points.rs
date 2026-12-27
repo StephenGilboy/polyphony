@@ -360,7 +360,8 @@ mod security {
                 next_index_status(&publish_first_index(&s, &s, &s, &s, n, &OwnerRun::new(&s, n, &s, &c))),
                 next_index_status(&unpublish_index(&i, &s, n, &OwnerRun::new("staging", NOW, "", &c))),
                 index_signing_input(&publish_first_index(&s, &s, &s, &s, n, &OwnerRun::new("staging", NOW, "", &c)), &s),
-                next_index_question(&publish_index(&i, &s, &s, &s, &s, n, &OwnerRun::new("staging", NOW, "", &c))),
+                next_index_question(&publish_index(&i, &s, &s, &s, &s, n, &OwnerRun::new("staging", NOW, "", &c)), &s, &s),
+                draft_page_host(&s),
                 unpublish_question(&s, &s, &s),
                 withdraw_question(&s, &s, &s),
                 asks_first(&s),
@@ -2438,14 +2439,32 @@ mod owner_publishing {
     fn given_a_publish_then_its_index_carries_the_question_and_an_unpublish_s_is_asked_apart() {
         let (text, version) = canonical(&post_text());
         let next = publish_first_index("first-post", &version, &text, "use_default", 0.0, &run());
-        let q = value(&next_index_question(&next));
+        let q = value(&next_index_question(&next, "", ""));
         assert!(
             q.as_str()
                 .unwrap()
                 .starts_with("Publish this post on your blog?")
         );
         let gone = unpublish_index(&index(), "first-post", 3.0, &run());
-        assert_eq!(shape_path(&next_index_question(&gone)), "question");
+        assert_eq!(shape_path(&next_index_question(&gone, "", "")), "question");
+        let site = "https://www.example.com";
+        assert_eq!(value(&draft_page_host(site)), "example.com");
+        let q = value(&next_index_question(&next, site, "4821"));
+        assert!(
+            q.as_str()
+                .unwrap()
+                .contains(" on example.com/draft/ and show the code 4821. ")
+        );
+        // Half a mark, or one that isn't one, is refused: the line is never dropped.
+        for (origin, code, path) in [
+            (site, "", "code"),
+            (site, "48a1", "code"),
+            ("", "4821", "origin"),
+            ("example.com", "4821", "origin"),
+        ] {
+            assert_eq!(shape_path(&next_index_question(&next, origin, code)), path);
+        }
+        assert_eq!(shape_path(&draft_page_host("")), "origin");
     }
 
     #[test]

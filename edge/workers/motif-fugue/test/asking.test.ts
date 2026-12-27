@@ -554,7 +554,8 @@ describe("given a stored draft and an app that shows forms", () => {
     const before = await publicState();
     const down = await ask(m, calls.unpublish);
     expect(down.requests.confirm.message).toBe(
-      'Take this post off your blog? Submit or Accept takes it down now. Decline changes nothing. Its versions stay stored. Its slug is "first-post" and its title is "About first-post".',
+      "Take this post off your blog? Submit or Accept takes it down now. Decline changes nothing. It's the version that is already published. Its versions stay stored. " +
+        'Its slug is "first-post" and its title is "About first-post".',
     );
     const gone = await ask(m, calls.withdraw);
     expect(gone.requests.confirm.message).toMatch(/^Delete this stored version of a post for good[?] Submit or Accept deletes it now[.] Decline changes nothing[.] .*revision 1.* "About first-post"[.]$/);
@@ -585,12 +586,12 @@ describe("given a stored draft and an app that shows forms", () => {
     const pages = body<{ pages: { slug: string; version: string }[] }>((await callWith(m, owner(), "fugue.pages", {})) as ToolResult).pages;
     const move: Call = ["fugue.publish_page", { slug: "about", version: pages.find((p) => p.slug === "about")?.version, replaces: 2, slot: "home" }];
     expect((await ask(m, move)).requests.confirm.message).toBe(
-      "Change your home page? Submit or Accept changes it now. Decline changes nothing. This page's text stays the same. " +
+      "Change your home page? Submit or Accept changes it now. Decline changes nothing. It's the version that is already published, and its text stays the same. " +
         'It becomes your home page in place of the page "welcome", which stays public. Its slug is "about" and its title is "About about".',
     );
     const down = await ask(m, calls.unpublishPage);
     expect(down.requests.confirm.message).toBe(
-      "Take this page off your site? Submit or Accept takes it down now. Decline changes nothing. It's your home page, and no page takes its place. " +
+      "Take this page off your site? Submit or Accept takes it down now. Decline changes nothing. It's the version that is already published. It's your home page, and no page takes its place. " +
         'Its slug is "welcome" and its title is "About welcome".',
     );
     expect(await publicState()).toBe(before);
