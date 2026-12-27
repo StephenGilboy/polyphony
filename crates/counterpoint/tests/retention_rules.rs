@@ -60,7 +60,7 @@ mod retention_rules {
         let cutoff = retention_cutoff(RetentionRecord::OwnerSession, t(NOW)).unwrap();
         assert_eq!(cutoff.get(), NOW - DAY);
         // Long past its life by then, so the run never ends a live one.
-        assert!(DAY > counterpoint::OWNER_SESSION_SECS);
+        const { assert!(DAY > counterpoint::OWNER_SESSION_SECS) };
     }
 
     #[test]
