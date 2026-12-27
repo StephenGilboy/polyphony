@@ -37,7 +37,7 @@ const NO_INDEX = "it has no index";
 const day = (set) => new Date(setTime(set) * 1000).toISOString().slice(0, 16).replace("T", " ");
 
 /** Every copy of a component: its index verified, and its parts there in the size it signs for. */
-async function candidatesOf(bucket, files, environment, component, verifiers) {
+export async function candidatesOf(bucket, files, environment, component, verifiers) {
   const sets = [...new Set([...files.keys()].map((k) => k.split("/")).filter(([, set = "", c]) => c === component && setTime(set) !== null).map(([, set]) => set))];
   return Promise.all(
     sets.map(async (set) => {

@@ -111,6 +111,8 @@ Running it again changes nothing that is in place. If it stops part-way, it says
 
 ## Opening a copy by hand
 
+To prove that a whole night's copies open and make a working site, use [the restore drill](restore-drill.md) instead: it loads them into a scratch site on one machine. These steps are for a single part.
+
 A part is sealed in the age format, version 1, to recipients of the kind `mlkem768x25519` (https://c2sp.org/age). Any program that implements it will do; these steps use the standard tool, [age](https://age-encryption.org), 1.3.0 or later. Older versions refuse the key.
 
 1. **Get a part.** In Cloudflare's dashboard, look in the bucket `polyphony-backup-<env>`, under `sets/<time>/<component>/`, for the part's name (`<number>-<store>.age`). Then, from `edge/workers/backup`, signed in with your own wrangler:

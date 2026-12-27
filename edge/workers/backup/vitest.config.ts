@@ -46,7 +46,7 @@ const dataWorkers = Object.entries(STORES).map(([component, { secrets, ...stores
   };
 });
 
-export default defineConfig({
+const staging = {
   plugins: [
     cloudflareTest({
       wrangler: { configPath: "./wrangler.jsonc", environment: "staging" },
@@ -65,4 +65,14 @@ export default defineConfig({
     }),
   ],
   test: { name: "staging", include: ["test/*.test.ts"], testTimeout: 30_000 },
+};
+
+export default defineConfig({
+  test: {
+    projects: [
+      staging,
+      // The restore drill builds six Workers and starts two sites of them.
+      { test: { name: "node", include: ["test/node/*.test.ts"], pool: "forks", testTimeout: 60_000, hookTimeout: 180_000 } },
+    ],
+  },
 });
