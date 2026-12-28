@@ -27,11 +27,11 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 7 | ACC-0005 The accessibility page (layout B, picked) | round 3 | #520 | D-427, FU-925 | OVT-0002 PR 1 | eb9796e2 |
 | 8 | REP-0016 Search Lessons by meaning (also writes REP-0017 and REP-0018, which have no plan of their own yet) | round 3 | #526 | D-411, D-412, FU-920 | nothing for PR 1 (FU-894 merged in #529); OPS-0008's limits, and Stephen's spend cap for `repertoire-search`, for PR 2 | eb9796e2 |
 | 9 | FER-0018 Every app the Owner connects waits for a code (chosen by Stephen) | round 3 | #531 | D-443, closes OQ-25 | FER-0019, being built; FER-0026; its plan read again and reviewed, below | eb9796e2 |
-| 10 | CAD-0014 The Tools the Owner's own pages may use | round 2 | #509 | D-429 | FER-0013 PR 4, being built, and a short plan review, below. Can run beside FER-0019 | eb9796e2 |
+| 10 | CAD-0014 The Tools the Owner's own pages may use | round 2 | #509 | D-429 | only a short plan review: the plan was corrected in place on 2026-12-28 and has nothing left to settle. FER-0013 is done | 920e5034 |
 | 11 | REP-0015 Repertoire keeps the Owner's review and publishes the confirmed list | round 3 | #509 | D-435 | CAD-0014, and a short plan review for its label and site boxes and three refusals without a result, below | eb9796e2 |
-| 12 | OVT-0015 Your Lessons, the approval page (design picked) | round 3 | #509 | D-436 | a plan change and its own review round (D-425, D-450, D-451, D-465 and a split of PR 6, below); REP-0015; FER-0019 live on production for PR 6; REP-0004 (done, open on production since #713), and a live report from REP-0006's harness that is current that day, for PR 8 | eb9796e2 |
+| 12 | OVT-0015 Your Lessons, the approval page (design picked) | round 3 | #509 | D-436 | an author's plan round, then its review (D-425, D-450, D-451, D-465 and a split of PR 6: notes 6 and 8 to 12 of its plan); REP-0015; FER-0019 live on production for PR 6; REP-0004 (done, open on production since #713), and a live report from REP-0006's harness that is current that day, for PR 8 | 920e5034 |
 | 13 | CTR-0012 The rules for approving a Motif from another repository | round 3 | #528 | D-416 to D-418 | a short plan review of three lines, below; KIT-0001 and CTR-0011 are done | eb9796e2 |
-| 14 | FER-0020 Your Motifs: look one up and approve one version | round 2 | #528 | D-414, D-415, FU-914, FU-916, FU-917 | FER-0013 PR 4, being built; CTR-0012 | eb9796e2 |
+| 14 | FER-0020 Your Motifs: look one up and approve one version | round 2 | #528 | D-414, D-415, FU-914, FU-916, FU-917 | CTR-0012 (FER-0013 is done) | eb9796e2 |
 | 15 | FER-0021 Pause, start again and remove a Motif | round 2 | #528 | D-419, FU-918 | FER-0020 | eb9796e2 |
 | 16 | FER-0022 A Motif's updates: wait, tell, install, go back | round 3 | #528 | D-417 | FER-0021; a plan change and its review (D-456, below) | eb9796e2 |
 | 17 | FER-0023 Which added Motifs each app may use | round 3 | #528 | D-418 | **a new plan round** and a question for Stephen, below; FER-0022; FER-0026 | eb9796e2 |
@@ -74,14 +74,14 @@ Nothing here starts until Stephen has chosen.
 - **#694 (FUG-0018, FUG-0019, FER-0026; D-462 to D-464) changed four stories here on 2026-12-26**, each in a commit of its own. No review has seen the new texts. Each plan says at its top, or in the lines themselves, what changed:
   - **FER-0023 needs a new plan round before it comes off.** FER-0026 takes away the question its ticks stood under. Its Notes list what the round settles.
   - **FER-0018 needs its plan read again, with a review, before it comes off.** It now follows FER-0026, and keeps the code for Public Scopes only, the refusal without an authenticator, and its alert rule.
-  - **CAD-0014** shares the Reach `Page` with FUG-0019. A `Page` Scope proves nothing about who is looking, so each call also needs the Owner's verified Subject. Two new security lines, for a short plan review.
+  - **CAD-0014** shares the Reach `Page` with FUG-0019. A `Page` Scope proves nothing about who is looking, so each call also needs the Owner's verified Subject. Two new security lines, for a short plan review. The plan text now has both.
   - **REP-0008:** the accepted-risk text must say that a stolen agents' token can publish on the blog, by answering Fugue's question itself. Read in the same short review as its other change.
   - **FER-0013 and OVT-0015** were checked and need no change.
 - **The sweep of 2026-12-28** read every story here against `main` at eb9796e2. The fixes are in each story, in a commit of its own, and no review has seen them:
-  - **FER-0013 came off** (#720) and is being built. OVT-0015 and CAD-0014 have the lines that follow from it.
+  - **FER-0013 came off** (#720) and is done (#743). OVT-0015 and CAD-0014 have the lines that follow from it.
   - **OVT-0004:** nobody's agent can hold a `Page` Scope (D-463), so the page must not list one, and Cadence's own Tools (CAD-0008) belong in its list. That touches PRs 1 and 2, so all of it waits for one short plan review.
   - **OVT-0002's PR 4** must put the mark that keeps a Page off the list into the question Fugue asks before publishing (D-462).
-  - **CAD-0014's PR 1** is mostly on `main` already: FUG-0019 built the Reach `Page`. Its note 6 says what `OwnerPages` takes and answers, read from #743 while in review: **read it again once #743 is on `main`**, before the short plan review.
+  - **CAD-0014** was read again at 920e5034, once FER-0013 was done, and corrected in place. Most of its PR 1 was already on `main` with FUG-0019, and its PR 5 also gives Cadence its binding to `OwnerPages`.
   - **REP-0015 and OVT-0015** were compared with REP-0021's code. Both have a line for the site boxes now. REP-0015's six results lack three refusals that the form names today.
   - **OPS-0008** needs a price for DeepSeek V4.1 Flash, the chat's second model (D-454).
   - **FUG-0017** has no plan yet. When it gets one, keeping a Post off the lists goes through the question of D-462 too.
