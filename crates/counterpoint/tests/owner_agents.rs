@@ -5,7 +5,7 @@
 #[cfg(test)]
 mod owner_agents {
     use counterpoint::{
-        Effect, OwnerSubject, Reach, SCOPE_POLICY, Scope, ScopeSet, Subject, SubjectId,
+        Effect, OwnerSubject, PageKind, Reach, SCOPE_POLICY, Scope, ScopeSet, Subject, SubjectId,
         check_held_scopes, is_owner_agents, scope_policy,
     };
     use proptest::prelude::*;
@@ -38,7 +38,9 @@ mod owner_agents {
         "antiphon:write",
         "arpeggio:write",
         "fugue:write",
+        "repertoire:confirmed",
         "repertoire:curate",
+        "repertoire:review",
         "tonic:write",
     ];
     /// The write Scopes that can't publish by themselves, Public or Private.
@@ -177,13 +179,13 @@ mod owner_agents {
     }
 
     #[test]
-    fn every_scope_that_publishes_is_private_and_antiphon_write_alone_is_enough() {
+    fn every_scope_that_publishes_is_the_owners_and_antiphon_write_alone_is_enough() {
         for name in PUBLISHES {
-            assert_eq!(
-                scope_policy(&scope(name)),
-                Some((Reach::Private, Effect::Write)),
-                "{name}"
-            );
+            let Some((reach, effect)) = scope_policy(&scope(name)) else {
+                panic!("{name} is not in the table");
+            };
+            let owners = matches!(reach, Reach::Private | Reach::Page(PageKind::Owner));
+            assert!(owners && effect == Effect::Write, "{name}");
         }
         assert!(scopes(&["antiphon:write", "fugue:read"]).can_publish());
         assert!(!ScopeSet::public().can_publish());

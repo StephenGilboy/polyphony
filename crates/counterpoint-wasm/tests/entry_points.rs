@@ -747,7 +747,10 @@ mod entry_points {
     // who asks, and a token's or the chat's context can't hold that Scope.
     #[test]
     fn given_a_page_scope_when_passed_by_another_door_or_with_a_subject_or_grant_then_refused() {
-        assert_eq!(ok(&page_scopes()), json!(["fugue:preview"]));
+        assert_eq!(
+            ok(&page_scopes()),
+            json!(["fugue:preview", "repertoire:confirmed", "repertoire:review"])
+        );
         let mut bound = Bound::new();
         ok(&bound.accept_manifest(
             "MOTIF_FUGUE",
@@ -777,6 +780,17 @@ mod entry_points {
             let answer =
                 bound.page_check_call(&more.to_string(), "fugue.shared_draft", NOW, "{}", "{}");
             assert_eq!(err_type(&answer), "MalformedClaims", "{field}");
+        }
+        // CAD-0014: a Scope of the Owner's pages doesn't fit this door.
+        for owners in ["repertoire:review", "repertoire:confirmed"] {
+            let mut other = page.clone();
+            other["scope"] = json!(owners);
+            let answer =
+                bound.page_check_call(&other.to_string(), "fugue.shared_draft", NOW, "{}", "{}");
+            assert_eq!(
+                err(&answer),
+                json!({"type": "ScopesNotGrantable", "detail": owners})
+            );
         }
     }
 

@@ -13,8 +13,8 @@ use sha2::{Digest, Sha256};
 use crate::digest::Sha256Digest;
 use crate::error::CounterpointError;
 use crate::ids::{GrantId, MotifId, RequestId, Subject, ToolName};
-use crate::policy::{check_held_scopes, refuse_page_scopes};
-use crate::scope::{Scope, ScopeSet};
+use crate::policy::{PageKind, check_held_scopes, refuse_page_scopes};
+use crate::scope::ScopeSet;
 use crate::signing::wire_len_for_payload;
 
 /// The most bytes signed Scope claims may take on the wire. Checked before
@@ -22,9 +22,14 @@ use crate::signing::wire_len_for_payload;
 /// value that can be built can be signed with any key id.
 pub const MAX_SIGNED_CLAIMS_BYTES: usize = 4096;
 
-/// The Grant every page call is made under: no stored Grant, and no token's,
-/// since a page has nobody signed in (D-394, D-463).
+/// The Grant every call of an open page is made under: no stored Grant, and
+/// no token's, since such a page has nobody signed in (D-394, D-463).
 pub const PAGE_GRANT: &str = "page";
+
+/// The Grant every Owner page call is made under (D-429): no stored Grant and
+/// no token's. It tells a Motif and the logs such a call from one of the
+/// Owner's agents.
+pub const OWNER_PAGE_GRANT: &str = "owner-page";
 
 /// A time in whole seconds since the Unix epoch, at most 2^53 - 1 so a
 /// JavaScript number carries it exactly. JSON: an integer.
@@ -320,8 +325,12 @@ impl ScopeClaims {
     /// - a named call to a Tool of another Motif (`ToolOutsideMotif`);
     /// - for the chat Subject, a Scope beyond the Public scope set
     ///   (`ScopesNotGrantable`, naming the first, D-198);
-    /// - a `Page` Scope, unless it is alone, for the chat Subject, on the
-    ///   Grant [`PAGE_GRANT`] (`ScopesNotGrantable`, D-463);
+    /// - a `Page` Scope, unless it is alone and either an open page's, for the
+    ///   chat Subject on the Grant [`PAGE_GRANT`] (D-463), or the Owner's
+    ///   pages', for a verified Subject on the Grant [`OWNER_PAGE_GRANT`]
+    ///   (D-429) (`ScopesNotGrantable`). Nothing here knows who the Owner is,
+    ///   so a Visitor's Subject passes: that check is the caller's and the
+    ///   Motif's;
     /// - claims whose signed form with the longest key id would be over
     ///   [`MAX_SIGNED_CLAIMS_BYTES`] (`ClaimsTooLarge`).
     pub fn new(fields: ClaimsFields) -> Result<Self, CounterpointError> {
@@ -356,11 +365,19 @@ impl ScopeClaims {
         }
         // D-198: the chat Subject holds Public scopes at most, here too, so
         // claims that are signed and verified can't carry more.
-        // The one exception is a page call's own Scope, alone (D-463).
-        let page_call = subject.is_chat()
-            && grant.as_str() == PAGE_GRANT
+        // The one exception is a page call's own Scope, alone (D-463, D-429).
+        let page_kind = if subject.is_chat() {
+            PageKind::Open
+        } else {
+            PageKind::Owner
+        };
+        let page_grant = match page_kind {
+            PageKind::Open => PAGE_GRANT,
+            PageKind::Owner => OWNER_PAGE_GRANT,
+        };
+        let page_call = grant.as_str() == page_grant
             && scopes.len() == 1
-            && scopes.iter().all(Scope::is_page);
+            && scopes.iter().all(|s| s.page_kind() == Some(page_kind));
         if !page_call {
             refuse_page_scopes(&scopes)?;
             if subject.is_chat() {

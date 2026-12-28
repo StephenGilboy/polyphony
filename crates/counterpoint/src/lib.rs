@@ -62,7 +62,7 @@ pub use calls::{
 };
 pub use claims::{
     CallDigest, CallTexts, ClaimsFields, Issuer, MAX_CALL_TEXT_BYTES, MAX_SIGNED_CLAIMS_BYTES,
-    NamedCall, PAGE_GRANT, ScopeClaims, UnixSeconds,
+    NamedCall, OWNER_PAGE_GRANT, PAGE_GRANT, ScopeClaims, UnixSeconds,
 };
 pub use digest::Sha256Digest;
 pub use elicitation::{
@@ -129,9 +129,9 @@ pub use panels::{
 };
 pub use policy::{
     Effect, MAX_EMAIL_BYTES, MAX_SCOPE_REQUEST_BYTES, NormalisedEmail, OAUTH_LEVEL_TOKENS,
-    OwnerSubject, Reach, SCOPE_POLICY, ScopeRequest, check_held_scopes, check_live_scopes,
-    grant_scopes, grantable_scopes, is_owner, is_owner_agents, live_scopes, normalise_email,
-    scope_policy, split_scope_request, subject_from_digest,
+    OwnerSubject, PageKind, Reach, SCOPE_POLICY, ScopeRequest, check_held_scopes,
+    check_live_scopes, grant_scopes, grantable_scopes, is_owner, is_owner_agents, live_scopes,
+    normalise_email, scope_policy, split_scope_request, subject_from_digest,
 };
 pub use release::{
     MAX_ADDRESS_CHARS, MAX_PACKAGE_NAME_CHARS, MAX_PACKAGE_VERSION_CHARS, MAX_RELEASE_ADDRESSES,

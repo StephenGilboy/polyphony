@@ -3,7 +3,7 @@
 //! table test in `tests/policy_security.rs`. Nothing here names a person, an
 //! address or a SubjectId (D-104).
 
-use super::{Effect, Reach};
+use super::{Effect, PageKind, Reach};
 
 /// Every Scope the policy knows, with its Reach and Effect. A Scope not
 /// listed here has no Reach and is never grantable.
@@ -22,7 +22,10 @@ use super::{Effect, Reach};
 ///   Lessons; the chat too), `repertoire:join` (D-352: a Visitor redeems an
 ///   Invite; a write, so never in the chat model set), `repertoire:shelf`,
 ///   `repertoire:propose` (D-345: the Owner's agents), `repertoire:curate`
-///   (D-345: the Owner alone publishes)
+///   (D-345: the Owner alone publishes), `repertoire:review` (D-429: what
+///   the Owner's review page reads and keeps, and finishing a list that a
+///   code already confirmed), `repertoire:confirmed` (D-429: carrying out
+///   the list a used Confirmation names)
 /// - `tonic:read` (D-49, TON-0005)
 /// - `tonic:write` (D-351, TON-0007: the Owner edits the Profile through Tonic)
 pub const SCOPE_POLICY: &[(&str, Reach, Effect)] = &[
@@ -39,12 +42,22 @@ pub const SCOPE_POLICY: &[(&str, Reach, Effect)] = &[
     ("fugue:respond", Reach::Public, Effect::Write),
     ("fugue:read_private", Reach::Private, Effect::Read),
     ("fugue:write", Reach::Private, Effect::Write),
-    ("fugue:preview", Reach::Page, Effect::Read),
+    ("fugue:preview", Reach::Page(PageKind::Open), Effect::Read),
     ("repertoire:read", Reach::Public, Effect::Read),
     ("repertoire:join", Reach::Public, Effect::Write),
     ("repertoire:shelf", Reach::Private, Effect::Write),
     ("repertoire:propose", Reach::Private, Effect::Write),
     ("repertoire:curate", Reach::Private, Effect::Write),
+    (
+        "repertoire:review",
+        Reach::Page(PageKind::Owner),
+        Effect::Write,
+    ),
+    (
+        "repertoire:confirmed",
+        Reach::Page(PageKind::Owner),
+        Effect::Write,
+    ),
     ("tonic:read", Reach::Public, Effect::Read),
     ("tonic:write", Reach::Private, Effect::Write),
 ];
@@ -83,13 +96,17 @@ pub(super) const OWNER_AGENT_SCOPES: &[&str] = &[
 ];
 
 /// The write Scopes that can publish in the Owner's name, or change words
-/// that are public already (`antiphon:write`, D-446). A new write Scope is
+/// that are public already (`antiphon:write`, D-446). The two of the Owner's
+/// review page count too, though no Grant can hold them: `repertoire:review`
+/// can finish publishing a list that a code confirmed. A new write Scope is
 /// placed here, or among those that can't, in `tests/owner_agents.rs`.
 pub(super) const PUBLISHING_SCOPES: &[&str] = &[
     "antiphon:write",
     "arpeggio:write",
     "fugue:write",
+    "repertoire:confirmed",
     "repertoire:curate",
+    "repertoire:review",
     "tonic:write",
 ];
 

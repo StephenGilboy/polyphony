@@ -327,7 +327,12 @@ name = "given one in a snapshot with Tonic, then neither door calls it, its Tool
 [[B3]]
 guard = "only a page's own call holds the Scope that opens a draft link: the chat Subject, on the page Grant, with that Scope alone"
 rust = "crates/counterpoint/tests/page_reach.rs"
-name = "given_claims_with_a_page_scope_then_only_the_chat_subject_on_the_page_grant_with_it_alone"
+name = "given_claims_with_the_draft_links_scope_then_only_the_chat_subject_on_the_page_grant_with_it_alone"
+
+[[B3]]
+guard = "only an Owner page call's shape of claims holds a Scope of the Owner's pages: a verified Subject, on the owner-page Grant, with that Scope alone"
+rust = "crates/counterpoint/tests/page_reach.rs"
+name = "given_claims_with_an_owner_page_scope_then_only_a_verified_subject_on_the_owner_page_grant_with_it_alone"
 
 [[B3]]
 guard = "an app that holds everything the Owner can hold isn't told of the Tool behind a draft link, and can't call it"

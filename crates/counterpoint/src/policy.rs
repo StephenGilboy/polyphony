@@ -6,10 +6,11 @@
 //! - Public Scopes may be granted to anyone; Private ones only to the
 //!   configured Owner (D-104: a SubjectId from config, never an address).
 //! - A `Page` Scope is grantable to nobody: only a page call of Cadence's
-//!   carries one (D-463).
+//!   carries one (D-463). Which kind of page it is for is in the table
+//!   ([`PageKind`], D-429).
 //! - A Scope the policy doesn't list is none of these, and never grantable.
 //! - The chat Subject is never the Owner and holds the Public scope set at
-//!   most (D-198), but for the one Scope of a page call (D-463).
+//!   most (D-198), but for the one Scope of an open page's call (D-463).
 
 mod email;
 mod request;
@@ -36,9 +37,23 @@ pub enum Reach {
     Private,
     /// Nobody: it is never offered, granted or accepted in a token. Only
     /// claims Cadence makes for a call from a page of ours carry it, one
-    /// alone (`CallContext::page_scope`, D-463). It says that a page asked,
-    /// and proves nothing about who is looking.
-    Page,
+    /// alone (D-463, D-429). It says that a page asked, and proves nothing
+    /// about who is looking.
+    Page(PageKind),
+}
+
+/// Which pages of ours a `Page` Scope is for. Each kind has its own shape of
+/// claims, and neither shape takes the other's Scopes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PageKind {
+    /// A page nobody is signed in to: the chat Subject on the Grant `page`
+    /// (`CallContext::page_scope`, D-463).
+    Open,
+    /// The Owner's own pages: the Owner's verified Subject on the Grant
+    /// `owner-page` (D-429). Claims with one don't prove that it is the
+    /// Owner, because they are never told who the Owner is: whoever makes
+    /// them and the Motif that reads them each ask [`is_owner`].
+    Owner,
 }
 
 /// What a Scope lets its holder do.
@@ -89,9 +104,18 @@ impl Scope {
         matches!(scope_policy(self), Some((Reach::Public, _)))
     }
 
-    /// Whether the policy lists this Scope as a page call's (D-463).
+    /// Whether the policy lists this Scope as a page call's, of any kind
+    /// (D-463).
     pub fn is_page(&self) -> bool {
-        matches!(scope_policy(self), Some((Reach::Page, _)))
+        self.page_kind().is_some()
+    }
+
+    /// Which pages this Scope is for, or `None` when it isn't a page call's.
+    pub fn page_kind(&self) -> Option<PageKind> {
+        match scope_policy(self) {
+            Some((Reach::Page(kind), _)) => Some(kind),
+            _ => None,
+        }
     }
 }
 
@@ -109,10 +133,10 @@ impl ScopeSet {
         policy_scopes(|reach, effect| reach == Reach::Public && effect == Effect::Read)
     }
 
-    /// The Scopes of a page call (D-463): a Motif refuses their Tools to
-    /// every Subject but a page's.
+    /// The Scopes of a page call, of every kind (D-463, D-429): no token
+    /// holds one and no list shows their Tools.
     pub fn page() -> ScopeSet {
-        policy_scopes(|reach, _| reach == Reach::Page)
+        policy_scopes(|reach, _| matches!(reach, Reach::Page(_)))
     }
 
     /// The Scopes the Owner's agents hold: exactly `fugue:read`,
@@ -200,7 +224,7 @@ pub fn is_owner(subject: &Subject, owner: Option<&OwnerSubject>) -> bool {
 /// Private Scope for the configured Owner. Never a `Page` Scope (D-463).
 pub fn grantable_scopes(subject: &Subject, owner: Option<&OwnerSubject>) -> ScopeSet {
     if is_owner(subject, owner) {
-        policy_scopes(|reach, _| reach != Reach::Page)
+        policy_scopes(|reach, _| !matches!(reach, Reach::Page(_)))
     } else {
         ScopeSet::public()
     }
