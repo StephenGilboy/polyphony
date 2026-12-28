@@ -1,7 +1,9 @@
-// Releasing a Pending owner grant (FER-0007, D-34): POST /oauth/owner-grant
-// with the code from the Owner's authenticator, from the browser holding
-// the pending's own cookie. The cheap checks come first (same origin, the
-// cookie, a live and unexpired pending, the configured Owner, Scopes
+// Releasing a Pending owner grant (FER-0007, D-34) with a code from the
+// Owner's authenticator: the one that came with the approval, right after
+// the hold (hold.ts, FER-0026), or a later one at POST /oauth/owner-grant,
+// from the browser holding the pending's own cookie. Both go through
+// enterCode, the one path that checks a code. The cheap checks come first
+// (same origin, the cookie, a live and unexpired pending, the configured Owner, Scopes
 // Counterpoint still grants), so a request that fails them spends none of
 // the Owner's hourly budget. Then checkOwnerCode decides, and a release is
 // one batch that ends the pending and consumes the step (only one racing
@@ -14,17 +16,19 @@ import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { lockdownAllows } from "@polyphony/counterpoint";
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
 import { clientIdentity } from "../../domain/oauth/client_identity.ts";
+import { screenKind } from "../../domain/oauth/connects.ts";
 import { clientLabel, grantProps, releasableScopes } from "../../domain/oauth/index.ts";
 import { pendingTimedOut } from "../../domain/owner_grant/code.ts";
 import { PENDING_LIFETIME_SECS, ownerGrantCookieClear, ownerGrantCookieOf, ownerGrantHashInput } from "../../domain/owner_grant/pending.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
-import { type OwnerCodeError, type OwnerEndedReason, renderOwnerCode, renderOwnerEnded } from "../../domain/pages/owner_code.ts";
+import { type ConnectProblem, renderConnect } from "../../domain/pages/connect.ts";
+import { OWNER_CODE_ACTION, type OwnerEndedReason, renderOwnerEnded } from "../../domain/pages/owner_code.ts";
 import { sameOrigin } from "../../domain/sign_in/links.ts";
 import { nowSeconds } from "../oauth/clock.ts";
 import { formOf } from "../oauth/link.ts";
 import { type Pages, keyedHash, pagesFor } from "../pages.ts";
 import { type FermataLog, logFermata } from "../oauth/log.ts";
-import { redirectTo, unavailableNow } from "../oauth/respond.ts";
+import { back, redirectTo, unavailableNow } from "../oauth/respond.ts";
 import type { WaitUntil } from "../oauth/sign_in/index.ts";
 import type { Fermata } from "../startup.ts";
 import { type D1Database, type StoredPendingOwnerGrant, appendAudit, endPendingOwnerGrant, lockdownRead, readPendingOwnerGrant, releasePendingOwnerGrant } from "../storage/index.ts";
@@ -32,7 +36,7 @@ import { record, spendFacts } from "../safety_log/index.ts";
 import { alertOwner } from "./alert.ts";
 import { ownerBackupKeyFrom } from "./backup.ts";
 import { checkOwnerCode } from "./check.ts";
-import { ownerTotpFor } from "./totp.ts";
+import { type OwnerTotp, ownerTotpFor } from "./totp.ts";
 
 const MAX_FORM_BYTES = 1024;
 
@@ -44,10 +48,23 @@ function ended(p: Pages, reason: OwnerEndedReason): Response {
   return new Response(renderOwnerEnded({ ...p.shell, reason }), { status: ENDED_STATUS[reason], headers });
 }
 
-function codePage(p: Pages, pending: StoredPendingOwnerGrant, error: OwnerCodeError, typed: string): Response {
-  const identity = clientIdentity(pending.clientId, pending.redirectHost);
-  const body = renderOwnerCode({ ...p.shell, clientLabel: pending.clientName, redirectHost: pending.redirectHost, identity, scopes: pending.scopes.split(" "), lifetime: PENDING_LIFETIME_SECS, error, typed });
-  return new Response(body, { status: error === "locked" ? 429 : 400, headers: pageHeaders(p.config.hsts) });
+type Waiting = Pick<StoredPendingOwnerGrant, "authQuery" | "clientId" | "clientName" | "redirectHost" | "scopes">;
+
+/** The screen for a request that waits: the one that was approved, posting to this route from now on. */
+export function waitingScreen(p: Pages, pending: Waiting, wrong?: { readonly problem: ConnectProblem; readonly typed: string }): Response {
+  const scopes = pending.scopes.split(" ");
+  const body = renderConnect({
+    ...p.shell,
+    clientLabel: pending.clientName,
+    redirectHost: pending.redirectHost,
+    identity: clientIdentity(pending.clientId, pending.redirectHost),
+    kind: screenKind(scopes, new URLSearchParams(pending.authQuery).get("redirect_uri")),
+    scopes,
+    action: OWNER_CODE_ACTION,
+    waits: PENDING_LIFETIME_SECS,
+    ...wrong,
+  });
+  return new Response(body, { status: wrong === undefined ? 200 : wrong.problem === "locked" ? 429 : 400, headers: pageHeaders(p.config.hsts) });
 }
 
 async function audit(
@@ -99,8 +116,33 @@ export async function ownerGrant(request: Request, env: Readonly<Record<string, 
     logFermata(f.log, "owner_totp_unavailable");
     return unavailableNow();
   }
-  if (totp.kind === "None") return ended(p, "gone");
   const cookieHash = await keyedHash(p.key, ownerGrantHashInput(value));
+  const form = new URLSearchParams((await formOf(request, MAX_FORM_BYTES)) ?? "");
+  const cancelled = form.getAll("decision").includes("deny");
+  const code = form.getAll("code");
+  return enterCode({ env, f, api, db, waitUntil, request, p, totp, cookieHash, typed: cancelled ? null : code.length === 1 ? (code[0] ?? "") : "" });
+}
+
+export interface Entry {
+  readonly env: Readonly<Record<string, unknown>>;
+  readonly f: Fermata;
+  readonly api: OAuthHelpers;
+  readonly db: D1Database;
+  readonly waitUntil: WaitUntil;
+  /** The browser's own POST: its origin, and the browser and country an alert names. */
+  readonly request: Request;
+  readonly p: Pages;
+  readonly totp: OwnerTotp;
+  /** Which Pending owner grant: the keyed hash of its cookie. */
+  readonly cookieHash: string;
+  /** The code as typed, or null for Cancel. */
+  readonly typed: string | null;
+}
+
+/** One code, or Cancel, for one Pending owner grant. An answer that ended the request clears its cookie; any other leaves it waiting. */
+export async function enterCode({ env, f, api, db, waitUntil, request, p, totp, cookieHash, typed }: Entry): Promise<Response> {
+  if (totp.kind !== "Ready") return ended(p, "gone");
+  const { origin } = new URL(request.url);
   const read = await readPendingOwnerGrant(db, cookieHash);
   if (!read.ok) {
     logFermata(f.log, "owner_grant_read_failed");
@@ -118,6 +160,11 @@ export async function ownerGrant(request: Request, env: Readonly<Record<string, 
     if (!(await end(db, f.log, pending, "expired", now))) return unavailableNow();
     return ended(p, "expired");
   }
+  // Cancel: the request ends like one that ran out, because no code was wrong, and the app is told no.
+  if (typed === null) {
+    if (!(await end(db, f.log, pending, "expired", now))) return unavailableNow();
+    return refused(api, p, origin, pending);
+  }
   const scopes = releasableScopes(pending.ownerSubject, pending.scopes, f.ownerSubjectId, f.liveMotifs);
   if (scopes === null) {
     logFermata(f.log, "owner_grant_not_held");
@@ -132,18 +179,16 @@ export async function ownerGrant(request: Request, env: Readonly<Record<string, 
     return unavailableNow();
   }
 
-  const code = new URLSearchParams((await formOf(request, MAX_FORM_BYTES)) ?? "").getAll("code");
-  const typed = code.length === 1 ? (code[0] ?? "") : "";
   const id = guessId();
   const outcome = await checkOwnerCode(db, { use: "release_grant", key: totp.key, backupKey: await ownerBackupKeyFrom(env), owner: pending.ownerSubject, code: typed, now, guessId: id });
   if (outcome.kind === "failed") return unavailableNow();
   const alert = (kind: "denied" | "locked" | "backup_used" | "backup_spent_reuse") => alertOwner({ env, f, db, waitUntil, request, siteName: p.shell.siteName, kind, owner: pending.ownerSubject, now, pending });
   // A spent backup code entered again is mailed at once (FER-0008, D-36), beside any lockout entry.
   if ((outcome.kind === "Refuse" || outcome.kind === "Deny") && outcome.spentReuse) alert("backup_spent_reuse");
-  if (outcome.kind === "Refuse") return codePage(p, pending, "refused", typed);
+  if (outcome.kind === "Refuse") return waitingScreen(p, pending, { problem: "refused", typed });
   if (outcome.kind === "Locked") {
     alert("locked");
-    return codePage(p, pending, "locked", typed);
+    return waitingScreen(p, pending, { problem: "locked", typed });
   }
   if (outcome.kind === "Deny") {
     if (!(await end(db, f.log, pending, "denied", now))) return unavailableNow();
@@ -167,13 +212,30 @@ export async function ownerGrant(request: Request, env: Readonly<Record<string, 
     await audit(db, f.log, "owner_backup_code_used", pending);
     alert("backup_used");
   }
-  return complete(f, api, db, p, url.origin, pending, scopes);
+  return complete(f, api, db, p, origin, pending, scopes);
+}
+
+const clearing = (r: Response): Response => {
+  const headers = new Headers(r.headers);
+  headers.append("set-cookie", ownerGrantCookieClear());
+  return new Response(null, { status: r.status, headers });
+};
+
+const resumed = (origin: string, pending: StoredPendingOwnerGrant) => new Request(`${origin}/oauth/authorize?${pending.authQuery}`, { method: "GET" });
+
+/** Tells the app no (Cancel). A request that no longer parses has nowhere to go back to. */
+async function refused(api: OAuthHelpers, p: Pages, origin: string, pending: StoredPendingOwnerGrant): Promise<Response> {
+  try {
+    return clearing(back(await api.parseAuthRequest(resumed(origin, pending)), "access_denied"));
+  } catch {
+    return ended(p, "gone");
+  }
 }
 
 /** The winner completes the authorization from the stored request, with exactly the stored Scopes. */
 async function complete(f: Fermata, api: OAuthHelpers, db: D1Database, p: Pages, origin: string, pending: StoredPendingOwnerGrant, scopes: readonly string[]): Promise<Response> {
   try {
-    const ar = await api.parseAuthRequest(new Request(`${origin}/oauth/authorize?${pending.authQuery}`, { method: "GET" }));
+    const ar = await api.parseAuthRequest(resumed(origin, pending));
     const client = await api.lookupClient(ar.clientId);
     const label = clientLabel(client?.clientName);
     if (client === null || !label.ok || ar.clientId !== pending.clientId) throw new Error("client changed");
@@ -190,10 +252,7 @@ async function complete(f: Fermata, api: OAuthHelpers, db: D1Database, p: Pages,
     const grantId = new URL(location).searchParams.get("code")?.split(":")[1];
     await audit(db, f.log, "owner_grant_released", pending, grantId);
     logFermata(f.log, "owner_grant_released");
-    const r = redirectTo(location);
-    const headers = new Headers(r.headers);
-    headers.append("set-cookie", ownerGrantCookieClear());
-    return new Response(null, { status: r.status, headers });
+    return clearing(redirectTo(location));
   } catch {
     logFermata(f.log, "owner_grant_complete_failed");
     return ended(p, "gone");

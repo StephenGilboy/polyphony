@@ -16,6 +16,7 @@ paths:
   - edge/workers/fermata/src/**
   - edge/workers/fermata/test/**
   - development/live/**
+  - development/scripts/tests/live/fermata-fake.mjs
   - development/runbooks/owner-sign-in.md
   - development/runbooks/home-page.md
   - development/runbooks/deploy.md
@@ -30,7 +31,7 @@ acceptance:
   - "Given a right code and Connect there, then claude.ai holds exactly the agents' set, now with fugue:read_private and fugue:write"
   - "Given a wrong code, then the same screen comes back with the error, and nothing is granted"
   - "Given the Owner connects any other app that asks for a Private Scope, or claude.ai asking for one outside the set, then it gets what it asked for after a code, and the screen names each private thing it can do in one plain phrase"
-  - "Given any other app that asks for Public Scopes only, or claude.ai while Repertoire, Tonic or Fugue isn't live or no authenticator is set up, then the screen says it gets what any visitor's app gets, and it gets that without a code, as today"
+  - "Given any other app that asks for Public Scopes only, or claude.ai while Repertoire, Tonic or Fugue isn't live, no authenticator is set up or its request doesn't name our resource, then the screen says it gets what any visitor's app gets, and it gets that without a code, as today"
   - "Given Cancel, then the app is told no and holds nothing"
   - "Given a Visitor, then nothing changes"
 security:

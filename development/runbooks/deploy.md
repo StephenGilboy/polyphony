@@ -288,7 +288,7 @@ REP-0010 PR 3 takes Repertoire off `staging-only.json`, binds it to Cadence (`MO
 **Your reconnect.** In this order (`development/runbooks/owner-sign-in.md`, "Reconnecting when a new Scope goes live"):
 
 1. Add `repertoire:read`, `repertoire:join` and `repertoire:curate` to `oauth.scopes` on `stephen-gilboy`'s entry in `~/.claude.json`. Signing in again asks only for that list, so this comes first.
-2. Run `claude mcp login stephen-gilboy`, and check the consent page lists all three.
+2. Run `claude mcp login stephen-gilboy`, and check that the Grants page (`/oauth/grants`) lists all three for the new connection.
 3. Start a new Claude Code session.
 
 **Your check of the empty library**, before the first Lesson:
@@ -355,7 +355,7 @@ FUG-0011 PR 4 takes Fugue off `held.json` and binds it to Cadence (`MOTIF_FUGUE`
 
 **Production.** Approve the run as usual. It applies Fugue's migrations, deploys Fugue before Cadence, and rewrites the claims pair to Cadence, Tonic and Fugue, so Tonic calls that land during the rewrite fail (as in "Production's claims pair"). Readers' Tools are closed (`FUGUE_RESPONSES` `closed`, D-389). The smoke check `production.metadata` now expects `fugue:read` and `fugue:respond` beside `tonic:read` in both metadata documents. If the run stops after Fugue but before Cadence, nothing reaches Fugue yet (the old Cadence has no binding to it) and Tonic may refuse until a re-run: approve a re-run of the same commit.
 
-**Your reconnect.** Your MCP client's Owner Grant was made before Fugue's Scopes were live, and a Grant holds only the Scopes live when it was made (D-379). In Claude Code, add Fugue's Scopes to the pinned `oauth.scopes` on `stephen-gilboy`'s entry first, since signing in again asks only for that list (`development/runbooks/owner-sign-in.md`, "Reconnecting when a new Scope goes live"); then sign in with your TOTP code, and the consent screen lists `fugue:write` and `fugue:read_private`. Until then Fugue's Owner Tools answer the unknown-Tool error for you too.
+**Your reconnect.** Your MCP client's Owner Grant was made before Fugue's Scopes were live, and a Grant holds only the Scopes live when it was made (D-379). In Claude Code, add Fugue's Scopes to the pinned `oauth.scopes` on `stephen-gilboy`'s entry first, since signing in again asks only for that list (`development/runbooks/owner-sign-in.md`, "Reconnecting when a new Scope goes live"); then sign in with your TOTP code. The screen says that the app can publish on your blog and read your drafts, and the Grants page lists `fugue:write` and `fugue:read_private`. Until then Fugue's Owner Tools answer the unknown-Tool error for you too.
 
 **Your own check, after the reconnect.** The production smoke check sends no credential, so it can't call Fugue's Tools; this is the part only you can do:
 

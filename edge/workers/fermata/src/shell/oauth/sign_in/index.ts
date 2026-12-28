@@ -7,33 +7,36 @@
 // Production's seam is the email sign-in (./email.ts, FER-0003 PR 4), which
 // src/index.ts passes to the app. Tests bring their own sign-in through the
 // test entry (test/oauth/harness.ts), never through config.
-import type { AgentsOffer } from "../../../domain/oauth/agents_offer.ts";
-import type { Choice } from "../../../domain/oauth/index.ts";
+import type { ScreenKind } from "../../../domain/oauth/connects.ts";
 import type { OwnerTotp } from "../../owner_grant/totp.ts";
 import type { Fermata } from "../../startup.ts";
 import type { D1Database } from "../../storage/index.ts";
 
 /**
  * What signing in an address would grant, decided before anything is
- * written. `offer` is there when the Owner could give the app the agents'
- * Scopes instead (FER-0017), once an authenticator is known to be set up.
+ * written. `screen` is there for the Owner alone: what their screen says
+ * (D-464). Held means that an authenticator is set up; `totp` is that read,
+ * for the seam to hand back. Unavailable: it couldn't be read.
  */
 export type Preview =
-  | { readonly kind: "Granted"; readonly scopes: readonly string[]; readonly offer?: AgentsOffer }
-  | { readonly kind: "Held"; readonly scopes: readonly string[]; readonly offer?: AgentsOffer }
-  | { readonly kind: "Refused"; readonly error: "invalid_scope" | "address_refused" };
+  | { readonly kind: "Granted"; readonly scopes: readonly string[]; readonly screen?: ScreenKind; readonly totp?: OwnerTotp }
+  | { readonly kind: "Held"; readonly scopes: readonly string[]; readonly screen: ScreenKind; readonly totp: OwnerTotp }
+  | { readonly kind: "Refused"; readonly error: "invalid_scope" | "address_refused" | "access_denied" }
+  | { readonly kind: "Unavailable" };
 
 /**
  * What the seam answers: a signed-in address, a refusal by the person, or a
- * response to send as it is. A seam that had to know whether the Owner's
- * authenticator is set up before it signed anyone in passes its answer on
- * as `totp`, so it is read once (FER-0017). `choice` is the Owner's answer
- * about agents, "asked" where the page didn't ask; a seam has to say which.
+ * response to send as it is. `totp` is the preview's read of the Owner's
+ * authenticator, so it is read once (FER-0017). `posted` is the Owner's code
+ * and the request it came with, whose browser and country the alerts name
+ * (FER-0026); without it a hold waits for its code.
  */
 export type SignInResult =
-  | { readonly kind: "Signed"; readonly email: string; readonly totp?: OwnerTotp; readonly choice: Choice }
+  | { readonly kind: "Signed"; readonly email: string; readonly totp?: OwnerTotp; readonly posted?: PostedCode }
   | { readonly kind: "Denied" }
   | { readonly kind: "Response"; readonly response: Response };
+
+export type PostedCode = { readonly code: string; readonly request: Request };
 
 /** What the seam may use besides the request: the Worker's bindings, its D1, the started Fermata (FER-0003 PR 3) and waitUntil (PR 4). */
 export type SignInContext = { readonly env: Readonly<Record<string, unknown>>; readonly db: D1Database; readonly fermata: Fermata; readonly waitUntil: WaitUntil };

@@ -10,10 +10,11 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { clientIdentity } from "../../src/domain/oauth/client_identity.ts";
 import { pageHeaders } from "../../src/domain/pages/headers.ts";
-import { type ConsentPage, type PageAssets, type SignInForm, renderSignIn } from "../../src/domain/pages/pages.ts";
+import { type PageAssets, type SignInForm, renderSignIn } from "../../src/domain/pages/pages.ts";
 import { HTML_ROUTES, pageRegistry } from "../../src/domain/pages/registry.ts";
 import { renderConfirm } from "../../src/domain/pages/confirm.ts";
-import { renderOwnerCode } from "../../src/domain/pages/owner_code.ts";
+import { type ConnectPage, renderConnect } from "../../src/domain/pages/connect.ts";
+import { OWNER_CODE_ACTION } from "../../src/domain/pages/owner_code.ts";
 import { renderAuthenticatorSetup, renderGrants, renderGrantsSignIn } from "../../src/domain/pages/grants.ts";
 import { setupQr } from "../../src/shell/grants_view/qr.ts";
 import type { GrantRow } from "../../src/domain/grants_view/grants_view.ts";
@@ -32,9 +33,6 @@ const shell = { siteName: "Example Site", assets };
 const longShell = { siteName: "An Example Site With A Rather Long Name For Phone Widths", assets };
 /** For a page's third sample: the testkit wants every sample's title to be its own, and the title names the site. */
 const otherShell = { siteName: "Another Example Site", assets };
-/** The consent page with the Owner's question about agents (FER-0017): one shell per sample, for the same reason. */
-const questionShell = { siteName: "Example Site With Agents", assets };
-const longQuestionShell = { siteName: "Another Example Site With Agents And A Rather Long Name", assets };
 const form: SignInForm = { action: "/oauth/authorize", email: "", linkLifetime: 900, privacyHref: "https://example.test/privacy" };
 
 /** The sign-in form's own check for the a11y run: empty or not shaped like an address. */
@@ -60,19 +58,21 @@ const LONG_DOCUMENT = "https://a-rather-long-subdomain.client-example-host.examp
 const REGISTERED = "fixture-registered-client";
 const DEVICE = "127.0.0.1:33418";
 
-/** The agents' Scopes, marked for an app that asked for `asked`. */
-const agentsFor = (asked: readonly string[]) => ["fugue:read", "repertoire:propose", "repertoire:read", "repertoire:shelf", "tonic:read"].map((scope) => ({ scope, asked: asked.includes(scope) }));
-const PUBLIC_ASKED = ["fugue:read", "repertoire:read", "tonic:read"];
-const PRIVATE_ASKED = ["fugue:write", "tonic:write"];
-/** The question for an app on a website that asked for Public Scopes only. */
-export const consentQuestion: ConsentPage = { ...questionShell, clientLabel: "Fixture Client", redirectHost: "client.example.test", identity: clientIdentity(REGISTERED, "client.example.test"), scopes: PUBLIC_ASKED, action: "/oauth/link/sample", question: { agents: agentsFor(PUBLIC_ASKED), publishes: false, beyond: true } };
+const AGENTS = ["fugue:read", "repertoire:propose", "repertoire:read", "repertoire:shelf", "tonic:read"];
+/** The Owner's screen (FER-0026) for an agent app: the set's sentence and the code. */
+export const connectAgents: ConnectPage = { ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", identity: clientIdentity(DOCUMENT, "client.example.test"), kind: "agents", scopes: AGENTS, action: "/oauth/link/sample" };
 
-// Going back to this device (FER-0014): its box shows on the page and again above a refused code.
-const ownerCode = { ...shell, clientLabel: "Fixture Client", redirectHost: DEVICE, identity: clientIdentity(REGISTERED, DEVICE), scopes: ["fugue:write"], lifetime: 600 };
+// A request that waits for a right code. Going back to this device (FER-0014): its box shows above the code.
+const waiting: ConnectPage = { ...shell, clientLabel: "Fixture Client", redirectHost: DEVICE, identity: clientIdentity(REGISTERED, DEVICE), kind: "private", scopes: ["fugue:write"], action: OWNER_CODE_ACTION, waits: 600 };
 
-/** The Owner code form (FER-0007): a wrong code shows the error summary. */
+/** The Owner's screen (FER-0007, FER-0026): a wrong code shows the error summary. */
 function respondOwnerCode(_path: string, body: URLSearchParams): string {
-  return renderOwnerCode({ ...ownerCode, error: "refused", typed: body.get("code") ?? "" });
+  return renderConnect({ ...waiting, problem: "refused", typed: body.get("code") ?? "" });
+}
+
+/** The Owner's screen posted without a code. */
+function respondConnect(_path: string, body: URLSearchParams): string {
+  return renderConnect({ ...connectAgents, problem: "code-missing", typed: body.get("code") ?? "" });
 }
 
 const confirm = { sentence: "Publish 7 Lessons, 6 of them for everyone. Turn down 2.", reference: "r".repeat(43), lifetime: 600 };
@@ -120,11 +120,14 @@ export const fermataSite = {
     "/oauth/link/consent": [
       { ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", identity: clientIdentity(REGISTERED, "client.example.test"), scopes: ["echo:read"], action: "/oauth/link/sample" },
       { ...longShell, clientLabel: "A Fixture Client With A Long Descriptive Name", redirectHost: "a-rather-long-subdomain.client-example-host.example.test", identity: clientIdentity(LONG_DOCUMENT, "a-rather-long-subdomain.client-example-host.example.test"), scopes: ["echo:read", "tonic:read", "fugue:read"], action: "/oauth/link/sample" },
-      // Going back to this device, with a code to follow (FER-0014): the private line, then the box.
-      { ...otherShell, clientLabel: "Fixture Client", redirectHost: DEVICE, identity: clientIdentity(DOCUMENT, DEVICE), scopes: ["fugue:write"], action: "/oauth/link/sample", ownerCode: true },
-      consentQuestion,
-      // Every part at once: the warning about publishing, the code after either answer, and this device's box.
-      { ...longQuestionShell, clientLabel: "A Fixture Client With A Long Descriptive Name", redirectHost: DEVICE, identity: clientIdentity(DOCUMENT, DEVICE), scopes: PRIVATE_ASKED, action: "/oauth/link/sample", ownerCode: true, question: { agents: agentsFor(PRIVATE_ASKED), publishes: true, beyond: true } },
+      // Going back to this device (FER-0014): its box.
+      { ...otherShell, clientLabel: "Fixture Client", redirectHost: DEVICE, identity: clientIdentity(DOCUMENT, DEVICE), scopes: ["echo:read"], action: "/oauth/link/sample" },
+    ],
+    "/oauth/link/connect": [
+      connectAgents,
+      // Every part at once: many phrases, a long name, the code and this device's box.
+      { ...longShell, clientLabel: "A Fixture Client With A Long Descriptive Name", redirectHost: DEVICE, identity: clientIdentity(REGISTERED, DEVICE), kind: "private", scopes: ["fugue:read_private", "fugue:write", "repertoire:curate", "tonic:write"], action: "/oauth/link/sample" },
+      { ...otherShell, clientLabel: "Fixture Client", redirectHost: "client.example.test", identity: clientIdentity(REGISTERED, "client.example.test"), kind: "plain", scopes: ["echo:read"], action: "/oauth/link/sample" },
     ],
     "/oauth/link/used": [{ ...shell, form: { ...form, email: "someone@example.test" } }],
     "/oauth/link/expired": [{ ...shell, form: { ...form, email: "someone@example.test" } }],
@@ -175,7 +178,7 @@ export const fermataSite = {
     "/oauth/confirm": [{ ...shell, ...confirm }, { ...longShell, ...confirm, sentence: "Publish 999 Lessons, 998 of them for everyone. Turn down 999." }],
     "/oauth/confirm/signed-out": [{ ...shell }],
     "/oauth/confirm/ended": [{ ...shell, reason: "none" as const }, { ...longShell, reason: "late" as const }, { ...otherShell, reason: "locked" as const }],
-    "/oauth/owner-grant": [ownerCode, { ...longShell, clientLabel: "A Fixture Client With A Long Descriptive Name", redirectHost: "a-rather-long-subdomain.client-example-host.example.test", identity: clientIdentity(LONG_DOCUMENT, "a-rather-long-subdomain.client-example-host.example.test"), scopes: ["fugue:write", "tonic:write"], lifetime: 600 }],
+    "/oauth/owner-grant": [waiting, { ...longShell, clientLabel: "A Fixture Client With A Long Descriptive Name", redirectHost: "a-rather-long-subdomain.client-example-host.example.test", identity: clientIdentity(LONG_DOCUMENT, "a-rather-long-subdomain.client-example-host.example.test"), kind: "private" as const, scopes: ["fugue:write", "tonic:write"], action: OWNER_CODE_ACTION, waits: 600 }],
     "/oauth/owner-grant/waiting": [{ ...shell, lifetime: 600 }],
     "/oauth/owner-grant/ended": [{ ...shell, reason: "denied" }, { ...longShell, reason: "expired" }],
   },
@@ -189,6 +192,7 @@ export const fermataSite = {
     { path: "/oauth/authorize", form: "form", invalid: { email: "not-an-address" }, respond },
     { path: "/oauth/grants", form: "form", invalid: { email: "not-an-address" }, respond: respondGrants },
     { path: "/oauth/confirm", form: 'form[aria-label="Confirm with a code"]', invalid: { code: "12" }, respond: respondConfirm },
+    { path: "/oauth/link/connect", form: "form", invalid: { code: "" }, respond: respondConnect, action: "/oauth/link/sample" },
     { path: "/oauth/owner-grant", form: "form", invalid: { code: "12" }, respond: respondOwnerCode },
     { path: "/oauth/grants/owner", form: "form", invalid: { code: "12" }, respond: respondOwnerStep },
     { path: "/oauth/grants/backup-codes", form: 'form[aria-label="Make new backup codes"]', invalid: { code: "12" }, respond: respondBackup },

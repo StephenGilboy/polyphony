@@ -103,34 +103,22 @@ export type Decision =
   | { readonly kind: "Held"; readonly scopes: readonly string[] }
   | { readonly kind: "Refused"; readonly error: "invalid_scope" };
 
-/** What the Owner answers for an app: give it what it asked for, or the agents' Scopes in its place (D-449). A Visitor's is always `asked`. */
-export type Choice = "asked" | "agents";
-
 const REFUSED_SCOPE: Decision = Object.freeze({ kind: "Refused" as const, error: "invalid_scope" as const });
 
-/**
- * What an authorization grants. For `asked`: Counterpoint's grant_scopes of
- * the request, narrowed to the live Motifs' Scopes (D-379). A Grant that
- * would hold a Private scope is Held for D-34's TOTP step (FER-0007,
- * FU-474); a malformed request, or one granting nothing, is Refused. For
- * `agents`: exactly the agents' set, Held, when the Subject is the Owner,
- * the request isn't Refused by itself and every Scope of the set is of a
- * live Motif; otherwise Refused, never a part of the set.
- */
-export function decideAuthorization(subject: Subject, requestedScope: string | undefined, ownerSubjectId: string, liveMotifs: readonly string[], choice: Choice): Decision {
-  const asked = decideAsked(subject, requestedScope, ownerSubjectId, liveMotifs);
-  if (choice === "asked" || asked.kind === "Refused") return asked;
-  return choice === "agents" ? decideAgents(subject, ownerSubjectId, liveMotifs) : REFUSED_SCOPE;
-}
-
-/** The agents' set, whole, for the Owner alone: the checks a release makes (releasableScopes), made before the hold. */
-function decideAgents(subject: Subject, ownerSubjectId: string, liveMotifs: readonly string[]): Decision {
+/** The agents' set, whole, for the Owner alone: the checks a release makes (releasableScopes), made before the hold. Null for a Visitor, or when a Motif of the set isn't live; never a part of the set. */
+export function agentsScopes(subject: Subject, ownerSubjectId: string, liveMotifs: readonly string[]): readonly string[] | null {
   const set = ownerAgentScopes();
-  const scopes = set.ok ? releasableScopes(subject.subjectId, set.value.join(" "), ownerSubjectId, liveMotifs) : null;
-  return scopes === null ? REFUSED_SCOPE : Object.freeze({ kind: "Held" as const, scopes });
+  return set.ok ? releasableScopes(subject.subjectId, set.value.join(" "), ownerSubjectId, liveMotifs) : null;
 }
 
-function decideAsked(subject: Subject, requestedScope: string | undefined, ownerSubjectId: string, liveMotifs: readonly string[]): Decision {
+/**
+ * What an authorization gives an app that gets what it asked for:
+ * Counterpoint's grant_scopes of the request, narrowed to the live Motifs'
+ * Scopes (D-379). A Grant that would hold a Private scope is Held for D-34's
+ * TOTP step (FER-0007, FU-474); a malformed request, or one granting
+ * nothing, is Refused. Which apps get the agents' set is ./connects.ts's.
+ */
+export function decideAuthorization(subject: Subject, requestedScope: string | undefined, ownerSubjectId: string, liveMotifs: readonly string[]): Decision {
   const split = splitScopeRequest(requestedScope);
   if (!split.ok) return REFUSED_SCOPE;
   // offline_access is an OAuth-level token (D-195), never a Scope: grant_scopes gets the split's Scopes

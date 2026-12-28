@@ -5,7 +5,7 @@ How you, the Owner, get a Grant that carries your Private scopes (D-34, D-195), 
 ## Before you start
 
 - **Staging only:** the server entry carries your Access headers (`development/scripts/infra/access-token.sh owner`, see [staging behind Access](staging-access.md)).
-- **Your authenticator** holds the environment's Owner TOTP secret. A Grant with a Private scope is held until you type a code from it (D-34, FER-0007).
+- **Your authenticator** holds the environment's Owner TOTP secret. A Grant with a Private scope needs a code from it (D-34, FER-0007).
 
 ## Ask for the Private scopes by name
 
@@ -33,34 +33,42 @@ Repertoire is on staging and, since REP-0010, on production. Its Public scopes a
 
 Use Claude Code for Repertoire's Owner Tools: `repertoire.approve` and widening with `repertoire.audience_set` ask you to confirm the exact text in the client's own form (MCP elicitation). Claude Code shows only the form's first three lines, so read the whole text first, in the answer of `repertoire.proposal` (or `repertoire.read` before widening). Don't use claude.ai for them. Its documentation says that it now shows such forms in some chats, but nobody has tried that with Polyphony, and the connector there is one your agents share, which must never hold `repertoire:curate`. A Grant holds only the Scopes live when it was made (D-379), so follow the next section after Repertoire reaches the environment.
 
-## "Will any of your agents use this app?"
+## Connecting an app (FER-0026, D-464)
 
-On the consent page Fermata asks you this, once an authenticator is set up and Tonic, Fugue and Repertoire are all live there (FER-0017, D-449, D-461). No answer is selected, and Approve without one only shows the question again.
+Fermata shows you one screen: the app's name, where that name comes from, where the app returns to, what it can do in plain sentences, and Connect and Cancel. When the app would get private access there is also a field for a code from your authenticator, or a backup code. The Scopes are on the Grants page (`/oauth/grants`) afterwards.
 
-- **Answer "Yes, even if I use it too" for every app an agent uses**, also when you use it yourself: a chat app's connector that your cloud agents share, or Claude Code. The app can then read your public profile, your blog and your Lessons, keep notes and propose Lessons, whatever it asked for, after a code. It can't publish. Its Scopes are `fugue:read`, `repertoire:propose`, `repertoire:read`, `repertoire:shelf` and `tonic:read`.
-- **Answer "No, only me" for an app that only you use.** It gets everything it asked for, and so does anything that uses the app.
-- **Claude Code, for a sitting of your own** that needs another Private Scope, such as curating Lessons or editing your Profile: answer "No, only me". Let no agent work on its own with that sign-in, and when you are done, revoke the connection on the Grants page (`/oauth/grants`) and sign in again with "Yes".
-- **A yes when you meant no fails safely:** your own Tools are missing. Sign in again and give the other answer.
+- **claude.ai gets the agents' set:** `fugue:read`, `repertoire:propose`, `repertoire:read`, `repertoire:shelf` and `tonic:read`. The screen says "and your agents can ...". Your agents can then read your profile, blog and Lessons, keep notes and propose Lessons. They can't publish. Fermata knows claude.ai by its exact return address, not by its name, so the screen has to say that it returns to `claude.ai`.
+- **Every other app gets what it asked for,** and the screen names each private thing in a few words. There is no choice to give it less: Cancel is the choice.
+- **Claude Code for your agents:** pin exactly the five Scopes above on that server's entry, and it gets the same set.
+- **Claude Code for yourself** gets what you pinned. Anything that uses that sign-in can do all of it, so let no agent work on its own with one that can curate Lessons or edit your Profile.
 
-You aren't asked when the app asked for exactly those five Scopes: both answers would be the same.
+**Enter a code only for a connection you started yourself, just now.** The screen can't tell whose claude.ai account is asking. If you didn't start it, choose Cancel. When a code is entered you get a mail that names the browser and the country, for a right code and for a wrong one.
 
-After you sign in, open the Grants page. A connection for your agents says "For your agents: can't publish". Revoke an older, wider connection of the same app, because it works until it ends or you revoke it. If an app that agents use asks you to sign in again, answer yes again: it may be asking because an agent tried a Tool it doesn't have.
+A wrong code brings the same screen back, and the request waits ten minutes for a right one. After several wrong codes, none is taken for a while.
+
+After you connect, open the Grants page. A connection for your agents says "For your agents: can't publish". Revoke the same app's older connection, because it works until it ends or you revoke it.
+
+### When claude.ai gets only what a visitor's app gets
+
+The screen then says "can use what any visitor's app can use here" and has no field for a code. Choose Cancel and look for the reason: Tonic, Fugue or Repertoire isn't live, no authenticator is set up, or claude.ai's request didn't name our address for it (`resource`) or came from a new return address. For the last two, ask an agent to look.
 
 ### When a Motif your agents read is held back
 
-Your agents' connection needs Tonic, Fugue and Repertoire all live. If a release holds back or rolls back one of them, the whole connection is refused and ends at its next refresh, Lessons included (D-379, D-461). Once all three are live again, connect the agents again and answer yes.
+Your agents' connection needs Tonic, Fugue and Repertoire all live. If a release holds back or rolls back one of them, the whole connection is refused and ends at its next refresh, Lessons included (D-379, D-461). Once all three are live again, connect the agents again.
 
 ### When the agents' Scopes change
 
 Changing the set is a decision, and an agents' connection means exactly today's set. The release that changes it needs you to:
 
 1. Wait until the deploy is done and ten minutes have passed, so that no older request still waits for a code.
-2. On the Grants page, revoke every connection whose Scopes include `repertoire:propose` but not `repertoire:curate`.
-3. Connect the agents again and answer yes.
+2. On the Grants page, revoke your agents' older connections. Go by the app's name: today that is claude.ai's, shown as "Claude".
+3. Connect the agents again.
+
+**Leave your own connections alone, Claude Code's among them,** shown as "Claude Code". They hold what you pinned, and this change doesn't touch them. Don't go by the Scopes: yours can hold the same ones as your agents'. If you pinned the agents' set in Claude Code for an agent, that connection is an agents' one too, so change its list and sign in again.
 
 Until you do, an older connection never gains the new Scopes, and may read only Lessons, so to you it looks like missing Tools. It still holds every Scope it was given until you revoke it or it ends.
 
-If a Scope is taken out because it is unsafe, revoke those connections before the deploy as well.
+If a Scope is taken out because it is unsafe, revoke those connections before the deploy as well, and any connection of your own that lists it.
 
 ### When the page says to try again later
 
@@ -68,7 +76,7 @@ If that lasts, Fermata may be unable to read your authenticator. Its log then ha
 
 ## Lessons your agents hand in (REP-0004)
 
-An agent on a connection you answered "Yes" for can put a Lesson in your queue with `repertoire.propose`. It publishes nothing, and nobody can approve what an agent handed in until a page of ours shows you the whole text and a current live report exists (D-465). `repertoire.approve` answers `handed_in_by_agent` for one. You can read and turn down such Proposals at any time.
+An agent on your agents' connection can put a Lesson in your queue with `repertoire.propose`. It publishes nothing, and nobody can approve what an agent handed in until a page of ours shows you the whole text and a current live report exists (D-465). `repertoire.approve` answers `handed_in_by_agent` for one. You can read and turn down such Proposals at any time.
 
 ### Reading Proposals
 
@@ -108,7 +116,7 @@ Signs are Proposals from "your agents" that no agent of yours knows of, agents w
 2. Wait a minute, so that a call already running has ended.
 3. In a session of your own, call `repertoire.proposals` with `first_day` set to the first day it could have been misused, and follow `next` until there is none. Look for the ones from "your agents" that no agent of yours knows of. Each one's `client` is the id of the connection it came through, which the Grants page doesn't show. So once you know one that isn't yours, suspect every other with the same `client`. All your projects can share one connection, so some of those may still be your agents' own: ask before you turn those down.
 4. Turn down each one that isn't your agents' as `not_a_lesson`, without opening it. Use `not_shareable` only for one that holds something private: that deletes its text, and an import can then no longer be compared with it.
-5. Connect your agents again and answer "Yes". What was handed in still counts toward that day's limits, so your agents may have to wait until the next day (UTC).
+5. Connect your agents again. What was handed in still counts toward that day's limits, so your agents may have to wait until the next day (UTC).
 
 Nothing such a connection handed in was published. It could read your Lessons, "Only me" ones included, for as long as it worked.
 
@@ -128,13 +136,13 @@ Signing in again is not enough by itself. Claude Code asks for exactly the pinne
 
 1. Add the new Scopes to `oauth.scopes` on that server's entry in `~/.claude.json`, Public and Private. Edit the entry in place. If you remove the server and add it again, the pinned list goes with it, so pin the whole list again before you sign in.
 2. Sign in once, then start a new session (below).
-3. On the consent page, before you approve, check that every new Scope is listed under "No, only me", or on the page itself when there is no question. If one is missing, stop and go back to step 1.
+3. On the Grants page, check that the new connection lists every new Scope. If one is missing, go back to step 1. Then revoke the same app's older connection.
 
 A step anywhere that says "reconnect" means these three.
 
 ## Sign in once, then start a new session
 
-1. In a terminal, run `claude mcp login polyphony-staging` once. Use the Sign-in link from the email in the same browser that asked for it (D-266), answer the question about agents (above), approve, and type the authenticator code. The consent page lists every scope, Private ones included.
+1. In a terminal, run `claude mcp login polyphony-staging` once. Use the Sign-in link from the email in the same browser that asked for it (D-266), type the authenticator code on the screen it opens, and choose Connect. The Grants page lists every Scope the connection got, Private ones included.
 2. Start a new Claude Code session. A session that was already open keeps the tool list it had, so the new Tools appear only in a new one.
 
 Prefer the terminal command to "Re-authenticate" in `/mcp`: on the Owner's first try (2026-12-14), "Re-authenticate" dropped the working sign-in before the new one finished.

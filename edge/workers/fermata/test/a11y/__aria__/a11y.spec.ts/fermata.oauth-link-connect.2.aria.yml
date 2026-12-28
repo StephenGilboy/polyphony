@@ -1,0 +1,22 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Another Example Site
+- main:
+  - heading "Connect an app" [level=1]
+  - region "Fixture Client":
+    - heading "Fixture Client" [level=2]
+    - paragraph: This app chose its own name, and nobody has checked it.
+    - paragraph:
+      - text: It returns to
+      - strong: client.example.test
+      - text: .
+    - paragraph:
+      - strong: Fixture Client
+      - text: can use what any visitor's app can use here. It can't see or change anything private.
+    - paragraph: Didn't start this? Choose Cancel. Nothing is granted.
+    - form "Connect":
+      - button "Connect"
+      - button "Cancel"
+- contentinfo:
+  - paragraph: Nothing is granted until you connect.

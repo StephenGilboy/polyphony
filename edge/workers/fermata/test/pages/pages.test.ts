@@ -9,12 +9,15 @@ import { CSP, TURNSTILE_CSP, pageHeaders } from "../../src/domain/pages/headers.
 import { oauthPath } from "../../src/domain/pages/escape.ts";
 import { HTML_ROUTES, pageRegistry } from "../../src/domain/pages/registry.ts";
 import { renderGrants, renderGrantsCheckInbox, renderGrantsSignIn, renderOpenGrants } from "../../src/domain/pages/grants.ts";
-import { renderOwnerCode, renderOwnerEnded, renderOwnerWaiting } from "../../src/domain/pages/owner_code.ts";
+import { type ConnectPage, renderConnect } from "../../src/domain/pages/connect.ts";
+import { renderOwnerEnded, renderOwnerWaiting } from "../../src/domain/pages/owner_code.ts";
 import { TURNSTILE_SCRIPT, assetsFrom, lifetimeInWords, renderCheckInbox, renderConsent, renderExpired, renderOtherBrowser, renderSignIn, renderStartAgain, renderUsed } from "../../src/domain/pages/pages.ts";
 
 const shell = { siteName: "Example Site", assets: assetsFrom(ASSET_MANIFEST) };
 const form = { action: "/oauth/authorize?client_id=c&state=s", email: "", linkLifetime: 900, privacyHref: "https://example.test/privacy" };
 const WEBSITE = clientIdentity("https://client.example.test/client.json", "client.example.test");
+const ownerScreen = (over: Partial<ConnectPage> = {}) =>
+  renderConnect({ ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", identity: WEBSITE, kind: "private", scopes: ["fugue:write"], action: "/oauth/link/abc", ...over });
 const ALL = [
   renderSignIn({ ...shell, form }),
   renderSignIn({ ...shell, form: { ...form, email: "typed", error: "email-invalid" } }),
@@ -34,11 +37,10 @@ const ALL = [
     status: { kind: "nothing" },
     more: true,
   }),
-  // FER-0007: the Owner code pages and the consent screen that leads to one.
-  renderConsent({ ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", identity: WEBSITE, scopes: ["fugue:write"], action: "/oauth/link/abc", ownerCode: true }),
-  renderOwnerCode({ ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", identity: WEBSITE, scopes: ["fugue:write"], lifetime: 600 }),
-  renderOwnerCode({ ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", identity: WEBSITE, scopes: ["fugue:write"], lifetime: 600, error: "refused", typed: "12" }),
-  renderOwnerCode({ ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", identity: WEBSITE, scopes: ["fugue:write"], lifetime: 600, error: "locked" }),
+  // FER-0026: the Owner's screen, as it opens and as it comes back; FER-0007: how a code can't go on.
+  ownerScreen(),
+  ownerScreen({ problem: "refused", typed: "12", waits: 600 }),
+  ownerScreen({ kind: "plain", scopes: ["echo:read"] }),
   renderOwnerWaiting({ ...shell, lifetime: 600 }),
   renderOwnerEnded({ ...shell, reason: "denied" }),
   renderOwnerEnded({ ...shell, reason: "expired" }),
@@ -131,7 +133,7 @@ describe("given Fermata's pages, when they render", () => {
 
   it("then the registry names every page, each at its own path, and the HTML routes are the registry's", () => {
     expect(pageRegistry.map((p) => p.path)).toEqual(HTML_ROUTES);
-    expect(new Set(HTML_ROUTES).size).toBe(24);
+    expect(new Set(HTML_ROUTES).size).toBe(25);
   });
 });
 
@@ -140,7 +142,7 @@ describe("security: given values that reach a page from a client, a person or co
     const evil = '<script>x()</script>"onmouseover="y';
     const pages = [
       renderConsent({ ...shell, clientLabel: evil, redirectHost: evil, identity: { source: { kind: "published", host: evil }, returnsToDevice: true }, scopes: [evil], action: "/oauth/link/abc" }),
-      renderOwnerCode({ ...shell, clientLabel: evil, redirectHost: evil, identity: { source: { kind: "published", host: evil }, returnsToDevice: true }, scopes: [evil], lifetime: 600 }),
+      ...(["agents", "private", "plain"] as const).map((kind) => ownerScreen({ clientLabel: evil, redirectHost: evil, identity: { source: { kind: "published", host: evil }, returnsToDevice: true }, kind, scopes: [evil], typed: evil })),
       renderSignIn({ ...shell, form: { ...form, email: evil, error: "email-invalid" } }),
     ];
     for (const page of pages) {
@@ -154,6 +156,7 @@ describe("security: given values that reach a page from a client, a person or co
     for (const action of ["https://evil.example/x", "//evil.example/x", "/elsewhere", "/oauth/../x", "javascript:alert(1)"]) {
       expect(renderSignIn({ ...shell, form: { ...form, action } })).toContain('action="/oauth/authorize"');
       expect(renderConsent({ ...shell, clientLabel: "c", redirectHost: "h", identity: WEBSITE, scopes: [], action })).toContain('action="/oauth/link"');
+      expect(ownerScreen({ action })).toContain('action="/oauth/link"');
     }
     const page = renderSignIn({ ...shell, form: { ...form, privacyHref: "javascript:alert(1)" } });
     expect(page).not.toContain("javascript:");
@@ -212,41 +215,7 @@ describe("given the sign-in form with Turnstile (FER-0003 PR 3, D-267)", () => {
   });
 });
 
-describe("given the Owner approved a Private scope, when the code page renders (FER-0007)", () => {
-  const model = { ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", identity: WEBSITE, scopes: ["fugue:write"], lifetime: 600 };
-  it("then it has a native, labelled one-time-code field and says how long the request waits", () => {
-    const page = renderOwnerCode(model);
-    expect(page).toContain('<label for="code">Code from your authenticator app or a backup code</label>');
-    expect(page).toMatch(/<input id="code" name="code" type="text" autocomplete="one-time-code"[^>]*aria-describedby="code-hint"/);
-    expect(page).toContain("waits for 10 minutes");
-    expect(page).toContain('method="post" action="/oauth/owner-grant"');
-    // FER-0008: the field takes a backup code too, so no digit-only keypad, and the hint names both kinds.
-    expect(page).not.toContain("inputmode");
-    expect(page).toContain("The 6-digit code from your authenticator app, or one of your backup codes.");
-    expect(page).not.toContain("error-summary");
-  });
-
-  it("then a refused code shows a summary that takes focus and keeps what was typed, escaped", () => {
-    const page = renderOwnerCode({ ...model, error: "refused", typed: '1"><b>' });
-    expect(page).toMatch(/<div class="error-summary" tabindex="-1" autofocus[^>]*>/);
-    expect(page).toContain('<a href="#code">');
-    expect(page).toContain('value="1&quot;&gt;&lt;b&gt;"');
-    expect(page).toContain('aria-invalid="true"');
-    expect(page).toContain('aria-describedby="code-hint code-error"');
-  });
-
-  it("then the consent screen before it says a code from the authenticator app follows Approve, and only then", () => {
-    const consent = { ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", identity: WEBSITE, scopes: ["fugue:write"], action: "/oauth/link/abc" };
-    expect(renderConsent({ ...consent, ownerCode: true })).toContain("After you approve, you'll be asked for a code from your authenticator app.");
-    expect(renderConsent(consent)).not.toContain("authenticator");
-  });
-
-  it("then it lists every Scope asked for", () => {
-    const page = renderOwnerCode({ ...model, scopes: ["echo:read", "fugue:write"] });
-    expect(page).toContain("<li><code>echo:read</code></li>");
-    expect(page).toContain("<li><code>fugue:write</code></li>");
-  });
-
+describe("given another request already waits, when its page renders (FER-0007)", () => {
   it("then a waiting request says how long until another can start", () => {
     expect(renderOwnerWaiting({ ...shell, lifetime: 600 })).toContain("wait 10 minutes, then start again");
   });
@@ -266,7 +235,7 @@ describe("given a Pending owner grant has ended, when the page renders (FER-0007
 describe("FER-0017: given the pages around the Owner's code", () => {
   it("then their footer is true whatever the app asked for", () => {
     const pages = [
-      renderOwnerCode({ ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", identity: WEBSITE, scopes: ["fugue:write"], lifetime: 600 }),
+      ownerScreen(),
       renderOwnerWaiting({ ...shell, lifetime: 600 }),
       ...(["denied", "expired", "gone"] as const).map((reason) => renderOwnerEnded({ ...shell, reason })),
     ];
@@ -277,24 +246,25 @@ describe("FER-0017: given the pages around the Owner's code", () => {
   });
 });
 
-describe("given an app asks for access, when the consent page or an Owner code page renders", () => {
+describe("given an app asks for access, when the consent page or the Owner's screen renders", () => {
   const DOCUMENT = "https://apps.example.test/client.json";
   const REGISTERED = "Xy12AbCd34";
   const published = "<p>This app's details come from <strong>apps.example.test</strong>. Check that it's the app you meant.</p>";
   const selfChosen = "<p>This app chose its own name, and nobody has checked it.</p>";
   const scopes = ["fugue:write", "tonic:read"];
   const model = (clientId: string, redirectHost: string) => ({ ...shell, clientLabel: "Fixture Client", redirectHost, identity: clientIdentity(clientId, redirectHost), scopes });
-  const consent = (id: string, host: string) => renderConsent({ ...model(id, host), action: "/oauth/link/abc", ownerCode: true });
-  const code = (error?: "refused" | "locked") => (id: string, host: string) => renderOwnerCode({ ...model(id, host), lifetime: 600, ...(error === undefined ? {} : { error }) });
+  const consent = (id: string, host: string) => renderConsent({ ...model(id, host), action: "/oauth/link/abc" });
+  const owners = (over: Partial<ConnectPage> = {}) => (id: string, host: string) => ownerScreen({ ...model(id, host), ...over });
   const consentBox =
     "<p><strong>Approving sends access to a program on this device.</strong> Any program here could be using this app's name. Approve only if you started this sign-in yourself, just now.</p>";
-  const codeBox =
-    "<p><strong>The code sends access to a program on this device.</strong> Any program here could be using this app's name. Enter the code only if you started this sign-in yourself, just now.</p>";
+  const ownersBox =
+    "<p><strong>Connecting sends access to a program on this device.</strong> Any program here could be using this app's name. Connect only if you started this sign-in yourself, just now.</p>";
   const PAGES = [
-    { name: "the consent page", render: consent, box: consentBox, before: "<form" },
-    { name: "the first code page", render: code(), box: codeBox, before: "<form" },
-    { name: "the refused code page", render: code("refused"), box: codeBox, before: "<form" },
-    { name: "the locked code page", render: code("locked"), box: codeBox, before: "<form" },
+    { name: "the consent page", render: consent, box: consentBox, lists: true },
+    { name: "the Owner's screen", render: owners(), box: ownersBox, lists: false },
+    { name: "the Owner's screen without a code", render: owners({ kind: "plain" }), box: ownersBox, lists: false },
+    { name: "the Owner's screen after a refused code", render: owners({ problem: "refused" }), box: ownersBox, lists: false },
+    { name: "the Owner's screen while codes are locked", render: owners({ problem: "locked" }), box: ownersBox, lists: false },
   ];
   const CLIENTS = [
     { from: "a metadata document", id: DOCUMENT, line: published, other: selfChosen },
@@ -312,28 +282,33 @@ describe("given an app asks for access, when the consent page or an Owner code p
     expect(page).toContain(`<h2 id="client">Fixture Client</h2>\n${c.line}`);
     expect(page).not.toContain(c.other);
     expect(page).toContain(`<strong>${c.host}</strong>`);
-    for (const s of scopes) expect(page).toContain(`<li><code>${s}</code></li>`);
+    for (const s of scopes) expect(page.includes(`<li><code>${s}</code></li>`)).toBe(c.lists);
     expect(page).toContain("Didn't start this?");
     // The box.
     expect(page.split('class="missing"').length - 1).toBe(c.device ? 1 : 0);
     expect(page.includes("on this device")).toBe(c.device);
     if (c.device) {
       expect(page).toContain(`<div class="missing" id="device-note">\n${c.box}\n</div>`);
-      expect(page.indexOf(c.box)).toBeGreaterThan(page.indexOf("</ul>\n<", page.indexOf('id="client"')));
-      expect(page.indexOf(c.box)).toBeLessThan(page.indexOf(c.before));
+      expect(page.indexOf(c.box)).toBeGreaterThan(page.indexOf(`<strong>${c.host}</strong>`));
+      expect(page.indexOf(c.box)).toBeLessThan(page.indexOf("<form"));
     }
   });
 
   it("then the code field is described by the box too, since a refused code's summary links past it, and only when there is one", () => {
-    expect(code()(DOCUMENT, "localhost:8080")).toContain('aria-describedby="code-hint device-note"');
-    expect(code("refused")(DOCUMENT, "localhost:8080")).toContain('aria-describedby="code-hint code-error device-note"');
-    expect(code("refused")(DOCUMENT, "client.example.test")).toContain('aria-describedby="code-hint code-error"');
+    expect(owners()(DOCUMENT, "localhost:8080")).toContain('aria-describedby="code-hint device-note"');
+    expect(owners({ problem: "refused" })(DOCUMENT, "localhost:8080")).toContain('aria-describedby="code-hint code-error device-note"');
+    expect(owners({ problem: "refused" })(DOCUMENT, "client.example.test")).toContain('aria-describedby="code-hint code-error"');
   });
 
   it("then Approve is described by the box, since moving by Tab skips it, and Deny is not; with no box nothing is", () => {
     expect(consent(DOCUMENT, "localhost:8080")).toContain('value="approve" aria-describedby="device-note">Approve</button>');
     expect(consent(DOCUMENT, "localhost:8080")).toContain('value="deny">Deny</button>');
     expect(consent(DOCUMENT, "client.example.test")).not.toContain("aria-describedby");
+  });
+
+  it("then Connect is described by the box, and Cancel is not", () => {
+    expect(owners()(DOCUMENT, "localhost:8080")).toContain('value="approve" aria-describedby="device-note">Connect</button>');
+    expect(owners()(DOCUMENT, "localhost:8080")).toContain('value="deny">Cancel</button>');
   });
 
   it("then the box is plain page text, never a live region, and wears a class of the shared markup contract (D-261)", () => {
@@ -346,7 +321,7 @@ describe("given an app asks for access, when the consent page or an Owner code p
       const identity: ClientIdentity = clientIdentity(REGISTERED, "client.example.test");
       for (const page of [
         renderConsent({ ...shell, clientLabel, redirectHost: "client.example.test", identity, scopes, action: "/oauth/link/abc" }),
-        renderOwnerCode({ ...shell, clientLabel, redirectHost: "client.example.test", identity, scopes, lifetime: 600 }),
+        ownerScreen({ clientLabel, identity, scopes }),
       ]) {
         expect(page).toContain(selfChosen);
         expect(page).not.toContain("details come from");
