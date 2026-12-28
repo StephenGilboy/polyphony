@@ -55,6 +55,9 @@
         - strong: "1 day after it is made:"
         - text: "one thing the Owner was about to confirm on their own pages, which no Visitor has: a keyed hash of its reference and of the session's id, what kind it is, a hash of exactly what, how many of each, and when it was opened, confirmed and used."
       - listitem:
+        - strong: "1 day after it is made:"
+        - text: "one thing the Owner asked for that waits for a mailed code, which no Visitor has: a keyed hash of that code and of the session's id, the Owner's SubjectId, whether it is a new authenticator or new backup codes and which kind of code asked, a fingerprint of the site's own sign-in secret, how many mails and tries, and when it was asked and ended."
+      - listitem:
         - strong: "1 day after the Grant ends:"
         - text: a hash of each refresh token that was replaced, with its Grant's id and when it was replaced, so an old token used again is noticed and ends the Grant.
       - listitem: "Cloudflare Turnstile checks the sign-in form: it sees your network address and signals from your browser to tell people from bots."

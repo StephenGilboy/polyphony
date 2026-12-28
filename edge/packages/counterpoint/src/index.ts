@@ -32,6 +32,11 @@ import type { LockdownVerdict } from "./generated/lockdown_verdict.ts";
 import type { CodeDecision } from "./generated/owner_code_decision.ts";
 import type { OwnerAttempt } from "./generated/owner_attempt.ts";
 import type { OwnerTotpSource } from "./generated/owner_totp_source.ts";
+import type { HeldRequestState } from "./generated/held_request_state.ts";
+import type { InboxTry } from "./generated/inbox_try.ts";
+import type { OwnerCodeUse } from "./generated/owner_code_use.ts";
+import type { OwnerProof } from "./generated/owner_proof.ts";
+import type { RequestBegan } from "./generated/request_began.ts";
 import type { PanelAnswerCheck } from "./generated/panel_answer.ts";
 import type { PanelOutcome } from "./generated/panel_outcome.ts";
 import type { PanelOutcomeInput } from "./generated/panel_outcome_input.ts";
@@ -107,6 +112,11 @@ export type { LockdownVerdict } from "./generated/lockdown_verdict.ts";
 export type { CodeDecision } from "./generated/owner_code_decision.ts";
 export type { OwnerAttempt } from "./generated/owner_attempt.ts";
 export type { OwnerTotpSource } from "./generated/owner_totp_source.ts";
+export type { HeldRequestState } from "./generated/held_request_state.ts";
+export type { InboxTry } from "./generated/inbox_try.ts";
+export type { OwnerCodeUse } from "./generated/owner_code_use.ts";
+export type { OwnerProof } from "./generated/owner_proof.ts";
+export type { RequestBegan } from "./generated/request_began.ts";
 export type { BackupDecision } from "./generated/owner_backup_decision.ts";
 export type { BackupFound } from "./generated/owner_backup_found.ts";
 export type { OwnerCodeKind } from "./generated/owner_code_kind.ts";
@@ -146,6 +156,10 @@ export const OWNER_SESSION_IDLE_SECS: number = rt.limits.owner_session_idle_secs
 export const BACKUP_SET_SIZE: number = rt.limits.backup_set_size;
 /** Characters in a backup code (D-36): 16 base32 characters, 80 bits. */
 export const BACKUP_CODE_CHARS: number = rt.limits.backup_code_chars;
+/** Characters in the code mailed before a new authenticator or new backup codes (D-441), for the shell that draws it. */
+export const INBOX_CODE_CHARS: number = rt.limits.inbox_code_chars;
+/** Inbox codes tried for one Held owner request (D-441), for the storage guard that counts them. */
+export const MAX_INBOX_TRIES: number = rt.limits.max_inbox_tries;
 /** The most bytes of Page Blocks' JSON checkPageBlocks, checkPageBlocksText and planPage read, and of a Panel's arguments copyKey reads (CTR-0009). */
 export const MAX_PAGE_BLOCKS_BYTES: number = rt.limits.max_page_blocks_bytes;
 /** The largest byte cap of any Panel kind's answer (CTR-0009): checkPanelAnswer replaces a longer text before copying it into WASM. */
@@ -1403,6 +1417,57 @@ export function switchLockdown(read: LockdownRead, on: boolean): Result<Lockdown
   const a = lockdownArgs(read);
   if (a === undefined || typeof on !== "boolean") return fail(MALFORMED);
   return rt.call(() => raw.switch_lockdown(...a, on));
+}
+
+// ---------------------------------------------------------------- the mailed code (FER-0019)
+
+/** The Owner proof this use of an Owner code would make, which takes a code from the Owner's inbox first, or null for a use that makes none (D-441). A use the list doesn't hold is refused. */
+export function needsInbox(use: OwnerCodeUse): Result<OwnerProof | null> {
+  const [name, kind] = typeof use === "string" ? [use, undefined] : ["confirm", use?.confirm];
+  if (typeof use !== "string" && typeof kind !== "string") return fail(MALFORMED);
+  const problem = rt.check(name) ?? (kind === undefined ? undefined : rt.check(kind));
+  return problem ? fail(problem) : rt.call(() => raw.needs_inbox(name, kind));
+}
+
+/** The Owner proof a stored purpose names; an unknown one is refused. */
+export function ownerProof(purpose: string): Result<OwnerProof> {
+  const problem = rt.check(purpose);
+  return problem ? fail(problem) : rt.call(() => raw.owner_proof(purpose));
+}
+
+/** The kind of Owner step that a stored request says began it; an unknown one is refused. */
+export function requestBegan(name: string): Result<RequestBegan> {
+  const problem = rt.check(name);
+  return problem ? fail(problem) : rt.call(() => raw.request_began(name));
+}
+
+/** A Held owner request's row: when it was asked, whether it is over, the inbox codes tried, the newest Lockdown press then (0 for none) and the deploy secret's fingerprint then. */
+export type HeldRequestRow = { readonly createdAt: number; readonly used: boolean; readonly tries: number; readonly mark: number; readonly fingerprint: string };
+
+/** Where a Held owner request stands at `now`, asked before a try is counted: Open, or why not. `deployFingerprint` is that of the deploy secret in force, undefined for none. A broken row is over. */
+export function heldRequestState(row: HeldRequestRow, deployFingerprint: string | undefined, lockdown: LockdownRead, now: number): Result<HeldRequestState> {
+  const a = lockdownArgs(lockdown);
+  const text = json({ created_at: row.createdAt, used: row.used, tries: row.tries, mark: row.mark, fingerprint: row.fingerprint });
+  if (a === undefined || text === undefined || !isTime(now)) return fail(MALFORMED);
+  const problem = rt.check(text) ?? (deployFingerprint === undefined ? undefined : rt.check(deployFingerprint));
+  return problem ? fail(problem) : rt.call(() => raw.held_request_state(text, deployFingerprint, now, ...a));
+}
+
+/** What a typed inbox code does once its try is counted: Make, Wrong with the tries left, or End. `tries` includes this one, so the fifth can still be right. */
+export function inboxTry(tries: number, matched: boolean): Result<InboxTry> {
+  return isTime(tries) && typeof matched === "boolean" ? rt.call(() => raw.inbox_try(tries, matched)) : fail(MALFORMED);
+}
+
+/** A typed inbox code in its normal form, for hashing, or null when it isn't one: that counts no try. */
+export function normaliseInboxCode(typed: string): Result<string | null> {
+  const problem = rt.check(typed);
+  return problem ? fail(problem) : rt.call(() => raw.normalise_inbox_code(typed));
+}
+
+/** An inbox code as the mail shows it (`ABCD-EFGH`), or null when it isn't one. */
+export function displayInboxCode(code: string): Result<string | null> {
+  const problem = rt.check(code);
+  return problem ? fail(problem) : rt.call(() => raw.display_inbox_code(code));
 }
 
 // ---------------------------------------------------------------- the Owner's browser session (FER-0013)

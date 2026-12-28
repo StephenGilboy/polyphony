@@ -99,7 +99,7 @@ describe("given SITE_NUMBERS, which the deploy fills (OVT-0011)", () => {
 
 describe("given the stable asset paths (acceptance 10; D-87, D-261)", () => {
   it("then each is served from the assets binding, its bytes hashing to the manifest, with its type and the security headers", async () => {
-    const types: Record<string, RegExp> = { css: /^text\/css/, js: /^(text|application)\/javascript/, svg: /^image\/svg\+xml$/ };
+    const types: Record<string, RegExp> = { css: /^text\/css/, js: /^(text|application)\/javascript/, svg: /^image\/svg\+xml$/, png: /^image\/png$/ };
     for (const name of ASSET_NAMES) {
       const r = await get(`/connect/assets/${name}`);
       expect(r.status, name).toBe(200);
