@@ -753,6 +753,57 @@ mod acceptance {
         }
     }
 
+    // CAD-0014, D-429: the same for the Owner's pages. A verified Subject on
+    // their Grant with one Scope of theirs passes both verify paths, and opens
+    // that Scope's Tool alone.
+    #[test]
+    fn given_validly_signed_owner_page_claims_when_verified_then_only_the_one_shape_passes() {
+        let check = |subject: &str, grant: &str, held: &[&str]| {
+            let mut v = payload_value();
+            v.insert("audience".into(), "repertoire".into());
+            v["call"]["tool"] = "repertoire.review_pile".into();
+            v.insert("grant".into(), grant.into());
+            v.insert("scopes".into(), serde_json::json!(held));
+            v.insert("subject".into(), subject.into());
+            let text = serde_json::to_string(&v).unwrap();
+            let signed = sign_payload("k1", text.as_bytes(), 1);
+            let audience = motif("repertoire");
+            let full = verify(&signed, fixture_set(), &audience, secs(NOW));
+            let parts = split(&signed).unwrap();
+            let edge = check_signed_payload(&parts, fixture_set(), &audience, secs(NOW));
+            assert_eq!(full, edge);
+            full
+        };
+        let review = "repertoire:review";
+        let pile = "repertoire.review_pile";
+        let page = check(SUBJECT, "owner-page", &[review]).unwrap();
+        assert_eq!(authorized(pile, review, &page), Ok(()));
+        // The Owner's agents' Scope doesn't open it, nor the page's the other.
+        let agent = check(SUBJECT, "grant-1", &["repertoire:curate"]).unwrap();
+        for (required, held) in [(review, &agent), ("repertoire:confirmed", &page)] {
+            assert_eq!(
+                authorized(pile, required, held),
+                Err(CounterpointError::UnknownTool(
+                    ToolName::try_from(pile).unwrap()
+                )),
+                "{required}"
+            );
+        }
+        for (subject, grant, held) in [
+            ("chat", "owner-page", vec![review]),
+            ("chat", "page", vec![review]),
+            (SUBJECT, "page", vec![review]),
+            (SUBJECT, "grant-1", vec![review]),
+            (SUBJECT, "owner-page", vec!["repertoire:curate", review]),
+        ] {
+            assert_eq!(
+                check(subject, grant, &held),
+                Err(CounterpointError::ScopesNotGrantable(scope(review))),
+                "{subject} {grant} {held:?}"
+            );
+        }
+    }
+
     // CTR-0005, D-198: claims carry a Subject, a SubjectId or exactly chat,
     // and a verified Subject's canonical bytes are unchanged.
     #[test]

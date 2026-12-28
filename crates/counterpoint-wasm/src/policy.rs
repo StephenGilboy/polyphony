@@ -35,7 +35,7 @@ pub fn chat_model_scopes() -> String {
     answer::<ScopeSet>(Ok(ScopeSet::chat_model()))
 }
 
-/// The Scopes of a page call (D-463).
+/// The Scopes of a page call, of every kind (D-463, D-429).
 #[wasm_bindgen]
 pub fn page_scopes() -> String {
     answer::<ScopeSet>(Ok(ScopeSet::page()))

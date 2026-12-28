@@ -196,7 +196,7 @@ pub enum Subject {
     /// A verified Subject.
     Verified(SubjectId),
     /// The chat Subject: never the Owner, Public Scopes at most, but for a
-    /// page call's one Scope (D-463).
+    /// open page's one Scope (D-463).
     Chat,
 }
 

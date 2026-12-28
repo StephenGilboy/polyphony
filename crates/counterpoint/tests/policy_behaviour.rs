@@ -7,8 +7,8 @@
 //! `claims_behaviour.rs`.
 
 use counterpoint::{
-    CounterpointError, Effect, OwnerSubject, Reach, SCOPE_POLICY, Scope, ScopeRequest, ScopeSet,
-    Subject, SubjectId, check_held_scopes, grant_scopes, grantable_scopes, is_owner,
+    CounterpointError, Effect, OwnerSubject, PageKind, Reach, SCOPE_POLICY, Scope, ScopeRequest,
+    ScopeSet, Subject, SubjectId, check_held_scopes, grant_scopes, grantable_scopes, is_owner,
     normalise_email, scope_policy, split_scope_request, subject_from_digest,
 };
 
@@ -82,7 +82,7 @@ mod helpers {
     pub(crate) fn all_but_the_pages() -> ScopeSet {
         SCOPE_POLICY
             .iter()
-            .filter(|(_, reach, _)| *reach != Reach::Page)
+            .filter(|(_, reach, _)| !matches!(reach, Reach::Page(_)))
             .map(|(s, _, _)| scope(s))
             .collect()
     }
@@ -311,13 +311,24 @@ mod acceptance {
             ("repertoire:curate", Reach::Private, Effect::Write),
             ("tonic:write", Reach::Private, Effect::Write),
             // FUG-0019, D-463: carried by a page call alone.
-            ("fugue:preview", Reach::Page, Effect::Read),
+            ("fugue:preview", Reach::Page(PageKind::Open), Effect::Read),
+            // CAD-0014, D-429: carried by an Owner page call alone.
+            (
+                "repertoire:review",
+                Reach::Page(PageKind::Owner),
+                Effect::Write,
+            ),
+            (
+                "repertoire:confirmed",
+                Reach::Page(PageKind::Owner),
+                Effect::Write,
+            ),
         ];
         for (s, reach, effect) in want {
             assert_eq!(scope_policy(&scope(s)), Some((reach, effect)), "{s}");
             assert_eq!(scope(s).is_private(), reach == Reach::Private, "{s}");
             assert_eq!(scope(s).is_public(), reach == Reach::Public, "{s}");
-            assert_eq!(scope(s).is_page(), reach == Reach::Page, "{s}");
+            assert_eq!(scope(s).is_page(), matches!(reach, Reach::Page(_)), "{s}");
         }
         assert_eq!(SCOPE_POLICY.len(), want.len());
     }

@@ -20,7 +20,7 @@ use crate::health::{
 };
 use crate::ids::{GrantId, MotifId, RequestId, Subject, SubjectId, ToolName};
 use crate::manifest::{ToolManifest, ToolSpec};
-use crate::policy::{check_held_scopes, refuse_page_scopes};
+use crate::policy::{PageKind, check_held_scopes, refuse_page_scopes};
 use crate::scope::{Scope, ScopeSet};
 use crate::version::CONTRACT_VERSION;
 use crate::visibility::visible_in;
@@ -128,8 +128,9 @@ pub struct BoundMotifs {
 /// Built three ways only: [`CallContext::verified`] for the token path,
 /// whose Subject is always a [`SubjectId`]; [`CallContext::chat`] for the
 /// public chat, whose Scopes are checked against the chat Subject so it holds
-/// the Public scope set at most (D-198); and [`CallContext::page_scope`] for a
-/// page's call, the only one that holds a `Page` Scope (D-463).
+/// the Public scope set at most (D-198); and [`CallContext::page_scope`] for an
+/// open page's call, the only one that holds a `Page` Scope (D-463). None holds
+/// a Scope of the Owner's pages (D-429).
 #[derive(Debug, Clone)]
 pub struct CallContext {
     issuer: Issuer,
@@ -182,16 +183,17 @@ impl CallContext {
         })
     }
 
-    /// The call context of a page's call for one `Page` Scope (D-463): the
-    /// chat Subject, since nobody is signed in, the Grant [`PAGE_GRANT`] and
-    /// that Scope alone. Refuses any other Scope (`ScopesNotGrantable`). It
-    /// proves nothing about who is looking at the page.
+    /// The call context of an open page's call for one `Page` Scope (D-463):
+    /// the chat Subject, since nobody is signed in, the Grant [`PAGE_GRANT`]
+    /// and that Scope alone. Refuses any other Scope, one of the Owner's pages
+    /// included (`ScopesNotGrantable`, D-429). It proves nothing about who is
+    /// looking at the page.
     pub fn page_scope(
         issuer: Issuer,
         scope: Scope,
         request: RequestId,
     ) -> Result<Self, CounterpointError> {
-        if !scope.is_page() {
+        if scope.page_kind() != Some(PageKind::Open) {
             return Err(CounterpointError::ScopesNotGrantable(scope));
         }
         Ok(Self {
