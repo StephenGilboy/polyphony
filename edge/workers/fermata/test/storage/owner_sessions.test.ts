@@ -3,6 +3,7 @@
 // ahead of D1's own clock. Raw SQL here is the SQL a stray change or an
 // attacker with D1 access would issue.
 import { describe, expect, it } from "vitest";
+import { endOtherOwnerSessions } from "../../src/shell/storage/index.ts";
 import { d1Now, db, freshStorePerTest, refusal, rows, subjectId, tokenHash } from "./fixtures.ts";
 
 freshStorePerTest();
@@ -44,4 +45,14 @@ describe("security: given an Owner session's row", () => {
     for (const verb of ["INSERT", "INSERT OR REPLACE"]) await refusal(() => insert({ verb, at: 5000 }));
     expect(await rows("owner_sessions")).toMatchObject([{ created_at: 1000 }]);
   });
+});
+
+it("security: given another Subject's row, when every other session of the Owner's ends, then theirs stays", async () => {
+  await insert({ hash: tokenHash(1) });
+  await insert({ hash: tokenHash(2) });
+  await insert({ hash: tokenHash(3), subject: subjectId("Other") });
+  await endOtherOwnerSessions(db, OWNER, tokenHash(1))?.run();
+  expect((await rows("owner_sessions")).map((r) => r["session_hash"])).toEqual([tokenHash(1), tokenHash(3)]);
+  await endOtherOwnerSessions(db, OWNER, null)?.run();
+  expect((await rows("owner_sessions")).map((r) => r["session_hash"])).toEqual([tokenHash(3)]);
 });

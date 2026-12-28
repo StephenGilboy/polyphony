@@ -275,6 +275,8 @@ mod owner_session_behaviour {
             times(T, None, Some(T + 1)),
             times(T, Some(T - OWNER_CLOCK_SKEW_SECS - 1), None),
             times(T, Some(T + 10), Some(T + 9 - OWNER_CLOCK_SKEW_SECS)),
+            // Used, and confirmed far before its opening: ended, not used.
+            times(T, Some(T - 3600), Some(T + 1)),
         ] {
             assert_eq!(
                 confirmation_state(&row, true, now),
