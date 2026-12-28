@@ -46,6 +46,8 @@ export const NOW = 1_797_959_130;
 export function pageInput(over: Partial<PageInput>): PageInput {
   return {
     place: "home",
+    origin: "https://example.com",
+    path: "/",
     siteName: "Example Site",
     mcpUrl: LOCAL_MCP_URL,
     accents: ["indigo"],
