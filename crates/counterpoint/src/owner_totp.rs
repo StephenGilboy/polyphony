@@ -209,6 +209,32 @@ impl TryFrom<&str> for OwnerProof {
     }
 }
 
+/// Which kind of Owner step began a Held owner request: a closed list, asked
+/// when a row is written and when it is read (D-441). It decides whether a
+/// new authenticator also replaces the backup codes. JSON: its `snake_case`
+/// name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RequestBegan {
+    /// A code from the Owner's authenticator.
+    Totp,
+    /// A backup code.
+    Backup,
+}
+
+impl TryFrom<&str> for RequestBegan {
+    type Error = CounterpointError;
+
+    /// A kind of step by its JSON name; any other name is refused.
+    fn try_from(name: &str) -> Result<Self, Self::Error> {
+        match name {
+            "totp" => Ok(Self::Totp),
+            "backup" => Ok(Self::Backup),
+            _ => Err(CounterpointError::invalid_name("RequestBegan", name)),
+        }
+    }
+}
+
 /// Everything an Owner code does: a closed list. JSON: its `snake_case`
 /// name, or `{"confirm": kind}`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, JsonSchema)]

@@ -5,7 +5,7 @@
 
 use counterpoint::{
     CodeDecision, CounterpointError, HeldRequest, HeldRequestState, InboxTry, OwnerAttempt,
-    OwnerCodeUse, OwnerProof, OwnerTotpSource, TotpStep, UnixSeconds,
+    OwnerCodeUse, OwnerProof, OwnerTotpSource, RequestBegan, TotpStep, UnixSeconds,
 };
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -100,6 +100,12 @@ pub fn needs_inbox(use_name: &str, kind: Option<String>) -> String {
 #[wasm_bindgen]
 pub fn owner_proof(purpose: &str) -> String {
     answer::<OwnerProof>(OwnerProof::try_from(purpose))
+}
+
+/// The kind of Owner step a stored `began_with` names, or why it is none.
+#[wasm_bindgen]
+pub fn request_began(name: &str) -> String {
+    answer::<RequestBegan>(RequestBegan::try_from(name))
 }
 
 /// Where a Held owner request stands at `now`: the row as a JSON object, the

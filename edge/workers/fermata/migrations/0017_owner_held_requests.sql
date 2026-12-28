@@ -8,7 +8,8 @@
 -- it, the fingerprint of the deploy secret and the newest Lockdown press at
 -- that time (0 for none), when, how many mails and tries, when it ended and
 -- the enrolment it made. purpose and began_with have no list here:
--- Counterpoint checks both, so a later kind needs no new table. Ending a
+-- Counterpoint checks both (OwnerProof, RequestBegan) when a row is written
+-- and when it is read, so a later kind needs no new table. Ending a
 -- request, for whatever reason, is setting used_at.
 CREATE TABLE IF NOT EXISTS owner_held_requests (
   request_id TEXT NOT NULL PRIMARY KEY CHECK (length(request_id) = 32 AND request_id NOT GLOB '*[^0-9a-f]*'),

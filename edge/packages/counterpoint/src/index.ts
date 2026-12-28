@@ -36,6 +36,7 @@ import type { HeldRequestState } from "./generated/held_request_state.ts";
 import type { InboxTry } from "./generated/inbox_try.ts";
 import type { OwnerCodeUse } from "./generated/owner_code_use.ts";
 import type { OwnerProof } from "./generated/owner_proof.ts";
+import type { RequestBegan } from "./generated/request_began.ts";
 import type { PanelAnswerCheck } from "./generated/panel_answer.ts";
 import type { PanelOutcome } from "./generated/panel_outcome.ts";
 import type { PanelOutcomeInput } from "./generated/panel_outcome_input.ts";
@@ -115,6 +116,7 @@ export type { HeldRequestState } from "./generated/held_request_state.ts";
 export type { InboxTry } from "./generated/inbox_try.ts";
 export type { OwnerCodeUse } from "./generated/owner_code_use.ts";
 export type { OwnerProof } from "./generated/owner_proof.ts";
+export type { RequestBegan } from "./generated/request_began.ts";
 export type { BackupDecision } from "./generated/owner_backup_decision.ts";
 export type { BackupFound } from "./generated/owner_backup_found.ts";
 export type { OwnerCodeKind } from "./generated/owner_code_kind.ts";
@@ -1431,6 +1433,12 @@ export function needsInbox(use: OwnerCodeUse): Result<OwnerProof | null> {
 export function ownerProof(purpose: string): Result<OwnerProof> {
   const problem = rt.check(purpose);
   return problem ? fail(problem) : rt.call(() => raw.owner_proof(purpose));
+}
+
+/** The kind of Owner step that a stored request says began it; an unknown one is refused. */
+export function requestBegan(name: string): Result<RequestBegan> {
+  const problem = rt.check(name);
+  return problem ? fail(problem) : rt.call(() => raw.request_began(name));
 }
 
 /** A Held owner request's row: when it was asked, whether it is over, the inbox codes tried, the newest Lockdown press then (0 for none) and the deploy secret's fingerprint then. */

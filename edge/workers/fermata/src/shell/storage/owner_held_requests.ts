@@ -3,7 +3,7 @@
 // does, is Counterpoint's rule; the guarded statements here and migration
 // 0017 hold the same against two requests at once. No other code makes an
 // Owner proof: finishHeldRequest goes in the batch that does.
-import type { HeldRequestRow, LockdownRead, OwnerProof } from "@polyphony/counterpoint";
+import { type HeldRequestRow, type LockdownRead, type OwnerProof, type RequestBegan, ownerProof, requestBegan } from "@polyphony/counterpoint";
 import { isSubjectId } from "../../domain/subject/subject.ts";
 import { type D1Database, type D1PreparedStatement, type Stored, failed, isTime, once, stored } from "./d1.ts";
 
@@ -21,17 +21,17 @@ export interface NewHeldRequest extends HeldRequestKey {
   readonly owner: string;
   readonly purpose: OwnerProof;
   /** Which kind of step began it: an authenticator code or a backup code today. */
-  readonly beganWith: "totp" | "backup";
+  readonly beganWith: RequestBegan;
   /** The fingerprint of the deploy secret in force. */
   readonly fingerprint: string;
   readonly now: number;
 }
 
-/** The session's open request: its row for Counterpoint, with Lockdown's rows as the same query read them. purpose and beganWith are as stored: ask ownerProof about the first. */
+/** The session's open request: its row for Counterpoint, with Lockdown's rows as the same query read them. */
 export interface OpenHeldRequest {
   readonly id: string;
-  readonly purpose: string;
-  readonly beganWith: string;
+  readonly purpose: OwnerProof;
+  readonly beganWith: RequestBegan;
   readonly mails: number;
   readonly row: HeldRequestRow;
   readonly lockdown: LockdownRead;
@@ -44,10 +44,11 @@ const keyOk = (k: HeldRequestKey) => ID.test(k.id) && HASH.test(k.sessionHash);
  * earlier one ends, and the newest Lockdown press is read by the insert
  * itself. Without a verified Grants session of the Owner's the table refuses,
  * and the whole batch with it, so no code is spent. Null for a malformed
- * value.
+ * value, or a purpose or a kind of step Counterpoint doesn't list.
  */
 export function holdRequest(db: D1Database, r: NewHeldRequest): readonly D1PreparedStatement[] | null {
   if (!keyOk(r) || !HASH.test(r.codeHash) || !HASH.test(r.fingerprint) || !isSubjectId(r.owner) || !isTime(r.now)) return null;
+  if (!ownerProof(r.purpose).ok || !requestBegan(r.beganWith).ok) return null;
   return [
     db.prepare("UPDATE owner_held_requests SET used_at = ?2 WHERE session_hash = ?1 AND used_at IS NULL").bind(r.sessionHash, r.now),
     db
@@ -58,7 +59,7 @@ export function holdRequest(db: D1Database, r: NewHeldRequest): readonly D1Prepa
   ];
 }
 
-/** This session's open request, or null for none. */
+/** This session's open request, or null for none. A row whose purpose or kind of step Counterpoint doesn't list is refused. */
 export function readHeldRequest(db: D1Database, sessionHash: string): Promise<Stored<OpenHeldRequest | null>> {
   if (!HASH.test(sessionHash)) return Promise.resolve(failed("invalid"));
   return once(async () => {
@@ -69,11 +70,13 @@ export function readHeldRequest(db: D1Database, sessionHash: string): Promise<St
       .bind(sessionHash)
       .first<{ request_id: string; purpose: string; began_with: string; replaces_fp: string; lockdown_mark: number; created_at: number; mails: number; tries: number; newest: string | null; since: number | null; mark: number | null }>();
     if (r === null) return stored(null);
+    const [purpose, beganWith] = [ownerProof(r.purpose), requestBegan(r.began_with)];
+    if (!purpose.ok || !beganWith.ok) return failed("invalid");
     return stored(
       Object.freeze({
         id: r.request_id,
-        purpose: r.purpose,
-        beganWith: r.began_with,
+        purpose: purpose.value,
+        beganWith: beganWith.value,
         mails: r.mails,
         row: Object.freeze({ createdAt: r.created_at, used: false, tries: r.tries, mark: r.lockdown_mark, fingerprint: r.replaces_fp }),
         lockdown: Object.freeze({ newest: r.newest as LockdownRead["newest"], since: r.since, mark: r.mark }),

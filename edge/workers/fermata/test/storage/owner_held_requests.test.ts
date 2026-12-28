@@ -97,7 +97,7 @@ describe("given the statements that hold a request", () => {
       value: { id: id(10), purpose: "authenticator", beganWith: "totp", mails: 1, row: { createdAt: 1000, used: false, tries: 0, mark: 0, fingerprint: FP }, lockdown: { newest: null, since: null, mark: null } },
     });
     expect(await readHeldRequest(db, OTHER)).toEqual({ ok: true, value: null });
-    await hold({ purpose: "backup_codes", beganWith: "backup" });
+    await hold({ id: id(11), purpose: "backup_codes", beganWith: "backup" });
     expect(await readHeldRequest(db, SESSION)).toMatchObject({ value: { purpose: "backup_codes", beganWith: "backup" } });
   });
 
