@@ -1661,7 +1661,7 @@
       ]
     },
     {
-      "description": "A Confirmation is opened with counts that aren't its kind's or can't\nbe true (FER-0013). Holds our own reason only.",
+      "description": "A Confirmation is opened with counts that aren't its kind's or can't\nbe true (FER-0013), or an answer about one, a Motif's or Fermata's,\nisn't of its shape (CAD-0014). Holds our own reason only.",
       "type": "object",
       "properties": {
         "detail": {

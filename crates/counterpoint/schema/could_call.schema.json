@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CouldCall",
+  "description": "Whether an Owner page call could be made now, or why not. It tells the\nMotif's state, so it is for a page whose Owner session is known good.",
+  "oneOf": [
+    {
+      "description": "It could.",
+      "type": "string",
+      "const": "yes"
+    },
+    {
+      "description": "Lockdown is on.",
+      "type": "string",
+      "const": "locked_down"
+    },
+    {
+      "description": "There is no usable registry snapshot, the Motif isn't known, or its\nmanifest doesn't list the Tool under the list's own Scope.",
+      "type": "string",
+      "const": "unavailable"
+    },
+    {
+      "description": "The Owner turned the Motif off.",
+      "type": "string",
+      "const": "disabled"
+    },
+    {
+      "description": "The Motif is Offline, or this isolate's breaker for it is open.",
+      "type": "string",
+      "const": "offline"
+    }
+  ]
+}
