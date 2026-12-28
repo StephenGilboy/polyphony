@@ -17,6 +17,7 @@ paths:
   - development/scripts/environments/**
   - development/scripts/tests/**
   - development/threat-model.md
+  - development/runbooks/deploy.md
   - development/review/abuse-cases.md
   - GLOSSARY.md
 depends_on: [FER-0013, CAD-0011, CAD-0013, CTR-0011]
