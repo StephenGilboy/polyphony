@@ -139,6 +139,16 @@ A step anywhere that says "reconnect" means these three.
 
 Prefer the terminal command to "Re-authenticate" in `/mcp`: on the Owner's first try (2026-12-14), "Re-authenticate" dropped the working sign-in before the new one finished.
 
+## Your own pages in the browser (FER-0013)
+
+On staging only for now: production keeps the switch `OWNER_PAGES` off, and `/oauth/confirm` there answers as any page that doesn't exist. No page uses this yet either.
+
+- **Signing in.** Open the Grants page (`/oauth/grants`), use the link from the email, then type a code. That also signs this browser in to your own pages, for at most 12 hours and at most one hour without use. Closing the browser ends it too. It is no connection: no app can use it, and `/mcp` refuses it.
+- **Confirming.** Before anything is published from your own pages, a page says in fixed words what is about to happen and asks for a fresh code. It waits ten minutes. Read the counts on it: if they aren't what you chose, close the page and nothing happens.
+- **Where to type a code.** Until FER-0019 is built, type one only on the Grants page, the page an app's sign-in shows, and `/oauth/confirm`. No other page on this site asks for one, and one that does isn't ours.
+- **Signing out.** "Sign out" on the Grants page ends both sign-ins in that browser. To end them in every browser, set up a new authenticator there, or turn Lockdown on.
+- **If wrong codes were mailed about "your own pages"** and they weren't yours, someone has a browser that is signed in as you. Turn Lockdown on ([Lockdown](lockdown.md)): it ends every such sign-in for good.
+
 ## When no Sign-in email arrives
 
 The sign-in page answers the same whether or not a link was sent, so it never says whether an address is known or limited (D-268, D-331). No email arrives when:
