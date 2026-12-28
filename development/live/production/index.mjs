@@ -34,7 +34,8 @@
 //                   404 (FUG-0019), which nothing keeps, indexes or frames
 //   page-heads      /, /chat and the legal pages each name one address of their
 //                   own, their Open Graph tags and a picture that
-//                   answers, and the .md twins name their page (OVT-0016)
+//                   answers, and the .md twins name their page (OVT-0016);
+//                   so do /posts and its newest Post once they are open
 //   chat            /chat answers 200 with the question box, a sitekey that
 //                   isn't one of Cloudflare's test keys and the chat CSP; a
 //                   turn with no session is refused (session) and the dummy
