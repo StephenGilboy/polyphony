@@ -59,7 +59,7 @@ describe("security: the TokenAuthority entrypoint (security line 7)", () => {
   type Svc = { binding?: string; service?: string; entrypoint?: string };
   const services = (c: { services?: Svc[]; env?: Record<string, { services?: Svc[] }> }): Svc[] => [...(c.services ?? []), ...Object.values(c.env ?? {}).flatMap((e) => e.services ?? [])];
 
-  it("given every Worker's wrangler.jsonc, then none but Cadence's binds Fermata or its TokenAuthority entrypoint, except the backup Worker's, which binds only Backup (OPS-0005)", () => {
+  it("given every Worker's wrangler.jsonc, then none but Cadence's binds Fermata or one of its entrypoints for Cadence, except the backup Worker's, which binds only Backup (OPS-0005)", () => {
     const dirs = readdirSync(workersDir).filter((d) => statSync(join(workersDir, d)).isDirectory());
     expect(dirs.length).toBeGreaterThan(1);
     for (const d of dirs) {
@@ -70,7 +70,7 @@ describe("security: the TokenAuthority entrypoint (security line 7)", () => {
           expect(s.entrypoint, `${d} binds ${s.service}`).toBe("Backup");
           continue;
         }
-        const reachesFermata = (s.service ?? "").startsWith("polyphony-fermata-") || s.entrypoint === "TokenAuthority";
+        const reachesFermata = (s.service ?? "").startsWith("polyphony-fermata-") || s.entrypoint === "TokenAuthority" || s.entrypoint === "OwnerPages";
         if (reachesFermata) expect(d, `${d} binds ${s.service}`).toBe("cadence");
       }
     }
@@ -79,7 +79,8 @@ describe("security: the TokenAuthority entrypoint (security line 7)", () => {
   it("given Fermata's default export, then it is a plain fetch handler with no RPC method", () => {
     const index = text(join(worker, "src", "index.ts"));
     expect(index).toMatch(/export \{ TokenAuthority \}/);
-    expect(index).not.toMatch(/validateToken|recordLastUsed|lockdownState/);
+    expect(index).toMatch(/export \{ OwnerPages \}/);
+    expect(index).not.toMatch(/validateToken|recordLastUsed|lockdownState|openConfirmation|useConfirmation/);
     const authority = text(join(worker, "src", "shell", "oauth", "authority.ts"));
     expect(authority).toMatch(/export class TokenAuthority extends WorkerEntrypoint/);
   });

@@ -49,6 +49,11 @@
       "const": "owner_confirmation"
     },
     {
+      "description": "A Held owner request: a new authenticator or new backup codes, waiting\nfor the code mailed to the Owner (FER-0019).",
+      "type": "string",
+      "const": "owner_held_request"
+    },
+    {
       "description": "A refresh token the OAuth library replaced, kept to catch its reuse\n(D-357, FU-726).",
       "type": "string",
       "const": "retired_refresh_token"

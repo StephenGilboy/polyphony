@@ -42,7 +42,7 @@ export function createHttp({ fetch: fetchImpl, stagingHost, access, timeoutMs = 
   /**
    * request(url, { method, headers, body, withAccess: true | MADE_UP, timeoutMs }): { status, header(name), body }.
    * timeoutMs (optional) is this request's own bound, at most MAX_REQUEST_TIMEOUT_MS (a model's streamed answer, OVT-0007).
-   * The body is read as text; a stream body is sent half-duplex.
+   * The body is read as text, or with `bytes: true` as `bytes`, for a file that isn't text (OVT-0016); a stream body is sent half-duplex.
    */
   async function request(url, options = {}) {
     const first = await ask(url, options);
@@ -63,7 +63,7 @@ export function createHttp({ fetch: fetchImpl, stagingHost, access, timeoutMs = 
     }
     return res;
   }
-  async function ask(url, { method = "GET", headers = {}, body, withAccess = false, timeoutMs: own } = {}) {
+  async function ask(url, { method = "GET", headers = {}, body, withAccess = false, timeoutMs: own, bytes = false } = {}) {
     let u;
     try {
       u = new URL(url);
@@ -88,13 +88,15 @@ export function createHttp({ fetch: fetchImpl, stagingHost, access, timeoutMs = 
     }
     const res = await fetchImpl(u.href, init);
     let text = "";
+    let file = null;
     try {
-      text = await res.text();
+      if (bytes) file = new Uint8Array(await res.arrayBuffer());
+      else text = await res.text();
     } catch {
-      text = "";
+      if (bytes) file = new Uint8Array();
     }
     // `cookies` lists each Set-Cookie on its own: `header("set-cookie")` joins them (FU-825).
-    return { status: res.status, header: (name) => res.headers.get(name), cookies: () => res.headers.getSetCookie(), body: text };
+    return { status: res.status, header: (name) => res.headers.get(name), cookies: () => res.headers.getSetCookie(), body: text, bytes: file };
   }
   /** A request whose host is staging's own, with or without the pair. */
   return { request, stagingOnly: (url) => stagingOnly(new URL(url)), /** What settle spent: how many requests had to be asked again, and for how long in all. */ waited: () => ({ ...spent }), stopWaitingAt: (time) => { stopAt = time; } };

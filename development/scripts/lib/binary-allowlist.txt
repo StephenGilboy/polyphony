@@ -1,4 +1,6 @@
 # Tracked binary files the gate allows, one exact repo-relative path per line.
 # gitleaks can't read most binaries, so each entry is a file a reviewer has
 # opened and checked holds no secret. Adding a line needs the same review as
-# code (FU-005). Empty on purpose: the repo has no binaries.
+# code (FU-005).
+# The picture shared links show (OVT-0016): one line of words, no name. Drawn by edge/workers/overture/scripts/preview.ts.
+edge/workers/overture/public/connect/assets/preview.png

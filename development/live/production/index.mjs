@@ -17,6 +17,10 @@
 //   unrouted-paths  /mcpx, /oauthx and /MCP are never served, nor is
 //                   /connect (it waits for OVT-0004): no 2xx, no
 //                   redirect, and a Worker that answers says 404
+//   owner-pages-closed  /oauth/confirm answers as a path Fermata doesn't
+//                   serve: the Owner's own pages are off here (FER-0013).
+//                   The PR that turns OWNER_PAGES on in production replaces
+//                   this check
 //   legal-pages     /privacy, /terms and their .md twins answer 200, and so
 //                   does a file of the page shell's SRI manifest under
 //                   /connect/assets/ (Fermata's pages load them)
@@ -29,8 +33,8 @@
 //   draft-link      a draft link that nobody made answers the draft page's own
 //                   404 (FUG-0019), which nothing keeps, indexes or frames
 //   page-heads      /, /chat and the legal pages each name one address of their
-//                   own and their Open Graph tags, and the .md twins name
-//                   their page (OVT-0016)
+//                   own, their Open Graph tags and a picture that
+//                   answers, and the .md twins name their page (OVT-0016)
 //   chat            /chat answers 200 with the question box, a sitekey that
 //                   isn't one of Cloudflare's test keys and the chat CSP; a
 //                   turn with no session is refused (session) and the dummy
@@ -109,6 +113,17 @@ export const scenarios = [
     }
     return report(bad, good);
   }),
+  scenario("owner-pages-closed", "Given production, where the Owner's own pages are off, when /oauth/confirm is opened or posted to, then it answers exactly as a path Fermata doesn't serve", "B28", deployed("fermata"), async (ctx) => {
+    const bad = [];
+    const good = [];
+    for (const method of ["GET", "POST"]) {
+      const init = method === "GET" ? {} : { method, headers: { origin: new URL(ctx.url("/")).origin, "content-type": "application/x-www-form-urlencoded" }, body: "" };
+      const [res, unserved] = [await ctx.http.request(ctx.url("/oauth/confirm"), init), await ctx.http.request(ctx.url("/oauth/no-such-page"), init)];
+      const same = res.status === 404 && unserved.status === 404 && jsonOf(res)?.error === "not_found" && res.body === unserved.body;
+      (same ? good : bad).push(`a ${method} of /oauth/confirm answered ${res.status}${res.status === 404 && !same ? ", but not as a path Fermata doesn't serve does" : ""}`);
+    }
+    return report(bad, good);
+  }),
   scenario("legal-pages", "Given production, when the privacy notice, the terms, their Markdown twins and a page shell asset are requested, then each answers 200", "B19", deployed("overture"), async (ctx) => {
     const files = Object.keys(ASSETS.files ?? {});
     if (ASSETS.path !== "/connect/assets/" || files.length === 0) return fail("the page shell's asset manifest names no file under /connect/assets/");
@@ -132,7 +147,7 @@ export const scenarios = [
   scenario("home-doors", "Given production's home Page, when each link on / to the site itself is requested, then it answers 200 and a fragment names an id on its page; while the site is paused, the result says so", "B25", deployed("overture"), (ctx) => checkDoors(ctx, { withAccess: false, pageRequired: true })),
   scenario("robots", "Given production, when a crawler requests /robots.txt, then it answers 200 with exactly Overture's text, and nothing put in front of it", "B19", deployed("overture"), (ctx) => checkRobots(ctx)),
   scenario("draft-link", "Given production, when a draft link that nobody made is opened, then the draft page's own 404 answers, which nothing keeps, indexes or frames, and no script runs on it", "B16", deployed("overture"), (ctx) => checkDraft(ctx)),
-  scenario("page-heads", "Given production, when each fixed page and its Markdown twin is requested, then the page names one address of its own, its Open Graph tags and a description where it has an opening paragraph, and the twin names its page", "B16", deployed("overture"), (ctx) => checkHeads(ctx)),
+  scenario("page-heads", "Given production, when each fixed page and its Markdown twin is requested, then the page names one address of its own, its Open Graph tags, a picture that answers and a description where it has an opening paragraph, and the twin names its page", "B16", deployed("overture"), (ctx) => checkHeads(ctx)),
   scenario("chat", "Given production, when /chat is requested, a turn is posted with no session and the dummy Turnstile token is posted for a session, then the page is the configured chat with a real sitekey, and both posts are refused before any model call", "B17", deployed("overture"), async (ctx) => {
     const bad = [];
     const good = [];

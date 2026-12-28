@@ -2,7 +2,8 @@
 // check: each Panel kind as a fresh answer, as a stale Copy and as its
 // note, a page that shows the general line (D-395), and a home page from a
 // Fugue Page, with every presentation rule (OVT-0011), and one with a
-// headline and doors (OVT-0017).
+// headline and doors (OVT-0017). Then a Post's own page (FUG-0010): with
+// every kind of Block, from a stale Copy, with no heading, and as a 503.
 // A page's title names its sample, since titles must differ.
 import type { PanelOutcome } from "@polyphony/counterpoint";
 import { linkPlaces } from "../../src/domain/chat/places.ts";
@@ -11,8 +12,9 @@ import { type PageInput, composePage } from "../../src/domain/compose/page.ts";
 import { panelKinds } from "../../src/domain/compose/panels/index.ts";
 import type { PageAssets, PageView } from "../../src/domain/home.ts";
 import { NOW, pageInput, planned } from "./compose.ts";
-import { SAMPLE_LATEST, SAMPLE_POST } from "./fugue.ts";
+import { SAMPLE_ARTICLE, SAMPLE_LATEST, SAMPLE_POST, paragraph, readPost } from "./fugue.ts";
 import { SAMPLE_HOME, SAMPLE_NEWCOMERS, panelItem, textItem, p } from "./fugue-page.ts";
+import { fromCopy, postView } from "./posts.ts";
 import { SAMPLE_LINKS, sampleConfig } from "./site.ts";
 import { SAMPLE_PROFILE } from "./tonic.ts";
 
@@ -72,3 +74,13 @@ function newcomers(assets: PageAssets): PageView {
 }
 
 export const composedSamples = (assets: PageAssets): PageView[] => [sample("A fresh page", assets, { type: "fresh" }), sample("A page from copies", assets, { type: "stale", age_seconds: HOURS_3 }), sample("A page with parts missing", assets, { type: "note" }), sample("A page nobody could plan", assets, { type: "note" }, { answer: { type: "unplanned" } }), home(assets), newcomers(assets)];
+
+export function postSamples(assets: PageAssets): PageView[] {
+  const over = { assets, accents: ["indigo", "blue", "sky", "violet", "orange"] };
+  return [
+    postView(SAMPLE_ARTICLE, over),
+    postView(null, { ...over, ...fromCopy(readPost([...SAMPLE_POST.body.blocks], { title: "A post from a copy" }), HOURS_3) }),
+    postView(readPost([{ kind: "text", text: { nodes: [paragraph("Only words, and nothing to cut them at.")] } }], { title: "A post with no heading and a rather long title that has to wrap at phone width" }), over),
+    postView(null, over),
+  ];
+}

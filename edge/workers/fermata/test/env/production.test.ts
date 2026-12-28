@@ -1,7 +1,10 @@
 // Run by the "production" project: Fermata as env.production configures it,
 // with production's own synthetic pepper. Held from every deploy until its
 // config handover (FU-440), not by a refusal here.
+import { createExecutionContext } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import { OWNER_COOKIE, ownerSessionHashInput } from "../../src/domain/grants_view/owner_session.ts";
+import { OwnerPages } from "../../src/index.ts";
 import { startup } from "../../src/shell/startup.ts";
 import { GRANTS_COOKIE, grantsSessionHashInput } from "../../src/domain/grants_view/grants_view.ts";
 import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_grant/totp.ts";
@@ -95,5 +98,20 @@ describe("given production, where the switch for the Owner's own pages is off (F
       expect([r.status, await r.text(), [...r.headers]]).toEqual([404, body, [...other.headers]]);
     }
     expect(await rows("owner_code_failures")).toEqual([]);
+  });
+
+  it("when Cadence asks for the Owner's pages, then all three calls refuse, whatever the cookie, and nothing is stored", async () => {
+    const f = fermataFor({ env: "production" });
+    const p = await pagesFor(f.env);
+    if (p === null) throw new Error("not configured");
+    // A session row as an earlier release with the switch on would have left it.
+    const id = `${"A".repeat(42)}A`;
+    const now = Math.floor(Date.now() / 1000);
+    await db.prepare("INSERT INTO owner_sessions (session_hash, subject_id, created_at, lockdown_mark, last_seen) VALUES (?1, ?2, ?3, 0, ?3)").bind(await keyedHash(p.key, ownerSessionHashInput(id)), identityOf("production").ownerSubjectId, now).run();
+    const pages = new OwnerPages(createExecutionContext(), f.env);
+    const cookie = `${OWNER_COOKIE}=${id}`;
+    const answers = [await pages.session(cookie), await pages.openConfirmation(cookie, "lessons_review", "ab".repeat(32), { publish: 1 }), await pages.useConfirmation(cookie, "lessons_review", id)];
+    expect(answers).toEqual([{ ok: false }, { ok: false }, { ok: false }]);
+    expect(await rows("owner_confirmations")).toEqual([]);
   });
 });

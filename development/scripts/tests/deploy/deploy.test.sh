@@ -74,13 +74,15 @@ node --input-type=module -e '
 ' "$ROOT" "$BACKUP_KEYS"
 # The backup Worker's Backblaze key (D-399), made up: "<key id>:<key>".
 OUTSIDE_KEY="0a0a0a0a0a0a0a0a0a0a0a0a1:sentinel-outside-key"
+# The one that reads the copies there, for the staging and production jobs.
+OUTSIDE_READ_KEY="0a0a0a0a0a0a0a0a0a0a0a0a2:sentinel-outside-read-key"
 backup_env() {
     local env=production
     [[ "$1" == staging ]] && env=staging
     POLYPHONY_BACKUP_RECIPIENTS="$(<"$BACKUP_KEYS/$env.recipients")"
     POLYPHONY_BACKUP_VERIFYING_KEYS="$(<"$BACKUP_KEYS/$env.keys")"
     export POLYPHONY_BACKUP_RECIPIENTS POLYPHONY_BACKUP_VERIFYING_KEYS
-    [[ "$1" == production-plan ]] || { POLYPHONY_BACKUP_SIGNING_ROOT="$(<"$BACKUP_KEYS/$env.root")"; POLYPHONY_BACKUP_OUTSIDE_KEY="$OUTSIDE_KEY"; POLYPHONY_RECOVERY_KEY="$(<"$BACKUP_KEYS/$env.secret")"; export POLYPHONY_BACKUP_SIGNING_ROOT POLYPHONY_BACKUP_OUTSIDE_KEY POLYPHONY_RECOVERY_KEY; }
+    [[ "$1" == production-plan ]] || { POLYPHONY_BACKUP_SIGNING_ROOT="$(<"$BACKUP_KEYS/$env.root")"; POLYPHONY_BACKUP_OUTSIDE_KEY="$OUTSIDE_KEY"; POLYPHONY_BACKUP_OUTSIDE_READ_KEY="$OUTSIDE_READ_KEY"; POLYPHONY_RECOVERY_KEY="$(<"$BACKUP_KEYS/$env.secret")"; export POLYPHONY_BACKUP_SIGNING_ROOT POLYPHONY_BACKUP_OUTSIDE_KEY POLYPHONY_BACKUP_OUTSIDE_READ_KEY POLYPHONY_RECOVERY_KEY; }
 }
 job_env() {
     local job="$1" n
@@ -480,6 +482,8 @@ production_routes() {
     out+=",{\"method\":\"POST\",\"url\":\"^$h/mcp$\",\"status\":401,\"body\":{\"error\":\"no_token\"},\"headers\":{\"content-type\":\"application/json\",\"www-authenticate\":\"Bearer resource_metadata=\\\"https://example.net/.well-known/oauth-protected-resource/mcp\\\"\"}}"
     out+=",{\"url\":\"^$h/mcp$\",\"status\":405,\"body\":{\"error\":\"method_not_allowed\"},\"headers\":{\"content-type\":\"application/json\"}}"
     out+=",{\"url\":\"^$h/(mcpx|oauthx|oauth|\\\\.well-known/(oauth-authorization-server|openid-configuration))$\",\"status\":404,\"body\":{\"error\":\"not_found\"},\"headers\":{\"content-type\":\"application/json\"}}"
+    out+=",{\"url\":\"^$h/oauth/(confirm|no-such-page)$\",\"status\":404,\"body\":{\"error\":\"not_found\"},\"headers\":{\"content-type\":\"application/json\"}}"
+    out+=",{\"method\":\"POST\",\"url\":\"^$h/oauth/(confirm|no-such-page)$\",\"status\":404,\"body\":{\"error\":\"not_found\"},\"headers\":{\"content-type\":\"application/json\"}}"
     # Overture's pages and twins with their tags (OVT-0016), / from a home Page, and the chat with a real sitekey.
     out+=",$(node "$ROOT/development/scripts/tests/deploy/page-routes.mjs")"
     out+=",{\"url\":\"^$h/connect/assets/[a-z]+\\\\.(css|js)$\",\"body\":\"asset\",\"headers\":{\"content-type\":\"text/css\",\"x-content-type-options\":\"nosniff\"}}"
@@ -527,14 +531,14 @@ bindings_of() {
     printf '{"type":"r2_bucket","name":"SAFETY_LOG","bucket_name":"polyphony-fermata-%s"},{"type":"r2_bucket","name":"POSTS","bucket_name":"polyphony-fugue-%s"},{"type":"r2_bucket","name":"COPIES","bucket_name":"polyphony-backup-%s"},' "$1" "$1" "$1"
     printf '{"type":"secret_text","name":"TONIC_SIGNING_KEY"}'
 }
-# fermata_gone <env>: goes before the others: Fermata's Worker is gone while its D1 has data, and the bucket holds a
-# good copy of it, sealed and signed with the environment's own keys.
+# fermata_gone <env> [outside]: goes before the others: Fermata's Worker is gone while its D1 has data, and the bucket
+# holds a good copy of it, sealed and signed with the environment's own keys; with outside, only Backblaze does.
 OLD_TOTP_KEY="old-totp-key-sentinel"
 fermata_gone() {
     # shellcheck disable=SC2016 # the single-quoted text is JavaScript, read by node, not the shell
     OLD_TOTP_KEY="$OLD_TOTP_KEY" PEPPER="$PEPPER" node --input-type=module -e '
   import { readFileSync } from "node:fs";
-  const [repo, keys, env, d1] = process.argv.slice(1);
+  const [repo, keys, env, d1, outside] = process.argv.slice(1);
   const k = await import(repo + "/development/scripts/backup/lib/recovery-keys.mjs");
   const b = await import(repo + "/edge/packages/backup/src/index.ts");
   const read = (f) => readFileSync(`${keys}/${env}.${f}`, "utf8");
@@ -555,10 +559,15 @@ fermata_gone() {
   process.stdout.write(JSON.stringify([
     { url: "/workers/scripts$", body: { success: true, result: others } },
     { method: "POST", url: `/d1/database/${d1}/query$`, d1Batch: true, rows: [{ type: "table", name: "subjects", sql: "CREATE TABLE subjects (a)", found: 1 }] },
-    { url: `${bucket}[?]`, body: { success: true, result: Object.entries(files).map(([key, v]) => ({ key, size: v.length })) } },
-    ...Object.entries(files).map(([key, v]) => ({ url: `${bucket}/${key}$`, base64: Buffer.from(v).toString("base64") })),
+    { url: `${bucket}[?]`, body: { success: true, result: outside ? [] : Object.entries(files).map(([key, v]) => ({ key, size: v.length })) } },
+    ...Object.entries(files).map(([key, v]) => (outside ? { method: "PUT", url: `${bucket}/${key}$`, body: { success: true } } : { url: `${bucket}/${key}$`, base64: Buffer.from(v).toString("base64") })),
+    ...(outside ? [
+      { url: "^https://api.backblazeb2.com/b2api/v4/b2_authorize_account$", headerEquals: ["authorization", `Basic ${Buffer.from(outside).toString("base64")}`], body: { accountId: "0a0a0a0a0a0a", authorizationToken: "token-sentinel", apiInfo: { storageApi: { apiUrl: "https://api.b2.test", downloadUrl: "https://files.b2.test", allowed: { buckets: [{ id: "b1" }], capabilities: ["listFiles", "readFiles"], namePrefix: null } } } } },
+      { method: "POST", url: "^https://api.b2.test/b2api/v4/b2_list_file_versions$", body: { files: Object.entries(files).map(([fileName, v], i) => ({ fileName, fileId: `f${i}`, action: "upload", contentLength: v.length })), nextFileName: null, nextFileId: null } },
+      ...Object.values(files).map((v, i) => ({ url: `^https://files.b2.test/b2api/v4/b2_download_file_by_id[?]fileId=f${i}$`, base64: Buffer.from(v).toString("base64") })),
+    ] : []),
   ]).slice(1, -1));
-' "$ROOT" "$BACKUP_KEYS" "$1" "$FERMATA_D1_ID"
+' "$ROOT" "$BACKUP_KEYS" "$1" "$FERMATA_D1_ID" ${2:+"$OUTSIDE_READ_KEY"}
 }
 # repertoire_lost <env>: goes before the others: Repertoire's D1 is new and empty, and there is no bucket of copies.
 repertoire_lost() {
@@ -1061,8 +1070,8 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
     out="$(cd "$ROOT" && run node "$DEPLOY/lib/cli.mjs" with-workers-dev production -- bash -c 'env >"$1"' _ "$envlog")" || { show "$out"; fail "it failed"; }
     then_ "the hook's environment holds neither"
     [[ -s "$envlog" ]] || fail "the hook didn't run"
-    if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET|POLYPHONY_CLAIMS_SEED|POLYPHONY_BACKUP_SIGNING_ROOT|POLYPHONY_BACKUP_OUTSIDE_KEY|POLYPHONY_RECOVERY_KEY)=' "$envlog" >/dev/null; then fail "a held-back name reached the hook"; fi
-    if grep -qF -e "$PEPPER" -e "$SENTINEL-POLYPHONY_OWNER_TOTP_SECRET" -e "$CLAIMS_SEED" -e "$OUTSIDE_KEY" -f <(cat "$BACKUP_KEYS/staging.root" <(echo) "$BACKUP_KEYS/production.root" <(echo)) "$envlog"; then fail "a held-back value reached the hook"; fi
+    if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET|POLYPHONY_CLAIMS_SEED|POLYPHONY_BACKUP_SIGNING_ROOT|POLYPHONY_BACKUP_OUTSIDE_KEY|POLYPHONY_BACKUP_OUTSIDE_READ_KEY|POLYPHONY_RECOVERY_KEY)=' "$envlog" >/dev/null; then fail "a held-back name reached the hook"; fi
+    if grep -qF -e "$PEPPER" -e "$SENTINEL-POLYPHONY_OWNER_TOTP_SECRET" -e "$CLAIMS_SEED" -e "$OUTSIDE_KEY" -e "$OUTSIDE_READ_KEY" -f <(cat "$BACKUP_KEYS/staging.root" <(echo) "$BACKUP_KEYS/production.root" <(echo)) "$envlog"; then fail "a held-back value reached the hook"; fi
     # Every private setting (D-428), by name: the one list is the guard's.
     [[ "$(node -e 'import(process.argv[1]).then(({ PRIVATE_CONFIG }) => console.log(PRIVATE_CONFIG.length > 0 && PRIVATE_CONFIG.every((n) => process.env[n])))' "$ROOT/development/scripts/environments/lib/guard.mjs")" == true ]] || fail "the job doesn't hold every private setting to keep from the hook"
     if grep -E "^($(node -e 'import(process.argv[1]).then(({ PRIVATE_CONFIG }) => console.log(PRIVATE_CONFIG.join("|")))' "$ROOT/development/scripts/environments/lib/guard.mjs"))=" "$envlog" >/dev/null; then fail "a private setting reached the hook"; fi
@@ -1095,7 +1104,7 @@ security_given_a_staging_library_config_missing_or_refused_then_the_staging_job_
     done
 }
 
-security_given_a_store_lost_with_its_data_then_staging_and_production_stop_before_a_migration_an_approval_or_an_apply() {
+security_given_a_store_lost_with_its_data_then_staging_and_production_stop_before_a_migration_or_an_apply() {
     local out digest plan_config plan_parts plan_copies
     local what='motif-repertoire: its d1 store is empty, and there is no copy to compare it with, .*See development/runbooks/restore.md'
     given "staging, where Repertoire's database is new and empty although it has had copies (OPS-0005)"
@@ -1114,10 +1123,10 @@ security_given_a_store_lost_with_its_data_then_staging_and_production_stop_befor
     job_env production-plan
     api "[$(repertoire_lost production),$(production_routes),$(gh_routes | sed '1s/^\[//; $s/\]$//')]"
     when "production-plan.sh runs"
-    if out="$(run "$DEPLOY/production-plan.sh")"; then show "$out"; fail "it passed"; fi
-    then_ "it fails naming the same, and passes nothing on to approve"
-    grep -q "^dry-run: refused: $what" <<<"$out" || { show "$out"; fail "not named"; }
-    if grep -q '^digest=.' "$GITHUB_OUTPUT"; then fail "it gave a digest to approve"; fi
+    out="$(run "$DEPLOY/production-plan.sh")" || { show "$out"; fail "it failed"; }
+    then_ "it names the same, and offers only to bring a copy from Backblaze, which it can't read itself"
+    grep -q '^dry-run: motif-repertoire: no copy in Cloudflare can be used, so once approved the production job looks for one at Backblaze' <<<"$out" || { show "$out"; fail "Backblaze isn't named"; }
+    if grep -q 'backblaze' "$STUB_API_LOG"; then fail "it asked Backblaze"; fi
     no_sentinel "$out"
 
     given "a loss after the plan was made and before the approved job runs"
@@ -1134,7 +1143,8 @@ security_given_a_store_lost_with_its_data_then_staging_and_production_stop_befor
     when "production.sh runs"
     if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
     then_ "it stops before any apply, so nothing new is in the way of Cloudflare's undelete"
-    grep -q "^dry-run: refused: $what" <<<"$out" || { show "$out"; fail "not named"; }
+    grep -q '^dry-run: refused: motif-repertoire: its d1 store is empty, and there is no copy to compare it with, ' <<<"$out" || { show "$out"; fail "not named"; }
+    grep -q "^dry-run: refused: motif-repertoire: Backblaze wasn't asked for a copy, since the approved plan didn't say so. See development/runbooks/restore.md" <<<"$out" || { show "$out"; fail "it doesn't say that Backblaze wasn't asked"; }
     if grep -q '^apply ' "$STUB_LOG"; then fail "it applied"; fi
     no_sentinel "$out"
 }
@@ -1204,8 +1214,43 @@ security_given_fermata_s_worker_gone_and_its_data_there_then_the_plan_names_the_
     then_ "no line shows a key, and no child process was given the recovery key"
     if grep -v '^::add-mask::' <<<"$out" | grep -F -e "$OLD_TOTP_KEY" -e "$(<"$BACKUP_KEYS/staging.recovery")" >/dev/null; then fail "a key was printed"; fi
     grep -q . "$FAKE_PNPM_ENV" || fail "wrangler's environment wasn't recorded"
-    if grep -q '^POLYPHONY_RECOVERY_KEY=' "$FAKE_PNPM_ENV"; then fail "wrangler was given the recovery key"; fi
+    if grep -qE '^POLYPHONY_(RECOVERY_KEY|BACKUP_OUTSIDE_READ_KEY)=' "$FAKE_PNPM_ENV"; then fail "wrangler was given a key of the backups"; fi
     no_sentinel "$out"
+}
+
+security_given_no_copy_in_cloudflare_then_an_approved_production_job_only_brings_one_from_backblaze() {
+    local out digest plan_config plan_parts plan_copies
+    local brought="fermata: the copy from 2026-12-27 08:41 UTC (20261227T084136Z) was brought from Backblaze into Cloudflare's bucket"
+    given "production, where Fermata's Worker is gone and only Backblaze has a copy (OPS-0005), before the approval"
+    job_env production-plan
+    [[ -z "${POLYPHONY_BACKUP_OUTSIDE_READ_KEY:-}" ]] || fail "production-plan was given the key that reads Backblaze"
+    api "[$(fermata_gone production outside),$(production_routes),$(gh_routes | sed '1s/^\[//; $s/\]$//')]"
+    when "production-plan.sh runs"
+    out="$(run "$DEPLOY/production-plan.sh")" || { show "$out"; fail "it failed"; }
+    then_ "it says that the job would look at Backblaze, and doesn't itself"
+    grep -q '^dry-run: fermata: no copy in Cloudflare can be used, so once approved the production job looks for one at Backblaze' <<<"$out" || { show "$out"; fail "not named"; }
+    if grep -qi -e backblaze -e 'b2[.]test' "$STUB_API_LOG"; then fail "it asked Backblaze"; fi
+    digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")" plan_copies="$(sed -n 's/^copies=//p' "$GITHUB_OUTPUT")"
+    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")"
+
+    given "the approved production job"
+    job_env production
+    use_fake_pnpm
+    api "[$(fermata_gone production outside),$(production_routes),$(gh_routes | sed '1s/^\[//; $s/\]$//')]"
+    production_outputs
+    export EXPECTED_DIGEST="$digest" EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts" EXPECTED_COPIES="$plan_copies"
+    POLYPHONY_OWNER_TOTP_SECRET="$(printf 'A%.0s' {1..32})"
+    export POLYPHONY_OWNER_TOTP_SECRET
+    when "production.sh runs"
+    if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it went on"; fi
+    then_ "it puts the copy into the bucket, its index last, and stops before any apply or write to a database"
+    grep -qF "$brought" <<<"$out" || { show "$out"; fail "not named"; }
+    [[ "$(grep '^PUT ' "$STUB_API_LOG" | tail -1)" == *'/fermata/index.json'* ]] || { show "$(grep '^PUT ' "$STUB_API_LOG")"; fail "the index isn't last"; }
+    if grep -q '^apply ' "$STUB_LOG"; then fail "it applied"; fi
+    [[ ! -s "$STUB_API_LOG.d1" ]] || fail "a database was written"
+    if grep -v '^::add-mask::' <<<"$out" | grep -F -e "$OUTSIDE_READ_KEY" -e token-sentinel >/dev/null; then fail "a key was printed"; fi
+    no_sentinel "$out"
+    unset EXPECTED_DIGEST EXPECTED_CONFIG EXPECTED_CONFIG_PARTS EXPECTED_COPIES
 }
 
 security_given_staging_state_without_good_access_facts_when_the_staging_job_runs_then_no_worker_is_deployed() {
@@ -1838,6 +1883,7 @@ scenarios=(
     security_given_production_without_its_claims_seed_or_a_malformed_one_then_it_refuses_before_anything_is_applied_or_deployed
     security_given_the_staging_or_production_job_then_the_pepper_and_owner_email_are_masked_before_anything_else_runs
     security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hook_never_see_the_pepper_or_totp
+    security_given_no_copy_in_cloudflare_then_an_approved_production_job_only_brings_one_from_backblaze
     security_given_staging_state_without_good_access_facts_when_the_staging_job_runs_then_no_worker_is_deployed
     security_given_the_staging_job_then_its_reachability_step_probes_each_worker_s_workers_dev_host_and_preview_url_with_the_subdomain_masked
     given_the_unit_checks_when_they_run_then_they_pass
@@ -1852,7 +1898,7 @@ scenarios=(
     given_the_live_check_hook_on_staging_when_access_admits_only_the_ci_token_then_it_passes_and_otherwise_fails
     given_the_staging_live_job_when_it_checks_then_it_runs_the_hook_with_its_selection
     security_given_a_staging_library_config_missing_or_refused_then_the_staging_job_deploys_no_worker
-    security_given_a_store_lost_with_its_data_then_staging_and_production_stop_before_a_migration_an_approval_or_an_apply
+    security_given_a_store_lost_with_its_data_then_staging_and_production_stop_before_a_migration_or_an_apply
     security_given_fermata_s_worker_gone_and_its_data_there_then_the_plan_names_the_copy_and_the_deploy_puts_its_old_keys_back
 )
 (($# > 0)) && scenarios=("$@")

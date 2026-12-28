@@ -114,7 +114,7 @@ test("every scenario has OPS-0003's record shape: fermata.*, boundary B1, stagin
     assert.deepEqual(s.needs, ["access"]);
     assert.equal(typeof s.run, "function");
   }
-  for (const id of ["fermata.metadata", "fermata.unserved-paths", "fermata.authorize-refused", "fermata.sign-in-form", "fermata.grants-page", "fermata.token-refused"]) assert.ok(ids.has(id), id);
+  for (const id of ["fermata.metadata", "fermata.unserved-paths", "fermata.authorize-refused", "fermata.sign-in-form", "fermata.grants-page", "fermata.confirm-page", "fermata.token-refused"]) assert.ok(ids.has(id), id);
 });
 
 test("against an honest Fermata, every scenario passes", async () => {
@@ -140,6 +140,10 @@ for (const [bad, id] of [
   ["grants-no-form", "fermata.grants-page"],
   ["grants-list", "fermata.grants-page"],
   ["grants-revoke-get", "fermata.grants-page"],
+  ["confirm-closed", "fermata.confirm-page"],
+  ["confirm-asks-code", "fermata.confirm-page"],
+  ["confirm-forged", "fermata.confirm-page"],
+  ["confirm-cross-site", "fermata.confirm-page"],
   ["replay-no-mail", "fermata.sign-in-replay"],
   ["consent-asks-visitor", "fermata.sign-in-replay"],
   ["replay-reusable", "fermata.sign-in-replay"],
@@ -163,7 +167,7 @@ test("security: given metadata that is wrong in a way no earlier version explain
 });
 
 test("security: detail never carries a body or header value, whatever the answers", async () => {
-  for (const bad of [null, "issuer", "http-url", "plain", "private-scope", "oidc-path", "case-token", "authorize-location", "code-issued", "no-form", "no-turnstile-csp", "grants-no-form", "grants-list", "grants-revoke-get", "replay-reusable", "replay-code-refused", "token-accepted", "dormant-scope"]) {
+  for (const bad of [null, "issuer", "http-url", "plain", "private-scope", "oidc-path", "case-token", "authorize-location", "code-issued", "no-form", "no-turnstile-csp", "grants-no-form", "grants-list", "grants-revoke-get", "confirm-closed", "confirm-asks-code", "confirm-forged", "confirm-cross-site", "replay-reusable", "replay-code-refused", "token-accepted", "dormant-scope"]) {
     for (const s of scenarios) {
       const r = await s.run(ctx(bad));
       assert.ok(!r.detail.includes(SECRET_MARK), `${s.id} against ${bad}`);

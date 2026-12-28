@@ -1,6 +1,6 @@
 // The `fugue.read` Panel (OVT-0010): one Post. Pure. Its reactions, tallies,
-// featured Responses and how to answer it are left to FUG-0010, which builds
-// a Post's own page. Until then a Prompt or a Poll shows its question as text.
+// featured Responses and how to answer it are left to FUG-0016. Until then a
+// Prompt or a Poll shows its question as text. A Post's own page is post.ts.
 import type { LinkPlace } from "../../chat/places.ts";
 import type { Block, Inline } from "../../home.ts";
 import type { PanelKind } from "../page.ts";
@@ -37,7 +37,15 @@ export function block(v: unknown, places: LinkRule, at: Outline): Block[] | null
   }
 }
 
-function licence(v: unknown, places: readonly LinkPlace[]): Block | null {
+/** When a Post was published and, if on another day, updated. */
+export function dates(from: unknown, to: unknown): string | null {
+  const [published, updated] = [day(from), day(to)];
+  if (published === null || updated === null) return null;
+  return updated === published ? published : `${published}, updated ${updated}`;
+}
+
+/** The Content licence's line, its link under the page's rule. */
+export function licence(v: unknown, places: LinkRule): Block | null {
   const f = fields(v);
   const [name, notice] = [line(f?.name), line(f?.notice)];
   if (name === null || notice === null || typeof f?.url !== "string") return null;
@@ -48,14 +56,14 @@ function post(value: unknown, places: readonly LinkPlace[]): Block[] | null {
   const answer = fields(value);
   const body = fields(answer?.body);
   if (body === null) return null;
-  const [title, summary, published, updated] = [line(body.title), line(body.summary), day(body.published), day(body.updated)];
+  const [title, summary, when] = [line(body.title), line(body.summary), dates(body.published, body.updated)];
   const at = outline(3);
   const blocks = each(body.blocks, (b) => block(b, places, at));
   const terms = licence(answer?.licence, places);
-  if (title === null || summary === null || published === null || updated === null || blocks === null || terms === null) return null;
+  if (title === null || summary === null || when === null || blocks === null || terms === null) return null;
   return [
     { kind: "heading", level: 3, inline: t(title) },
-    { kind: "paragraph", role: "date", inline: t(updated === published ? published : `${published}, updated ${updated}`) },
+    { kind: "paragraph", role: "date", inline: t(when) },
     { kind: "paragraph", role: "lead", inline: t(summary) },
     ...blocks.flat(),
     terms,

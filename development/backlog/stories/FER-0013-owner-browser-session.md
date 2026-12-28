@@ -93,9 +93,15 @@ The Owner signs in once in the browser and can then read and prepare things on t
 cookie   __Host-fermata-owner   Secure; HttpOnly; SameSite=Strict; Path=/
 page     GET, POST /oauth/confirm?c=<reference>
 RPC (Cadence only)
-  OwnerPages.session(cookie)                      -> { subject, scopes, endsAt } | refused
-  OwnerPages.openConfirmation(cookie, kind, digest, counts) -> { reference } | refused
-  OwnerPages.useConfirmation(cookie, kind, reference) -> { kind, digest } | refused  (once; another kind is refused and not used up)
+  OwnerPages.session(cookie)                      -> { ok: true, subjectId, scopes, endsAt }
+  OwnerPages.openConfirmation(cookie, kind, digest, counts) -> { ok: true, reference }
+  OwnerPages.useConfirmation(cookie, kind, reference) -> { ok: true, kind, digest }  (once; another kind is refused and not used up)
+  every refusal, whatever the reason              -> { ok: false }
+
+  cookie   the Owner session's cookie alone, "__Host-fermata-owner=<id>"; the browser's Cookie header with anything beside it is refused
+  scopes   one string, space-separated
+  endsAt   Unix seconds
+  counts   numbers by name, as the kind takes them
 ```
 
 ## Notes

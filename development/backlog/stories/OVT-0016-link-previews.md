@@ -14,6 +14,7 @@ paths:
   - edge/packages/site-shell/test/**
   - development/scripts/lib/binary-allowlist.txt
   - development/live/overture/**
+  - development/live/lib/http.mjs
   - development/live/production/**
   - development/runbooks/home-page.md
   - development/scripts/tests/**
