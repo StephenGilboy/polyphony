@@ -109,6 +109,7 @@ test("security: given the authenticator was changed since the copy, then the old
     const { w, lines, state: now } = await restored({ start, since: logged(was.authenticator(id("3"), NIGHT + HOUR)) });
     assert.deepEqual(now, { ...UNCHANGED, authenticator: "closed" });
     assert.match(lines, /^fermata: the authenticator was changed since the copy, so the one in the copy doesn't work\. Set up the authenticator again with the bootstrap's reset\. See development\/runbooks\/restore\.md$/m);
+    assert.ok(all(w, "SELECT replaced_at FROM owner_totp_enrolments WHERE replaced_at IS NOT NULL").every((r) => r.replaced_at > NIGHT));
     const [row] = all(w, "SELECT * FROM owner_totp_enrolments WHERE replaced_at IS NULL");
     const key = await ownerTotpSealKeyFrom({ OWNER_TOTP_KEY: Buffer.alloc(32, 7).toString("base64url") });
     assert.equal(await unsealOwnerTotp(key, row, { owner: OWNER_SUBJECT, enrolmentId: row.enrolment_id }), null);
@@ -118,13 +119,17 @@ test("security: given the authenticator was changed since the copy, then the old
 test("security: given an authenticator change that the copy has, or one from before the starting secret was reset, then nothing is closed", async () => {
   const known = { rows: [enrolled(id("3"), NIGHT - 60)], before: [was.authenticator(id("3"), NIGHT - 60)] };
   assert.equal((await restored(known)).state.authenticator, "another");
+  // Begun before the copy and confirmed after it: the copy doesn't know that it took over.
+  const pending = enrolled(id("3"), NIGHT - 60).split(";")[1];
+  assert.equal((await restored({ rows: [pending], since: logged(was.authenticator(id("3"), NIGHT + HOUR)) })).state.authenticator, "closed");
   assert.deepEqual((await restored({ since: logged(was.authenticator(id("3"), NIGHT + HOUR, RESET_SINCE)) })).state, UNCHANGED);
 });
 
 test("security: given backup codes made or spent since the copy, then none of the copy's works; ones the copy knows as spent change nothing", async () => {
   for (const f of [was.codes(id("4"), NIGHT + HOUR), was.spent(id("5"), NIGHT + HOUR)]) {
-    const { lines, state: now } = await restored({ since: logged(f) });
+    const { w, lines, state: now } = await restored({ since: logged(f) });
     assert.deepEqual(now, { ...UNCHANGED, codes: false });
+    assert.ok(all(w, "SELECT replaced_at FROM owner_backup_sets").every((r) => r.replaced_at > NIGHT));
     assert.match(lines, /^fermata: backup codes were made or used since the copy, so none of the copy's work\. Make new ones/m);
   }
   const spent = `UPDATE owner_backup_codes SET spent_at = ${NIGHT - 60}, spent_by = '${id("5")}' WHERE code_hash = '${id("2")}${id("2")}'`;
@@ -141,7 +146,8 @@ test("security: given Lockdown on in the copy, or pressed since, then it is on a
     ["on in the copy, cleared since", { rows: [pressed("on")], before: [on], since: logged(was.lockdown("off", NIGHT + HOUR, 2)) }, "on"],
     ["pressed since", { since: logged(was.lockdown("on", NIGHT + HOUR)) }, "on"],
     ["pressed and cleared since", { since: logged(was.lockdown("on", NIGHT + HOUR), was.lockdown("off", NIGHT + 2 * HOUR, 2)) }, "on off"],
-    ["pressed in the copy and again since, in the same second as a clear", { rows: [pressed("on", "off")], before: [on, off], since: logged(was.lockdown("off", NIGHT + HOUR, 9), was.lockdown("on", NIGHT + HOUR, 10)) }, "on off on"],
+    ["pressed in the copy and again since, in the same second as a clear", { rows: [pressed("on", "off")], before: [on, off], since: logged(was.lockdown("on", NIGHT + HOUR, 10), was.lockdown("off", NIGHT + HOUR, 9)) }, "on off on"],
+    ["pressed since, in a database whose rows count from one again", { before: [was.lockdown("off", NIGHT - DAY, 8)], since: logged(was.lockdown("on", NIGHT + HOUR, 1)) }, "on"],
     ["off in both", { rows: [pressed("on", "off")], before: [on, off] }, "on off on off"],
   ];
   for (const [what, over, lockdown] of cases) assert.deepEqual((await restored(over)).state, { ...UNCHANGED, lockdown }, what);
@@ -156,7 +162,8 @@ test("security: given a safety log that can't say what happened since the copy, 
     ["Cloudflare doesn't say when an entry came", (w) => w.r2.get(FERMATA).arrived.delete(key), "it was itself put back after the copy"],
     ["it was emptied", (w) => w.r2.get(FERMATA).keys.clear(), "it lost entries that the copy has"],
     ["one entry is missing", (w) => w.r2.get(FERMATA).keys.delete(key), "it lost entries that the copy has"],
-    ["it has something else in it", (w) => (w.log(was.codes(id("4"), NIGHT + HOUR)), w.r2.get(FERMATA).keys.set(`log/backup-set/${id("4")}.json`, "{}")), "it has an entry that can't be read"],
+    ...["{}", "not JSON", JSON.stringify({ v: 2, ...was.codes(id("4"), NIGHT + HOUR) }), JSON.stringify({ v: 1, ...was.codes(id("5"), NIGHT + HOUR) }), JSON.stringify({ v: 1, ...was.codes(id("4"), "soon") })].map((text) => ["it has something else in it", (w) => (w.log(was.codes(id("4"), NIGHT + HOUR)), w.r2.get(FERMATA).keys.set(`log/backup-set/${id("4")}.json`, text)), "it has an entry that can't be read"]),
+    ["an entry names nobody", logged({ kind: "forgotten", at: NIGHT + HOUR, id: "f", subject: "robin" }), "it has an entry that can't be read"],
     ["the copy is older than the log's entries last", (w) => (w.now = NIGHT + 89 * DAY), "the copy is older than anything it keeps"],
   ];
   for (const [what, since, why] of cases) {
@@ -195,7 +202,7 @@ test("security: given the safety log can't be read just now, then the run stops 
   assert.ok(!w.seen.writes.some((x) => / deploy| secret/.test(x)));
   assert.equal(w.marker("fermata").stage, "loaded");
   w.api.r2Objects = real;
-  await w.passes();
+  assert.match(await w.passes(), /^fermata: goes on with the restore from the copy of .*\. fermata: after that and before its Worker is deployed, what its safety log says/m);
   assert.deepEqual(state(w), { ...UNCHANGED, lockdown: "on" });
 });
 
@@ -242,7 +249,7 @@ test("security: given a run that stopped after Fermata's Worker was deployed, wh
   assert.equal(w.marker("fermata").stage, "settled");
   const later = Math.floor(Date.now() / 1000) + 5;
   w.d1.get("fermata-2").exec(`${pressed("off")}; ${enrolled(id("8"), later)}; ${madeCodes(id("9"), later)}`);
-  await w.passes();
+  assert.doesNotMatch(await w.passes(), /its safety log/);
   assert.deepEqual(state(w), { people: EVERYONE, authenticator: "another", codes: true, lockdown: "on off" });
 });
 

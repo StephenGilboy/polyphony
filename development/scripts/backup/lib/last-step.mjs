@@ -65,7 +65,7 @@ function parseEntry(key, text) {
 /**
  * What the log says of the time since the copy. `copied` is the log's own
  * part of the copy, undefined when it has none. -> { facts, lockdown, gone }:
- * the entries that can be about something the copy lacks, the newest Lockdown
+ * the entries that got there since, and so can be about something the copy lacks, the newest Lockdown
  * state the log holds (undefined for none), and why the log can't be relied on, or null.
  */
 async function readLog({ api, bucket, copied, index, since, now }) {
@@ -76,12 +76,12 @@ async function readLog({ api, bucket, copied, index, since, now }) {
   let gone = null;
   const decoder = new TextDecoder();
   for (const [key, o] of there) {
-    // An entry gets there after what it is about.
+    // Fermata writes an entry when the change is made, or later (refill), never before.
     if (o.at !== undefined && o.at < since) continue;
     const bytes = await api.r2Get(bucket, key);
     const fact = bytes === null ? null : parseEntry(key, decoder.decode(bytes));
     if (fact === null) gone ??= "it has an entry that can't be read";
-    else if (fact.at >= since) facts.push(fact);
+    else facts.push(fact);
   }
   if (madeAt > index.madeAt) gone ??= "it was made again after the copy";
   if (copied === undefined) gone ??= "the copy doesn't hold it as it stood then";
@@ -90,7 +90,7 @@ async function readLog({ api, bucket, copied, index, since, now }) {
     const fact = parseEntry(e.key, e.value);
     if (fact !== null && now - fact.at > KEPT_SECONDS) continue;
     const found = there.get(e.key);
-    if (fact === null || found === undefined) gone ??= "it lost entries that the copy has";
+    if (found === undefined) gone ??= "it lost entries that the copy has";
     else if (!(found.at <= index.madeAt + MARGIN_SECONDS)) gone ??= "it was itself put back after the copy";
   }
   return { facts, lockdown: newestLockdown([...there.keys()]), gone };
@@ -145,7 +145,7 @@ function closedEnrolment(set, owner, startingSecret) {
       "INSERT INTO owner_totp_enrolments (enrolment_id, owner_subject, session_ref, began_with, sealed, iv, replaces_fp, created_at) SELECT ?, ?, ?, 'totp', ?, ?, ?, unixepoch() WHERE NOT EXISTS (SELECT 1 FROM owner_totp_enrolments WHERE enrolment_id = ?)",
       [id, owner, "0".repeat(64), "A".repeat(48), "A".repeat(16), startingSecret, id],
     ],
-    ["UPDATE owner_totp_enrolments SET confirmed_at = created_at WHERE enrolment_id = ? AND confirmed_at IS NULL", [id]],
+    ["UPDATE owner_totp_enrolments SET confirmed_at = created_at WHERE enrolment_id = ?", [id]],
   ];
 }
 
@@ -169,7 +169,7 @@ const RESET = "Set up the authenticator again with the bootstrap's reset, make n
  * lost counts as one that can't tell.
  */
 export async function lastStep({ api, resource, bucket, index, parts, owner, totpSecret, now }) {
-  const since = Math.min(setTime(index.set), index.madeAt) - MARGIN_SECONDS;
+  const since = setTime(index.set) - MARGIN_SECONDS;
   const log = await readLog({ api, bucket, copied: parts.get(SAFETY_LOG), index, since, now });
   const startingSecret = startingSecretFingerprint(totpSecret);
   const todo = whatChanged(parts.get(DATABASE), log, startingSecret);
