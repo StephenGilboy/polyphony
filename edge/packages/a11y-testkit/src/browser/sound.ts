@@ -175,7 +175,12 @@ interface FlowField {
   readonly id: string;
 }
 
-async function fillAndSubmit(page: Page, form: FormCase): Promise<FlowField[]> {
+/**
+ * Fills the form's refused values and clicks its submit button. `submitted`
+ * says whether a navigation has started. `loseFirstClick` is a test seam
+ * (FU-1068): the first click is never sent, as when the browser drops it.
+ */
+async function fillAndSubmit(page: Page, form: FormCase, scripts: boolean, submitted: () => boolean, loseFirstClick = false): Promise<FlowField[]> {
   const root = page.locator(form.form);
   const fields: FlowField[] = [];
   for (const [name, typed] of Object.entries(form.invalid)) {
@@ -184,7 +189,19 @@ async function fillAndSubmit(page: Page, form: FormCase): Promise<FlowField[]> {
     const id = (await field.getAttribute("id")) ?? "";
     fields.push({ name, typed, id, selector: id ? `#${id}` : `[name="${name}"]` });
   }
-  await root.locator('button[type="submit"], button:not([type]), input[type="submit"]').first().click();
+  const button = root.locator('button[type="submit"], button:not([type]), input[type="submit"]').first();
+  if (!loseFirstClick) await button.click();
+  // FU-1068: Playwright's Firefox now and then reports a click the page never
+  // got: click once more, only when that happened. A click that lands takes
+  // focus off the field filled last, in every engine, so the field must still
+  // have it. With JavaScript on, a script can put focus back after a click
+  // that did land, so the page is asked too (markSubmits); with it off, no
+  // script can. The page is read first: were it the answer's page,
+  // `submitted` is already true.
+  const last = fields.at(-1);
+  const stillThere = last !== undefined && (await root.locator(`[name="${last.name}"]:focus`).count().catch(() => 0)) > 0;
+  const landed = scripts && stillThere && (await readMark(page, CLICK_MARK));
+  if (stillThere && !landed && !submitted()) await button.click();
   return fields;
 }
 
@@ -285,28 +302,36 @@ type SubmitOutcome = "on-page" | "answered" | "failed";
 
 /** Where the testkit's own submit listener leaves its verdict on the page. */
 const SUBMIT_MARK = "__a11ySubmitPrevented";
+/** Where the testkit's own click listener records that the page got a click (FU-1068). */
+const CLICK_MARK = "__a11yClicked";
 
 /**
  * Before the submit, with JavaScript on: a listener on window, added after
  * the page's own scripts ran, so it sees each submit after the form's and
- * the document's handlers and records whether one of them prevented it.
+ * the document's handlers and records whether one of them prevented it. A
+ * second one, capturing, records that the page got a click at all.
  */
 async function markSubmits(page: Page): Promise<void> {
-  await page.evaluate((mark) => {
-    window.addEventListener("submit", (e) => {
-      (window as unknown as Record<string, unknown>)[mark] = e.defaultPrevented;
-    });
-  }, SUBMIT_MARK);
+  await page.evaluate(
+    ([submitMark, clickMark]) => {
+      const marks = window as unknown as Record<string, unknown>;
+      window.addEventListener("submit", (e) => {
+        marks[submitMark] = e.defaultPrevented;
+      });
+      window.addEventListener("click", () => (marks[clickMark] = true), { capture: true });
+    },
+    [SUBMIT_MARK, CLICK_MARK] as const,
+  );
 }
 
 /**
- * Whether the page's own script took the last submit: true only when it
- * prevented it. A page that has already gone (the post started) reads as
- * not prevented.
+ * Whether one of markSubmits' marks is set: SUBMIT_MARK only when the page's
+ * own script prevented the last submit. A page that has already gone (the
+ * post started) reads as not set.
  */
-async function submitPrevented(page: Page): Promise<boolean> {
+async function readMark(page: Page, mark: string): Promise<boolean> {
   try {
-    return (await page.evaluate((mark) => (window as unknown as Record<string, unknown>)[mark] === true, SUBMIT_MARK)) === true;
+    return (await page.evaluate((m) => (window as unknown as Record<string, unknown>)[m] === true, mark)) === true;
   } catch {
     return false;
   }
@@ -320,9 +345,14 @@ async function submitPrevented(page: Page): Promise<boolean> {
  * `navEventDelayMs` is a test seam (FU-691): it delays this watcher's view
  * of the navigation's start, as a busy browser does.
  */
-function watchSubmit(page: Page, navEventDelayMs = 0): { outcome: (startWithinMs: number, scripts: boolean) => Promise<SubmitOutcome>; loaded: Promise<boolean> } {
-  let started: () => void = () => undefined;
-  const start = new Promise<void>((r) => (started = r));
+function watchSubmit(page: Page, navEventDelayMs = 0): { begun: () => boolean; outcome: (startWithinMs: number, scripts: boolean) => Promise<SubmitOutcome>; loaded: Promise<boolean> } {
+  let resolveStart: () => void = () => undefined;
+  const start = new Promise<void>((r) => (resolveStart = r));
+  let begun = false;
+  const started = () => {
+    begun = true;
+    resolveStart();
+  };
   let settled: (o: "answered" | "failed") => void = () => undefined;
   const settle = new Promise<"answered" | "failed">((r) => (settled = r));
   const isNav = (r: Request) => {
@@ -343,13 +373,14 @@ function watchSubmit(page: Page, navEventDelayMs = 0): { outcome: (startWithinMs
   );
   const within = <T,>(ms: number, p: Promise<T>, otherwise: T) => Promise.race([p, new Promise<T>((r) => setTimeout(() => r(otherwise), ms))]);
   return {
+    begun: () => begun,
     loaded,
     async outcome(startWithinMs, scripts) {
       // FU-691: no navigation seen within the grace is "on the page" only
       // when the page's script prevented the submit. One nobody prevented is
       // posting, however late the browser starts it, so it is awaited.
-      const begun = (await within(startWithinMs, start.then(() => true), false)) || (scripts && !(await submitPrevented(page)) && (await within(SUBMIT_LIMIT_MS, start.then(() => true), false)));
-      if (!begun) return "on-page";
+      const inTime = (await within(startWithinMs, start.then(() => true), false)) || (scripts && !(await readMark(page, SUBMIT_MARK)) && (await within(SUBMIT_LIMIT_MS, start.then(() => true), false)));
+      if (!inTime) return "on-page";
       return within(SUBMIT_LIMIT_MS, settle, "failed");
     },
   };
@@ -362,7 +393,7 @@ function watchSubmit(page: Page, navEventDelayMs = 0): { outcome: (startWithinMs
  * JavaScript. A submit that posts and isn't answered by the form case's
  * `respond` (an action that points elsewhere, say) is form:not-handled.
  */
-export async function checkFormFlow(browser: Browser, site: Site, form: FormCase, engine: Engine, o: { readonly navEventDelayMs?: number } = {}): Promise<Finding[]> {
+export async function checkFormFlow(browser: Browser, site: Site, form: FormCase, engine: Engine, o: { readonly navEventDelayMs?: number; readonly loseFirstClick?: boolean } = {}): Promise<Finding[]> {
   const sample = sampleOf(site, form.path);
   const findings: Finding[] = [];
   for (const scripts of [true, false]) {
@@ -379,7 +410,7 @@ export async function checkFormFlow(browser: Browser, site: Site, form: FormCase
       if (scripts) await startReader(page);
       if (scripts) await markSubmits(page);
       const submit = watchSubmit(page, o.navEventDelayMs);
-      const fields = await fillAndSubmit(page, form);
+      const fields = await fillAndSubmit(page, form, scripts, submit.begun, o.loseFirstClick);
       // Without JavaScript a submit can only post; with it, a script that
       // answers on the page starts no navigation.
       const outcome = await submit.outcome(scripts ? SUBMIT_GRACE_MS : SUBMIT_LIMIT_MS, scripts);
