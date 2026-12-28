@@ -18,7 +18,7 @@
     - paragraph: Your authenticator is the one the setup script gave you. If you lose it, sign in, enter a backup code below and set up a new one here.
     - form "Set up a new authenticator":
       - text: Code from your authenticator app or a backup code
-      - paragraph: Setting up a new authenticator takes a fresh code. The old one keeps working until you confirm the new one.
+      - paragraph: Setting up a new authenticator takes a fresh code, and then one we email you. The old one keeps working until you confirm the new one.
       - textbox "Code from your authenticator app or a backup code"
       - button "Set up a new authenticator"
   - region "Your own pages":

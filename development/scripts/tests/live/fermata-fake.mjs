@@ -122,6 +122,13 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
       return new Response(body, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com", "x-mark": SECRET_MARK } });
     }
     if (p === "/oauth/grants/revoke") return new Response(null, { status: bad === "grants-revoke-get" ? 303 : 405, headers: bad === "grants-revoke-get" ? { location: "/oauth/grants" } : { allow: "POST" } });
+    if (p === "/oauth/grants/inbox-code") {
+      // FER-0019: signed out, every same-origin post gets the one refusal.
+      if (req.method !== "POST") return new Response(null, { status: bad === "inbox-get" ? 200 : 405, headers: { allow: "POST" } });
+      if (bad === "inbox-setup") return new Response(`Setup key: <code>${SECRET_MARK}</code>`, { status: 200, headers: { "content-type": "text/html" } });
+      if (bad === "inbox-redirect") return new Response(null, { status: 303, headers: { location: "/oauth/grants" } });
+      return new Response("<p>That code can't be used any more. Start again.</p>", { status: 400, headers: { "content-type": "text/html", "x-mark": SECRET_MARK } });
+    }
     if (p === "/oauth/owner-grant") {
       // FER-0006 (attack.owner-step-forged): no hold is ever live here; every same-origin post gets the one ended answer.
       if (req.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });

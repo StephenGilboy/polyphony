@@ -92,6 +92,11 @@ function respondBackup(_path: string, body: URLSearchParams): string {
   return renderGrants({ ...shell, rows: [], status: null, more: false, owner: { kind: "all", others: [], more: false, backup: { live: true, unspent: 2, error: "refused", typed: body.get("code") ?? "" } } });
 }
 
+/** The mailed code's form on the verified view (FER-0019): another shape shows the error summary and keeps what was typed. */
+function respondInboxCode(_path: string, body: URLSearchParams): string {
+  return renderGrants({ ...shell, rows: [], status: null, more: false, owner: { kind: "all", others: [], more: false, inbox: { purpose: "authenticator", beganWith: "totp", problem: { kind: "shape" }, typed: body.get("code") ?? "" } } });
+}
+
 /** The confirm form on a new authenticator's setup page (FER-0012): a wrong code shows the error summary and the form alone. */
 function respondAuthenticator(_path: string, body: URLSearchParams): string {
   return renderAuthenticatorSetup({ ...shell, error: "refused", typed: body.get("code") ?? "" });
@@ -163,6 +168,9 @@ export const fermataSite = {
     // error summary is checked by the form flow and the wait status is left out: both take focus on load (FU-803).
     "/oauth/grants/authenticator": [{ ...shell, secret: "A".repeat(32), qr: setupQr("Example Site", "A".repeat(32)) }, { ...longShell }],
     "/oauth/grants/authenticator/confirm": [{ ...shell }, { ...longShell, codes: Array.from({ length: 10 }, (_, i) => ["WXYZ", "2345", "67AB", `CDE${"ABCDEFGHJK"[i] ?? "A"}`].join("-")) }],
+    // The verified view while a new authenticator waits for the mailed code (FER-0019), begun with a backup code; and the page for a code that can't be used.
+    "/oauth/grants/inbox-code": [{ ...shell, rows: [], status: null, more: false, owner: { kind: "all" as const, others: [], more: false, backup: { live: true, unspent: 9 }, authenticator: { source: "deploy" as const, since: null }, inbox: { purpose: "authenticator" as const, beganWith: "backup" as const } } }],
+    "/oauth/grants/inbox-code/ended": [{ ...shell }],
     "/oauth/link/open-grants": [{ ...shell, action: "/oauth/link/sample" }],
     "/oauth/confirm": [{ ...shell, ...confirm }, { ...longShell, ...confirm, sentence: "Publish 999 Lessons, 998 of them for everyone. Turn down 999." }],
     "/oauth/confirm/signed-out": [{ ...shell }],
@@ -185,6 +193,7 @@ export const fermataSite = {
     { path: "/oauth/grants/owner", form: "form", invalid: { code: "12" }, respond: respondOwnerStep },
     { path: "/oauth/grants/backup-codes", form: 'form[aria-label="Make new backup codes"]', invalid: { code: "12" }, respond: respondBackup },
     { path: "/oauth/grants/authenticator", form: 'form[aria-label="Confirm your new authenticator"]', invalid: { code: "12" }, respond: respondAuthenticator, action: "/oauth/grants/authenticator/confirm" },
+    { path: "/oauth/grants/inbox-code", form: 'form[aria-label="Enter the code we emailed you"]', invalid: { code: "12" }, respond: respondInboxCode },
   ],
   chats: [],
 };
