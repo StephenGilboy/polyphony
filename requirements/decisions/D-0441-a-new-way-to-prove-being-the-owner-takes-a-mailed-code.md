@@ -1,0 +1,11 @@
+---
+group: "2026-12-23 A mailed code before a new authenticator (FER-0019)"
+---
+
+### D-441 Making a new authenticator, backup codes or a passkey also takes a code from the Owner's inbox [PROPOSED 2026-12-23 by FER-0019; amends D-374 rules 2 and 6]
+1. **An Owner proof also takes a mailed code.** An Owner proof is something that can be used again to pass an Owner step: an authenticator, backup codes, a passkey (FER-0015), and any later method. The code is typed on Fermata's connections page, in the session that asked, within ten minutes and five tries, whatever opened the step. An Owner session or a Grant is not an Owner proof: each ends by itself, dies at Lockdown, and can't make one without the mailed code. The mailed code is never a factor on its own; the fresh Owner code stays required (NIST SP 800-63B-4).
+2. **The mail holds a code, never a link,** and no address on this host holds something that finishes such a step, because Overture shares the origin.
+3. **A waiting request is outranked** by a bootstrap reset (D-374 rule 4), by turning Lockdown on, from the page or the terminal (D-360), and by another request that finished.
+4. **An accepted risk, agreed to by merging.** If Overture is taken over and one Owner code is captured, opening the mail or a page gives the attacker nothing. **Typing the mailed code does**, on any page of this site that asks for it, whether the Owner was tricked or really meant to change the authenticator. The attacker then has their own authenticator or backup codes, which work until the Owner removes them, and a new authenticator stops the Owner's own. The bootstrap reset ends a stolen authenticator, **but not stolen backup codes**: those end when the Owner makes a new set after it. A host of its own for these steps would close this later (FU-939), to be decided before FER-0015.
+*Why:* an Owner code is worth one action, and today one captured code could make a way in that lasts. Once codes are typed on Overture's pages, that is worth closing first.
+*Alternatives:* a mailed link (its address can leak to a taken-over Overture when it is opened, found in two plan reviews); a second Owner code (whoever captures one can ask for the next); a waiting time (a lost phone would mean waiting while locked out); a second host now (a hostname, routes and a deploy change in each environment; FU-939).
