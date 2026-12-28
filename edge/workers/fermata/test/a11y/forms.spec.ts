@@ -164,24 +164,28 @@ test("given the Grants page, when a person ticks a Grant's confirmation and pres
   }
 });
 
-test("security: given a page whose URL holds a Sign-in link's token, when the browser asks for anything from it, then no Referer carries the token or the query", async ({ page }) => {
-  const other = await serve(() => "<!DOCTYPE html><title>Elsewhere</title>");
-  // The pages link only to https, so the elsewhere server's loopback address goes in after rendering.
-  const site = await serve((path) => (path === LINK || path === SIGN_IN ? signIn("https://example.test/privacy").replace("https://example.test/privacy", `${other.origin}/privacy`) : undefined));
-  try {
-    for (const path of [LINK, SIGN_IN]) {
+// One path a test, so each browser context leaves the page once, and the wait
+// is for the request, not for Elsewhere to show: these pages'
+// Cross-Origin-Opener-Policy makes the browser switch page groups on the way
+// out, and WebKit sometimes never finishes that switch, or the next page load
+// after it, though the answer arrived (FU-1068, WebKit bug 327297).
+for (const [holds, path] of [["a Sign-in link's token", LINK], ["an authorization's query", SIGN_IN]] as const) {
+  test(`security: given a page whose URL holds ${holds}, when the browser asks for anything from it, then no Referer carries the token or the query`, async ({ page }) => {
+    const other = await serve(() => "<!DOCTYPE html><title>Elsewhere</title>");
+    // The pages link only to https, so the elsewhere server's loopback address goes in after rendering.
+    const site = await serve((p) => (p === path ? signIn("https://example.test/privacy").replace("https://example.test/privacy", `${other.origin}/privacy`) : undefined));
+    const away = () => other.got.filter((g) => g.path === "/privacy");
+    try {
       await page.goto(`${site.origin}${path}`);
       await page.getByRole("link", { name: "the privacy note" }).click();
-      await page.waitForURL(`${other.origin}/privacy`);
+      await expect.poll(() => away().length).toBe(1);
+      for (const g of [...away(), ...site.got]) expect([undefined, `${site.origin}/`], g.path).toContain(g.headers.referer);
+    } finally {
+      site.server.close();
+      other.server.close();
     }
-    const away = other.got.filter((g) => g.path === "/privacy");
-    expect(away).toHaveLength(2);
-    for (const g of [...away, ...site.got]) expect([undefined, `${site.origin}/`], g.path).toContain(g.headers.referer);
-  } finally {
-    site.server.close();
-    other.server.close();
-  }
-});
+  });
+}
 
 // FER-0017 (D-449, D-123): the Owner's question by keyboard alone. Nothing is selected, the browser never stops the form, and our own error takes focus.
 test("given the consent page's question, when the Owner presses Approve without an answer and then answers with the keyboard, then each POST says the page and only what was chosen", async ({ page }) => {

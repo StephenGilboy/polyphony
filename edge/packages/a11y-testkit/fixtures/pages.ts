@@ -121,7 +121,7 @@ export const CLEAN_BODY = `<p>Some text with an <a id="inline" href="/">inline l
 // ------------------------------------------------------------ the form
 
 /** One defect for a form fixture, on both the server's answer and the client (form.js). */
-export type FormDefect = "" | "no-label" | "no-fieldset" | "disabled-submit" | "colour-only" | "no-focus" | "lose-input" | "block-paste" | "block-beforeinput" | "refuse-paste" | "noscript" | "describedby";
+export type FormDefect = "" | "no-label" | "no-fieldset" | "disabled-submit" | "colour-only" | "no-focus" | "focus-back" | "lose-input" | "block-paste" | "block-beforeinput" | "refuse-paste" | "noscript" | "describedby";
 
 export interface FormState {
   readonly email: string;
