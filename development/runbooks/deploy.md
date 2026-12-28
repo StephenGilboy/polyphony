@@ -197,7 +197,13 @@ Cadence's limit on the pages Overture composes is the private setting `POLYPHONY
 
 The address where drafts can be read needs no setting: the deploy writes `SITE_ORIGIN` into Fugue's config from the environment's own host (`POLYPHONY_STAGING_HOST`, `POLYPHONY_PRODUCTION_HOST`), and stops when a question to the Owner couldn't name that host (FUG-0019). A config of Fugue's without it is refused before the deploy too (`site-origin`): Fugue would make no links, and its question before a publish would leave out the draft code without a word.
 
-**A draft's page, `/draft/<secret>`,** is open on both environments (D-463). On production anyone can ask for the address, and only a link that works shows its one draft; staging's is behind Access like the rest of it. There is no switch. To end one link, change, publish or discard its draft; or wait, since it lasts a day. To end all of them at once, turn on Lockdown (it pauses the whole site) or [Disable Fugue](motif-switch.md) (the blog goes with it). To close the page for good, revert FUG-0019's PR 4 and approve the production run; the live checks `overture.draft-link` and `production.draft-link` go with the revert. While Fugue is Disabled those two checks fail, after the deploy itself is done; while the site is paused they pass and say so.
+**A draft's page, `/draft/<secret>`,** is open on both environments (D-463). On production anyone can ask for the address, and only a link that works shows its one draft. Staging's is behind Access like the rest of it, which lets in the Owner's sign-in and the project's own service tokens (CI and agents). There is no switch.
+
+- **To end one link:** change, publish or discard its draft. It stays ended, also when the same text comes back later. Storing the very same text over itself changes nothing, so the link goes on. Otherwise it ends a day after it was made. A draft has five links at most, and a sixth ends the oldest.
+- **To hide every draft for now:** turn on Lockdown, which every read asks about (it pauses the whole site), or [Disable Fugue](motif-switch.md), which takes a moment to reach every call (the blog goes with it). **Neither ends a link.** Once you switch back, each link that is less than a day old and whose draft is unchanged shows that draft again. So if a link leaked, change or discard its draft: before switching to Lockdown if you can, or else right after switching back. Or stay switched off until a day after the last link was made.
+- **To close the page for good:** revert FUG-0019's PR 4 and approve the production run; the live checks `overture.draft-link` and `production.draft-link` go with the revert.
+
+While Fugue is Disabled those two checks fail, after the deploy itself is done; while the site is paused they pass and say so.
 
 Cadence's Health policy is the private setting `POLYPHONY_CADENCE_HEALTH_POLICY` (D-391, CAD-0006 PR 3): `{"open_after_failures":<n>,"close_after_successes":<n>,"probe_timeout_ms":<ms>,"slow_probe_ms":<ms>,"isolate_open_after":<n>,"isolate_cool_down_secs":<s>,"snapshot_fresh_secs":<s>,"snapshot_max_age_secs":<s>}`, numbers of your choosing, each a positive whole number, `probe_timeout_ms` at most 30,000 (half the probe's one-minute cron, D-390) and `slow_probe_ms` below it. The staging job, the production job and the `production-plan` dry run refuse to start without it, or with another shape or a timeout over the cap (`refusing to run: POLYPHONY_CADENCE_HEALTH_POLICY ...`), whenever they deploy Cadence, and the guard writes it into Cadence's `CADENCE_HEALTH_POLICY`. Every minute Cadence's Cron Trigger then probes each bound Motif and records it in the Motif registry. A Motif that doesn't answer logs `registry_probe_failed` with its binding and a code once a minute (an event, not an error); `registry_policy_unusable` (the policy can't be used: nothing is stored) and `registry_unavailable` (the registry object failed) go through `console.error`, so Workers Issues groups them.
 
@@ -359,13 +365,14 @@ FUG-0011 PR 4 takes Fugue off `held.json` and binds it to Cadence (`MOTIF_FUGUE`
 
 ### Trying a draft's link on staging (FUG-0019)
 
-Do this once, after the merge has reached staging and before the production run that carries it. You need your staging sign-in with `fugue:write`, and a phone that can pass staging's Access.
+Do this once, after the merge has reached staging and before you approve any production run. Production opens with the next run you approve, whichever merge that run is for. You need your staging sign-in with `fugue:write`, and a phone that can pass staging's Access.
 
 1. Ask your agent to store a draft Post, for example "Test of the draft link", with a link in it. Its answer gives you an address on staging's host, `/draft/...`.
 2. Open it on the phone. The page says first "Draft. Not published." and a four-digit code. Read to the end: all the words are there, and the link shows its real address.
 3. Ask the agent to publish. The question names staging's host and the same code. Say no.
 4. Ask it to change one word. The old page, loaded again, says that the draft changed and shows none of it. The new link shows another code.
 5. Ask it to publish the new one, compare the code, and say yes. The link then shows nothing of the draft. Unpublish the Post when you are done.
+6. Ask an agent to look at the `draft_page` line in staging's Workers Logs: no field of it may hold the address you opened.
 
 If a code or a host differs, say no and tell an agent.
 
