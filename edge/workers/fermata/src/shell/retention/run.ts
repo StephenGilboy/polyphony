@@ -12,6 +12,7 @@ import {
   type Stored,
   deleteDueAuditEntries,
   deleteDueGrantsSessions,
+  deleteDueOwnerConfirmations,
   deleteDueOwnerSessions,
   deleteDuePendingOwnerGrants,
   deleteDueRetiredRefreshTokens,
@@ -32,7 +33,7 @@ export const SUBJECT_BATCH = 50;
 export const SUBJECT_PAGES_MAX = 10;
 
 /** The run's step names, as logged. */
-export type RetentionStep = "sign_in_link" | "grants_session" | "owner_session" | "pending_owner_grant" | "retired_refresh_token" | "audit_log" | "subject";
+export type RetentionStep = "sign_in_link" | "grants_session" | "owner_confirmation" | "owner_session" | "pending_owner_grant" | "retired_refresh_token" | "audit_log" | "subject";
 
 type Run = { readonly f: Pick<Fermata, "log" | "ownerSubjectId">; readonly db: D1Database; readonly api: Pick<OAuthHelpers, "listUserGrants">; readonly now: number };
 
@@ -114,6 +115,8 @@ async function subjects(r: Run): Promise<number> {
 const STEPS: readonly (readonly [RetentionStep, (r: Run) => Promise<number>])[] = [
   ["sign_in_link", async (r) => counted(await deleteDueSignInLinks(r.db, cutoffOf("sign_in_link", r.now), RETENTION_BATCH))],
   ["grants_session", async (r) => counted(await deleteDueGrantsSessions(r.db, cutoffOf("grants_session", r.now), RETENTION_BATCH))],
+  // Before the sessions, whose rows would take theirs along uncounted.
+  ["owner_confirmation", async (r) => counted(await deleteDueOwnerConfirmations(r.db, cutoffOf("owner_confirmation", r.now), RETENTION_BATCH))],
   ["owner_session", async (r) => counted(await deleteDueOwnerSessions(r.db, cutoffOf("owner_session", r.now), RETENTION_BATCH))],
   ["pending_owner_grant", async (r) => counted(await deleteDuePendingOwnerGrants(r.db, cutoffOf("pending_owner_grant", r.now), RETENTION_BATCH))],
   ["retired_refresh_token", retiredTokens],

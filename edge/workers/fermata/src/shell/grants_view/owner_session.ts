@@ -54,18 +54,25 @@ export async function ownerSessionLive(a: OwnerSessionAsk): Promise<boolean | "f
 }
 
 /**
- * The live Owner session behind this Cookie header, noting the use; null for
- * every other case. A use that can't be noted is refused too: otherwise a
- * session in use would outlive its unused hour's record.
+ * The live Owner session behind this Cookie header with its row's hash,
+ * noting the use; null for none, "failed" when storage didn't answer
+ * (logged). A use that can't be noted is a failure too: otherwise a session
+ * in use would outlive its unused hour's record.
  */
-export async function resolveOwnerSession(a: OwnerSessionAsk): Promise<LiveOwnerSession | null> {
+export async function useOwnerSession(a: OwnerSessionAsk): Promise<(LiveOwnerSession & { readonly hash: string }) | null | "failed"> {
   const found = await find(a);
-  if (found === null || found === "failed") return null;
+  if (found === null || found === "failed") return found;
   const due = lastSeenDue(found.lastSeen, a.now);
   if (!due.ok) return null;
   if (due.value && !(await ownerSessionSeen(a.db, found.hash, a.now)).ok) {
     logFermata(a.fermata.log, "owner_session_failed");
-    return null;
+    return "failed";
   }
-  return Object.freeze({ subjectId: found.subjectId, endsAt: found.endsAt });
+  return Object.freeze({ subjectId: found.subjectId, endsAt: found.endsAt, hash: found.hash });
+}
+
+/** The same for the Owner's pages: who it stands for and when it ends; null for every other case. */
+export async function resolveOwnerSession(a: OwnerSessionAsk): Promise<LiveOwnerSession | null> {
+  const used = await useOwnerSession(a);
+  return used === null || used === "failed" ? null : Object.freeze({ subjectId: used.subjectId, endsAt: used.endsAt });
 }

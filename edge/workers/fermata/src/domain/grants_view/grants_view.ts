@@ -134,7 +134,8 @@ export function grantsView(i: GrantsViewInput): GrantsView {
 }
 
 /** The one value of `name` in a form, or null when it is missing or repeated. */
-function only(form: URLSearchParams, name: string): string | null {
+/** The one value of a field, or null when it is missing or repeated. */
+export function only(form: URLSearchParams, name: string): string | null {
   const values = form.getAll(name);
   return values.length === 1 ? (values[0] ?? null) : null;
 }

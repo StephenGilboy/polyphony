@@ -3,6 +3,7 @@
 // certs fetch and the Grants page are parameters so tests can sign in
 // synthetic addresses; src/index.ts gives the production ones.
 import { type FetchCerts, accessGate } from "@polyphony/access-gate";
+import { confirmPage } from "../grants_view/confirm.ts";
 import { grantsPage } from "../grants_view/page.ts";
 import { ownerCron } from "../owner_grant/cron.ts";
 import { retentionRun } from "../retention/run.ts";
@@ -42,7 +43,8 @@ export function fermataApp(signIn: SignIn, fetchCerts: FetchCerts, grants: Retur
         }
       }
       const route = routeOf(url);
-      if (route === "not_found") return jsonError("not_found", 404);
+      // While the Owner's own pages are closed, the confirm page is any path Fermata doesn't serve (FER-0013).
+      if (route === "not_found" || (route === "confirm" && !s.fermata.ownerPages)) return jsonError("not_found", 404);
       // FU-727 (D-359): the public OAuth endpoints count per network before anything is read, fetched or written.
       if (isLimitedEndpoint(route)) {
         const refused = await networkLimit(request, env, s.fermata.log, route);
@@ -54,6 +56,7 @@ export function fermataApp(signIn: SignIn, fetchCerts: FetchCerts, grants: Retur
         const refused = await lockdownGate(request, gated, env, env["DB"] as D1Database, s.fermata.log);
         if (refused !== null) return refused;
       }
+      if (route === "confirm") return confirmPage(request, { env, db: env["DB"] as D1Database, fermata: s.fermata, waitUntil: (p) => ctx.waitUntil(p) });
       const server = await serverFor(env);
       if (server === null) return jsonError("unavailable", 503);
       if (route === "authorize") return authorize(request, s.fermata, server.getOAuthApi(env), env["DB"] as D1Database, signIn, env, (p) => ctx.waitUntil(p));

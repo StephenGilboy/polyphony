@@ -3,11 +3,12 @@
 // deployed (FU-498): in full on staging, whether Fermata is deployed or held
 // (held.json's prepare_storage), and schema only on production, which never
 // gets the synthetic rows. In full it proves on real D1 what
-// FER-0002 and FER-0004 proved locally: the forty triggers and thirteen
-// indexes exist (FER-0003 PR 2 added three, FER-0005 six and the second
+// FER-0002 and FER-0004 proved locally: the forty-seven triggers and
+// seventeen indexes exist (FER-0003 PR 2 added three, FER-0005 six and the second
 // one-end index, FER-0007 five and the one-live index, FER-0008 six and two,
 // FER-0009 eight and one, which it lists but never writes a row for, FER-0010
-// five indexes, FER-0013 four triggers, listed only, and two indexes); an Audit entry can't be updated, replaced by id (recursive
+// five indexes, FER-0012 three triggers and two indexes and FER-0013 eight and
+// four, all listed only); an Audit entry can't be updated, replaced by id (recursive
 // triggers on or off), back-dated or deleted, and a Grant can't end twice;
 // a Sign-in link is consumed once and can't be set back or re-issued; a
 // last-used row needs its granted entry; a token_hash is 64 hex, never a raw
@@ -85,11 +86,20 @@ export const FERMATA_D1_CHECK = Object.freeze({
     "lockdown_events_no_delete",
     "pending_owner_grant_marks_fixed",
     "pending_owner_grant_marks_once",
+    // FER-0012 (migration 0013, D-374): an authenticator's enrolment is born pending, changes only as confirmed or replaced, and is never deleted. Listed only.
+    "owner_totp_enrolments_born_pending",
+    "owner_totp_enrolments_fixed",
+    "owner_totp_enrolments_no_delete",
     // FER-0013 (migration 0015, D-426): an Owner session begins once and unused, its times are never ahead of D1's, and only last_seen moves, forward. Listed only.
     "owner_sessions_begin",
     "owner_sessions_not_ahead",
     "owner_sessions_seen_not_ahead",
     "owner_sessions_fixed",
+    // FER-0013 (migration 0016, D-426): an Owner confirmation begins open in a session that is there, is confirmed once and then used once, and goes with its session. Listed only.
+    "owner_confirmations_begin",
+    "owner_confirmations_not_ahead",
+    "owner_confirmations_steps",
+    "owner_confirmations_follow_session",
   ]),
   // FER-0010 (migration 0012, D-364): the retention run's indexes.
   indexes: Object.freeze([
@@ -107,6 +117,12 @@ export const FERMATA_D1_CHECK = Object.freeze({
     // FER-0013 (migration 0015): the retention run, and ending a Subject's other sessions.
     "owner_sessions_created",
     "owner_sessions_subject",
+    // FER-0012 (migration 0013): one live authenticator, and an Owner's enrolments by time.
+    "owner_totp_enrolments_one_live",
+    "owner_totp_enrolments_by_owner",
+    // FER-0013 (migration 0016): one Owner confirmation per session and kind, and the retention run.
+    "owner_confirmations_one",
+    "owner_confirmations_opened",
   ]),
   subjectId: SUBJECT,
   linkHash: LINK,

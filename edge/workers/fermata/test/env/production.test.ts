@@ -85,4 +85,15 @@ describe("given production, where the switch for the Owner's own pages is off (F
     expect(after).toContain("Everyone else's connections");
     for (const page of [before, after]) expect(page).not.toContain("your own pages");
   });
+
+  it("when the confirm page is asked for, or posted to, then it is the same 404 as a path Fermata doesn't serve", async () => {
+    const f = fermataFor({ env: "production" });
+    const other = await f.send(new Request(`${f.origin}/oauth/no-such-page`));
+    const body = await other.text();
+    for (const init of [{}, { method: "POST", headers: { origin: f.origin }, body: "code=123456" }]) {
+      const r = await f.send(new Request(`${f.origin}/oauth/confirm?c=${"r".repeat(43)}`, init));
+      expect([r.status, await r.text(), [...r.headers]]).toEqual([404, body, [...other.headers]]);
+    }
+    expect(await rows("owner_code_failures")).toEqual([]);
+  });
 });

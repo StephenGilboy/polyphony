@@ -138,6 +138,9 @@ describe("given a visitor opens /privacy", () => {
     const fermata = sectionOf(html({ live: ["fermata"] }), FACTS.fermata.name);
     expect(fermata).toContain(`ends after ${OWNER_SESSION_HOURS} hours, after an hour unused, when the browser closes or at sign-out`);
     expect(fermata).toContain("1 day after it is made: the Owner's session on their own pages");
+    expect(fermata).toContain("1 day after it is made: one thing the Owner was about to confirm on their own pages");
+    expect(fermata).toContain("with the record of anything the Owner was about to confirm there, which works for ten minutes");
+    expect(readFileSync(new URL("../../../../../crates/counterpoint/src/owner_totp.rs", import.meta.url), "utf8")).toMatch(/pub const PENDING_LIFETIME_SECS: u64 = (600|10 \* 60);/);
   });
 
   it("then the request logs say what a line holds: the SubjectId, the Grant's id and the Tool's name", () => {

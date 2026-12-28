@@ -44,6 +44,11 @@
       "const": "owner_session"
     },
     {
+      "description": "An Owner confirmation: one thing the Owner was about to confirm on\ntheir own pages (FER-0013). It goes with its session if that goes first.",
+      "type": "string",
+      "const": "owner_confirmation"
+    },
+    {
       "description": "A refresh token the OAuth library replaced, kept to catch its reuse\n(D-357, FU-726).",
       "type": "string",
       "const": "retired_refresh_token"

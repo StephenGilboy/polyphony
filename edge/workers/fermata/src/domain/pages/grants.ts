@@ -192,7 +192,8 @@ function statusWords(s: GrantsStatus): string {
   return s.kind === "nothing" ? "Nothing was revoked." : "We couldn't revoke that. Try again.";
 }
 
-const SIGN_OUT = `<form method="post" action="${GRANTS_SIGN_OUT_PATH}" aria-label="Sign out">
+/** The Sign out form: it ends both sessions in this browser, so the confirm page has it too. */
+export const SIGN_OUT = `<form method="post" action="${GRANTS_SIGN_OUT_PATH}" aria-label="Sign out">
 <button class="button" type="submit">Sign out</button>
 </form>`;
 
@@ -240,7 +241,7 @@ export function renderOpenGrants(m: OpenGrantsPage): string {
   );
 }
 
-const STEP_ERROR: Record<OwnerStepError, string> = {
+export const STEP_ERROR: Record<OwnerStepError, string> = {
   refused: "That code didn't work. Enter the next code from your authenticator app, or a backup code you haven't used.",
   locked: "Too many codes were wrong in the last hour. Try again later.",
 };

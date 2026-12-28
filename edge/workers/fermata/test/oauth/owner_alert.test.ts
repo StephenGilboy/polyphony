@@ -349,6 +349,37 @@ describe("given wrong codes on the connections page entered the lockout", () => 
   });
 });
 
+describe("given a code on the confirm page (FER-0013)", () => {
+  const confirm = { place: "confirm" as const, at: 1_797_000_000, client: "", host: "", scopes: "", country: "NZ", browser: "Firefox" };
+  const base = { to: OWNER_EMAIL, from: TEST_SENDER, siteName: "Example Site", environment: "staging" as const };
+  const mailOf = (over: Pick<AlertFacts, "kind"> & Partial<AlertFacts>) => ownerAlertMail({ ...base, facts: { ...confirm, ...over } });
+
+  it("when it enters the lockout, then the mail names the Owner's own pages and no app, and says what that sign-in could do", () => {
+    const m = mailOf({ kind: "denied", pastCodeStep: true });
+    expect(m?.subject).toBe("Wrong codes on your own pages on Example Site (staging)");
+    expect(m?.text).toContain("to confirm something on your own pages on Example Site (staging), so it was cancelled and every Owner code is locked for the next hour.");
+    expect(m?.text).toContain("They could read your own pages, and may have seen everyone's connections and ended them. Turn Lockdown on from the terminal (lockdown.sh)");
+    expect(m?.text).not.toMatch(/The app calls|on your connections page/);
+    for (const kind of ["held", "locked"] as const) expect(mailOf({ kind })).toBeNull();
+  });
+
+  it("when it is a backup code, used or used before, then the mail says where and names no app", () => {
+    for (const [kind, words] of [["backup_used", "One of your backup codes was just used to confirm something on your own pages on Example Site (staging)."], ["backup_spent_reuse", "A backup code that was already used was entered again to confirm something on your own pages on Example Site (staging)."]] as const) {
+      const text = mailOf({ kind, left: 4 })?.text;
+      expect(text).toContain(words);
+      expect(text).not.toMatch(/The app calls|It returns to/);
+    }
+  });
+
+  it("then its line in a digest says the place in words, and no app", () => {
+    const lines = (["denied", "locked", "backup_used", "backup_spent_reuse"] as const).map((kind) => JSON.parse(digestLine({ ...confirm, kind })) as unknown);
+    expect(lines[0]).toEqual({ kind: "denied", at: confirm.at, client: "", host: "", scopes: "", place: "confirm" });
+    const text = ownerDigestMail({ ...base, now: confirm.at + 60, lines })?.text ?? "";
+    expect(text.match(/to confirm something on your own pages/g)).toHaveLength(4);
+    expect(text).not.toMatch(/App:|Returns to:|could not be read/);
+  });
+});
+
 describe("FU-979: what the held alert and the digest say", () => {
   // 22 December 2026 at 15:38:24 UTC.
   const AT = 1_797_953_904;

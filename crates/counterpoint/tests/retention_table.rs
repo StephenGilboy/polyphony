@@ -64,6 +64,11 @@ mod retention_table {
                 (RetentionRecord::GrantsSession, DAY, RetentionFrom::Created),
                 (RetentionRecord::OwnerSession, DAY, RetentionFrom::Created),
                 (
+                    RetentionRecord::OwnerConfirmation,
+                    DAY,
+                    RetentionFrom::Created
+                ),
+                (
                     RetentionRecord::RetiredRefreshToken,
                     DAY,
                     RetentionFrom::GrantEnded
