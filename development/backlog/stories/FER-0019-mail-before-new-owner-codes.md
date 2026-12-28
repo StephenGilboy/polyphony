@@ -13,8 +13,10 @@ paths:
   - crates/counterpoint/src/lib.rs
   - crates/counterpoint/tests/**
   - crates/counterpoint/schema/**
+  - crates/counterpoint/data/**
   - crates/counterpoint-wasm/**
   - edge/packages/counterpoint/**
+  - edge/packages/backup/test/**
   - edge/workers/fermata/**
   - edge/workers/overture/src/domain/legal/**
   - edge/workers/overture/test/**
@@ -28,12 +30,13 @@ paths:
   - development/runbooks/incidents/owner-inbox-or-authenticator-compromised.md
   - development/live/fermata/**
   - development/scripts/tests/live/**
+  - development/scripts/tests/deploy/**
   - GLOSSARY.md
   - development/scripts/deploy/checks/**
   - development/runbooks/deploy.md
   - development/threat-proofs.toml
 depends_on: [FER-0012, FER-0013]
-decisions: [D-34, D-36, D-325, D-326, D-353, D-355, D-360, D-374, D-426, D-441]
+decisions: [D-34, D-36, D-325, D-326, D-353, D-355, D-360, D-374, D-398, D-426, D-441]
 blocked_by_oq: []
 acceptance:
   - "Given a valid Owner code to set up a new authenticator or make new backup codes, when it is entered, then a short code is mailed to the Owner's address, the page asks for it, and nothing new is made or shown yet"

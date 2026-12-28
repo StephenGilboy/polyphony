@@ -27,6 +27,7 @@ acceptance:
   - "every page rendered for the Owner sends form-action 'self' and referrer-policy same-origin, so its sign-out reaches Fermata; the public view keeps its stricter headers"
   - "the Owner can sign out from any page, and the session ends when FER-0013 says it does"
   - "once this story is released, the Owner's session works on production: OWNER_PAGES is on there, its parity-allowed.json entry is gone and the live check no longer expects a 404 at /oauth/confirm, unless an earlier story did this"
+  - "given staging, when the Owner signs in there, then the session works on a page and ends at sign-out; the result is in the PR notes before OWNER_PAGES goes on in production, unless an earlier story turned it on"
 security:
   - "Given the session cookie sent to /mcp as a bearer or cookie, when used, then it is refused: it is never a Grant"
   - "Given Lockdown, when it starts, then every Owner browser session ends"
