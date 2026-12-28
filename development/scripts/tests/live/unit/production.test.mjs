@@ -5,7 +5,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { scenarios } from "../../../../live/production/index.mjs";
 import { ROBOTS } from "../../../../live/overture/robots.mjs";
-import { headFor, linkFor } from "./page-head.mjs";
+import { PICTURE_PATH, headFor, linkFor, pictureAnswer } from "./page-head.mjs";
 import { scenarios as routes } from "../../../../live/routes/index.mjs";
 import { createHttp } from "../../../../live/lib/http.mjs";
 import { METADATA_PATH } from "../../../../../edge/workers/cadence/src/domain/auth/metadata.ts";
@@ -38,6 +38,7 @@ function production(wrong = null, { fugue = false, repertoire = false } = {}) {
     if (p.startsWith("/oauth")) return wrong === "oauthx-redirect" ? new Response(null, { status: 302, headers: { location: U("/oauth") } }) : json(404, { error: "not_found" });
     if (["/privacy", "/terms"].includes(p)) return wrong === "no-privacy" && p === "/privacy" ? text(522) : page(p, wrong);
     if (["/privacy.md", "/terms.md"].includes(p)) return page(p, wrong);
+    if (p === PICTURE_PATH && !["no-assets", "text-picture"].includes(wrong)) return pictureAnswer({ "x-content-type-options": "nosniff" });
     if (p.startsWith("/connect/assets/")) return wrong === "no-assets" ? text(522) : text(200, "text/css");
     if (p === "/") return wrong === "no-home" ? text(522) : new Response(`${headFor(HOST, p)}<main>a page</main>`, { status: 200, headers: { "content-type": "text/html", "x-content-type-options": "nosniff", "polyphony-home-source": "page" } });
     if (p === "/index.md") return wrong === "no-home-twin" ? text(404) : page(p, wrong);
@@ -113,6 +114,8 @@ test("given each wrong production, exactly the check for it fails", async () => 
     ["no-head", "production.page-heads", /\/privacy came with 0 canonical addresses, no single og:title/],
     ["other-canonical", "production.page-heads", /\/privacy came with a canonical address that isn't its own, an og:url that isn't its own address/],
     ["no-twin-link", "production.page-heads", /\/privacy\.md doesn't name its page as canonical/],
+    ["no-assets", "production.page-heads", /^the picture \/ names came with status 522$/],
+    ["text-picture", "production.page-heads", /^the picture \/ names came with another type than image\/png$/],
     ["no-privacy", "production.page-heads", /\/privacy came with status 522/],
     ["no-chat", "production.chat", /^\/chat answered 522/],
     ["chat-test-sitekey", "production.chat", /a Cloudflare test sitekey/],
