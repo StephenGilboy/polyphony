@@ -262,6 +262,14 @@ describe("given the reading pages' routes open", () => {
     expect(plain.body).not.toContain("crafted.example");
   });
 
+  it("then its page names the site's own picture, as every page does, and not the one without a name (OVT-0016)", async () => {
+    const env = deploy(cadence(true));
+    const picture = (body: string) => /<meta property="og:image" content="([^"]*)">/.exec(body)?.[1];
+    const named = picture((await visit(`/posts/${SLUG}`, env, true)).body);
+    expect(named).toMatch(/\/connect\/assets\/site-preview\.png\?v=[0-9a-f]{24}$/);
+    expect(named).toBe(picture((await visit("/privacy", env, true)).body));
+  });
+
   it("security: then its page runs nothing inline, under the CSP every page has", async () => {
     const page = await visit(`/posts/${SLUG}`, deploy(cadence(true)), true);
     expect(page.body).not.toMatch(/<style|\sstyle=|\son[a-z]+=|<script(?![^>]*\ssrc=)/);

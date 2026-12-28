@@ -18,27 +18,16 @@ describe("given a preview service or a crawler on a public page", () => {
     for (const tag of ['name="description"', ...["title", "type", "url", "site_name", "description", "image", "image:type", "image:width", "image:height", "image:alt"].map((p) => `property="og:${p}"`)]) expect(head.split(`<meta ${tag} content="`), tag).toHaveLength(2);
   });
 
-  it("then each names the site's picture on the configured origin, and it answers as a PNG of the size and type the page gives, with an asset's headers and no page's CSP opened for it", async () => {
-    const named = new Set<string>();
+  // Which picture, and how it answers: test/site-picture.test.ts.
+  it("then each gives its picture's type and size and asks for the large card, and no page's CSP is opened for it", async () => {
     for (const path of PAGES) {
       const r = await get(path);
       const head = (await r.text()).split("</head>")[0] ?? "";
       const meta = (p: string) => new RegExp(`<meta property="og:${p}" content="([^"]*)">`).exec(head)?.[1] ?? "";
-      expect(["image:type", "image:width", "image:height", "image:alt"].map(meta)).toEqual(["image/png", "1200", "630", "A personal site your AI can talk to"]);
+      expect(["image:type", "image:width", "image:height"].map(meta)).toEqual(["image/png", "1200", "630"]);
       expect(head).toContain('<meta name="twitter:card" content="summary_large_image">');
       expect(r.headers.get("content-security-policy")).toContain("img-src 'self';");
-      named.add(meta("image"));
     }
-    const [address = ""] = named;
-    expect(named.size).toBe(1);
-    expect(address).toMatch(/^https:\/\/staging\.example\.com\/connect\/assets\/preview\.png\?v=[\w-]{12}$/);
-    const picture = await get(address.slice(ORIGIN.length));
-    const css = await get("/connect/assets/tokens.css");
-    expect([picture.status, picture.headers.get("content-type")]).toEqual([200, "image/png"]);
-    const others = (r: Response) => [...r.headers].filter(([name]) => !["content-type", "etag"].includes(name));
-    expect(others(picture)).toEqual(others(css));
-    const file = new DataView(await picture.arrayBuffer());
-    expect([file.getUint32(0), file.getUint32(16), file.getUint32(20)]).toEqual([0x89504e47, 1200, 630]);
   });
 
   it("then / is described by the site config's sentence while it shows that", async () => {

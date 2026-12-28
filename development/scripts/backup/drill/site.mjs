@@ -34,8 +34,8 @@ export function buildWorkers(out, environment) {
 function modulesOf(dir) {
   const entry = readdirSync(dir).find((f) => /^index\.m?js$/.test(f));
   if (entry === undefined) throw new Error(`no bundle in ${dir}`);
-  const wasm = readdirSync(dir).filter((f) => f.endsWith(".wasm"));
-  return [{ type: "ESModule", path: join(dir, entry) }, ...wasm.map((f) => ({ type: "CompiledWasm", path: join(dir, f) }))];
+  const files = (type, ending) => readdirSync(dir).filter((f) => f.endsWith(ending)).map((f) => ({ type, path: join(dir, f) }));
+  return [{ type: "ESModule", path: join(dir, entry) }, ...files("CompiledWasm", ".wasm"), ...files("Data", ".bin")];
 }
 
 // The front door: the route table's three owners, and, for this process alone
