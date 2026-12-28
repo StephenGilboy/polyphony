@@ -6,6 +6,7 @@ import { testToken } from "@polyphony/testkit/authority";
 import { OTHER_TEST_KEY, TEST_KEY } from "@polyphony/testkit/claims";
 import { describe, expect, it } from "vitest";
 import { MAX_REQUEST_BYTES } from "../src/domain/limits.ts";
+import { authorityFor } from "../src/shell/authority.ts";
 import { cadenceLog, newRequestLog, writeRequestLog } from "../src/shell/log.ts";
 import { formMotif } from "./elicitation/form_motif.ts";
 import { assertion, connect, freshEnv, harness, logsOf, modernCall, post, teamKey, URL_MCP } from "./helpers.ts";
@@ -386,5 +387,43 @@ describe("security: an error Cadence throws", () => {
     expect(errors.some((e) => e.includes('"error":"RangeError"'))).toBe(true);
     expect(lines.join("\n")).not.toContain(MARKER);
     expect(lines.join("\n")).not.toContain("10.0.0.7");
+  });
+});
+
+// FER-0013 (D-426): the Owner's browser session opens the Owner's own pages.
+// It is no Grant, so here its cookie is nothing and its value a token Fermata never made.
+describe("security: the Owner session's cookie sent to /mcp (FER-0013)", () => {
+  const ID = "S".repeat(43);
+  const COOKIE = `__Host-fermata-owner=${ID}`;
+  const attempts: [string, Record<string, string>][] = [
+    ["as a cookie, with no token", { cookie: COOKIE, authorization: "" }],
+    ["as a bearer token", { authorization: `Bearer ${ID}` }],
+    ["as a bearer token, whole cookie", { authorization: `Bearer ${COOKIE}` }],
+    ["as both", { cookie: COOKIE, authorization: `Bearer ${ID}` }],
+  ];
+
+  it.each(attempts)("%s, then it is refused as no token or a made-up one is, and no Motif is called", async (_, headers) => {
+    const env = freshEnv({ MOTIF_ECHO: "TEST_RECORDING_ECHO" });
+    const h = await harness(env, { authority: authorityFor(env) });
+    // The stand-in counts for the whole file.
+    const before = await counter(env, "MOTIF_ECHO").callCount();
+    const call = modernCall("echo.say", { text: "x" });
+    const answer = async (extra: Record<string, string>) => {
+      const r = await post(h, call.body, { ...call.headers, ...extra });
+      return { status: r.status, challenge: r.headers.get("www-authenticate"), body: await r.text() };
+    };
+    const refused = await answer(headers);
+    expect(refused.status).toBe(401);
+    expect(refused).toEqual(await answer({ authorization: headers["authorization"] === "" ? "" : "Bearer made-up" }));
+    expect(await counter(env, "MOTIF_ECHO").callCount()).toBe(before);
+  });
+
+  it("beside a good token, then the token alone decides", async () => {
+    const env = freshEnv();
+    const h = await harness(env, { authority: authorityFor(env) });
+    const list = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+    const texts = [];
+    for (const extra of [{}, { cookie: COOKIE }]) texts.push(await (await post(h, list, { authorization: "Bearer fermata-reader", ...extra })).text());
+    expect(texts[1]).toBe(texts[0]);
   });
 });

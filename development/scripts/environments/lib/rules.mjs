@@ -405,6 +405,8 @@ export function lifetimesProblem(raw) {
 export const BACKUP_ENTRYPOINT = "Backup";
 /** Cadence's entrypoint for the Owner's Motif switch: reached with the Owner's own login, never from a Worker (CAD-0008, D-433). */
 export const OWNER_SWITCH_ENTRYPOINT = "OwnerSwitch";
+/** Fermata's entrypoint for the Owner's own pages: who a browser's Owner session stands for, and their Confirmations (FER-0013, D-426). */
+export const OWNER_PAGES_ENTRYPOINT = "OwnerPages";
 const COMMIT_RE = /^[0-9a-f]{40}$/;
 // What the deploy may fill an Access placeholder with: Access's team domain
 // (the JWT issuer) and an application audience tag. Cadence reads the same.
@@ -554,6 +556,10 @@ function checkBindingList(component, env, list, path, spec, kind, f, refs, bindi
     // CAD-0008 (D-433): switching a Motif is the Owner's command alone, so no Worker holds a way to it, Cadence included.
     if (kind === "services" && b.entrypoint === OWNER_SWITCH_ENTRYPOINT) {
       f.add(`${at}.entrypoint`, "owner-switch", `${component} binds ${b.service}'s ${OWNER_SWITCH_ENTRYPOINT}: no Worker may; only the Owner's command reaches it`);
+    }
+    // FER-0013 (D-426): the Owner's browser session is asked about by Cadence alone, so no other Worker can open or use a Confirmation.
+    if (kind === "services" && component !== "cadence" && b.entrypoint === OWNER_PAGES_ENTRYPOINT) {
+      f.add(`${at}.entrypoint`, "owner-pages-binder", `${component} binds ${b.service}'s ${OWNER_PAGES_ENTRYPOINT}: only cadence may`);
     }
     // CAD-0006 (security 3): no Worker reaches another Worker's Durable Object, so nothing but Cadence's own code reaches its registry.
     if (kind === "durable_objects" && has(b, "script_name")) {

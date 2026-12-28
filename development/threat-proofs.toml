@@ -324,7 +324,7 @@ name = "given tries past the count of draft pages, then Fugue is not asked, and 
 [[B4]]
 guard = "only Cadence binds the TokenAuthority"
 test = "edge/workers/fermata/test/node/repo.test.ts"
-name = "given every Worker's wrangler.jsonc, then none but Cadence's binds Fermata or its TokenAuthority entrypoint, except the backup Worker's, which binds only Backup (OPS-0005)"
+name = "given every Worker's wrangler.jsonc, then none but Cadence's binds Fermata or one of its entrypoints for Cadence, except the backup Worker's, which binds only Backup (OPS-0005)"
 
 [[B4]]
 guard = "the TokenAuthority has no route"
@@ -2227,3 +2227,85 @@ unproven = "FU-993"
 [[B27]]
 guard = "no web page reaches motif dev on the author's machine"
 unproven = "FU-993"
+
+# ---- B28 The Owner's browser → the Owner's own pages
+
+[[B28]]
+guard = "the Owner's browser session is never a Grant: /mcp refuses its cookie, as a cookie and as a bearer token"
+test = "edge/workers/cadence/test/security.test.ts"
+name = "%s, then it is refused as no token or a made-up one is, and no Motif is called"
+
+[[B28]]
+guard = "no other Worker than Cadence may bind the entrypoint"
+test = "development/scripts/tests/environments/unit/owner-pages.test.mjs"
+name = "security: given any Worker but Cadence binding OwnerPages, Fermata itself included, at the top level or in either environment, then the check refuses it"
+
+[[B28]]
+guard = "a missing, forged, signed-out or ended session gets one answer"
+test = "edge/workers/fermata/test/oauth/owner_pages.test.ts"
+name = "then a missing, forged, altered, signed-out, expired or unused cookie, a Visitor's and one that isn't a cookie at all get one identical answer"
+
+[[B28]]
+guard = "the Grants page's cookie never has to leave Fermata"
+test = "edge/workers/fermata/test/oauth/owner_pages.test.ts"
+name = "then a header that carries anything beside that one cookie is refused, so the Grants page's cookie never needs to come along"
+
+[[B28]]
+guard = "a session's Scopes hold none that only a page call may use"
+test = "edge/workers/fermata/test/oauth/owner_pages.test.ts"
+name = "security: then its Scopes are the Owner's in the live Motifs alone, and none of Reach Page is among them"
+
+[[B28]]
+guard = "a confirmed thing is used once, for the digest it was opened with"
+test = "edge/workers/fermata/test/oauth/owner_pages.test.ts"
+name = "then a right code confirms it over HTTP, and Fermata answers its kind and digest exactly once"
+
+[[B28]]
+guard = "nothing is used before a code confirmed it"
+test = "edge/workers/fermata/test/oauth/owner_pages.test.ts"
+name = "security: then it can't be used before a code confirmed it, and a try uses nothing up"
+
+[[B28]]
+guard = "a Confirmation holds for its own kind and session only"
+test = "edge/workers/fermata/test/oauth/owner_pages.test.ts"
+name = "security: when it is used as another kind or by another session, then it is refused and can still be used as its own"
+
+[[B28]]
+guard = "Lockdown ends every Owner session and Confirmation for good"
+test = "edge/workers/fermata/test/oauth/owner_pages.test.ts"
+name = "when Lockdown turns on, then all three refuse for a session and a Confirmation made before it, also after the clear"
+
+[[B28]]
+guard = "with the switch off nothing answers"
+test = "edge/workers/fermata/test/oauth/owner_pages.test.ts"
+name = "when the switch is off, then all three refuse, also for a session and a Confirmation made while it was on, and nothing changes"
+
+[[B28]]
+guard = "wrong codes there share the one hourly budget, and the lockout ends the Confirmation"
+test = "edge/workers/fermata/test/oauth/owner_confirm.test.ts"
+name = "when they reach the hour's limit with those on the Grants page, then the lockout ends the Confirmation, is mailed, and holds everywhere"
+
+[[B28]]
+guard = "another site can't confirm or use up a guess"
+test = "edge/workers/fermata/test/oauth/owner_confirm.test.ts"
+name = "when the POST comes from another site, or with a null Origin, then it is refused and no code is counted"
+
+[[B28]]
+guard = "a right code that loses its race isn't spent"
+test = "edge/workers/fermata/test/oauth/owner_confirm.test.ts"
+name = "when two different codes arrive at once, then the second is not spent"
+
+[[B28]]
+guard = "on staging, no session and a forged one get the signed-out page, and a code posted there is refused"
+live = "development/live/fermata/scenarios.mjs"
+id = "fermata.confirm-page"
+
+[[B28]]
+guard = "on production the confirm page doesn't exist while the switch is off"
+live = "development/live/production/index.mjs"
+id = "production.owner-pages-closed"
+
+[[B28]]
+guard = "production's own settings keep the entrypoint closed"
+test = "edge/workers/fermata/test/env/production.test.ts"
+name = "when Cadence asks for the Owner's pages, then all three calls refuse, whatever the cookie, and nothing is stored"

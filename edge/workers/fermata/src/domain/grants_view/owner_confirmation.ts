@@ -11,10 +11,15 @@ export const CONFIRM_FORM_MAX = 512;
 
 const REFERENCE = /^[A-Za-z0-9_-]{43}$/;
 
+/** Whether this is a well-formed reference. */
+export function isReference(v: unknown): v is string {
+  return typeof v === "string" && REFERENCE.test(v);
+}
+
 /** The reference in the page's address, or null: missing, malformed or repeated reads as none. */
 export function referenceIn(query: URLSearchParams): string | null {
   const c = only(query, "c");
-  return c !== null && REFERENCE.test(c) ? c : null;
+  return isReference(c) ? c : null;
 }
 
 /** What a confirm form says: exactly one reference and one code and nothing else, or null. The same from Fermata's page and from any other on this site. */

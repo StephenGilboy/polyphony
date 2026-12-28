@@ -32,14 +32,16 @@ describe("security: given a production build, when it is inspected", () => {
     }
   });
 
-  it("then its sign-in seam is the email sign-in (FER-0003 PR 4), and the TokenAuthority entrypoint is exported", () => {
+  it("then its sign-in seam is the email sign-in (FER-0003 PR 4), and its two entrypoints for Cadence are exported", () => {
     const inputs = Object.keys(bundle.meta.inputs).map((p) => resolve(worker, p));
     expect(inputs).toContain(join(worker, "src", "shell", "oauth", "sign_in", "email.ts"));
     expect(inputs).toContain(join(worker, "src", "domain", "sign_in", "mail.ts"));
     expect(inputs.some((p) => p.includes(`${sep}testkit${sep}`))).toBe(false);
     // esbuild writes a class as `var TokenAuthority = class extends WorkerEntrypoint2`.
-    expect(bundle.text).toMatch(/(class TokenAuthority|TokenAuthority = class) extends WorkerEntrypoint/);
-    expect(bundle.text).toMatch(/export\s*\{[^}]*TokenAuthority/);
+    for (const name of ["TokenAuthority", "OwnerPages"]) {
+      expect(bundle.text).toMatch(new RegExp(`(class ${name}|${name} = class) extends WorkerEntrypoint`));
+      expect(bundle.text).toMatch(new RegExp(`export\\s*\\{[^}]*${name}`));
+    }
   });
 
   it("has no input from the testkits, any test or fixture path, or the vectors", () => {
