@@ -931,6 +931,7 @@ MEMBER_MESSAGES = {
 # The same for lines a suite reaches that name an area.
 SUITE_MESSAGES = {
     ("development/scripts/backup/copies.mjs", 'WAY_OUT = "See development/runbooks/restore.md'),
+    ("development/scripts/backup/lib/last-step.mjs", '". See development/runbooks/restore.md'),
     ("development/scripts/backup/lib/losses.mjs", 'RUNBOOK = "See development/runbooks/restore.md'),
     ("development/scripts/backup/lib/recovery-keys.mjs", 'WAY_OUT = "see development/runbooks/bootstrap.md'),
     ("development/scripts/lib/workflow-policy.mjs", "wrangler is named in a workflow; it runs only through the guard"),
