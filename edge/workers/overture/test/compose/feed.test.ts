@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { FeedFormat } from "../../src/domain/posts.ts";
 import { copyStore } from "../../src/shell/pages/copies.ts";
 import { serveFeed } from "../../src/shell/pages/feed.ts";
+import { NOW } from "../fixtures/compose.ts";
 import { type LatestItem, NEVER_PUBLISHED, SAMPLE_POST, latest, note, paragraph, post } from "../fixtures/fugue.ts";
 import { p, pageAnswer, panelItem, textItem } from "../fixtures/fugue-page.ts";
 import { COPIES, PAGES, TABLE, answering, bytes, deploy, expected, failed, found, keyOf, lastOrigin, refused, shown, visit, world as worldOf } from "./reading.ts";
@@ -127,6 +128,13 @@ describe("security: given what a feed asks", () => {
     await w.ask();
     expect(w.reads).toEqual([{ place: "path", blocks: [{ type: "panel", kind: "fugue.latest", args: {} }], skipped: [] }]);
     expect(await w.copy()).toMatchObject({ value: LIST });
+  });
+
+  it.each(FEEDS)("then a failed read of the %s feed rests the Panel for those pages, and never for the home page", async (feed) => {
+    const w = world(feed);
+    w.got = failed("transport");
+    await w.ask();
+    expect([w.resting.path.rests(KEY, NOW * 1000), w.resting.home.rests(KEY, NOW * 1000)]).toEqual([true, false]);
   });
 });
 

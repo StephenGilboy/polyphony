@@ -132,6 +132,16 @@ describe("security: given a licence whose address may not be a link (D-439)", ()
   });
 });
 
+describe("security: given a licence whose address has a character XML gives a meaning", () => {
+  it("then both feeds parse and have it as it was written", () => {
+    const [value, url] = [latest(post()), "https://example.com/licence?a=1&b=2"];
+    const { atom, json } = printed({ ...value, licence: { ...value.licence, url } });
+    const [feed] = readXml([atom]) as [Element];
+    expect(links(feed)).toContainEqual({ rel: "license", href: url });
+    for (const words of [only(feed, "rights").text, (JSON.parse(json) as { description: string }).description]) expect(words).toContain(`(${url})`);
+  });
+});
+
 describe("security: given markup, control characters or broken text in what a feed holds", () => {
   const STRINGS = [...hostileStrings(300), "]]>", "<![CDATA[x]]>", "<!DOCTYPE a [<!ENTITY b SYSTEM 'file:///etc/passwd'>]>&b;", "&#0;", "\u0000\u0008\u000b\u001f\u007f\u0085", "\ufffe", "\uffff", "\ud800", "\udc00x", "\u202e", '" onload="x', "\u{1f3b5}"];
   /** What XML can't hold at all. */
