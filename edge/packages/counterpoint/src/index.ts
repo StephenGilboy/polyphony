@@ -168,6 +168,8 @@ export const BACKUP_CODE_CHARS: number = rt.limits.backup_code_chars;
 export const INBOX_CODE_CHARS: number = rt.limits.inbox_code_chars;
 /** Inbox codes tried for one Held owner request (D-441), for the storage guard that counts them. */
 export const MAX_INBOX_TRIES: number = rt.limits.max_inbox_tries;
+/** Mails sent for one Held owner request, the first included (D-441), for the storage guard that counts them. */
+export const MAX_INBOX_MAILS: number = rt.limits.max_inbox_mails;
 /** The most bytes of Page Blocks' JSON checkPageBlocks, checkPageBlocksText and planPage read, and of a Panel's arguments copyKey reads (CTR-0009). */
 export const MAX_PAGE_BLOCKS_BYTES: number = rt.limits.max_page_blocks_bytes;
 /** The largest byte cap of any Panel kind's answer (CTR-0009): checkPanelAnswer replaces a longer text before copying it into WASM. */
