@@ -8,8 +8,12 @@
 // code only if Counterpoint lets it be evaluated, and let Counterpoint
 // decide. A release is not final until the caller commits it
 // (commitOwnerCode), in one batch with whatever it releases. Every other
-// evaluated code stays counted and writes owner_totp_failed. The code and
+// evaluated code stays counted and writes owner_totp_failed. Every caller
+// names its use: one that would make an Owner proof (Counterpoint's list,
+// D-441) never answers Release but Held, which only a Held owner request may
+// spend. The code and
 // the secret are never logged, stored or answered.
+import { type OwnerCodeUse, type OwnerProof, needsInbox } from "@polyphony/counterpoint";
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
 import { MAX_FAILED_CODES, codeKind, decide, decideBackup, evaluate, stepsFor, wellFormed, windowStart } from "../../domain/owner_grant/code.ts";
 import { type D1Database, type Guess, type Spend, appendAudit, findBackupCode, reserveOwnerGuess } from "../storage/index.ts";
@@ -19,12 +23,16 @@ import { matchStep } from "./totp.ts";
 /** What the check answers. A Release names what the caller's commit uses up; spentReuse marks a backup code entered again after it was spent (PR 3 alerts on it). */
 export type OwnerCodeOutcome =
   | { readonly kind: "Release"; readonly spend: Spend; readonly guessId: string }
+  /** The code is right, and what it was used for also takes a code from the Owner's inbox: only holdRequest's batch may spend it (FER-0019, D-441). */
+  | { readonly kind: "Held"; readonly proof: OwnerProof; readonly spend: Spend; readonly guessId: string }
   | { readonly kind: "Refuse"; readonly spentReuse: boolean }
   | { readonly kind: "Deny"; readonly spentReuse: boolean }
   | { readonly kind: "Locked" }
   | { readonly kind: "failed" };
 
 export interface OwnerCodeRequest {
+  /** What the code would do. */
+  readonly use: OwnerCodeUse;
   /** The TOTP secret's key. */
   readonly key: CryptoKey;
   /** OWNER_BACKUP_PEPPER's key; null finds no backup code. */
@@ -40,6 +48,8 @@ export interface OwnerCodeRequest {
 const FAILED: OwnerCodeOutcome = Object.freeze({ kind: "failed" });
 
 export async function checkOwnerCode(db: D1Database, r: OwnerCodeRequest): Promise<OwnerCodeOutcome> {
+  const inbox = needsInbox(r.use);
+  if (!inbox.ok) return FAILED;
   const since = windowStart(r.now);
   const steps = stepsFor(r.now);
   if (since === null || steps === null) return FAILED;
@@ -48,6 +58,7 @@ export async function checkOwnerCode(db: D1Database, r: OwnerCodeRequest): Promi
   const facts = reserved.value;
   const kind = codeKind(r.code);
   const outcome = kind.kind === "Backup" ? await backup(db, r, facts, kind.code) : await totp(r, facts, steps);
+  if (outcome.kind === "Release" && inbox.value !== null) return Object.freeze({ kind: "Held", proof: inbox.value, spend: outcome.spend, guessId: outcome.guessId });
   if (outcome.kind !== "Refuse" && outcome.kind !== "Deny") return outcome;
   const entry = makeAuditEntry({ event: "owner_totp_failed", subjectId: r.owner });
   if (!entry.ok || !(await appendAudit(db, entry.value)).ok) return FAILED;

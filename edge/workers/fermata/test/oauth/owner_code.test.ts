@@ -26,7 +26,19 @@ async function key() {
   return totpKey(bytes);
 }
 
-const check = async (code: string, now = NOW) => checkOwnerCode(db, { key: await key(), backupKey: null, owner: OWNER, code, now, guessId: nextGuess() });
+const check = async (code: string, now = NOW) => checkOwnerCode(db, { use: "owner_step", key: await key(), backupKey: null, owner: OWNER, code, now, guessId: nextGuess() });
+
+describe("what a right code may do", () => {
+  it("security: Given a right code for a new authenticator or new backup codes, then the check answers Held with the proof it would make, never Release; and a use nobody lists fails before a guess is counted", async () => {
+    const ask = async (use: Parameters<typeof checkOwnerCode>[1]["use"], at: number) => checkOwnerCode(db, { use, key: await key(), backupKey: null, owner: OWNER, code: await codeAt(await key(), Math.floor(at / 30)), now: at, guessId: nextGuess() });
+    expect(await ask("new_authenticator", NOW)).toMatchObject({ kind: "Held", proof: "authenticator" });
+    expect(await ask("new_backup_codes", NOW)).toMatchObject({ kind: "Held", proof: "backup_codes" });
+    expect(await ask("confirm_authenticator", NOW)).toMatchObject({ kind: "Release" });
+    const before = (await rows("owner_code_failures")).length;
+    expect(await ask("passkey" as never, NOW)).toEqual({ kind: "failed" });
+    expect(await rows("owner_code_failures")).toHaveLength(before);
+  });
+});
 
 describe("the TOTP code", () => {
   it("matches RFC 6238's SHA-1 vectors (6 digits, the RFC's 8 taken mod 10^6)", async () => {

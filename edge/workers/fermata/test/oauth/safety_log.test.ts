@@ -19,6 +19,7 @@ import { recordSubject } from "../../src/shell/storage/index.ts";
 import { LIFETIMES, identityOf } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
+import { mailedCode } from "./owner_harness.ts";
 import { FULL_LOG, VISITOR_EMAIL, db, fermataFor, registered, rows, safetyLog } from "./harness.ts";
 
 freshStorePerTest();
@@ -93,9 +94,10 @@ const kinds = async () => Object.keys(await safetyLog()).map((k) => k.split("/")
 const spent = async () => (await rows("owner_backup_codes")).filter((c) => c["spent_at"] !== null).length;
 const problems = (lines: readonly string[]) => lines.filter((l) => l.includes("safety_log_failed")).length;
 
-/** Starts a new authenticator with `code` and answers its secret. */
+/** Starts a new authenticator with `code` and the mailed one (FER-0019), and answers its secret. */
 async function start(f: F, cookie: string, code: string): Promise<string> {
-  const text = await (await post(f, "/oauth/grants/authenticator", cookie, { code })).text();
+  await post(f, "/oauth/grants/authenticator", cookie, { code });
+  const text = await (await post(f, "/oauth/grants/inbox-code", cookie, { purpose: "authenticator", code: mailedCode(f) })).text();
   const secret = text.match(/secret=([A-Z2-7]{32})/)?.[1];
   if (secret === undefined) throw new Error("no secret shown");
   f.clock.now += 30;
