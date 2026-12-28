@@ -1,7 +1,8 @@
 // Whether a component lost a store, or its Worker, with the data that only
 // it had (OPS-0005). The deploy asks before it writes anything, and the
 // production plan before the approval: a deploy that went on would start
-// again with an empty store and new keys, and say nothing. It only reads.
+// again with an empty store and new keys, and say nothing. It only reads,
+// but for a copy that it may bring from Backblaze into the bucket (askOutside).
 //
 // What a copy can bring back needs no stop. For a store that was lost the
 // deploy is handed the copy's part to load (load.mjs), and for a Worker that
@@ -10,14 +11,19 @@
 //
 // Copies are read only when something looks wrong, so a broken backup never
 // holds up a release of an environment that has lost nothing.
-import { BackupError, chooseCopy, describeCopies, floorSql, judgeStore, judgingCopy, KEEP_SECONDS, ownTables, SECRETS, setTime, parseVerifiers, quoteName, SCHEMA_SQL, floorIn } from "../../../../edge/packages/backup/src/index.ts";
+import { BackupError, chooseCopy, describeCopies, floorSql, indexPath, judgeStore, judgingCopy, KEEP_SECONDS, ownTables, SECRETS, setIdAt, setTime, parseVerifiers, quoteName, SCHEMA_SQL, floorIn } from "../../../../edge/packages/backup/src/index.ts";
 import { DECLARATIONS, NO_INDEX, PASSED_OVER, STARTED, candidatesOf, day } from "./copies.mjs";
+import { bringIn } from "./bring-in.mjs";
 import { loadStores, readKey } from "./load.mjs";
 import { MARKER_KEY, MARKER_SQL, MARKER_TABLE } from "./marker.mjs";
+import { OUTSIDE } from "./outside-key.mjs";
 import { checkSealed, newMarker, openSecrets, openStores, openable, parseMarker } from "./restore.mjs";
 
 /** How long KV may go on giving an old answer; its list is asked again after it before "empty" is believed. */
 export const KV_SETTLES_MS = 65_000;
+
+/** A night's copy is in the bucket within minutes, so one that arrived later than this was brought there. */
+const ARRIVES_SECONDS = 60 * 60;
 
 const RUNBOOK = "See development/runbooks/restore.md.";
 const GONE = { empty: true, missing: true, resource: "" };
@@ -180,6 +186,7 @@ async function checkFloors(d, live, parts, api) {
 function notApproved(name, set, approved, passedOver = []) {
   if (approved === undefined || approved[name] === set) return null;
   if (approved[name] === undefined) return `the approved plan named no copy for ${name}, and this run would use the one from ${copyAt(set)}. Run the deploy workflow again for a new plan`;
+  if (approved[name] === OUTSIDE) return `the approved plan found no copy of ${name} to use, so it only allowed bringing one from Backblaze, and this run would use the one from ${copyAt(set)}. Run the deploy workflow again for a new plan`;
   const why = passedOver.find((p) => p.set === approved[name])?.reason;
   return `the approved plan named the copy of ${name} from ${copyAt(approved[name])}${why === undefined ? "" : `, which can't be used (${why})`}. The one from ${copyAt(set)} isn't used without a new approval`;
 }
@@ -188,13 +195,14 @@ function notApproved(name, set, approved, passedOver = []) {
  * What passed-over.json lists for a component and none of its copies has. A
  * mistyped id would leave the bad copy in use, so it stops the run (`wrong`).
  * One from over 30 days before the newest copy may have been removed since
- * (`gone`), so that is only said.
+ * (`gone`), so that is only said. So is any, once the copy in use was brought
+ * from Backblaze (`brought`): the bucket no longer holds every copy there was.
  */
-function matchesNone(listed, candidates) {
+function matchesNone(listed, candidates, brought) {
   const sets = candidates.map((c) => c.set);
   const newest = Math.max(...sets.map(setTime));
   const unknown = listed.filter((id) => !sets.includes(id));
-  const gone = unknown.filter((id) => newest - (setTime(id) ?? Infinity) > KEEP_SECONDS);
+  const gone = unknown.filter((id) => (brought && setTime(id) !== null) || newest - (setTime(id) ?? Infinity) > KEEP_SECONDS);
   const wrong = unknown.filter((id) => !gone.includes(id));
   return { gone, wrong: wrong.length === 0 ? null : `passed-over.json lists ${wrong.join(" and ")} for it, which is the id of none of its copies. Take the id from the line that names the copy` };
 }
@@ -215,10 +223,12 @@ const NONE = new Set();
  * Goes on with the restore that a component's marker names, from that copy
  * and no other. -> { restore } or { problem }; `loading` holds the stores
  * that aren't whole yet, `pending` those whose pointers may still be missing.
+ * `wants` goes with a problem that the same copy from Backblaze would end.
  */
-async function resume(d, first, live, { copies, openers, get, api, wait, prepared, approved, worker }) {
+async function resume(d, first, live, { copies, openers, get, api, wait, prepared, approved, passOver, worker }) {
   const name = d.component;
   let known = { loading: NONE, pending: NONE };
+  let wants;
   try {
     const marker = parseMarker(live.get(first.store).marker);
     const from = `the copy of ${copyAt(marker.set)}`;
@@ -234,20 +244,25 @@ async function resume(d, first, live, { copies, openers, get, api, wait, prepare
     if (later !== undefined) return { ...known, problem: `${name}: its restore marker says its data was being loaded, which no deploy does before ${later}.` };
     if (prepared && stage === "loading") return { ...known, problem: `${name}: a restore from ${from} stopped while its data was being loaded, and only a run that deploys its Worker goes on with it.` };
     const other = prepared ? null : notApproved(name, marker.set, approved);
-    if (other !== null) return { ...known, problem: `${name}: a restore isn't finished, and ${other}.` };
-    const named = openable(await copies(name), openers).find((c) => c.set === marker.set) ?? { refused: "it is gone" };
-    if ("refused" in named) return { ...known, problem: `${name}: its restore marker names ${from}, which can't be used: ${named.refused}.` };
+    if (other !== null && approved[name] !== OUTSIDE) return { ...known, problem: `${name}: a restore isn't finished, and ${other}.` };
     // A Worker that keeps its keys may have been lost since the marker was written.
     const keys = d.secrets.length > 0 && (marker.keys !== false || !(await worker()).whole);
-    const line = `${name}: goes on with the restore from ${from}${keys ? "; its Worker's keys come from that copy too" : ""}`;
     const stores = served ? [] : d.stores.filter((s) => names.has(s.store) && (stage === "loading" || s.pointers !== undefined));
-    if (openers.keys === undefined) return { ...known, line, restore: restoreOf(d, live, { marker, again: true, parts: new Map(), secrets: {}, api, wait }) };
+    if (!prepared && !passOver.includes(marker.set)) wants = { only: marker.set, stores, keys };
+    const named = openable(await copies(name), openers).find((c) => c.set === marker.set) ?? { refused: "it is gone" };
+    if ("refused" in named) return { ...known, problem: `${name}: its restore marker names ${from}, which can't be used: ${named.refused}.`, wants };
+    const line = `${name}: goes on with the restore from ${from}${keys ? "; its Worker's keys come from that copy too" : ""}`;
+    if (openers.keys === undefined) {
+      await checkSealed([...(keys ? [SECRETS] : []), ...stores.map((s) => s.store)], named.index, get);
+      return { ...known, line, restore: restoreOf(d, live, { marker, again: true, parts: new Map(), secrets: {}, api, wait }) };
+    }
     const secrets = keys ? await openSecrets(d, named.index, openers.keys, get) : {};
     const parts = await openStores(stores, named.index, openers.keys, get);
+    if (other !== null) return { ...known, problem: `${name}: a restore isn't finished, and ${other}.` };
     return { ...known, line, restore: restoreOf(d, live, { marker: { ...marker, stage }, again: true, parts, secrets, api, wait }) };
   } catch (e) {
     if (!(e instanceof BackupError)) throw e;
-    return { ...known, problem: `${name}: its restore can't go on: ${e.message}.` };
+    return { ...known, problem: `${name}: its restore can't go on: ${e.message}.`, wants };
   }
 }
 
@@ -270,8 +285,11 @@ async function judgeComponent(d, { environment, config, api, wait, rostered, pre
   // Each component keeps its marker in its first store, whatever is being restored.
   const first = stores[0];
   const marked = typeof live.get(first.store).marker === "string";
-  const found = marked ? await resume(d, first, live, { copies, openers, get, api, wait, prepared, approved, worker }) : { loading: NONE, pending: NONE };
-  if (found.problem !== undefined) problems.push(found.problem);
+  const found = marked ? await resume(d, first, live, { copies, openers, get, api, wait, prepared, approved, passOver, worker }) : { loading: NONE, pending: NONE };
+  // What only a copy from somewhere else would end: Backblaze is asked for it, where the run may (askOutside).
+  let wants;
+  if (found.wants !== undefined) wants = { ...found.wants, problems: [found.problem] };
+  else if (found.problem !== undefined) problems.push(found.problem);
   if (found.line !== undefined) lines.push(prepared ? `${name}: a restore waits for its Worker, which this run doesn't deploy` : found.line);
   for (const s of stores) {
     const keys = found.pending.has(s.store) ? [] : await lostKeys(s, live);
@@ -280,7 +298,7 @@ async function judgeComponent(d, { environment, config, api, wait, rostered, pre
   const empty = stores.filter((s) => live.get(s.store).empty && !found.loading.has(s.store));
   const spareEmpty = marked || prepared ? [] : spare.filter((s) => live.get(s.store).empty);
   // A held Worker isn't deployed, so its restore waits, marker and all, for the run that does.
-  const result = (restore) => ({ lines, problems, restore });
+  const result = (restore) => ({ lines, problems, restore, wants });
   // Without its Worker, a component's generated secrets are gone too. One that seals none has lost nothing by it,
   // a held one has no Worker to lose, and a restore that is under way brings them back.
   const workerGone = !prepared && !marked && d.secrets.length > 0 && (await api.workerMadeAt(script)) === null;
@@ -294,7 +312,11 @@ async function judgeComponent(d, { environment, config, api, wait, rostered, pre
     if (what === "") return result(found.restore);
     // An index that is there and can't be used is a copy someone made: not a first install.
     const refused = chooseCopy(described, candidates).passedOver.filter((p) => p.reason !== NO_INDEX);
-    if (rostered || refused.length > 0) problems.push(`${name}: ${what}, and there is no copy to compare it with${refused.length > 0 ? ` (${passed(refused)})` : ""}, so whether it lost data can't be told.`);
+    if (rostered || refused.length > 0) {
+      const problem = `${name}: ${what}, and there is no copy to compare it with${refused.length > 0 ? ` (${passed(refused)})` : ""}, so whether it lost data can't be told.`;
+      if (prepared || marked) problems.push(problem);
+      else wants = { stores: empty.filter((s) => NOT_YET[name]?.[s.store] === undefined), keys: workerGone, problems: [problem] };
+    }
     else lines.push(`${name}: ${what}, and it has never had a copy: a first install, nothing to restore`);
     return result(prepared ? undefined : found.restore);
   }
@@ -319,16 +341,20 @@ async function judgeComponent(d, { environment, config, api, wait, rostered, pre
   const givesKeys = d.secrets.length > 0 && (workerGone || lost.length > 0);
   const copy = await openCopy(d, { stores: lost.filter((s) => NOT_YET[name]?.[s.store] === undefined), keys: givesKeys }, candidates, openers, get);
   const { chosen, passedOver, secrets, parts } = copy;
+  const copyless = [];
   for (const s of lost) {
     const later = NOT_YET[name]?.[s.store];
     if (later !== undefined) problems.push(`${name}'s ${s.store} store is lost: ${how(s)}. First try ${UNDELETE}. No deploy can load it before ${later}.`);
-    else if (chosen === null || countIn(chosen, s) === 0) problems.push(`${name}'s ${s.store} store is lost: ${how(s)}.${wayBack(s, copy)}`);
+    else if (chosen === null || countIn(chosen, s) === 0) copyless.push(`${name}'s ${s.store} store is lost: ${how(s)}.${wayBack(s, copy)}`);
   }
   const goneWithKeys = `${name}'s Worker is gone while its data is there, and a new one would get new keys, which its data can't be used with.`;
-  if (needsKeys && chosen === null) problems.push(`${goneWithKeys} No copy that can be restored has the old ones${passedOver.length > 0 ? `: ${passed(passedOver)}` : ""}.`);
-  if (chosen === null) return result();
-  const { gone, wrong } = matchesNone(passOver, candidates);
-  if (gone.length > 0) lines.push(`${name}: passed-over.json lists ${gone.join(" and ")}, which is the id of none of its copies and is over 30 days older than the newest; not used`);
+  if (needsKeys && chosen === null) copyless.push(`${goneWithKeys} No copy that can be restored has the old ones${passedOver.length > 0 ? `: ${passed(passedOver)}` : ""}.`);
+  if (copyless.length > 0) wants = { stores: lost.filter((s) => NOT_YET[name]?.[s.store] === undefined), keys: givesKeys, problems: copyless };
+  if (chosen === null || wants !== undefined) return result();
+  const { arrivedAt } = candidates.find((c) => c.set === chosen.set);
+  const brought = arrivedAt !== undefined && arrivedAt - setTime(chosen.set) > ARRIVES_SECONDS;
+  const { gone, wrong } = matchesNone(passOver, candidates, brought);
+  if (gone.length > 0) lines.push(`${name}: passed-over.json lists ${gone.join(" and ")}, which is the id of none of its copies ${brought ? "in Cloudflare's bucket" : "and is over 30 days older than the newest"}; not used`);
   const other = wrong ?? notApproved(name, chosen.set, approved, passedOver);
   if (other !== null) {
     if (lost.length === 0 && !needsKeys) lines.push(`${name}: its ${lostSpare.map((s) => s.store).join(" and ")} store stays empty: ${other}.`);
@@ -376,6 +402,7 @@ async function judgeComponent(d, { environment, config, api, wait, rostered, pre
     const undelete = s.kind === "d1" ? ` What was written since is lost; ${UNDELETE}, would keep it.` : "";
     lines.push(`${name}: its ${s.store} store is lost: ${how(s)}; ${countIn(chosen, s)} ${UNITS[s.kind]} come back from the copy of ${copyAt(chosen.set)}${newer}.${undelete}`);
   }
+  if (brought) lines.push(`${name}: that copy was put in the bucket on ${day(setIdAt(arrivedAt))} UTC, well after its own night: it came from Backblaze, unless someone else put it there. Whether Backblaze has a newer one that can't be used stands in the log of the run that brought it`);
   if (workerGone) lines.push(`${name}: its Worker is gone ${needsKeys ? "while its data is there" : "too"}; the new one gets its old keys back, from the copy of ${copyAt(chosen.set)}`);
   else if (givesKeys) lines.push(`${name}: its Worker's own keys go back to the ones in that copy, so one that was replaced since is undone: ${d.secrets.join(", ")}`);
   try {
@@ -396,29 +423,74 @@ async function judgeComponent(d, { environment, config, api, wait, rostered, pre
  * run migrates and doesn't deploy; `openers` the recovery keys that count
  * (restore.mjs, openersOf); `approved` the copies that may be used, by
  * component, where someone approved them (production), and `passOver` those
- * that may not. -> { lines, problems, restores }: the first two
+ * that may not. -> { lines, problems, restores, named }: the first two
  * hold components, stores and times only, since they go to a public log. A
  * restore is { component, set, marker, at, secrets, load }: the copy it comes from, the marker to write, or
  * null for one that is there already, where it lives, the opened keys, which
  * go nowhere but into the new Worker, and what loads its stores once every
  * marker is written, when it has any to load. The copy's parts are already
  * open and checked by then, so nothing is written for one that can't be used.
+ *
+ * `outside` is the second place the copies are kept (Backblaze), for a
+ * component whose bucket has none it can use: undefined for a run that never
+ * looks there; {} for production-plan, which may not read it and only says that
+ * the run would look; { open, beforeApply } for a job, where open() gives
+ * bring-in.mjs's reader and beforeApply says that the bucket may still be made.
+ * On staging the copy found there goes into the bucket and is judged again. In
+ * production it goes there once the plan said so, and the run then stops: it
+ * is for the next plan to name that copy. `named` is what a plan passes on, by
+ * component: a copy's id, or OUTSIDE.
  */
-export async function findLosses({ environment, components, configOf, api, verifyingKeys, openers, prepared = [], approved, passOver = PASSED_OVER[environment] ?? {}, roster = STARTED[environment] ?? [], declarations = DECLARATIONS, wait = (ms) => new Promise((done) => setTimeout(done, ms)) }) {
+export async function findLosses({ environment, components, configOf, api, verifyingKeys, openers, prepared = [], approved, outside, passOver = PASSED_OVER[environment] ?? {}, roster = STARTED[environment] ?? [], declarations = DECLARATIONS, wait = (ms) => new Promise((done) => setTimeout(done, ms)) }) {
   const bucketName = `polyphony-backup-${environment}`;
+  const get = (key) => api.r2Get(bucketName, key);
+  // Read once, and only when it is needed. Before the first deploy there is no bucket.
+  const readShelf = async () => {
+    const objects = (await api.r2MadeAt(bucketName)) === null ? new Map() : await api.r2Objects(bucketName, "sets/");
+    return { objects, files: new Map([...objects].map(([key, o]) => [key, o.size])), verifiers: await parseVerifiers(verifyingKeys) };
+  };
   let shelf;
   const copies = async (component) => {
-    // Read once, and only when it is needed. Before the first deploy there is no bucket.
-    shelf ??= (async () => ({ files: (await api.r2MadeAt(bucketName)) === null ? new Map() : await api.r2List(bucketName, "sets/"), verifiers: await parseVerifiers(verifyingKeys) }))();
-    const { files, verifiers } = await shelf;
-    const found = await candidatesOf({ get: (key) => api.r2Get(bucketName, key) }, files, environment, component, verifiers);
-    return found.map((c) => (passOver[component]?.includes(c.set) && !("refused" in c) ? { ...c, refused: "passed-over.json lists it" } : c));
+    const { objects, files, verifiers } = await (shelf ??= readShelf());
+    const found = await candidatesOf({ get }, files, environment, component, verifiers);
+    return found.map((c) => ({ ...c, arrivedAt: objects.get(indexPath(c.set, component))?.at, ...(passOver[component]?.includes(c.set) && !("refused" in c) ? { refused: "passed-over.json lists it" } : {}) }));
+  };
+  const judge = (d) => judgeComponent(d, { environment, config: configOf(d.component), api, wait, rostered: roster.includes(d.component), prepared: prepared.includes(d.component), copies, openers, approved, passOver: passOver[d.component] ?? [], get });
+  let opened;
+  const askOutside = async (d, found) => {
+    const name = d.component;
+    const { wants, ...rest } = found;
+    if (wants === undefined) return rest;
+    const still = (why) => ({ ...rest, problems: [...rest.problems, ...wants.problems, ...(why === undefined ? [] : [`${name}: ${why}.`])] });
+    if (outside === undefined) return still();
+    if (outside.open === undefined) return { ...rest, named: OUTSIDE, lines: [...rest.lines, ...wants.problems, `${name}: no copy in Cloudflare can be used, so once approved the production job looks for one at Backblaze, the second place they are kept. It puts ${wants.only === undefined ? "the newest usable one" : `the one from ${copyAt(wants.only)}, which the restore began with,`} into Cloudflare's bucket and stops. It loads nothing, for any component: the next plan names that copy, with its time, for your approval`, ...((await api.r2MadeAt(bucketName)) === null ? [`${name}: that bucket is gone too, so the job first applies the infrastructure plan, which makes the bucket again, and a new, empty store in place of each one that is gone. That is in the way of ${UNDELETE}: undelete a database deleted less than 7 days ago before you approve`] : [])] };
+    if (approved !== undefined && approved[name] !== OUTSIDE) return still("Backblaze wasn't asked for a copy, since the approved plan didn't say so");
+    if ((await api.r2MadeAt(bucketName)) === null) return outside.beforeApply ? { ...rest, waits: true, lines: [...rest.lines, `${name}: it lost data, and the bucket for its copies is gone too. This run applies the infrastructure plan first, which makes the bucket again; then it brings a copy there from Backblaze, and stops`] } : still("there is no bucket to bring a copy from Backblaze into");
+    let brought;
+    try {
+      const { files, verifiers } = await (shelf ??= readShelf());
+      const reader = await (opened ??= outside.open());
+      brought = await bringIn(d, { ...wants, environment, outside: reader, bucket: { files, get, put: (key, bytes) => api.r2Put(bucketName, key, bytes) }, verifiers, openers, passOver: passOver[name] });
+    } catch (e) {
+      return still(`no copy could be brought from Backblaze: ${e.message}`);
+    }
+    if (brought.none !== undefined) return still(`Backblaze has no copy that can be used either: ${brought.none}`);
+    if (brought.added === 0) return still(`the newest usable copy at Backblaze, from ${copyAt(brought.set)}, is in Cloudflare's bucket already, so bringing it changes nothing`);
+    const line = `${name}: the copy from ${copyAt(brought.set)} was brought from Backblaze into Cloudflare's bucket${brought.passedOver.length > 0 ? ` (newer ones there passed over: ${passed(brought.passedOver)})` : ""}`;
+    if (approved !== undefined) return { ...rest, problems: [...rest.problems, `${line}, as approved, and nothing was loaded. Run the deploy workflow again: its plan names that copy, and approving it loads it.`] };
+    shelf = undefined;
+    const { wants: more, ...again } = await judge(d);
+    return { ...again, lines: [line, ...again.lines], problems: [...again.problems, ...(more?.problems ?? [])] };
   };
   const declared = declarations.filter((d) => components.includes(d.component));
-  const found = await Promise.all(declared.map((d) => judgeComponent(d, { environment, config: configOf(d.component), api, wait, rostered: roster.includes(d.component), prepared: prepared.includes(d.component), copies, openers, approved, passOver: passOver[d.component] ?? [], get: (key) => api.r2Get(bucketName, key) })));
+  const judged = await Promise.all(declared.map(judge));
+  const found = [];
+  // One at a time: each may change what the bucket holds.
+  for (const [i, d] of declared.entries()) found.push(await askOutside(d, judged[i]));
   const problems = found.flatMap((f) => f.problems);
   const lines = found.flatMap((f) => f.lines);
   const restores = found.flatMap((f) => (f.restore === undefined ? [] : [f.restore]));
-  if (problems.length > 0) return { lines, problems: problems.with(-1, `${problems.at(-1)} ${RUNBOOK}`), restores: [] };
-  return { lines: declared.length === 0 || restores.length > 0 ? lines : [...lines, `no store and no Worker with data was lost (${declared.length} components checked)`], problems, restores };
+  if (problems.length > 0) return { lines, problems: problems.with(-1, `${problems.at(-1)} ${RUNBOOK}`), restores: [], named: [] };
+  const named = [...restores.map(({ component, set }) => ({ component, set })), ...found.flatMap((f, i) => (f.named === undefined ? [] : [{ component: declared[i].component, set: f.named }]))];
+  return { lines: declared.length === 0 || named.length > 0 || found.some((f) => f.waits) ? lines : [...lines, `no store and no Worker with data was lost (${declared.length} components checked)`], problems, restores, named };
 }

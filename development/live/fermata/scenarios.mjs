@@ -265,6 +265,37 @@ const grantsPage = {
   }),
 };
 
+const CONFIRM_PATH = "/oauth/confirm";
+// A well-formed Owner session id and Confirmation reference the server never issued: the last character carries no stray bits.
+const FORGED_OWNER_COOKIE = `__Host-fermata-owner=${"F".repeat(42)}A`;
+const MADE_UP_REFERENCE = `${"R".repeat(42)}A`;
+
+const confirmPage = {
+  id: "fermata.confirm-page",
+  title: "Given the page that confirms one thing on the Owner's own pages (FER-0013), when it is opened with no session or with one the server never issued, then it says so, links to the sign-in page and asks for no code; a code posted there is refused, and from another site too",
+  boundary: "B1",
+  environments: ["staging"],
+  needs: ["access"],
+  // No code here is ever checked: with no Owner session the page stops before it looks at one, so this can't use up a guess.
+  run: guarded(async (ctx) => {
+    const signedOut = (res) => /^text\/html/.test(res.header("content-type") ?? "") && res.body.includes("You are not signed in here.") && res.body.includes(`href="${GRANTS_PATH}"`) && !res.body.includes('name="code"');
+    const body = new URLSearchParams({ c: MADE_UP_REFERENCE, code: "000000" }).toString();
+    for (const [what, cookie] of [
+      ["with no session", {}],
+      ["with a forged session", { cookie: FORGED_OWNER_COOKIE }],
+    ]) {
+      const shown = await send(ctx, `${CONFIRM_PATH}?c=${MADE_UP_REFERENCE}`, { headers: cookie });
+      if (shown.status !== 200 || !signedOut(shown)) return fail(`the page ${what} answered ${shown.status}${shown.status === 200 ? ", not the signed-out page" : ""}`);
+      const headers = { ...cookie, "content-type": "application/x-www-form-urlencoded" };
+      const posted = await send(ctx, CONFIRM_PATH, { method: "POST", headers: { ...headers, origin: new URL(ctx.url("/")).origin }, body });
+      if (posted.status !== 403 || !signedOut(posted)) return fail(`a code posted ${what} answered ${posted.status}${posted.status === 403 ? ", not the signed-out page" : ""}`);
+      const crossSite = await send(ctx, CONFIRM_PATH, { method: "POST", headers: { ...headers, origin: "https://live-check.example.com" }, body });
+      if (crossSite.status !== 403 || signedOut(crossSite)) return fail(`a code posted from another site ${what} answered ${crossSite.status}${crossSite.status === 403 ? ", but not as a cross-site request" : ""}`);
+    }
+    return pass("200 with the signed-out page and no code field, with no session and with a forged one; a code posted there and from another site 403");
+  }),
+};
+
 /** The name=value part of a Set-Cookie header, or null. */
 export const cookieOf = (res) => {
   const v = res.header("set-cookie");
@@ -396,4 +427,4 @@ const tokenRefused = {
   }),
 };
 
-export const scenarios = Object.freeze([metadata, unservedPaths, authorizeRefused, signInForm, grantsPage, signInReplay, tokenRefused]);
+export const scenarios = Object.freeze([metadata, unservedPaths, authorizeRefused, signInForm, grantsPage, confirmPage, signInReplay, tokenRefused]);

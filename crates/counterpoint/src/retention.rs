@@ -42,6 +42,9 @@ pub enum RetentionRecord {
     /// An Owner confirmation: one thing the Owner was about to confirm on
     /// their own pages (FER-0013). It goes with its session if that goes first.
     OwnerConfirmation,
+    /// A Held owner request: a new authenticator or new backup codes, waiting
+    /// for the code mailed to the Owner (FER-0019).
+    OwnerHeldRequest,
     /// A refresh token the OAuth library replaced, kept to catch its reuse
     /// (D-357, FU-726).
     RetiredRefreshToken,
@@ -64,6 +67,7 @@ impl TryFrom<&str> for RetentionRecord {
             "grants_session" => Ok(R::GrantsSession),
             "owner_session" => Ok(R::OwnerSession),
             "owner_confirmation" => Ok(R::OwnerConfirmation),
+            "owner_held_request" => Ok(R::OwnerHeldRequest),
             "retired_refresh_token" => Ok(R::RetiredRefreshToken),
             _ => Err(CounterpointError::invalid_name("RetentionRecord", name)),
         }
@@ -158,6 +162,12 @@ pub const RETENTION: &[RetentionRule] = &[
     RetentionRule {
         record: RetentionRecord::OwnerConfirmation,
         holds: "one thing the Owner was about to confirm on their own pages, which no Visitor has: a keyed hash of its reference and of the session's id, what kind it is, a hash of exactly what, how many of each, and when it was opened, confirmed and used",
+        keep_hours: DAY,
+        counts_from: RetentionFrom::Created,
+    },
+    RetentionRule {
+        record: RetentionRecord::OwnerHeldRequest,
+        holds: "one thing the Owner asked for that waits for a mailed code, which no Visitor has: a keyed hash of that code and of the session's id, the Owner's SubjectId, whether it is a new authenticator or new backup codes and which kind of code asked, a fingerprint of the site's own sign-in secret, how many mails and tries, and when it was asked and ended",
         keep_hours: DAY,
         counts_from: RetentionFrom::Created,
     },

@@ -21,6 +21,7 @@ export const backup: Declaration = {
         grants_sessions: "short-lived: a session on the Grants page",
         owner_sessions: "short-lived: the Owner's session on their own pages, and a signed-out one must not come back",
         owner_confirmations: "short-lived: what the Owner is about to confirm, and it ends with its session",
+        owner_held_requests: "short-lived: a new authenticator or backup codes waiting for a mailed code, and one must not come back",
         pending_owner_grants: OWNER_CODE,
         pending_owner_grant_marks: OWNER_CODE,
         owner_code_failures: OWNER_CODE,

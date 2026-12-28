@@ -372,7 +372,7 @@ Do this once, after the merge has reached staging and before you approve any pro
 3. Ask the agent to publish. The question names staging's host and the same code. Say no.
 4. Ask it to change one word. The old page, loaded again, says that the draft changed and shows none of it. The new link shows another code.
 5. Ask it to publish the new one, compare the code, and say yes. The link then shows nothing of the draft. Unpublish the Post when you are done.
-6. Ask an agent to look at the `draft_page` line in staging's Workers Logs: no field of it may hold the address you opened.
+6. Ask an agent to look at the `draft_page` line in staging's Workers Logs: no field of it may hold the address you opened. Cloudflare adds the address itself and writes `REDACTED` for the secret. About 1 link in 172 isn't masked (FU-1072).
 
 If a code or a host differs, say no and tell an agent.
 
@@ -398,6 +398,10 @@ From FUG-0018 on, Fugue asks in the connected app before a Post or a Page is pub
 **So is Fermata's table `owner_sessions`** (FER-0013 PR 2a, migration 0015), also on production, where the migration runs although the switch `OWNER_PAGES` is off. Don't drop it. Fermata's code from before PR 2a stops Fermata's nightly copy with `undeclared table owner_sessions` until newer code runs again; a rollback that lasts adds the table to what that code leaves out, in `edge/workers/fermata/src/shell/backup.ts`. Older code reads no Owner session, and its sign-out ends none, so one begun before the rollback works again when newer code returns, but only within its 12 hours and its unused hour. To end them all, turn Lockdown on and then clear it.
 
 **And Fermata's table `owner_confirmations`** (FER-0013 PR 3, migration 0016), also on production with the switch off. Don't drop it. Fermata's code from before PR 3, PRs 2a and 2b included, stops Fermata's nightly copy with `undeclared table owner_confirmations` until newer code runs again; a rollback that lasts adds the table to what that code leaves out, in the same place. Older code opens, confirms and uses none. One opened before the rollback ends by itself within ten minutes, and its row goes with its session, because the database does that and not the code.
+
+**And Fermata's table `owner_held_requests`** (FER-0019 PR 1, migration 0017), also on production. Don't drop it. Fermata's code from before PR 1 stops Fermata's nightly copy with `undeclared table owner_held_requests` until newer code runs again; a rollback that lasts adds the table to what that code leaves out, in the same place. Older code makes and finishes none. One made before the rollback ends by itself within ten minutes; its row stays until newer code's retention run deletes it.
+
+**Fermata's entrypoint `OwnerPages`** (FER-0013 PR 4) stores nothing of its own. Once Cadence binds it (CAD-0014), a Fermata from before PR 4 no longer has it, so every call fails and the Owner's own pages show their signed-out form; `/mcp` and signing in don't use it. Roll Cadence back first, or together with Fermata.
 
 ## The Owner check and the Subject pepper
 
@@ -428,6 +432,8 @@ The deploy derives each data Worker's `BACKUP_SIGNING_KEY` from the environment'
 The staging and production jobs also hold `POLYPHONY_RECOVERY_KEY`, which opens a copy only when a component gets back its data or its keys; `production-plan` never has it. If it is missing, damaged or not the key the recipients name, the run's summary has a warning and the deploy goes on. Put it right then (`bootstrap.md`, "The recovery keys"): a deploy that has to restore something would stop.
 
 The deploy also writes each data Worker's `BACKUP_SETTINGS` (the commit, the recovery keys' public halves and its stores' ids) and the `backup` Worker's `BACKUP_VERIFYING_KEYS`. Both are plain vars and hold nothing secret. The `backup` Worker goes to staging and production, after the data Workers it asks for copies. What it says when something is wrong, and the daily check of the copies in `drift.yml`, are in [restore.md](restore.md).
+
+The staging and production jobs also hold `POLYPHONY_BACKUP_OUTSIDE_READ_KEY`, which reads the copies at Backblaze, for a store that was lost when Cloudflare has no copy to use ([restore.md](restore.md#when-only-backblaze-has-a-copy)). `production-plan` never has it. Without it, the run's summary has a warning and the deploy goes on. Production's dry run changes nothing, with one exception: after an approval that says so, it puts that copy into the backup bucket, and stops.
 
 The `backup` Worker's one secret is `OUTSIDE_KEY`, from the environment's `POLYPHONY_BACKUP_OUTSIDE_KEY` (D-399). The staging and production jobs refuse to start without it, naming `outside-store.sh`, which makes it: [restore.md](restore.md#the-copy-at-backblaze).
 

@@ -82,7 +82,7 @@ export async function confirmPage(request: Request, c: SignInContext): Promise<R
   const outcome = await checkOwnerCode(c.db, { key: totpKey, backupKey: await ownerBackupKeyFrom(c.env), owner, code: typed, now, guessId });
   if (outcome.kind === "failed") return unavailableNow();
   const alert = (kind: AlertKind) =>
-    alertOwner({ env: c.env, f: c.fermata, db: c.db, waitUntil: c.waitUntil, request, siteName: p.shell.siteName, kind, owner, now, pending: null, place: "confirm", pastCodeStep: true });
+    alertOwner({ env: c.env, f: c.fermata, db: c.db, waitUntil: c.waitUntil, request, siteName: p.shell.siteName, kind, owner, now, pending: null, place: "confirm" });
   if ((outcome.kind === "Refuse" || outcome.kind === "Deny") && outcome.spentReuse) alert("backup_spent_reuse");
   if (outcome.kind === "Refuse") return show(400, { error: "refused", typed });
   if (outcome.kind === "Deny" || outcome.kind === "Locked") {

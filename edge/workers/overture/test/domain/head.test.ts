@@ -59,7 +59,8 @@ describe("given any public page", () => {
     expect(head).toContain(`<meta property="og:url" content="${address}">`);
     expect(head).toContain('<meta property="og:type" content="website">');
     expect(head).toContain('<meta property="og:site_name" content="Example Site">');
-    expect(head).toContain('<meta name="twitter:card" content="summary">');
+    expect(head).toContain('<meta property="og:image" content="https://example.com/connect/assets/preview.png?v=picture">');
+    expect(head).toContain('<meta name="twitter:card" content="summary_large_image">');
     expect(/<meta property="og:title" content="([^"]+)">/.exec(head)?.[1]).toBe(/<title>([^<]+)<\/title>/.exec(head)?.[1]);
   });
 

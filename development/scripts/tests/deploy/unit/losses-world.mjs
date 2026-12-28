@@ -27,6 +27,8 @@ const ROOT = signingRootOf(ENV, newIdentity());
 const VERIFYING = JSON.stringify({ current: publicHalves(ENV, ROOT), accepted: [] });
 export const FERMATA = "polyphony-fermata-production";
 export const FUGUE = "polyphony-fugue-production";
+/** The bucket of the environment's copies. */
+export const COPIES = "polyphony-backup-production";
 export const TONIC = "polyphony-tonic-production";
 export const REPERTOIRE = "polyphony-repertoire-production";
 const MIGRATIONS = {
@@ -80,7 +82,7 @@ export function world() {
   const kv = new Map([["tonic-1", mapOf(TEXTS.profile)], ["clients-1", mapOf(TEXTS.clients)]]);
   const r2 = new Map([
     ["polyphony-fugue-production", { madeAt: NIGHT - 90 * DAY, keys: mapOf(TEXTS.posts) }],
-    ["polyphony-backup-production", { madeAt: NIGHT - 90 * DAY, keys: null }],
+    [COPIES, { madeAt: NIGHT - 90 * DAY, keys: null }],
   ]);
   const ids = { fermata: "fermata-1", "motif-fugue": "fugue-1", "motif-repertoire": "repertoire-1", "motif-tonic": "tonic-1", clients: "clients-1" };
   const workers = new Set(COMPONENTS.map((c) => `polyphony-${c}-production`));
@@ -91,8 +93,9 @@ export function world() {
   const held = new Map(COMPONENTS.map((c) => [c, Object.fromEntries(manifest.workers[c].map((r) => [r.name, OLD[c]?.[r.name] ?? "there"]))]));
   const tags = new Map(COMPONENTS.map((c) => [c, "b".repeat(40)]));
   const bound = new Map();
-  // `beside` is what an object has besides its bytes, by its key.
-  const w = { d1, kv, r2, ids, workers, files, seen, roster: COMPONENTS, keys: VERIFYING, held, tags, bound, answers: [], beside: new Map(), openers: openersOf({ recoveryKey: stored(KEY) }), components: COMPONENTS, prepared: [], stopBefore: Infinity };
+  // `beside` is what an object has besides its bytes, by its key; `arrived` when a copy's file was put there, if not on its own night;
+  // `outside` how the job reaches Backblaze (findLosses).
+  const w = { d1, kv, r2, ids, workers, files, seen, roster: COMPONENTS, keys: VERIFYING, held, tags, bound, answers: [], beside: new Map(), arrived: new Map(), outside: undefined, openers: openersOf({ recoveryKey: stored(KEY) }), components: COMPONENTS, prepared: [], stopBefore: Infinity };
   /** Every change to Cloudflare passes here, so that a test can stop a run before any of them. */
   const write = (what) => {
     if (seen.writes.length === w.stopBefore) throw new Error("the run stopped here");
@@ -192,15 +195,23 @@ export function world() {
     kvKeys: async (id, prefix) => under(kv.get(id), prefix),
     r2MadeAt: async (name) => r2.get(name)?.madeAt ?? null,
     r2Keys: async (name, prefix) => under(r2.get(name).keys, prefix),
-    r2List: async (name) => {
+    r2Get: async (name, key) => (name === COPIES ? (files.get(key) ?? null) : r2.get(name).keys.has(key) ? encodeText(r2.get(name).keys.get(key)) : null),
+    r2Objects: async (name) => {
       assert.ok(r2.has(name), "Cloudflare refuses to list a bucket that isn't there");
-      seen.copies += 1;
-      return new Map([...files].map(([k, v]) => [k, v.length]));
+      if (name === COPIES) {
+        seen.copies += 1;
+        return new Map([...files].map(([k, v]) => [k, { size: v.length, at: w.arrived.get(k) ?? setTime(k.split("/")[1]) + 60 }]));
+      }
+      return new Map([...r2.get(name).keys].map(([k, v]) => [k, { size: encodeText(v).length, md5: createHash("md5").update(v).digest("hex") }]));
     },
-    r2Get: async (name, key) => (name === "polyphony-backup-production" ? (files.get(key) ?? null) : r2.get(name).keys.has(key) ? encodeText(r2.get(name).keys.get(key)) : null),
-    r2Objects: async (name) => new Map([...r2.get(name).keys].map(([k, v]) => [k, { size: encodeText(v).length, md5: createHash("md5").update(v).digest("hex") }])),
     r2Put: async (name, key, bytes, contentType) => {
       write(`r2 put ${key}`);
+      if (name === COPIES) {
+        assert.ok(r2.has(name), "there is no such bucket");
+        files.set(key, bytes);
+        w.arrived.set(key, NIGHT + DAY);
+        return;
+      }
       w.beside.set(key, contentType === undefined ? {} : { http: { contentType } });
       r2.get(name).keys.set(key, new TextDecoder().decode(bytes));
     },
@@ -219,13 +230,13 @@ export function world() {
   };
   // A Worker keeps the stores it was deployed with when one is replaced.
   for (const c of COMPONENTS) bound.set(c, storesOf(c));
-  w.losses = () => findLosses({ environment: ENV, components: [...w.components, ...w.prepared], prepared: w.prepared, openers: w.openers, approved: w.approved, passOver: w.passOver, configOf, api: w.api, verifyingKeys: w.keys, roster: w.roster, wait: async (ms) => { seen.waits.push(ms); w.settle?.(); } });
+  w.losses = () => findLosses({ environment: ENV, components: [...w.components, ...w.prepared], prepared: w.prepared, openers: w.openers, approved: w.approved, outside: w.outside, passOver: w.passOver, configOf, api: w.api, verifyingKeys: w.keys, roster: w.roster, wait: async (ms) => { seen.waits.push(ms); w.settle?.(); } });
   /** What production-plan says and names, which holds no recovery key; its copies are then the approved ones, passed on as the workflow does. */
   w.approve = async () => {
-    const mine = w.openers;
-    [w.openers, w.approved] = [openersOf({ recipients: JSON.stringify([OWNER, RECIPIENT]) }), undefined];
+    const mine = [w.openers, w.outside];
+    [w.openers, w.approved, w.outside] = [openersOf({ recipients: JSON.stringify([OWNER, RECIPIENT]) }), undefined, w.outside && {}];
     const plan = await w.losses();
-    [w.openers, w.approved] = [mine, approvedCopies(copiesOutput(plan.restores))];
+    [[w.openers, w.outside], w.approved] = [mine, approvedCopies(copiesOutput(plan.named))];
     return plan;
   };
   /** A whole deploy. Nothing but reads may happen before the check has passed. */

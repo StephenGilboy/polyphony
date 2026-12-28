@@ -4,7 +4,7 @@
 // change or an attacker with D1 access would issue.
 import { useStep } from "@polyphony/counterpoint";
 import { beforeEach, describe, expect, it } from "vitest";
-import { confirmStatements, openConfirmation, readConfirmation, useConfirmation } from "../../src/shell/storage/owner_confirmations.ts";
+import { confirmStatements, endConfirmation, openConfirmation, readConfirmation, useConfirmation } from "../../src/shell/storage/owner_confirmations.ts";
 import { d1Now, db, freshStorePerTest, refusal, rows, subjectId, tokenHash } from "./fixtures.ts";
 
 freshStorePerTest();
@@ -54,9 +54,9 @@ describe("security: given an Owner confirmation's row", () => {
     const refuse = async (all: readonly string[]) => {
       for (const s of all) expect(String(await refusal(() => set(s))), s).toMatch(/confirmed once, then used once/);
     };
-    await refuse([...fixed, "used_at = 1001", "confirmed_at = 1001, used_at = 1002", "confirmed_at = 1001, digest = kind"]);
+    await refuse([...fixed, "used_at = 1001", "confirmed_at = 1001, used_at = 1002", "confirmed_at = 1001, digest = kind", `confirmed_at = 1001, reference_hash = '${tokenHash(11)}'`]);
     await set("confirmed_at = 1010");
-    await refuse([...fixed, "confirmed_at = 1011", "confirmed_at = 1010", "confirmed_at = NULL", "used_at = 1011, confirmed_at = 1011", "used_at = 1011, opened_at = 1005"]);
+    await refuse([...fixed, "confirmed_at = 1011", "confirmed_at = 1010", "confirmed_at = NULL", "used_at = 1011, confirmed_at = 1011", "used_at = 1011, opened_at = 1005", `used_at = 1011, reference_hash = '${tokenHash(11)}'`]);
     await set("used_at = 1020");
     await refuse([...fixed, "used_at = 1021", "used_at = 1020", "used_at = NULL", "confirmed_at = NULL, used_at = NULL"]);
     expect(await rows("owner_confirmations")).toMatchObject([{ opened_at: 1000, confirmed_at: 1010, used_at: 1020 }]);
@@ -130,11 +130,35 @@ describe("security: given the statements that confirm one", () => {
     expect(await rows("audit_log")).toMatchObject([{ event: "owner_confirmed", subject_id: subjectId("Owner") }]);
   });
 
+  it("when it belongs to another session, then the batch fails and it stays open", async () => {
+    await insert();
+    await session(tokenHash(2));
+    const statements = confirmStatements(db, { ...key, sessionHash: tokenHash(2) }, 1010);
+    if (statements === null) throw new Error("the key is well formed");
+    // The first statement alone too: it is what would confirm it.
+    await db.batch(statements.slice(0, 1));
+    expect(await rows("owner_confirmations")).toMatchObject([{ confirmed_at: null }]);
+    await refusal(() => db.batch([...statements]));
+    expect(await rows("audit_log")).toEqual([]);
+  });
+
   it("when another took its place meanwhile, then the batch fails and the new one stays open", async () => {
     await insert();
     expect(await openConfirmation(db, { hash: tokenHash(11), sessionHash: SESSION, kind: "lessons_review", digest: tokenHash(98), counts: "{}", now: 1005 })).toEqual({ ok: true, value: null });
     await refusal(run);
     expect(await rows("audit_log")).toEqual([]);
     expect(await readConfirmation(db, { ...key, hash: tokenHash(11) })).toMatchObject({ ok: true, value: { row: { confirmedAt: null } } });
+  });
+});
+
+describe("security: given the statement that ends one", () => {
+  it("when another session asks, then it stays; when its own does, then only that one goes", async () => {
+    await session(tokenHash(2));
+    await insert();
+    await insert({ ref: tokenHash(11), session: tokenHash(2) });
+    expect(await endConfirmation(db, { hash: tokenHash(10), sessionHash: tokenHash(2) })).toEqual({ ok: true, value: null });
+    expect(await rows("owner_confirmations")).toHaveLength(2);
+    expect(await endConfirmation(db, { hash: tokenHash(10), sessionHash: SESSION })).toEqual({ ok: true, value: null });
+    expect(await rows("owner_confirmations")).toMatchObject([{ reference_hash: tokenHash(11) }]);
   });
 });
