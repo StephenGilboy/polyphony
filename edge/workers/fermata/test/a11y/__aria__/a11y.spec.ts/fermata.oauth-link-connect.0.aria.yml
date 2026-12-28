@@ -1,0 +1,28 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Example Site
+- main:
+  - heading "Connect an app" [level=1]
+  - region "Fixture Client":
+    - heading "Fixture Client" [level=2]
+    - paragraph:
+      - text: This app's details come from
+      - strong: client.example.test
+      - text: . Check that it's the app you meant.
+    - paragraph:
+      - text: It returns to
+      - strong: client.example.test
+      - text: .
+    - paragraph:
+      - strong: Fixture Client
+      - text: and your agents can read your profile, blog and Lessons, keep notes, and propose Lessons.
+    - paragraph: Didn't start this? Choose Cancel. Nothing is granted.
+    - form "Connect":
+      - text: Code from your authenticator app or a backup code
+      - paragraph: The 6-digit code from your authenticator app, or one of your backup codes.
+      - textbox "Code from your authenticator app or a backup code"
+      - button "Connect"
+      - button "Cancel"
+- contentinfo:
+  - paragraph: This would give the app private access, so it takes a code from your authenticator app.

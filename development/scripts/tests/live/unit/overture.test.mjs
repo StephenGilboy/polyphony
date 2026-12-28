@@ -309,7 +309,7 @@ test("given a site whose pages have their tags, the check passes, through Access
       return new Response(headFor(host, pathname), { status, headers: linkFor(host, pathname) });
     } });
     assert.deepEqual(await s.run(ctxOf(world())), { ok: true, detail: "4 pages name their own address, say what they are and show a picture; 3 twins name their page" });
-    assert.deepEqual(seen.map((x) => x.path), [...PAGES, PICTURE_PATH, "/index.md", "/privacy.md", "/terms.md"]);
+    assert.deepEqual(seen.map((x) => x.path), [...PAGES, PICTURE_PATH, PICTURE_PATH, "/index.md", "/privacy.md", "/terms.md"]);
     for (const x of seen) assert.equal(Object.keys(x.headers).some((h) => /^cf-access-client/i.test(h)), access, x.path);
     assert.match((await s.run(ctxOf(world(503)))).detail, /^\/ came with status 503; .*\/terms\.md came with status 503$/);
   }
@@ -333,6 +333,26 @@ test("given a page's picture, the check wants a PNG of the size the page gives, 
   const elsewhere = { seen: [], fetch: async (url) => { const { host, pathname } = new URL(url); asked.push(host); return new Response(headFor("elsewhere.test", pathname), { status: 200, headers: linkFor(host, pathname) }); } };
   assert.match((await heads.run(ctxOf(elsewhere))).detail, /no picture on its own host/);
   assert.deepEqual([...new Set(asked)], [new URL(U("/")).host]);
+});
+
+test("given the site's own picture, the check asks for it at its bare address: a PNG where the pages name it, and a 404 where they don't", async () => {
+  const site = (named, own) => ({ seen: [], fetch: async (url) => {
+    const { host, pathname, search } = new URL(url);
+    if (pathname === PICTURE_PATH && search === "") return own();
+    if (pathname.endsWith(".png")) return pictureAnswer();
+    return new Response(headFor(host, pathname).replace(PICTURE_PATH, named), { status: 200, headers: linkFor(host, pathname) });
+  } });
+  const missing = () => new Response("Not found.\n", { status: 404 });
+  const other = "/connect/assets/preview.png";
+  for (const [named, own, why] of [
+    [PICTURE_PATH, pictureAnswer, null],
+    [PICTURE_PATH, missing, "the site's own picture came with status 404"],
+    [other, missing, null],
+    [other, pictureAnswer, "the site's own picture came with status 200, though no page names it"],
+  ]) {
+    const r = await heads.run(ctxOf(site(named, () => own())));
+    assert.deepEqual([r.ok, r.ok ? null : r.detail], [why === null, why]);
+  }
 });
 
 test("given a gateway that was asleep, the check asks for / until the home Page fills it", async () => {

@@ -29,7 +29,7 @@ import { pageHeaders } from "../../src/domain/headers.ts";
 import { ACCENTS, ACCENT_STORAGE_KEY, HTML_ROUTES, pageRegistry } from "../../src/domain/pages.ts";
 import { chatBindings } from "./chat.ts";
 import { scriptedAi } from "./fake-ai.ts";
-import { composedSamples, postSamples } from "./composed-samples.ts";
+import { composedSamples, listSamples, postSamples } from "./composed-samples.ts";
 import { fakePublicChat } from "./fake-public-chat.ts";
 import { LOCAL_MCP_URL, siteVars } from "./site.ts";
 
@@ -44,7 +44,7 @@ export const TESTKIT_ASSETS: PageAssets = {
   page: { href: "/assets/page.js", integrity: sri("page.js") },
   chat: { href: "/assets/chat.js", integrity: sri("chat.js") },
   icon: "/assets/favicon.svg",
-  picture: "/assets/preview.png",
+  picture: { href: "/assets/preview.png", alt: "A picture" },
 };
 
 function config(vars: Record<string, string>) {
@@ -180,7 +180,7 @@ export const chatCase = {
 export const overtureSite = {
   name: "overture",
   registry: pageRegistry,
-  samples: { "/": [...homeSamples.map(homeView), ...composedSamples(TESTKIT_ASSETS)], "/privacy": privacySamples, "/terms": termsSamples, "/chat": chatSamples, "/posts/a-first-post": postSamples(TESTKIT_ASSETS) },
+  samples: { "/": [...homeSamples.map(homeView), ...composedSamples(TESTKIT_ASSETS)], "/privacy": privacySamples, "/terms": termsSamples, "/chat": chatSamples, "/posts": listSamples(TESTKIT_ASSETS), "/posts/a-first-post": postSamples(TESTKIT_ASSETS) },
   htmlRoutes: HTML_ROUTES,
   headers: pageHeaders("html", true),
   assetsDir: ASSETS_DIR,

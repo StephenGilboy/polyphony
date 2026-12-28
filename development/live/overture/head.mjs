@@ -1,8 +1,10 @@
 // What each page tells search engines and link previews (OVT-0016): one
 // canonical address on this host, the Open Graph tags, and a description
 // wherever the page shows an opening paragraph. Each page names a picture on
-// this host, which answers as a PNG of the size the page gives. Each twin
-// names its page.
+// this host, which answers as a PNG of the size the page gives. The site's
+// own picture, with its name, answers at its bare address too, or is a 404
+// where no page names it: a name the letters can't draw. Each twin names its
+// page.
 // Read-only, on staging and production. The result never says what a tag
 // held. overture.test.mjs holds the shapes to what Overture's renderer writes.
 import { fail, pass } from "../fermata/scenarios.mjs";
@@ -10,6 +12,8 @@ import { fail, pass } from "../fermata/scenarios.mjs";
 export const PAGES = ["/", "/chat", "/privacy", "/terms"];
 export const TWINS = { "/index.md": "/", "/privacy.md": "/privacy", "/terms.md": "/terms" };
 const PROPERTIES = ["title", "type", "url", "site_name", "image", "image:type", "image:width", "image:height", "image:alt"];
+/** The address of the site's own picture, which the pages name with its version. */
+export const SITE_PICTURE = "/connect/assets/site-preview.png";
 const PNG = "89504e470d0a1a0a";
 
 const contents = (head, attribute, name) => [...head.matchAll(new RegExp(`<meta ${attribute}="${name}" content="([^"]*)">`, "g"))].map((m) => m[1]);
@@ -65,6 +69,12 @@ export async function checkHeads(ctx, options = {}) {
   for (const [picture, { path, body }] of pictures) {
     const wrong = readPicture(await ctx.http.request(picture, { ...options, bytes: true }), body);
     if (wrong !== null) bad.push(`the picture ${path} names came with ${wrong}`);
+  }
+  if (pictures.size > 0) {
+    const [, page] = [...pictures].find(([picture]) => new URL(picture).pathname === SITE_PICTURE) ?? [];
+    const res = await ctx.http.request(ctx.url(SITE_PICTURE), { ...options, bytes: true });
+    const wrong = page === undefined ? (res.status === 404 ? null : `status ${res.status}, though no page names it`) : readPicture(res, page.body);
+    if (wrong !== null) bad.push(`the site's own picture came with ${wrong}`);
   }
   for (const [twin, path] of Object.entries(TWINS)) {
     const res = await ctx.http.request(ctx.url(twin), options);

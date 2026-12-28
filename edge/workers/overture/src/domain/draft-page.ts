@@ -169,13 +169,13 @@ const SAYS = {
   unavailable: { status: 503, section: top("The draft can't be shown right now", p("Try again in a minute.")) },
 } as const;
 
-export function draftPage(answer: DraftAnswer, site: { readonly origin: string; readonly siteName: string; readonly assets: PageAssets }): DraftPage {
+export function draftPage(answer: DraftAnswer, site: { readonly origin: string; readonly siteName: string; readonly assets: PageAssets; readonly postsPage?: boolean }): DraftPage {
   // The title is the same for every answer, so a tab or a link's preview shows nothing of the draft.
   const page = (status: DraftPage["status"], reason: string, sections: readonly Section[]): DraftPage => ({
     status,
     reason,
     // No path, so the page has no head tags (OVT-0016) and never repeats its secret address.
-    view: { title: "Draft", origin: site.origin, path: null, siteName: site.siteName, accents: [], assets: site.assets, sections: [...sections, siteFooter(false)], still: true },
+    view: { title: "Draft", origin: site.origin, path: null, siteName: site.siteName, accents: [], assets: site.assets, sections: [...sections, siteFooter({ statusPage: false, postsPage: site.postsPage ?? false })], still: true },
   });
   if (answer.draft === "shown") {
     const draft = draftSection(answer);

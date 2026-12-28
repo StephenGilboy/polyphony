@@ -102,9 +102,9 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
       const sameBrowser = l !== undefined && (req.headers.get("cookie") ?? "") === l.cookie;
       if (!sameBrowser) return new Response("start again", { status: 404 });
       const consentHeaders = { "content-type": "text/html", "cache-control": "no-store", "content-security-policy": "default-src 'none'; frame-ancestors 'none'" };
-      if (req.method === "GET") return new Response(l.used ? "used" : `<p>${new URL(l.query.get("redirect_uri")).host}</p><p>This app chose its own name, and nobody has checked it.</p>${bad === "consent-asks-visitor" ? '<input type="radio" name="agents" value="yes">' : ""}<button name="decision" value="approve">`, { status: l.used ? 410 : 200, headers: consentHeaders });
+      if (req.method === "GET") return new Response(l.used ? "used" : `<p>${new URL(l.query.get("redirect_uri")).host}</p><p>This app chose its own name, and nobody has checked it.</p>${bad === "consent-asks-visitor" ? '<input name="code" autocomplete="one-time-code">' : ""}<button name="decision" value="approve">`, { status: l.used ? 410 : 200, headers: consentHeaders });
       if (l.used && bad !== "replay-reusable") return new Response("used", { status: 410 });
-      // FER-0017: an approval says which page it came from, and this Visitor's page asks nothing.
+      // FER-0026: an approval says which page it came from, and this Visitor's page asks for no code.
       if (new URLSearchParams(await req.text()).get("page") !== "plain") return new Response("This page has changed.", { status: 409, headers: consentHeaders });
       l.used = true;
       const code = `${tok("C")}:${SECRET_MARK}`;
@@ -122,6 +122,13 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
       return new Response(body, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com", "x-mark": SECRET_MARK } });
     }
     if (p === "/oauth/grants/revoke") return new Response(null, { status: bad === "grants-revoke-get" ? 303 : 405, headers: bad === "grants-revoke-get" ? { location: "/oauth/grants" } : { allow: "POST" } });
+    if (p === "/oauth/grants/inbox-code") {
+      // FER-0019: signed out, every same-origin post gets the one refusal.
+      if (req.method !== "POST") return new Response(null, { status: bad === "inbox-get" ? 200 : 405, headers: { allow: "POST" } });
+      if (bad === "inbox-setup") return new Response(`Setup key: <code>${SECRET_MARK}</code>`, { status: 200, headers: { "content-type": "text/html" } });
+      if (bad === "inbox-redirect") return new Response(null, { status: 303, headers: { location: "/oauth/grants" } });
+      return new Response("<p>That code can't be used any more. Start again.</p>", { status: 400, headers: { "content-type": "text/html", "x-mark": SECRET_MARK } });
+    }
     if (p === "/oauth/confirm") {
       // FER-0013: no Owner session is ever live here, so every same-origin request gets the one signed-out page.
       if (bad === "confirm-closed") return json(404, { error: "not_found" });

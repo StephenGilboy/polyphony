@@ -1,4 +1,4 @@
-// The words about an app that the consent page and the Owner code pages
+// The words about an app that the consent page and the Owner's screen
 // share (FER-0014): where its name comes from, and the box when access goes
 // to this device. The box is plain page text in reading order, never a live
 // region: it is there when the page loads. Its class is in the markup
@@ -13,12 +13,12 @@ export function sourceLine(source: ClientSource): string {
     : "<p>This app chose its own name, and nobody has checked it.</p>";
 }
 
-/** The box's id, which Approve's description and the code field's both name. */
+/** The box's id, which the approving button's description and the code field's both name. */
 export const DEVICE_NOTE_ID = "device-note";
 
 const DEVICE_NOTE = {
   consent: { sends: "Approving sends access to a program on this device.", only: "Approve only if you started this sign-in yourself, just now." },
-  code: { sends: "The code sends access to a program on this device.", only: "Enter the code only if you started this sign-in yourself, just now." },
+  connect: { sends: "Connecting sends access to a program on this device.", only: "Connect only if you started this sign-in yourself, just now." },
 } as const;
 
 /** The box and its line break, or nothing when access goes to a website. */

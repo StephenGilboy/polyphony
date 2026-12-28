@@ -288,7 +288,7 @@ REP-0010 PR 3 takes Repertoire off `staging-only.json`, binds it to Cadence (`MO
 **Your reconnect.** In this order (`development/runbooks/owner-sign-in.md`, "Reconnecting when a new Scope goes live"):
 
 1. Add `repertoire:read`, `repertoire:join` and `repertoire:curate` to `oauth.scopes` on `stephen-gilboy`'s entry in `~/.claude.json`. Signing in again asks only for that list, so this comes first.
-2. Run `claude mcp login stephen-gilboy`, and check the consent page lists all three.
+2. Run `claude mcp login stephen-gilboy`, and check that the Grants page (`/oauth/grants`) lists all three for the new connection.
 3. Start a new Claude Code session.
 
 **Your check of the empty library**, before the first Lesson:
@@ -355,7 +355,7 @@ FUG-0011 PR 4 takes Fugue off `held.json` and binds it to Cadence (`MOTIF_FUGUE`
 
 **Production.** Approve the run as usual. It applies Fugue's migrations, deploys Fugue before Cadence, and rewrites the claims pair to Cadence, Tonic and Fugue, so Tonic calls that land during the rewrite fail (as in "Production's claims pair"). Readers' Tools are closed (`FUGUE_RESPONSES` `closed`, D-389). The smoke check `production.metadata` now expects `fugue:read` and `fugue:respond` beside `tonic:read` in both metadata documents. If the run stops after Fugue but before Cadence, nothing reaches Fugue yet (the old Cadence has no binding to it) and Tonic may refuse until a re-run: approve a re-run of the same commit.
 
-**Your reconnect.** Your MCP client's Owner Grant was made before Fugue's Scopes were live, and a Grant holds only the Scopes live when it was made (D-379). In Claude Code, add Fugue's Scopes to the pinned `oauth.scopes` on `stephen-gilboy`'s entry first, since signing in again asks only for that list (`development/runbooks/owner-sign-in.md`, "Reconnecting when a new Scope goes live"); then sign in with your TOTP code, and the consent screen lists `fugue:write` and `fugue:read_private`. Until then Fugue's Owner Tools answer the unknown-Tool error for you too.
+**Your reconnect.** Your MCP client's Owner Grant was made before Fugue's Scopes were live, and a Grant holds only the Scopes live when it was made (D-379). In Claude Code, add Fugue's Scopes to the pinned `oauth.scopes` on `stephen-gilboy`'s entry first, since signing in again asks only for that list (`development/runbooks/owner-sign-in.md`, "Reconnecting when a new Scope goes live"); then sign in with your TOTP code. The screen says that the app can publish on your blog and read your drafts, and the Grants page lists `fugue:write` and `fugue:read_private`. Until then Fugue's Owner Tools answer the unknown-Tool error for you too.
 
 **Your own check, after the reconnect.** The production smoke check sends no credential, so it can't call Fugue's Tools; this is the part only you can do:
 
@@ -400,6 +400,8 @@ From FUG-0018 on, Fugue asks in the connected app before a Post or a Page is pub
 **And Fermata's table `owner_confirmations`** (FER-0013 PR 3, migration 0016), also on production with the switch off. Don't drop it. Fermata's code from before PR 3, PRs 2a and 2b included, stops Fermata's nightly copy with `undeclared table owner_confirmations` until newer code runs again; a rollback that lasts adds the table to what that code leaves out, in the same place. Older code opens, confirms and uses none. One opened before the rollback ends by itself within ten minutes, and its row goes with its session, because the database does that and not the code.
 
 **And Fermata's table `owner_held_requests`** (FER-0019 PR 1, migration 0017), also on production. Don't drop it. Fermata's code from before PR 1 stops Fermata's nightly copy with `undeclared table owner_held_requests` until newer code runs again; a rollback that lasts adds the table to what that code leaves out, in the same place. Older code makes and finishes none. One made before the rollback ends by itself within ten minutes; its row stays until newer code's retention run deletes it.
+
+**Rolling back past FER-0019 PR 2 takes a protection away** (D-441). From PR 2 on, a new authenticator also takes a code mailed to the Owner. Fermata's code from before it makes one with a single Owner code again. So once `OWNER_PAGES` is `on` in production, set it to `off` **before** rolling back past PR 2, because codes are then typed on more pages than Fermata's own. Newer code refuses to confirm a setup that older code began: start it again.
 
 **Fermata's entrypoint `OwnerPages`** (FER-0013 PR 4) stores nothing of its own. Once Cadence binds it (CAD-0014), a Fermata from before PR 4 no longer has it, so every call fails and the Owner's own pages show their signed-out form; `/mcp` and signing in don't use it. Roll Cadence back first, or together with Fermata.
 

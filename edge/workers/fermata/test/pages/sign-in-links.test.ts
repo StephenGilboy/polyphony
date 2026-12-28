@@ -39,30 +39,32 @@ describe("given a link's path", () => {
   });
 });
 
-describe("security: what a consent form says (FER-0017)", () => {
-  const approve = (page: string | null, choice: string | null) => ({ kind: "approve", page, choice });
-  it("then an approval carries the page it came from and one answer, and Deny needs neither", () => {
-    expect(consentOf("page=question&agents=yes&decision=approve")).toEqual(approve("question", "agents"));
-    expect(consentOf("page=question&agents=no&decision=approve")).toEqual(approve("question", "asked"));
-    expect(consentOf("page=question&decision=approve")).toEqual(approve("question", null));
-    expect(consentOf("page=plain&decision=approve")).toEqual(approve("plain", null));
-    expect(consentOf("decision=approve")).toEqual(approve(null, null));
-    for (const deny of ["decision=deny", "page=plain&agents=yes&agents=no&decision=deny"]) expect(consentOf(deny), deny).toEqual({ kind: "deny" });
+describe("security: what a consent form says (FER-0017, FER-0026)", () => {
+  it("then an approval carries the page it came from and the code as typed, and Deny needs neither", () => {
+    expect(consentOf("page=agents&code=123456&decision=approve")).toEqual({ kind: "approve", page: "agents", code: "123456" });
+    expect(consentOf("page=private&code=&decision=approve")).toEqual({ kind: "approve", page: "private", code: "" });
+    expect(consentOf("page=plain&decision=approve")).toEqual({ kind: "approve", page: "plain", code: "" });
+    expect(consentOf("decision=approve")).toEqual({ kind: "approve", page: null, code: "" });
+    for (const deny of ["decision=deny", "page=private&code=1&code=2&decision=deny"]) expect(consentOf(deny), deny).toEqual({ kind: "deny" });
   });
 
-  it("then a repeated field, an unknown value or an answer on a page without the question says nothing", () => {
+  it("then a Scope in the form is never read", () => {
+    expect(consentOf("page=plain&decision=approve&scope=fugue%3Awrite&scopes=fugue%3Awrite")).toEqual({ kind: "approve", page: "plain", code: "" });
+  });
+
+  it("then a repeated field or an unknown value says nothing", () => {
     for (const bad of [
       "",
-      "page=question&agents=yes",
+      "page=agents&code=123456",
       "decision=Approve",
       "decision=approve&decision=approve",
       "decision=approve&decision=deny",
-      "page=question&agents=yes&agents=yes&decision=approve",
-      "page=question&agents=YES&decision=approve",
-      "page=question&agents=&decision=approve",
+      "page=private&code=123456&code=123456&decision=approve",
+      "page=question&agents=yes&decision=approve",
+      "page=Agents&decision=approve",
       "page=plain&page=plain&decision=approve",
+      "page=plain&page=agents&decision=approve",
       "page=&decision=approve",
-      "page=plain&agents=no&decision=approve",
     ]) expect(consentOf(bad), bad).toBeNull();
   });
 });

@@ -420,6 +420,7 @@ mod health_parity {
             ("fugue:preview", "fugue.read", false, true),
             ("fugue:read", "fugue.read", false, true),
             ("fugue:write", "fugue.shared_draft", false, true),
+            ("repertoire:review", "fugue.shared_draft", false, true),
             ("Fugue:preview", "fugue.shared_draft", false, true),
             ("fugue:preview", "fugue.shared_draft", true, true),
             ("fugue:preview", "fugue.shared_draft", false, false),

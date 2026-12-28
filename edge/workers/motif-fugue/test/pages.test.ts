@@ -353,7 +353,7 @@ describe("acceptance: the Owner drafts, previews and publishes Pages into the ho
     const cleared = body(await asOwner(m, "fugue.publish_page", { slug: "welcome", version, replaces: 1, slot: "none" }));
     expect(cleared).toEqual({ done: true, slug: "welcome", version, generation: 2, slots: [{ slot: "home", from: "welcome", to: null }] });
     const listed = body<{ pages: unknown[]; slots: unknown }>(await asOwner(m, "fugue.pages", {}));
-    expect(listed.pages).toEqual([{ slug: "welcome", version, revision: 1 }]);
+    expect(listed.pages).toEqual([{ slug: "welcome", version, revision: 1, url: "https://example.com/pages/welcome" }]);
     expect(listed.slots).toEqual({ home: null });
   });
 

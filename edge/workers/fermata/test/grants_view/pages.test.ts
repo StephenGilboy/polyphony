@@ -121,7 +121,7 @@ describe("given the page registry (D-121)", () => {
   it("then it names the Grants pages beside the sign-in pages, each once", () => {
     expect(pageRegistry.map((p) => p.path)).toEqual(HTML_ROUTES);
     for (const path of ["/oauth/grants", "/oauth/grants/sent", "/oauth/grants/list", "/oauth/grants/owner", "/oauth/grants/backup-codes", "/oauth/grants/backup-codes/shown", "/oauth/link/open-grants"]) expect(HTML_ROUTES).toContain(path);
-    expect(new Set(HTML_ROUTES).size).toBe(22);
+    expect(new Set(HTML_ROUTES).size).toBe(25);
   });
 
   it("then dates read in words in UTC, and as ISO times, the same as the platform's calendar", () => {

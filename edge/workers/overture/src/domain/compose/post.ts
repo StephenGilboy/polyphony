@@ -3,13 +3,12 @@
 // isn't that shape. Its https links are live (D-439). Its reactions, tallies
 // and featured Responses wait for FUG-0016, so a Prompt or a Poll is text.
 import type { HeadLink } from "../home.ts";
+import { POSTS_PREFIX } from "../posts.ts";
 import { inQuote } from "./own.ts";
 import type { PanelKind } from "./page.ts";
 import { block, dates, licence } from "./panels/read.ts";
 import type { Subject, SubjectText } from "./subject.ts";
 import { type TextItem, each, fields, line, liveHref, outline, quoted, textItems, words } from "./text.ts";
-
-export const POSTS_PREFIX = "/posts/";
 
 const LINKS = "any-https";
 
@@ -55,4 +54,4 @@ export function postSubject(origin: string, slug: string): Subject {
 }
 
 /** The subject as the Copies' rules see it: only whether an answer has its shape matters to them. */
-export const subjectKind = ({ read, missing }: Subject): PanelKind => ({ heading: "", motif: "Fugue", missing, empty: "", blocks: (value) => (read(value) === null ? null : []) });
+export const subjectKind = ({ read, missing }: Subject): PanelKind => ({ heading: "", motif: "Fugue", missing, empty: () => "", blocks: (value) => (read(value) === null ? null : []) });

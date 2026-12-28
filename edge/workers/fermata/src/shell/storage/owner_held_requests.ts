@@ -132,6 +132,17 @@ export function finishHeldRequest(db: D1Database, f: FinishedRequest): readonly 
   ];
 }
 
+/** Runs finishHeldRequest's statements and what they make in one batch: false when the database refused it, and then nothing in it happened. */
+export async function commitHeldRequest(db: D1Database, statements: readonly D1PreparedStatement[]): Promise<Stored<boolean>> {
+  if (statements.length === 0) return failed("invalid");
+  try {
+    await db.batch([...statements]);
+  } catch {
+    return stored(false);
+  }
+  return stored(true);
+}
+
 /** Ends one that made nothing: its tries are used up. One that is over already, or isn't there, is not an error. */
 export function endHeldRequest(db: D1Database, k: HeldRequestKey, now: number): Promise<Stored<null>> {
   if (!keyOk(k) || !isTime(now)) return Promise.resolve(failed("invalid"));
@@ -139,4 +150,31 @@ export function endHeldRequest(db: D1Database, k: HeldRequestKey, now: number): 
     await db.prepare("UPDATE owner_held_requests SET used_at = ?3 WHERE request_id = ?1 AND session_hash = ?2 AND used_at IS NULL").bind(k.id, k.sessionHash, now).run();
     return stored(null);
   });
+}
+
+/** Whether a used-up request made this enrolment and Lockdown wasn't pressed since the request began: without both, confirming it is refused. */
+export function enrolmentRequestStands(db: D1Database, enrolmentId: string): Promise<Stored<boolean>> {
+  if (!ID.test(enrolmentId)) return Promise.resolve(failed("invalid"));
+  return once(async () => {
+    const r = await db
+      .prepare("SELECT 1 AS n FROM owner_held_requests h WHERE h.enrolment_id = ?1 AND h.lockdown_mark = coalesce((SELECT id FROM lockdown_events WHERE state = 'on' ORDER BY id DESC LIMIT 1), 0)")
+      .bind(enrolmentId)
+      .first();
+    return stored(r !== null);
+  });
+}
+
+/**
+ * owner_totp_enrolled for the confirm's own batch, under the same condition:
+ * without such a request its Subject is NULL, which the Audit log refuses, and
+ * the batch fails with it. So a press between the read and the commit still
+ * stops the setup.
+ */
+export function enrolledByRequest(db: D1Database, enrolmentId: string): D1PreparedStatement | null {
+  if (!ID.test(enrolmentId)) return null;
+  return db
+    .prepare(
+      "INSERT INTO audit_log (event, subject_id) VALUES ('owner_totp_enrolled', (SELECT h.owner_subject FROM owner_held_requests h WHERE h.enrolment_id = ?1 AND h.lockdown_mark = coalesce((SELECT id FROM lockdown_events WHERE state = 'on' ORDER BY id DESC LIMIT 1), 0)))",
+    )
+    .bind(enrolmentId);
 }

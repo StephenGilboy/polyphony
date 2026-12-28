@@ -16,6 +16,7 @@ paths:
   - development/live/overture/**
   - development/live/lib/http.mjs
   - development/live/production/**
+  - development/scripts/backup/drill/site.mjs
   - development/runbooks/home-page.md
   - development/scripts/tests/**
   - development/threat-model.md

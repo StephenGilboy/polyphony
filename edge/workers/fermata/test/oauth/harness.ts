@@ -84,13 +84,10 @@ export function recordingMail(failWith?: { code?: string; message?: string }) {
   };
 }
 
-/** The testkit's sign-in, which asks nothing about agents: an approval through it gets what the app asked for (FER-0017). */
+/** The testkit's sign-in: an approval with no code, so a Private Scope is held and its code still to come. */
 export function signInAs(email: string, decision: "approve" | "deny" = "approve") {
   const seam = testSignIn(email, decision);
-  const run: Parameters<typeof fermataApp>[0]["run"] = async (request, authRequest, clientLabel, preview) => {
-    const signed = await seam.run(request, authRequest, clientLabel, preview);
-    return signed.kind === "Signed" ? { ...signed, choice: "asked" } : signed;
-  };
+  const run: Parameters<typeof fermataApp>[0]["run"] = (request, authRequest, clientLabel, preview) => seam.run(request, authRequest, clientLabel, preview as Parameters<typeof seam.run>[3]);
   return { calls: seam.calls, run };
 }
 

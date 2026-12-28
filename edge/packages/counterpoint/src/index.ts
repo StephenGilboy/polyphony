@@ -431,7 +431,7 @@ export class BoundMotifs {
     return allowed(rt.call<AllowedState>(() => live.get().chat_check_call(ctxJson, toolName, now, gateJson, policyJson)));
   }
 
-  /** checkCall for a page's call under one Scope of the Reach `Page` (D-463). It proves nothing about who is looking at the page. */
+  /** checkCall for an open page's call under one Scope of the Reach `Page` (D-463), never one of the Owner's pages (D-429). It proves nothing about who is looking at the page. */
   pageCheckCall(ctx: PageCallContext, toolName: string, now: number, gate: CallGate, policy: HealthPolicy): Result<AllowedCall> {
     const live = BoundMotifs.#of(this);
     const ctxJson = ctx !== null && typeof ctx === "object" ? json(ctx) : undefined;
@@ -690,12 +690,12 @@ export function chatModelScopes(): Result<ScopeSet> {
   return rt.call(() => raw.chat_model_scopes());
 }
 
-/** The Scopes of a page call (D-463): in no token and no list, so a Motif refuses their Tools to every Subject but a page's. */
+/** The Scopes of a page call, an open page's and the Owner's pages' (D-463, D-429): in no token and no Tool list. */
 export function pageScopes(): Result<ScopeSet> {
   return rt.call(() => raw.page_scopes());
 }
 
-/** The Scopes the Owner's agents hold: the one set the Owner can give an app in place of what it asked for (D-345, D-449, D-461). */
+/** The Scopes the Owner's agents hold: the one set an app can get in place of what it asked for (D-345, D-461, D-464). */
 export function ownerAgentScopes(): Result<ScopeSet> {
   return rt.call(() => raw.owner_agent_scopes());
 }

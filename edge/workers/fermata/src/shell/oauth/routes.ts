@@ -3,10 +3,10 @@
 import { LINK_PREFIX } from "../../domain/sign_in/links.ts";
 import { OAUTH_PATHS } from "../../domain/oauth/index.ts";
 import { OWNER_CODE_ACTION } from "../../domain/pages/owner_code.ts";
-import { GRANTS_AUTHENTICATOR_CONFIRM_PATH, GRANTS_AUTHENTICATOR_PATH, GRANTS_BACKUP_PATH, GRANTS_FORGET_PATH, GRANTS_LOCKDOWN_PATH, GRANTS_OWNER_PATH, GRANTS_PATH, GRANTS_REVOKE_PATH, GRANTS_SIGN_OUT_PATH } from "../../domain/grants_view/grants_view.ts";
+import { GRANTS_AUTHENTICATOR_CONFIRM_PATH, GRANTS_AUTHENTICATOR_PATH, GRANTS_BACKUP_PATH, GRANTS_FORGET_PATH, GRANTS_INBOX_CODE_PATH, GRANTS_LOCKDOWN_PATH, GRANTS_OWNER_PATH, GRANTS_PATH, GRANTS_REVOKE_PATH, GRANTS_SIGN_OUT_PATH } from "../../domain/grants_view/grants_view.ts";
 import { CONFIRM_PATH } from "../../domain/grants_view/owner_confirmation.ts";
 
-export type Route = "metadata" | "authorize" | "token" | "register" | "link" | "grants" | "grants_sign_out" | "grants_revoke" | "grants_owner" | "grants_backup" | "grants_lockdown" | "grants_forget" | "grants_authenticator" | "grants_authenticator_confirm" | "confirm" | "owner_grant" | "not_found";
+export type Route = "metadata" | "authorize" | "token" | "register" | "link" | "grants" | "grants_sign_out" | "grants_revoke" | "grants_owner" | "grants_backup" | "grants_lockdown" | "grants_forget" | "grants_authenticator" | "grants_authenticator_confirm" | "grants_inbox_code" | "confirm" | "owner_grant" | "not_found";
 
 const BY_PATH: Readonly<Record<string, Route>> = Object.freeze({
   [OAUTH_PATHS.metadata]: "metadata",
@@ -27,6 +27,8 @@ const BY_PATH: Readonly<Record<string, Route>> = Object.freeze({
   // A new authenticator and its confirm (FER-0012): the Owner's own factor, so Lockdown's gate doesn't list them (D-374 rule 5).
   [GRANTS_AUTHENTICATOR_PATH]: "grants_authenticator",
   [GRANTS_AUTHENTICATOR_CONFIRM_PATH]: "grants_authenticator_confirm",
+  // The mailed code for a new authenticator (FER-0019, D-441): the same factor, so Lockdown's gate doesn't list it either.
+  [GRANTS_INBOX_CODE_PATH]: "grants_inbox_code",
   // The Owner's confirm page (FER-0013, D-426): a 404 while OWNER_PAGES is off. Lockdown's gate doesn't list it, because Lockdown has ended every session it could answer.
   [CONFIRM_PATH]: "confirm",
   // The Owner code (FER-0007, D-34).
