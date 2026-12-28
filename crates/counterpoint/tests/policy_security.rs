@@ -7,9 +7,9 @@
 
 use counterpoint::{
     CallContext, CallDigest, ClaimsFields, CounterpointError, Effect, GrantId, Issuer,
-    MAX_SCOPE_REQUEST_BYTES, NamedCall, OAUTH_LEVEL_TOKENS, OwnerSubject, Reach, RequestId,
-    SCOPE_POLICY, Scope, ScopeClaims, ScopeSet, Subject, SubjectId, ToolName, grant_scopes,
-    grantable_scopes, is_owner, normalise_email, split_scope_request,
+    MAX_SCOPE_REQUEST_BYTES, NamedCall, OAUTH_LEVEL_TOKENS, OwnerSubject, PageKind, Reach,
+    RequestId, SCOPE_POLICY, Scope, ScopeClaims, ScopeSet, Subject, SubjectId, ToolName,
+    grant_scopes, grantable_scopes, is_owner, normalise_email, split_scope_request,
 };
 
 #[cfg(test)]
@@ -268,15 +268,25 @@ mod security {
             ("cadence:read", Reach::Public, Effect::Read),
             ("cadence:read_private", Reach::Private, Effect::Read),
             ("echo:read", Reach::Public, Effect::Read),
-            ("fugue:preview", Reach::Page, Effect::Read),
+            ("fugue:preview", Reach::Page(PageKind::Open), Effect::Read),
             ("fugue:read", Reach::Public, Effect::Read),
             ("fugue:read_private", Reach::Private, Effect::Read),
             ("fugue:respond", Reach::Public, Effect::Write),
             ("fugue:write", Reach::Private, Effect::Write),
+            (
+                "repertoire:confirmed",
+                Reach::Page(PageKind::Owner),
+                Effect::Write,
+            ),
             ("repertoire:curate", Reach::Private, Effect::Write),
             ("repertoire:join", Reach::Public, Effect::Write),
             ("repertoire:propose", Reach::Private, Effect::Write),
             ("repertoire:read", Reach::Public, Effect::Read),
+            (
+                "repertoire:review",
+                Reach::Page(PageKind::Owner),
+                Effect::Write,
+            ),
             ("repertoire:shelf", Reach::Private, Effect::Write),
             ("tonic:read", Reach::Public, Effect::Read),
             ("tonic:write", Reach::Private, Effect::Write),

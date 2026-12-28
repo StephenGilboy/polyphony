@@ -109,7 +109,7 @@ describe("given a Page's text", () => {
   });
 
   it("then a list that goes on after a list doesn't run into it in the twin", () => {
-    const latest = { heading: "Latest", motif: "Fugue", missing: "", empty: "", blocks: () => [{ kind: "list", items: [[{ kind: "words", text: "theirs" }]] }] as const };
+    const latest = { heading: "Latest", motif: "Fugue", missing: "", empty: () => "", blocks: () => [{ kind: "list", items: [[{ kind: "words", text: "theirs" }]] }] as const };
     const s = show([panelItem("fugue.latest"), textItem(ul("mine"))], { kinds: new Map([["fugue.latest", latest]]) });
     expect(s.md).toContain("- theirs\n\n* mine");
     // The same for the site's links, which follow the intro.

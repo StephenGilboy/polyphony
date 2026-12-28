@@ -16,6 +16,7 @@ import { keyedHash, pagesFor } from "../../src/shell/pages.ts";
 import { confirmEnrolment } from "../../src/shell/storage/index.ts";
 import { LIFETIMES, identityOf } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
+import { mailedCode } from "./owner_harness.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
 import { db, fermataFor, holdClockPerTest, rows } from "./harness.ts";
 
@@ -32,6 +33,7 @@ const OWNER = identityOf("staging").ownerSubjectId;
 const VISITOR = "v".repeat(43);
 const START = "/oauth/grants/authenticator";
 const CONFIRM = "/oauth/grants/authenticator/confirm";
+const INBOX = "/oauth/grants/inbox-code";
 const SHOWN = /\b[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}\b/g;
 const FIRST_RUN = "Your authenticator is the one the setup script gave you. If you lose it, sign in, enter a backup code below and set up a new one here.";
 // Grants sessions that outlive the 10 minutes (the fixture's own lifetime is shorter), within D-240's bounds.
@@ -82,15 +84,21 @@ async function session(f: F, subjectId = OWNER, verified = true): Promise<{ cook
 const form = (f: F, path: string, cookie: string, body: Record<string, string>, headers: Record<string, string> = { origin: f.origin }) =>
   f.send(new Request(`${f.origin}${path}`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", cookie, ...headers }, body: new URLSearchParams(body).toString() }));
 const start = (f: F, cookie: string, code: string, headers?: Record<string, string>) => form(f, START, cookie, { code }, headers);
+/** Asks with an Owner code, then types the code from the newest mail (FER-0019): the answer that shows the setup. */
+async function begin(f: F, cookie: string, code: string): Promise<Response> {
+  const asked = await start(f, cookie, code);
+  if (asked.status !== 303) throw new Error(`not asked for: ${asked.status}`);
+  return form(f, INBOX, cookie, { purpose: "authenticator", code: mailedCode(f) });
+}
 const confirm = (f: F, cookie: string, code: string, extra: Record<string, string> = {}, headers?: Record<string, string>) => form(f, CONFIRM, cookie, { code, ...extra }, headers);
 const page = async (f: F, cookie: string) => (await f.send(new Request(`${f.origin}/oauth/grants`, { redirect: "manual", headers: { cookie } }))).text();
 
 /** The setup key the enrol page shows, ungrouped, or null. */
 const keyOn = (html: string): string | null => /Setup key: <code>([A-Z2-7 ]+)<\/code>/.exec(html)?.[1]?.replace(/ /g, "") ?? null;
 
-/** Starts a setup with a deploy code: the page and its key. */
+/** Starts a setup with a deploy code and the mailed one: the page and its key. */
 async function started(f: G, cookie: string): Promise<{ html: string; secret: string }> {
-  const html = await (await start(f, cookie, await codeNow(f, DEPLOY_SECRET))).text();
+  const html = await (await begin(f, cookie, await codeNow(f, DEPLOY_SECRET))).text();
   const secret = keyOn(html);
   if (secret === null) throw new Error("no setup key shown");
   return { html, secret };
@@ -145,10 +153,10 @@ describe("the Authenticator panel", () => {
 });
 
 describe("setting up a new authenticator", () => {
-  it("Given the verified Owner, when he enters an Owner code under Set up a new authenticator, then a Pending enrolment is made and the page shows its QR, text and otpauth link once", async () => {
+  it("Given the verified Owner, when he enters an Owner code under Set up a new authenticator and then the mailed code, then a Pending enrolment is made and the page shows its QR, text and otpauth link once", async () => {
     const f = owner();
     const { cookie, hash } = await session(f);
-    const r = await start(f, cookie, await codeOf(DEPLOY_SECRET));
+    const r = await begin(f, cookie, await codeOf(DEPLOY_SECRET));
     expect(r.status).toBe(200);
     expect(r.headers.get("cache-control")).toBe("no-store");
     const html = await r.text();
@@ -188,7 +196,7 @@ describe("setting up a new authenticator", () => {
     const first = (await started(f, cookie)).secret;
     await confirmed(f, cookie, first);
     f.clock.now += 30;
-    const second = keyOn(await (await start(f, cookie, await codeNow(f, first))).text()) ?? "";
+    const second = keyOn(await (await begin(f, cookie, await codeNow(f, first))).text()) ?? "";
     expect((await confirmed(f, cookie, second)).status).toBe(200);
     f.clock.now += 30;
     expect(await stepPasses(f, await codeNow(f, first))).toBe(false);
@@ -282,7 +290,7 @@ describe("setting up a new authenticator", () => {
     await oldBackupSet();
     const f = owner();
     const { cookie } = await session(f);
-    const secret = keyOn(await (await start(f, cookie, OLD_BACKUP)).text()) ?? "";
+    const secret = keyOn(await (await begin(f, cookie, OLD_BACKUP)).text()) ?? "";
     expect(await enrolments()).toEqual([expect.objectContaining({ began: "backup" })]);
     // Begun with a backup code: no step was spent, so the app's code now confirms.
     const done = await (await confirm(f, cookie, await codeNow(f, secret))).text();
@@ -438,7 +446,7 @@ describe("security: re-enrolment", () => {
   it("Given the enrol, confirm or done page, then it is served with cache-control: no-store", async () => {
     const f = owner();
     const { cookie } = await session(f);
-    const s = await start(f, cookie, await codeNow(f, DEPLOY_SECRET));
+    const s = await begin(f, cookie, await codeNow(f, DEPLOY_SECRET));
     const secret = keyOn(await s.text()) ?? "";
     const early = await confirm(f, cookie, await codeNow(f, secret));
     expect(early.status).toBe(409);
@@ -476,7 +484,7 @@ describe("security: re-enrolment", () => {
     expect((await confirmed(f, cookie, first)).status).toBe(200);
     const [x] = await rows("owner_totp_enrolments");
     f.clock.now += 30;
-    const second = keyOn(await (await start(f, cookie, await codeNow(f, first))).text()) ?? "";
+    const second = keyOn(await (await begin(f, cookie, await codeNow(f, first))).text()) ?? "";
     expect((await confirmed(f, cookie, second)).status).toBe(200);
     // X's own statements again, at the very time X was confirmed: only the guard refuses them.
     const stale = confirmEnrolment(db, { owner: OWNER, enrolmentId: String(x?.["enrolment_id"]), now: Number(x?.["confirmed_at"]) });

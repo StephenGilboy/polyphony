@@ -199,16 +199,19 @@ describe("security: oversized and malformed input", () => {
   });
 });
 
-describe("security: the Reach Page (FUG-0019, D-463)", () => {
+describe("security: the Reach Page (FUG-0019, D-463; CAD-0014, D-429)", () => {
   const PREVIEW = "fugue:preview";
+  const PAGES = [PREVIEW, "repertoire:confirmed", "repertoire:review"];
   const SHARED = manifestJson("fugue", [...FUGUE_TOOLS, ["fugue.shared_draft", PREVIEW]]);
 
   it("is granted to nobody, the Owner included, and held by no token or chat", () => {
-    expect(value(pageScopes())).toEqual([PREVIEW]);
+    expect(value(pageScopes())).toEqual(PAGES);
     for (const who of [OWNER, VISITOR, "chat"]) {
-      expect(value(grantableScopes(who, OWNER))).not.toContain(PREVIEW);
-      expect(value(grantScopes(`fugue:read ${PREVIEW}`, who, OWNER))).toEqual(["fugue:read"]);
-      expect(errorOf(checkHeldScopes(PREVIEW, who, OWNER))).toEqual({ type: "ScopesNotGrantable", detail: PREVIEW });
+      for (const page of PAGES) {
+        expect(value(grantableScopes(who, OWNER))).not.toContain(page);
+        expect(value(grantScopes(`fugue:read ${page}`, who, OWNER))).toEqual(["fugue:read"]);
+        expect(errorOf(checkHeldScopes(page, who, OWNER))).toEqual({ type: "ScopesNotGrantable", detail: page });
+      }
     }
   });
 

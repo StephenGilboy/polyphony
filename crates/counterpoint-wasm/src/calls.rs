@@ -114,9 +114,10 @@ impl ChatCallContextWire {
     }
 }
 
-/// A page's call context as it travels from the Gateway's shell (D-463): one
-/// Scope of the Reach `Page`. It has no subject and no grant field: nobody is
-/// signed in, and `CallContext::page_scope` sets both.
+/// An open page's call context as it travels from the Gateway's shell (D-463):
+/// one Scope of the Reach `Page`, never one of the Owner's pages (D-429). It has
+/// no subject and no grant field: nobody is signed in, and
+/// `CallContext::page_scope` sets both.
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(rename = "PageCallContext")]
@@ -124,7 +125,7 @@ pub struct PageCallContextWire {
     /// Cadence's issuer in this environment, from config (D-104).
     #[schemars(with = "Issuer")]
     pub issuer: String,
-    /// The one Scope the call needs. Any but a page call's is refused.
+    /// The one Scope the call needs. Any but an open page's is refused.
     #[schemars(with = "Scope")]
     pub scope: String,
     /// The request the call belongs to.

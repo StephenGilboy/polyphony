@@ -1,0 +1,42 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: A Site Whose Posts Can't Load
+- main:
+  - heading "A Site Whose Posts Can't Load" [level=1]
+  - paragraph: The posts can't be loaded right now.
+  - region "Connect your AI app":
+    - heading "Connect your AI app" [level=2]
+    - paragraph: Ask from an app you already use, such as Claude. It connects through MCP, a standard way for AI apps to use other services.
+    - code: https://example.com/mcp
+    - button "Copy the address"
+    - status
+    - list:
+      - listitem: Open your app's connector settings. Some apps call them MCP settings.
+      - listitem: Add a custom connector with the address above.
+      - listitem: Sign in with your email when your app asks. There is no password.
+    - paragraph:
+      - text: No AI app?
+      - link "Ask in the chat":
+        - /url: /chat
+      - text: ": the same questions in your browser, with nothing to install."
+- contentinfo:
+  - navigation "About this site":
+    - heading "About this site" [level=2]
+    - list:
+      - listitem:
+        - link "Posts":
+          - /url: /posts
+      - listitem:
+        - link "Privacy notice":
+          - /url: /privacy
+      - listitem:
+        - link "Terms of use":
+          - /url: /terms
+  - group "Accent":
+    - paragraph: Accent
+    - button "Indigo" [pressed]
+    - button "Blue"
+    - button "Sky"
+    - button "Violet"
+    - button "Orange"

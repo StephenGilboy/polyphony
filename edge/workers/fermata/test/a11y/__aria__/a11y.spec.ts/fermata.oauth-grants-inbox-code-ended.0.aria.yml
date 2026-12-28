@@ -1,0 +1,11 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Example Site
+- main:
+  - heading "That code can't be used any more" [level=1]
+  - paragraph: That code can't be used any more. Start again.
+  - form "Back to your connections":
+    - button "Back to your connections"
+- contentinfo:
+  - paragraph: Signing in with your email only proves you can read it. You see and revoke only your own connections.

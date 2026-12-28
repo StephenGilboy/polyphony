@@ -133,7 +133,7 @@ describe("given Fermata's pages, when they render", () => {
 
   it("then the registry names every page, each at its own path, and the HTML routes are the registry's", () => {
     expect(pageRegistry.map((p) => p.path)).toEqual(HTML_ROUTES);
-    expect(new Set(HTML_ROUTES).size).toBe(23);
+    expect(new Set(HTML_ROUTES).size).toBe(25);
   });
 });
 

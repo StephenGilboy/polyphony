@@ -23,11 +23,13 @@ export interface PrivacyPage {
   readonly grantsHref: string | null;
   /** Counterpoint's retention table, as the shell read it. */
   readonly retention: readonly RetentionRow[];
+  /** Whether the footer has the Posts (FUG-0010). */
+  readonly postsPage: boolean;
   readonly accents: readonly string[];
   readonly assets: PageAssets;
 }
 
-export function privacyPage(config: SiteConfig, assets: PageAssets, retention: readonly RetentionRow[]): PrivacyPage {
+export function privacyPage(config: SiteConfig, assets: PageAssets, retention: readonly RetentionRow[], postsPage = false): PrivacyPage {
   return {
     title: `Privacy notice - ${config.siteName}`,
     origin: config.origin,
@@ -39,6 +41,7 @@ export function privacyPage(config: SiteConfig, assets: PageAssets, retention: r
     contactHref: config.contactHref,
     grantsHref: grantsHref(config.mcpUrl),
     retention,
+    postsPage,
     accents: ACCENTS,
     assets,
   };
@@ -150,7 +153,7 @@ export function privacySections(model: PrivacyPage): Section[] {
       place: "main",
       blocks: [para(t("Contact: "), { kind: "link", label: model.contactHref, href: model.contactHref }), para(t(`Jurisdiction: ${model.jurisdiction}`))],
     },
-    siteFooter(STATUS_PAGE),
+    siteFooter({ statusPage: STATUS_PAGE, postsPage: model.postsPage }),
   ];
 }
 

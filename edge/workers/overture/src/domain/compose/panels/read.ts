@@ -74,6 +74,6 @@ export const readKind = (places: readonly LinkPlace[]): PanelKind => ({
   heading: "Post",
   motif: "Fugue",
   missing: "This post can't be loaded right now.",
-  empty: "There is nothing in this post.",
+  empty: () => "There is nothing in this post.",
   blocks: (value) => post(value, places),
 });

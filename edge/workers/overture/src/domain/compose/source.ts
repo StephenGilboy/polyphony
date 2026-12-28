@@ -92,7 +92,7 @@ export function fuguesAnswer(answer: SourceAnswer, key: string): PanelResult | n
 }
 
 /** A Page as the Copies' rules see it: only whether its value has a Page's shape matters to them. */
-export const pageKind = (places: readonly LinkPlace[]): PanelKind => ({ heading: "", motif: "Fugue", missing: "", empty: "", blocks: (value) => (readPageText(value, places) === null ? null : []) });
+export const pageKind = (places: readonly LinkPlace[]): PanelKind => ({ heading: "", motif: "Fugue", missing: "", empty: () => "", blocks: (value) => (readPageText(value, places) === null ? null : []) });
 
 /**
  * What the Panel read adds: the stricter of the two reads wins (D-402). One
