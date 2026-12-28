@@ -47,13 +47,18 @@ describe("given a usable Sign-in, when the consent screen asks what would be gra
     expect((await f.kv.list({ prefix: "grant:" })).keys).toEqual([]);
   });
 
-  it("then an Owner asking for a Private scope previews as Held, and a request granting nothing as Refused", async () => {
+  it("then an Owner asking for a Private scope previews as Held, or Refused with no authenticator, and a request granting nothing as Refused", async () => {
     const owner = previewOnly(identityOf("staging").ownerEmail);
-    const f = fermataFor({ signIn: owner });
-    const clientId = await registered(f);
     const { challenge } = await pkce();
-    await f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge, scope: "fugue:write" });
-    expect(owner.seen).toEqual([{ kind: "Held", scopes: ["fugue:write"], offer: expect.any(Object) }]);
+    // A synthetic base32 TOTP secret, never anyone's; and none, where a Private Scope is refused.
+    for (const OWNER_TOTP_SECRET of [["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join(""), undefined]) {
+      const f = fermataFor({ signIn: owner, over: { OWNER_TOTP_SECRET } });
+      await f.client.authorize({ clientId: await registered(f), redirectUri: TEST_REDIRECT_URI, challenge, scope: "fugue:write" });
+    }
+    expect(owner.seen).toEqual([
+      { kind: "Held", scopes: ["fugue:write"], screen: "private", totp: expect.objectContaining({ kind: "Ready" }) },
+      { kind: "Refused", error: "access_denied" },
+    ]);
     const visitor = previewOnly(VISITOR_EMAIL);
     const g = fermataFor({ signIn: visitor });
     const other = await registered(g);

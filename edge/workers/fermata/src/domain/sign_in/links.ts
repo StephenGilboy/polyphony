@@ -7,7 +7,7 @@
 // the shell read: the row (if any), its state from Counterpoint, and
 // whether this request carries the asking browser's cookie.
 import type { LinkState } from "@polyphony/counterpoint";
-import type { Choice } from "../oauth/index.ts";
+import type { ScreenKind } from "../oauth/connects.ts";
 
 export const LINK_PREFIX = "/oauth/link/";
 export const BROWSER_COOKIE = "__Host-fermata-sign-in";
@@ -73,17 +73,19 @@ export function sameOrigin(origin: string, originHeader: string | null, fetchSit
 }
 
 /**
- * What a consent form says (FER-0017). An approval carries the page it came
- * from, null when the form doesn't say, and the answer to the question about
- * agents, null when there is none.
+ * What a consent form says. An approval carries the page it came from, null
+ * when the form doesn't say, and the Owner's code as typed, "" when there is
+ * none (FER-0026).
  */
-export type ConsentAnswer = { readonly kind: "deny" } | { readonly kind: "approve"; readonly page: "question" | "plain" | null; readonly choice: Choice | null };
+export type ConsentAnswer = { readonly kind: "deny" } | { readonly kind: "approve"; readonly page: ScreenKind | null; readonly code: string };
+
+const PAGES: readonly string[] = ["agents", "private", "plain"] satisfies ScreenKind[];
+const isPage = (page: string): page is ScreenKind => PAGES.includes(page);
 
 /**
  * The one reading of a consent form, or null when it says nothing usable: a
- * repeated field, an unknown value, or an answer from the page that doesn't
- * ask. Deny needs nothing else, because it can only refuse. A Scope in the
- * form is never read.
+ * repeated field or an unknown value. Deny needs nothing else, because it
+ * can only refuse. A Scope in the form is never read.
  */
 export function consentOf(form: string): ConsentAnswer | null {
   const fields = new URLSearchParams(form);
@@ -91,11 +93,9 @@ export function consentOf(form: string): ConsentAnswer | null {
   if (moreDecisions.length > 0) return null;
   if (decision === "deny") return { kind: "deny" };
   const pages = fields.getAll("page");
-  const answers = fields.getAll("agents");
-  if (decision !== "approve" || pages.length > 1 || answers.length > 1) return null;
+  const codes = fields.getAll("code");
+  if (decision !== "approve" || pages.length > 1 || codes.length > 1) return null;
   const [page = null] = pages;
-  const [answer = null] = answers;
-  if (page !== null && page !== "question" && page !== "plain") return null;
-  if (answer !== null && ((answer !== "yes" && answer !== "no") || page === "plain")) return null;
-  return { kind: "approve", page, choice: answer === null ? null : answer === "yes" ? "agents" : "asked" };
+  if (page !== null && !isPage(page)) return null;
+  return { kind: "approve", page, code: codes[0] ?? "" };
 }

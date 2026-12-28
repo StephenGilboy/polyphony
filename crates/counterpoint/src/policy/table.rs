@@ -49,8 +49,8 @@ pub const SCOPE_POLICY: &[(&str, Reach, Effect)] = &[
     ("tonic:write", Reach::Private, Effect::Write),
 ];
 
-/// The Scopes the Owner's agents hold (D-345, D-461), the one set the Owner
-/// can give an app in place of what it asked for (D-449). They read the
+/// The Scopes the Owner's agents hold (D-345, D-461), the one set an
+/// app can get in place of what it asked for (D-464). They read the
 /// Owner's public profile, blog and Lessons, keep Sketches and propose
 /// Lessons; none can publish.
 ///
@@ -62,8 +62,9 @@ pub const SCOPE_POLICY: &[(&str, Reach, Effect)] = &[
 /// changes it carries an Owner step:
 ///
 /// 1. When the deploy is done, wait ten minutes, so no older hold is left.
-/// 2. Revoke every connection whose Scopes include `repertoire:propose` but
-///    not `repertoire:curate`, and connect the agents again.
+/// 2. Revoke the agents' older connections, known by the app's name (today
+///    claude.ai's), and connect the agents again. The Owner's own connections
+///    stay: they can hold the same Scopes, so never go by those.
 /// 3. If a Scope is removed because it is unsafe, revoke before the deploy
 ///    as well.
 ///
