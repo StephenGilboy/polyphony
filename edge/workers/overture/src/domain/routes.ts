@@ -12,7 +12,17 @@ export const ASSETS_PREFIX = "/connect/assets/";
 
 export const PAGES_PREFIX = "/pages/";
 
+/** A draft's page by its link's secret (FUG-0019, D-463). */
+export const DRAFT_PREFIX = "/draft/";
+
+/** Whatever follows /draft/: whether it opens a draft is Fugue's to say, so a malformed secret gets a wrong one's answer. */
+export interface DraftRoute {
+  readonly kind: "draft";
+  readonly secret: string;
+}
+
 export type Route =
+  | DraftRoute
   | { readonly kind: "home" }
   | { readonly kind: "home-twin" }
   | { readonly kind: "privacy" }
@@ -39,6 +49,7 @@ export interface PageRoute {
 }
 
 type Owned =
+  | DraftRoute
   | { readonly kind: "home" }
   | { readonly kind: "home-twin" }
   | { readonly kind: "privacy" }
@@ -77,6 +88,7 @@ export const OWNED_EXACT = {
 export const OWNED_PREFIXES = {
   [ASSETS_PREFIX]: asset,
   [PAGES_PREFIX]: fuguePage,
+  [DRAFT_PREFIX]: (secret: string): DraftRoute => ({ kind: "draft", secret }),
 } as const satisfies Readonly<Record<string, (rest: string) => Owned | null>>;
 
 function owned(path: string): Owned | null {
@@ -99,13 +111,15 @@ function fuguePage(name: string): PageRoute | null {
 
 /**
  * `url` is the request's parsed URL (dot segments already resolved by the
- * URL parser); `origin` the configured https origin.
+ * URL parser); `origin` the configured https origin; `drafts` whether draft
+ * links are open: while they aren't, /draft/ is an ordinary unknown path,
+ * whatever the method or scheme.
  */
-export function route(method: string, url: { readonly protocol: string; readonly pathname: string; readonly search: string }, origin: string): Route {
+export function route(method: string, url: { readonly protocol: string; readonly pathname: string; readonly search: string }, origin: string, drafts = false): Route {
   // The chat's routes take POST, which the page routes refuse; their own gate checks the method, the scheme and the origin.
   if (Object.hasOwn(CHAT_PATHS, url.pathname)) return { kind: "chat", name: CHAT_PATHS[url.pathname as keyof typeof CHAT_PATHS] };
   const target = owned(url.pathname);
-  if (target === null) return { kind: "not-found" };
+  if (target === null || (target.kind === "draft" && !drafts)) return { kind: "not-found" };
   const readOnly = method === "GET" || method === "HEAD";
   if (!readOnly) return { kind: "method-not-allowed" };
   if (url.protocol !== "https:") return { kind: "redirect", location: `${origin}${url.pathname}${url.search}` };

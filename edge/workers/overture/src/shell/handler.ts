@@ -11,6 +11,7 @@ import { parseNumbers } from "../domain/compose/numbers.ts";
 import { panelKinds } from "../domain/compose/panels/index.ts";
 import { parseSiteConfig, type ConfigResult, type ShowcaseFact } from "../domain/config.ts";
 import { chatPage, chatView } from "../domain/chat-page.ts";
+import { draftLinksOpen } from "../domain/draft-answer.ts";
 import { ALLOW, assetHeaders, errorHeaders, pageHeaders } from "../domain/headers.ts";
 import { homeInput, homePage } from "../domain/home.ts";
 import { privacyPage, privacyView } from "../domain/legal/privacy.ts";
@@ -24,6 +25,7 @@ import { ASSET_TYPES, PAGE_ASSETS } from "./assets.ts";
 import { type ChatDeps, chatConfigOf } from "./chat/respond.ts";
 import { serveChat } from "./chat/serve.ts";
 import { siteverifyWith } from "./chat/siteverify.ts";
+import { serveDraft } from "./pages/draft.ts";
 import { serveFuguePage } from "./pages/fugue.ts";
 import { PAGE_OUTCOMES } from "./pages/visit.ts";
 import { RETENTION } from "./retention.ts";
@@ -44,7 +46,7 @@ interface Configured {
 const configs = new WeakMap<object, Configured>();
 
 /** Overture's lines through the shared logger (OPS-0004): a config problem names its keys, never their values. */
-export const logFor = (env: Env, names: readonly string[] = []) => logger({ worker: "overture", environment: env["POLYPHONY_ENVIRONMENT"], outcomes: ["unconfigured", "chat_session", "chat_turn", "chat_model", "chat_tool", "chat_unavailable", ...PAGE_OUTCOMES] as const, names });
+export const logFor = (env: Env, names: readonly string[] = []) => logger({ worker: "overture", environment: env["POLYPHONY_ENVIRONMENT"], outcomes: ["unconfigured", "chat_session", "chat_turn", "chat_model", "chat_tool", "chat_unavailable", "draft_page", ...PAGE_OUTCOMES] as const, names });
 
 /** The chat's outside world in a deploy: Cloudflare's siteverify and the clock. */
 export const LIVE_CHAT_DEPS: ChatDeps = { verify: siteverifyWith((r) => fetch(r)), now: () => Math.floor(Date.now() / 1000) };
@@ -103,7 +105,7 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
     return answer(503, "This site is not configured yet.\n", errorHeaders(false), head);
   }
   const { hsts } = config.config;
-  const r = route(request.method, new URL(request.url), config.config.origin);
+  const r = route(request.method, new URL(request.url), config.config.origin, draftLinksOpen(env["DRAFT_LINKS"]));
   switch (r.kind) {
     case "not-found":
       return answer(404, "Not found.\n", errorHeaders(hsts), head);
@@ -115,6 +117,10 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
       return robots(hsts, head);
     case "asset":
       return asset(env, r.name, request, hsts, head);
+    case "draft": {
+      const served = await serveDraft(env["PUBLIC_CHAT"], r.secret, { siteName: config.config.siteName, assets: PAGE_ASSETS, hsts, startedMs }, (line) => logFor(env).event("draft_page", line));
+      return answer(served.status, served.body, served.headers, head);
+    }
     case "chat":
       return serveChat(request, r.name, env, chatDeps, { origin: config.config.origin, hsts, ownerName: config.config.ownerName, siteName: config.config.siteName }, (names) => logFor(env, names));
     case "chat-page": {

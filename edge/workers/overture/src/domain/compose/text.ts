@@ -81,8 +81,15 @@ export const plain = (content: readonly Inline[]): string => content.map((i) => 
 /** Whether words already show the host an address goes to: they are that host, or an address on it. */
 const showsHost = (words: string, host: string) => words === host || /^https?:\/\/([^/?#\s]*)/i.exec(words)?.[1]?.toLowerCase() === host;
 
+/** Where a link may be live, or `written-out` for a draft (FUG-0019): nowhere, and its whole address stands beside its words. */
+export type LinkRule = readonly LinkPlace[] | "written-out";
+
+/** An address as text. Fugue's hold only plain characters; one with any other shows percent-encoded, never without it. */
+const writtenOut = (raw: string): string => raw.replace(/[^\x21-\x7e]+/gu, (s) => encodeURIComponent(s.toWellFormed()));
+
 /** A link: live only at a D-375 place; anywhere else, only its words. Either way with the real host beside them, unless they show it. */
-export function link(label: string, raw: string, places: readonly LinkPlace[]): Inline[] {
+export function link(label: string, raw: string, places: LinkRule): Inline[] {
+  if (places === "written-out") return [words(label.trim() === raw ? raw : `${label} (${writtenOut(raw)})`)];
   const u = URL.canParse(raw) ? new URL(raw) : null;
   if (u === null || u.host === "") return [words(label)];
   const shown = label.trim() === "" ? u.host : label;
@@ -92,7 +99,7 @@ export function link(label: string, raw: string, places: readonly LinkPlace[]): 
   return [{ kind: "link", label: shown, href: u.href }, words(host)];
 }
 
-function inlines(v: unknown, places: readonly LinkPlace[], depth: number): Inline[] | null {
+function inlines(v: unknown, places: LinkRule, depth: number): Inline[] | null {
   if (depth > MAX_DEPTH) return null;
   return each(v, (item): Inline[] | null => {
     const f = fields(item);
@@ -141,7 +148,7 @@ export interface RawHeading {
 export type TextItem = Block | RawHeading;
 
 /** A Text Block's nodes; one with nothing to read is left out. */
-export function textItems(v: unknown, places: readonly LinkPlace[]): TextItem[] | null {
+export function textItems(v: unknown, places: LinkRule): TextItem[] | null {
   const items = each(fields(v)?.nodes, (node): TextItem[] | null => {
     const f = fields(node);
     switch (f?.kind) {
@@ -173,7 +180,7 @@ export function below(at: Outline, level: number, inline: readonly Inline[]): Bl
 }
 
 /** A Text Block's nodes as Blocks, its headings placed `at`; a Post's Blocks share one. */
-export function textBlocks(v: unknown, places: readonly LinkPlace[], at: Outline): Block[] | null {
+export function textBlocks(v: unknown, places: LinkRule, at: Outline): Block[] | null {
   return textItems(v, places)?.map((i) => (i.kind === "raw-heading" ? below(at, i.level, i.inline) : i)) ?? null;
 }
 

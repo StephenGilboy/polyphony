@@ -54,6 +54,7 @@ const PUBLIC_NAMES = [
   "callSender",
   "checkDraft",
   "checkNote",
+  "checkPage",
   "checkPageDraft",
   "checkPost",
   "createIndexVerifyingKeys",

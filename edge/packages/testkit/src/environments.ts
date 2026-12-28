@@ -205,7 +205,7 @@ export function mcpServerNameProblem(raw: unknown): string | null {
 /** A component is a Worker's directory name under edge/workers/. */
 export const COMPONENT_RE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
-/** A route table row; `environments` (default both) limits it to some deployed environments (D-280). */
+/** A route table row; `environments` (default both) limits it to some deployed environments (D-280), none for a page that is closed everywhere (FUG-0019). */
 export type RoutePath = { readonly path: string; readonly match: "prefix" | "exact"; readonly environments?: readonly DeployedEnvironment[] };
 export type Route = { pattern: string; zone_name: string };
 
@@ -238,6 +238,8 @@ export const ROUTE_TABLE: Readonly<Record<string, readonly RoutePath[]>> = {
     { path: "/chat", match: "prefix" },
     // OVT-0011 (D-383): the Owner's Pages by slug. Overture's own router says which exist.
     { path: "/pages", match: "prefix" },
+    // FUG-0019 (D-463): a draft's page by its link. Closed: no environment routes it by name, and Overture answers its 404 there.
+    { path: "/draft", match: "prefix", environments: [] },
     { path: "/", match: "exact" },
     // D-260: every exact page route has an exact .md twin route; / maps to /index.md.
     { path: "/index.md", match: "exact" },

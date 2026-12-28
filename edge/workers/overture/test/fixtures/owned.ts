@@ -7,6 +7,7 @@ import { CHAT_PATHS, OWNED_EXACT, OWNED_PREFIXES } from "../../src/domain/routes
 /** Paths Overture owns under each of its prefixes: a new prefix is a type error until it has one, and a prefix that answers pages behind different switches needs one of each. */
 const UNDER: Readonly<Record<keyof typeof OWNED_PREFIXES, readonly [string, ...string[]]>> = {
   "/connect/assets/": ["/connect/assets/tokens.css"],
+  "/draft/": [`/draft/${"A".repeat(43)}`],
   "/pages/": ["/pages/home", "/pages/home.md"],
 };
 
@@ -18,6 +19,9 @@ const routesIn = (r: RoutePath, env: DeployedEnvironment) => r.environments === 
 /** Whether one of Overture's named rows routes `path` in `env`. */
 export const namedIn = (env: DeployedEnvironment, path: string): boolean =>
   (ROUTE_TABLE["overture"] ?? []).some((r) => !isCatchAll(r) && routesIn(r, env) && (r.match === "exact" ? r.path === path : path.startsWith(r.path)));
+
+/** Whether `path` has a row that no environment routes: a page closed everywhere, which every deploy's config must answer with a 404. */
+export const closedEverywhere = (path: string): boolean => (ROUTE_TABLE["overture"] ?? []).some((r) => r.environments?.length === 0 && (r.match === "exact" ? r.path === path : path.startsWith(r.path)));
 
 /** The path of every row, any Worker's, that `env` doesn't route. */
 export const unroutedRows = (env: DeployedEnvironment): readonly string[] =>

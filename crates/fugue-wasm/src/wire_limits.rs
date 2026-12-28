@@ -416,6 +416,7 @@ pub(crate) fn caps() -> Vec<Cap> {
         wire("accept_post", "slug", WIRE_SLUG_BYTES),
         core("accept_post", "text", MAX_POST_BYTES),
         core("check_post", "text", MAX_POST_BYTES),
+        core("check_page", "text", MAX_PAGE_BYTES),
         core("check_note", "text", MAX_NOTE_BYTES),
         wire("index_entry", "slug", WIRE_SLUG_BYTES),
         wire("index_entry", "version", wire_version_bytes()),

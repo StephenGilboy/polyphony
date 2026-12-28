@@ -1,6 +1,6 @@
 // What a draft link opens (FUG-0019, D-463), pure: who may ask, the secret's
 // form, whether a link is still its draft's, and the three answers.
-import type { CheckedDraft } from "@polyphony/fugue";
+import type { Post, SitePage } from "@polyphony/fugue";
 import { type CallAnswer, refusedFor } from "@polyphony/motif/domain";
 import type { OwnerAnswer } from "./owner.ts";
 import { okAnswer } from "./tools.ts";
@@ -12,6 +12,11 @@ import { okAnswer } from "./tools.ts";
  */
 export function pageCallRefusal(caller: { readonly subject: string; readonly grant: string }): CallAnswer | null {
   return caller.subject === "chat" && caller.grant === "page" ? null : refusedFor("not-a-page");
+}
+
+/** Whether drafts can be read on the site (DRAFT_LINKS): exactly `open`, or they can't. */
+export function draftLinksOpen(v: unknown): boolean {
+  return v === "open";
 }
 
 /** Whether `text` has a secret's form: 43 characters of base64url. */
@@ -34,7 +39,7 @@ export function changedAnswer(): OwnerAnswer {
   return { result: okAnswer({ draft: "changed" }), reason: "draft-changed" };
 }
 
-/** The draft: its canonical document, its code, and what publishing it would be; `change` is null when that can't be told (`reason`, for the log). */
-export function sharedDraftAnswer(kind: "post" | "page", draft: CheckedDraft, code: string, change: "new" | "revision" | "same" | null, reason: string | null): OwnerAnswer {
-  return { result: okAnswer({ draft: "shown", kind, slug: draft.slug, code, change, document: JSON.parse(draft.text) as unknown }), reason };
+/** The draft: `document`, its text as the tree a page draws, its code, and what publishing it would be; `change` is null when that can't be told (`reason`, for the log). */
+export function sharedDraftAnswer(kind: "post" | "page", document: Post | SitePage, code: string, change: "new" | "revision" | "same" | null, reason: string | null): OwnerAnswer {
+  return { result: okAnswer({ draft: "shown", kind, slug: document.slug, code, change, document }), reason };
 }

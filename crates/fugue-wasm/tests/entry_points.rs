@@ -306,6 +306,7 @@ mod security {
                 Keys::new(&s, &s).status(),
                 accept_post(&i, &s, &s),
                 check_post(&s),
+                check_page(&s),
                 check_note(&s, &c),
                 index_entry(&i, &s, &s, &s, &s, &c),
                 first_index_entry(&s, &s, &s, &s, &c),
@@ -392,6 +393,10 @@ mod security {
             fugue_core::check_post(over(MAX_POST_BYTES).as_bytes()).unwrap_err(),
         )
         .unwrap();
+        let core_page = serde_json::to_value(
+            fugue_core::check_page(over(MAX_PAGE_BYTES).as_bytes()).unwrap_err(),
+        )
+        .unwrap();
         let core_note = serde_json::to_value(
             fugue_core::check_note(
                 over(MAX_NOTE_BYTES).as_bytes(),
@@ -448,6 +453,12 @@ mod security {
                 "text",
                 check_post(&over(MAX_POST_BYTES)),
                 &core_post,
+            ),
+            (
+                "check_page",
+                "text",
+                check_page(&over(MAX_PAGE_BYTES)),
+                &core_page,
             ),
             (
                 "check_note",
