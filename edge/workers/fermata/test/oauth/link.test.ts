@@ -334,7 +334,7 @@ describe("FER-0007: given the Owner's Sign-in link for a request with a Private 
   it("when the Owner approves with a wrong code, then the Owner-grant cookie is set, one pending is held, and the client gets no code", async () => {
     const f = fermataFor({ over: { OWNER_TOTP_SECRET: secret } });
     const l = await mint(f, await registered(f), { email: ownerEmail, scope: "fugue:write" });
-    const r = await decide(f, l.path, "approve", { cookie: l.cookie, page: "page=private&code=12" });
+    const r = await decide(f, l.path, "approve", { cookie: l.cookie, page: "page=private&shown=fugue%3Awrite&code=12" });
     expect(r.status).toBe(400);
     expect(r.headers.get("location")).toBeNull();
     expect(ownerGrantCookie(r)).toMatch(/; SameSite=Strict; Path=\/$/);

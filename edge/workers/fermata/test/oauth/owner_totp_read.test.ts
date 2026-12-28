@@ -95,7 +95,7 @@ const open = (f: F, l: Link) => f.send(new Request(`${f.origin}${l.path}`, { hea
 const form = (f: F, path: string, cookie: string, body: string) =>
   f.send(new Request(`${f.origin}${path}`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", origin: f.origin, cookie }, body }));
 /** The Owner's approval from the screen for a Private Scope, with a code that is wrong, so what is held stays held. */
-const answer = (f: F, l: Link, decision: "approve" | "deny", page = "page=private&code=12") => form(f, l.path, l.cookie, `${page}&decision=${decision}`);
+const answer = (f: F, l: Link, decision: "approve" | "deny", page = "page=private&shown=fugue%3Awrite&code=12") => form(f, l.path, l.cookie, `${page}&decision=${decision}`);
 const PLAIN = "page=plain";
 const errorOf = (r: Response) => new URL(r.headers.get("location") ?? "https://none.example.test").searchParams.get("error");
 const spent = async () => (await rows("sign_in_links")).filter((r) => r["used_at"] !== null).length;

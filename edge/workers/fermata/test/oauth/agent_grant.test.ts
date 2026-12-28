@@ -1,4 +1,4 @@
-// FER-0017, FER-0025: a Grant that holds exactly the agents' Scopes keeps them all at
+// FER-0017, FER-0025, FER-0026: a Grant that holds exactly the agents' Scopes keeps them all at
 // every refresh, whatever the client names, and any other Grant is narrowed as
 // before. Through the real library, on real local D1 and KV, from the Owner's
 // code to the token Cadence asks about.
@@ -16,9 +16,10 @@ holdClockPerTest();
 
 // A synthetic base32 TOTP secret for these tests only (160 bits), never anyone's.
 const FIXTURE_SECRET = ["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join("");
-const AGENTS = "fugue:read repertoire:propose repertoire:read repertoire:shelf tonic:read";
-/** The agents' set before FER-0025. */
-const OLD = "repertoire:propose repertoire:read repertoire:shelf";
+const AGENTS = "fugue:read fugue:read_private fugue:write repertoire:propose repertoire:read repertoire:shelf tonic:read";
+/** The agents' sets before: until FER-0025, and until FER-0026's PR 2. */
+const FIRST = "repertoire:propose repertoire:read repertoire:shelf";
+const SECOND = "fugue:read repertoire:propose repertoire:read repertoire:shelf tonic:read";
 const CURATE = "repertoire:curate";
 /** What a standard client repeats: the Public Scopes this environment offers. */
 const NAMES_PUBLIC = (() => {
@@ -68,25 +69,25 @@ async function refreshed(f: F, clientId: string, before: Pair, scope?: string): 
 describe("given a Grant that holds exactly the agents' Scopes, when the client refreshes", () => {
   it.each([
     ["the Public Scopes", NAMES_PUBLIC],
-    ["the five", AGENTS],
+    ["the whole set", AGENTS],
     ["none", undefined],
-    ["the five and curate", `${AGENTS} ${CURATE}`],
+    ["the whole set and curate", `${AGENTS} ${CURATE}`],
     ["repertoire:read alone", "repertoire:read"],
     ["tonic:read alone", "tonic:read"],
-  ])("naming %s, then the new token holds all five and nothing more", async (_name, scope) => {
+  ])("naming %s, then the new token holds the whole set and nothing more", async (_name, scope) => {
     const { f, clientId, tokens } = await ownerGrant(AGENTS);
     expect(sorted(tokens.scope)).toBe(AGENTS);
     expect(sorted((await refreshed(f, clientId, tokens, scope)).scope)).toBe(AGENTS);
   });
 
-  it("twice, the second time naming the Public Scopes, then it still holds all five", async () => {
+  it("twice, the second time naming the Public Scopes, then it still holds the whole set", async () => {
     const { f, clientId, tokens } = await ownerGrant(AGENTS);
     const second = await refreshed(f, clientId, await refreshed(f, clientId, tokens), NAMES_PUBLIC);
     expect(sorted(second.scope)).toBe(AGENTS);
     expect(sorted((await refreshed(f, clientId, second, NAMES_PUBLIC)).scope)).toBe(AGENTS);
   });
 
-  it("naming none of the five, then the library refuses it before Fermata is asked", async () => {
+  it("naming none of the set, then the library refuses it before Fermata is asked", async () => {
     const { f, clientId, tokens } = await ownerGrant(AGENTS);
     const r = await f.client.refresh(clientId, tokens.refresh_token, { scope: "cadence:read" });
     expect(r.status).toBe(400);
@@ -95,7 +96,7 @@ describe("given a Grant that holds exactly the agents' Scopes, when the client r
 });
 
 describe("given the Owner's code was exchanged naming fewer Scopes", () => {
-  it("for the agents' five, then the first token holds all five", async () => {
+  it("for the agents' set, then the first token holds all of it", async () => {
     const { tokens } = await ownerGrant(AGENTS, "repertoire:read");
     expect(sorted(tokens.scope)).toBe(AGENTS);
   });
@@ -108,7 +109,7 @@ describe("given the Owner's code was exchanged naming fewer Scopes", () => {
 
 describe("security: given a Grant that isn't exactly the agents' set, when the client refreshes", () => {
   const MORE = `${CURATE} ${AGENTS}`;
-  const FEWER = "fugue:read repertoire:read repertoire:shelf tonic:read";
+  const FEWER = "fugue:read fugue:read_private fugue:write repertoire:read repertoire:shelf tonic:read";
 
   it.each([
     ["one Scope more", MORE, NAMES_PUBLIC, "fugue:read repertoire:read tonic:read"],
@@ -133,15 +134,18 @@ describe("security: given a Grant that isn't exactly the agents' set, when the c
   });
 });
 
-describe("security: given an Agent Grant made before the set gained the profile and the blog (FER-0025, D-461)", () => {
-  it("when it refreshes with the Public Scopes and then with none or with today's five, then only the token narrows: it gets its own three back, never the two new ones", async () => {
-    const { f, clientId, tokens } = await ownerGrant(OLD);
-    expect(sorted(tokens.scope)).toBe(OLD);
+describe("security: given an Agent Grant made before the set grew (D-461, D-464)", () => {
+  it.each([
+    ["the profile and the blog", FIRST, "repertoire:read"],
+    ["the blog's drafts", SECOND, "fugue:read repertoire:read tonic:read"],
+  ])("by %s, when it refreshes with the Public Scopes and then with none or with today's set, then only the token narrows: it gets its own Scopes back, never a new one", async (_name, old, publicOnly) => {
+    const { f, clientId, tokens } = await ownerGrant(old);
+    expect(sorted(tokens.scope)).toBe(old);
     const narrowed = await refreshed(f, clientId, tokens, NAMES_PUBLIC);
-    expect(narrowed.scope).toBe("repertoire:read");
+    expect(sorted(narrowed.scope)).toBe(publicOnly);
     const whole = await refreshed(f, clientId, narrowed);
-    expect(sorted(whole.scope)).toBe(OLD);
-    expect(sorted((await refreshed(f, clientId, whole, AGENTS)).scope)).toBe(OLD);
+    expect(sorted(whole.scope)).toBe(old);
+    expect(sorted((await refreshed(f, clientId, whole, AGENTS)).scope)).toBe(old);
   });
 });
 

@@ -220,7 +220,8 @@ for (const [holds, path] of [["a Sign-in link's token", LINK], ["an authorizatio
 }
 
 // FER-0026 (D-464, D-123): the Owner's one screen by keyboard alone. The browser never stops the form, our own error takes focus, and Enter in the field connects.
-test("given the Owner's screen, when Connect is pressed without a code and then a code is typed and Enter pressed, then each POST says the page, the code and approve", async ({ page }) => {
+test("given the Owner's screen, when Connect is pressed without a code and then a code is typed and Enter pressed, then each POST says the page, the Scopes it showed, the code and approve", async ({ page }) => {
+  const SHOWN = new URLSearchParams({ s: connectAgents.scopes.join(" ") }).toString().slice(2);
   let shown = renderConnect({ ...connectAgents, action: LINK });
   const site = await serve((path) => (path === LINK ? shown : undefined));
   const posts = () => site.got.filter((g) => g.method === "POST");
@@ -229,7 +230,7 @@ test("given the Owner's screen, when Connect is pressed without a code and then 
     shown = renderConnect({ ...connectAgents, action: LINK, problem: "code-missing" });
     await page.getByRole("button", { name: "Connect" }).press("Enter");
     await expect.poll(() => posts().length).toBe(1);
-    expect(posts()[0]?.body).toBe("page=agents&code=&decision=approve");
+    expect(posts()[0]?.body).toBe(`page=agents&shown=${SHOWN}&code=&decision=approve`);
     expect(posts()[0]?.headers.origin).toBe(site.origin);
 
     await expect(page.locator(".error-summary")).toBeFocused();
@@ -245,7 +246,7 @@ test("given the Owner's screen, when Connect is pressed without a code and then 
     await expect(field).toHaveValue("123456");
     await field.press("Enter");
     await expect.poll(() => posts().length).toBe(2);
-    expect(posts()[1]?.body).toBe("page=agents&code=123456&decision=approve");
+    expect(posts()[1]?.body).toBe(`page=agents&shown=${SHOWN}&code=123456&decision=approve`);
     // The answer to the POST is this page again; its load is waited for, or the next navigation would be cut short.
     await expect(field).toHaveValue("");
     await page.waitForLoadState();
