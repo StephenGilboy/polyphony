@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OwnerPageCallFacts",
+  "description": "What the list says of one Owner page call.",
+  "type": "object",
+  "properties": {
+    "call": {
+      "description": "The call.",
+      "$ref": "#/$defs/OwnerPageCall"
+    },
+    "carries_out": {
+      "description": "The kind of Confirmation it needs used, if any.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ConfirmationKind"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "motif": {
+      "description": "The Motif it goes to.",
+      "$ref": "#/$defs/MotifId"
+    },
+    "opens": {
+      "description": "The kind of Confirmation its answer opens, if any.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ConfirmationKind"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "tool": {
+      "description": "The Tool it calls.",
+      "$ref": "#/$defs/ToolName"
+    },
+    "writes": {
+      "description": "Whether it may change something.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "call",
+    "motif",
+    "tool",
+    "writes"
+  ],
+  "$defs": {
+    "ConfirmationKind": {
+      "description": "What a Confirmation can be for: a closed list. A story that needs another\nkind adds it here, with its words, its counts and where it returns to.",
+      "oneOf": [
+        {
+          "description": "The Owner's marks on the Lessons agents handed in (OVT-0015).",
+          "type": "string",
+          "const": "lessons_review"
+        }
+      ]
+    },
+    "MotifId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "OwnerPageCall": {
+      "description": "One call an Owner's page may ask for: a closed list. JSON: its name.",
+      "oneOf": [
+        {
+          "description": "The Lessons that wait for the Owner's choice.",
+          "type": "string",
+          "const": "lessons_pile"
+        },
+        {
+          "description": "One of them, in full.",
+          "type": "string",
+          "const": "lessons_open"
+        },
+        {
+          "description": "Keeps the Owner's choice on one. It publishes nothing.",
+          "type": "string",
+          "const": "lessons_choose"
+        },
+        {
+          "description": "The choices kept so far.",
+          "type": "string",
+          "const": "lessons_choices"
+        },
+        {
+          "description": "Fixes the choices as one list, for a Confirmation.",
+          "type": "string",
+          "const": "lessons_fix"
+        },
+        {
+          "description": "Carries out the list a used Confirmation names.",
+          "type": "string",
+          "const": "lessons_carry_out"
+        },
+        {
+          "description": "How the last confirmed list went.",
+          "type": "string",
+          "const": "lessons_result"
+        },
+        {
+          "description": "Finishes a list that a code already confirmed and that was cut off:\nthe one call that can publish with no Confirmation of its own.",
+          "type": "string",
+          "const": "lessons_continue"
+        }
+      ]
+    },
+    "ToolName": {
+      "type": "string",
+      "maxLength": 65,
+      "minLength": 3,
+      "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}$"
+    }
+  }
+}

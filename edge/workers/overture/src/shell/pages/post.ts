@@ -14,6 +14,8 @@ import { type Asked, type PageDeps, type PageLog, type ServedPage, openVisit } f
 
 export interface ReadingPage extends Asked {
   readonly frame: Pick<PageInput, "siteName" | "mcpUrl" | "accents" | "assets" | "flags">;
+  /** The Owner's display name. */
+  readonly ownerName: string;
 }
 
 export interface PostPage extends ReadingPage {
@@ -21,16 +23,12 @@ export interface PostPage extends ReadingPage {
   readonly slug: string;
 }
 
-export interface PostsPage extends ReadingPage {
-  readonly ownerName: string;
-}
-
 /** The Post's page as a Response's parts, or null when there is no such Post for a visitor. */
 export const servePost = (publicChat: unknown, page: PostPage, log: PageLog, deps: PageDeps = {}): Promise<ServedPage | null> =>
-  serveSubject(publicChat, page, { path: `${POSTS_PREFIX}${page.slug}`, kind: "fugue.read", args: { slug: page.slug }, subject: postSubject(page.origin, page.slug) }, log, deps);
+  serveSubject(publicChat, page, { path: `${POSTS_PREFIX}${page.slug}`, kind: "fugue.read", args: { slug: page.slug }, subject: postSubject(page.origin, page.slug, page.ownerName) }, log, deps);
 
 /** The list of Posts as a Response's parts, or null when Cadence doesn't offer Fugue. */
-export const servePosts = (publicChat: unknown, page: PostsPage, log: PageLog, deps: PageDeps = {}): Promise<ServedPage | null> =>
+export const servePosts = (publicChat: unknown, page: ReadingPage, log: PageLog, deps: PageDeps = {}): Promise<ServedPage | null> =>
   serveSubject(publicChat, page, { path: POSTS_PATH, kind: "fugue.latest", args: {}, subject: postsSubject(page.origin, page.ownerName) }, log, deps);
 
 interface Read {

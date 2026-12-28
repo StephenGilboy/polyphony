@@ -13,7 +13,9 @@ mod schema_export {
     use std::fs;
     use std::path::Path;
 
-    use counterpoint_wasm::{CallContextWire, ChatCallContextWire, PageCallContextWire};
+    use counterpoint_wasm::{
+        CallContextWire, ChatCallContextWire, OwnerPageContextWire, PageCallContextWire,
+    };
     use schemars::schema_for;
 
     #[test]
@@ -25,9 +27,12 @@ mod schema_export {
         chat.push('\n');
         let mut page = serde_json::to_string_pretty(&schema_for!(PageCallContextWire)).unwrap();
         page.push('\n');
+        let mut owners = serde_json::to_string_pretty(&schema_for!(OwnerPageContextWire)).unwrap();
+        owners.push('\n');
         let files = [
             ("call_context.schema.json", text),
             ("chat_call_context.schema.json", chat),
+            ("owner_page_context.schema.json", owners),
             ("page_call_context.schema.json", page),
         ];
         let write = std::env::var("COUNTERPOINT_WRITE_SCHEMA").is_ok_and(|v| !v.is_empty());

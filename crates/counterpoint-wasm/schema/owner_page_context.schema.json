@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OwnerPageContext",
+  "description": "Who a call from one of the Owner's pages is for, as it travels from the\nGateway's shell (CAD-0014, D-429). It names no Grant, Scope or Tool: those\ncome from the closed list, or from Fermata's answer.",
+  "type": "object",
+  "properties": {
+    "issuer": {
+      "description": "Cadence's issuer in this environment, from config (D-104).",
+      "$ref": "#/$defs/Issuer"
+    },
+    "owner": {
+      "description": "The configured Owner, or null for none, when every call is refused.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SubjectId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "request": {
+      "description": "The request the call belongs to.",
+      "$ref": "#/$defs/RequestId"
+    },
+    "subject": {
+      "description": "Who the browser's Owner session stands for, as Fermata answered it.",
+      "$ref": "#/$defs/Subject"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "issuer",
+    "subject",
+    "request"
+  ],
+  "$defs": {
+    "Issuer": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 9,
+      "pattern": "^https://[a-z0-9.-]+(/[A-Za-z0-9._~/-]*)?$"
+    },
+    "RequestId": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "Subject": {
+      "description": "A verified SubjectId, or exactly `chat` for the chat Subject.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SubjectId"
+        },
+        {
+          "type": "string",
+          "const": "chat"
+        }
+      ]
+    },
+    "SubjectId": {
+      "type": "string",
+      "maxLength": 43,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+    }
+  }
+}

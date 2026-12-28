@@ -148,10 +148,10 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
     case "post-twin": {
       if (pages === null || !postsPage) return answer(404, "Not found.\n", errorHeaders(hsts), head);
       const format = r.kind.endsWith("-twin") ? "markdown" : preferredFormat(request.headers.get("accept"));
-      const asked = { frame: homeInput(await model()), pages, environment: String(env["POLYPHONY_ENVIRONMENT"]), origin: config.config.origin, format, hsts, startedMs };
+      const asked = { frame: homeInput(await model()), ownerName: config.config.ownerName, pages, environment: String(env["POLYPHONY_ENVIRONMENT"]), origin: config.config.origin, format, hsts, startedMs };
       const log: PageLog = (outcome, line) => logFor(env).event(outcome, line);
       const deps = { waitUntil: chatDeps.waitUntil };
-      const page = await ("slug" in r ? servePost(env["PUBLIC_CHAT"], { ...asked, slug: r.slug }, log, deps) : servePosts(env["PUBLIC_CHAT"], { ...asked, ownerName: config.config.ownerName }, log, deps));
+      const page = await ("slug" in r ? servePost(env["PUBLIC_CHAT"], { ...asked, slug: r.slug }, log, deps) : servePosts(env["PUBLIC_CHAT"], asked, log, deps));
       return page === null ? answer(404, "Not found.\n", errorHeaders(hsts), head) : answer(page.status, page.body, page.headers, head);
     }
     case "feed": {

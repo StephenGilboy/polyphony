@@ -53,10 +53,23 @@ come from the JSON Schemas: never edit them, run `pnpm run gen`.
   `chatClaimsForCall`, whose context has no subject and holds Public Scopes
   only. An open page's call uses `pageCheckCall`, whose context names one Scope
   of the Reach `Page` and nothing about who asks (D-463). It refuses the Scopes
-  of the Owner's pages (D-429), which no context can hold yet. `pageScopes`
-  lists both kinds. No other context can hold one, and no Tool list shows
-  their Tools. A
+  of the Owner's pages (D-429), which only the two doors below give.
+  `pageScopes` lists both kinds. No token's or chat's context can hold one,
+  and no Tool list shows their Tools. A
   Tool behind a missing non-Public Scope answers `UnknownTool` (D-196).
+- **Owner page calls** (CAD-0014, D-429): a page of the Owner's names a call
+  from a closed list, never a Tool or a Scope. `ownerPageCall(name)` says what
+  the list has on it: its Tool, whether it writes (this, not `may_write`,
+  decides for such a call), and the kind of Confirmation it opens or needs
+  used. `BoundMotifs.ownerPageCheckCall` is `checkCall` for one, and refuses
+  anyone but the configured Owner. `carryOutCheckCall` makes the call that
+  carries out a Confirmation from Fermata's own answer to using it, with the
+  arguments to send; `carryOutCall(kind)` says which call that is.
+  `couldCall` says beforehand whether a call could be made, or the Motif's
+  state. `confirmationWanted` reads what a Motif wants confirmed, and refuses
+  what Fermata would. The shell is trusted to hand over Fermata's answers as
+  they came. A Motif decides by the Scope and its own Owner check, never by
+  the Grant's name.
 - **May write** (D-404): `may_write` in `BoundMotifs.route`'s answer says whether calling a Tool
   may change something: its `readOnlyHint`, then its `destructiveHint`, then
   its required Scope. Never an access rule.

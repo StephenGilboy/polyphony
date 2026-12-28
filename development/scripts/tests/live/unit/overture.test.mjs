@@ -22,7 +22,8 @@ import { panelKinds } from "../../../../../edge/workers/overture/src/domain/comp
 import { framed } from "../../../../../edge/workers/overture/src/domain/compose/source.ts";
 import { NOW, pageInput, planned } from "../../../../../edge/workers/overture/test/fixtures/compose.ts";
 import { SAMPLE_HOME, panelItem } from "../../../../../edge/workers/overture/test/fixtures/fugue-page.ts";
-import { SAMPLE_LATEST } from "../../../../../edge/workers/overture/test/fixtures/fugue.ts";
+import { SAMPLE_LATEST, SAMPLE_POST, latest } from "../../../../../edge/workers/overture/test/fixtures/fugue.ts";
+import { POST_PATH, postView, postsView } from "../../../../../edge/workers/overture/test/fixtures/posts.ts";
 import { FAKE_ASSETS, LOCAL_MCP_URL, sampleConfig } from "../../../../../edge/workers/overture/test/fixtures/site.ts";
 import { renderHtml, renderPage } from "../../../../../edge/workers/overture/src/domain/render-html.ts";
 import { renderMarkdownPage } from "../../../../../edge/workers/overture/src/domain/render-markdown.ts";
@@ -297,13 +298,52 @@ test("given a site whose pages have their tags, the check passes, through Access
       const { host, pathname } = new URL(url);
       seen.push({ path: pathname, headers: init.headers });
       if (pathname === PICTURE_PATH) return pictureAnswer();
+      if (pathname === "/posts") return new Response("Not found.\n", { status: 404 });
       return new Response(headFor(host, pathname), { status, headers: linkFor(host, pathname) });
     } });
     assert.deepEqual(await s.run(ctxOf(world())), { ok: true, detail: "4 pages name their own address, say what they are and show a picture; 3 twins name their page" });
-    assert.deepEqual(seen.map((x) => x.path), [...PAGES, PICTURE_PATH, PICTURE_PATH, "/index.md", "/privacy.md", "/terms.md"]);
+    assert.deepEqual(seen.map((x) => x.path), ["/posts", ...PAGES, PICTURE_PATH, PICTURE_PATH, "/index.md", "/privacy.md", "/terms.md"]);
     for (const x of seen) assert.equal(Object.keys(x.headers).some((h) => /^cf-access-client/i.test(h)), access, x.path);
     assert.match((await s.run(ctxOf(world(503)))).detail, /^\/ came with status 503; .*\/terms\.md came with status 503$/);
   }
+});
+
+test("given the blog open, the check reads the list and its newest Post too, which must say that it is an article; while /posts is a 404 it asks for neither", async () => {
+  const LIST = renderPage(postsView(SAMPLE_LATEST));
+  const POST = renderPage(postView(SAMPLE_POST));
+  assert.ok(LIST.includes(`href="${POST_PATH}"`));
+  const own = (host, body) => body.replaceAll("https://example.com", `https://${host}`);
+  const run = async (list, post) => {
+    const asked = [];
+    const r = await heads.run(ctxOf({ seen: [], fetch: async (url) => {
+      const { host, pathname } = new URL(url);
+      asked.push(pathname);
+      if (pathname.endsWith(".png")) return pathname === PICTURE_PATH ? new Response("", { status: 404 }) : pictureAnswer();
+      if (pathname === "/posts") return list(host);
+      if (pathname.startsWith("/posts/")) return post(host);
+      return new Response(headFor(host, pathname).replace(PICTURE_PATH, "/connect/assets/preview.png"), { status: 200, headers: linkFor(host, pathname) });
+    } }));
+    return { ...r, asked: asked.filter((p) => p.startsWith("/posts")) };
+  };
+  const page = (body) => (host) => new Response(own(host, body), { status: 200 });
+  const none = () => new Response("Not found.\n", { status: 404 });
+  const good = await run(page(LIST), page(POST));
+  assert.deepEqual([good.ok, good.asked], [true, ["/posts", POST_PATH]], good.detail);
+  assert.match(good.detail, /^6 pages /);
+  const closed = await run(none, none);
+  assert.deepEqual([closed.ok, closed.asked], [true, ["/posts"]], closed.detail);
+  const empty = await run(page(renderPage(postsView(latest()))), none);
+  assert.deepEqual([empty.ok, empty.asked], [true, ["/posts"]], empty.detail);
+  assert.match(empty.detail, /^5 pages /);
+  for (const [post, why] of [
+    [none, "the newest post came with status 404"],
+    [page(POST.replace('content="article"', 'content="website"')), "the newest post came with another type than article"],
+    [page(POST.replace(/<meta property="article:modified_time"[^\n]*\n/, "")), "the newest post came with no single article:modified_time"],
+    [page(POST.replace("BlogPosting", "WebSite")), "the newest post came with no structured data of its own"],
+    [page(POST.replace('"@type"', "@type")), "the newest post came with no structured data of its own"],
+    [page(POST.replace(/("url":"[^"]*)"\}<\/script>/, '$1x"}</script>')), "the newest post came with no structured data of its own"],
+  ]) assert.deepEqual([(await run(page(LIST), post)).detail], [why]);
+  assert.equal((await run(() => new Response("", { status: 503 }), none)).detail, "/posts came with status 503");
 });
 
 test("given a page's picture, the check wants a PNG of the size the page gives, and asks nothing of another host", async () => {
