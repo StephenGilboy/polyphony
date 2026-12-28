@@ -29,6 +29,9 @@ paths:
   - development/live/fermata/**
   - development/scripts/tests/live/**
   - GLOSSARY.md
+  - development/scripts/deploy/checks/**
+  - development/runbooks/deploy.md
+  - development/threat-proofs.toml
 depends_on: [FER-0012, FER-0013]
 decisions: [D-34, D-36, D-325, D-326, D-353, D-355, D-360, D-374, D-426, D-441]
 blocked_by_oq: []
