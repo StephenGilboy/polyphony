@@ -1,6 +1,6 @@
 // `fugue.latest`'s answer (OVT-0010): Fugue's newest Posts and Notes. Pure.
 // As the home page's Panel, and as the Posts alone for the list at /posts
-// (posts.ts). Both take the same answers for well formed, since they share a
+// (posts.ts). Both hold the items to one shape, since they share a
 // Copy. A featured Response comes with only its id, so it isn't shown.
 import type { LinkPlace } from "../../chat/places.ts";
 import type { Block } from "../../home.ts";
