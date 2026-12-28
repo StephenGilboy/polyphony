@@ -3,12 +3,12 @@
 // deployed (FU-498): in full on staging, whether Fermata is deployed or held
 // (held.json's prepare_storage), and schema only on production, which never
 // gets the synthetic rows. In full it proves on real D1 what
-// FER-0002 and FER-0004 proved locally: the forty-seven triggers and
-// seventeen indexes exist (FER-0003 PR 2 added three, FER-0005 six and the second
+// FER-0002 and FER-0004 proved locally: the fifty triggers and
+// twenty indexes exist (FER-0003 PR 2 added three, FER-0005 six and the second
 // one-end index, FER-0007 five and the one-live index, FER-0008 six and two,
 // FER-0009 eight and one, which it lists but never writes a row for, FER-0010
 // five indexes, FER-0012 three triggers and two indexes and FER-0013 eight and
-// four, all listed only); an Audit entry can't be updated, replaced by id (recursive
+// four, all listed only, and FER-0019 three and three, listed only); an Audit entry can't be updated, replaced by id (recursive
 // triggers on or off), back-dated or deleted, and a Grant can't end twice;
 // a Sign-in link is consumed once and can't be set back or re-issued; a
 // last-used row needs its granted entry; a token_hash is 64 hex, never a raw
@@ -100,6 +100,10 @@ export const FERMATA_D1_CHECK = Object.freeze({
     "owner_confirmations_not_ahead",
     "owner_confirmations_steps",
     "owner_confirmations_follow_session",
+    // FER-0019 (migration 0017, D-441): a held request begins open in a verified session, its times are never ahead of D1's, and only its counts rise until it ends once. Listed only.
+    "owner_held_requests_begin",
+    "owner_held_requests_not_ahead",
+    "owner_held_requests_fixed",
   ]),
   // FER-0010 (migration 0012, D-364): the retention run's indexes.
   indexes: Object.freeze([
@@ -123,6 +127,10 @@ export const FERMATA_D1_CHECK = Object.freeze({
     // FER-0013 (migration 0016): one Owner confirmation per session and kind, and the retention run.
     "owner_confirmations_one",
     "owner_confirmations_opened",
+    // FER-0019 (migration 0017): one open held request per session, one per enrolment, and the retention run.
+    "owner_held_requests_one_open",
+    "owner_held_requests_enrolment",
+    "owner_held_requests_created",
   ]),
   subjectId: SUBJECT,
   linkHash: LINK,
