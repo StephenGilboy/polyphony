@@ -62,11 +62,11 @@ If no copy in Cloudflare's bucket can be used, because the copies went with the 
 
 **In production it takes two approvals,** because the plan holds no key to Backblaze and can't say which copy is there:
 
-1. The first plan says `once approved the production job looks for one at Backblaze`. Approving that lets the job fetch the copy, and nothing else. If the store is a database deleted less than 7 days ago, [undelete it](#a-deleted-database) instead.
-2. The job then stops, red, with `was brought from Backblaze into Cloudflare's bucket, as approved, and nothing was loaded`. That is how it should end. Nothing else was changed, for any component.
-3. Run the deploy workflow again. This plan names the copy, with its time and its id, and says when it was put in the bucket. Read the time, and approve if it is right: that loads it.
+1. The first plan says `once approved the production job looks for one at Backblaze`. Approving that lets the job fetch the copy, and nothing else, unless the plan also says `that bucket is gone too`, below. If the store is a database deleted less than 7 days ago, [undelete it](#a-deleted-database) instead.
+2. The job then stops, red, with `was brought from Backblaze into Cloudflare's bucket, as approved, and nothing was loaded`. That is how it should end. Nothing else was changed, for any component, unless the bucket was gone too. If the line goes on with `newer ones there passed over`, Backblaze has newer copies that can't be used, and the copy that was fetched loses more. `was altered` means that someone may have tampered with them: ask an agent before you approve the next plan.
+3. Run the deploy workflow again. This plan names the copy, with its time and its id, and says when it was put in the bucket. It can't read Backblaze, so whether there are newer ones stands only in the log of the run in step 2. Read the time, and approve if it is right: that loads it.
 
-If the bucket itself was gone, the first job applies the plan before it fetches the copy, because that makes the bucket again. A restore that stopped, and whose copy is gone from Cloudflare since, fetches that same copy and no other.
+**If the bucket itself is gone too,** the first plan says `that bucket is gone too, so the job first applies the infrastructure plan`. That makes the bucket again, and also a new, empty store in place of each one that is gone, which is in the way of Cloudflare's undelete. So undelete every database deleted less than 7 days ago before you approve. A restore that stopped, and whose copy is gone from Cloudflare since, fetches that same copy and no other.
 
 A copy that was brought back is locked like any other. If its night is over 30 days ago, the nightly run may log `old-sets-could-not-be-removed` until that lock ends. That needs nothing.
 
@@ -87,7 +87,7 @@ A run that stops on a loss is red with `lost data (OPS-0005)` or, from the dry r
 | `fermata's d1 store is lost` | Fermata's database | undelete it within 7 days, [below](#a-deleted-database). No deploy can load its copy until OPS-0005's PR 7, because someone may have used Forget me since |
 | `store is lost` and `No copy of it can be restored` | the store, and every copy is unusable for the reason named | a database: undelete it. Otherwise ask an agent the same day; no copy is kept past 90 days |
 | `Backblaze has no copy that can be used either` | what the line before it names; the reasons are given by copy | a database: undelete it. Otherwise ask an agent the same day |
-| `no copy could be brought from Backblaze` | what the line before it names. Backblaze was down or refused, its key is missing or no good, or Cloudflare's bucket took no file | run the workflow again. If it says the same, the key is the likely cause: make new ones ([below](#the-copy-at-backblaze)), which work at once |
+| `no copy could be brought from Backblaze` | what the line before it names. Backblaze was down or refused, its key is missing or no good, or Cloudflare's bucket took no file | run the workflow again. If it says the same and names Backblaze or its key, make new keys ([below](#the-copy-at-backblaze)), which work at once. If it names `Cloudflare API PUT`, new keys don't help: most likely an altered file of that copy is in Cloudflare's bucket, locked for up to 30 days. Ask an agent |
 | `is in Cloudflare's bucket already, so bringing it changes nothing` | what the line before it names, and the newest copy in both places can't give it back | ask an agent |
 | `was brought from Backblaze into Cloudflare's bucket, as approved` | nothing new: this is the first of production's two approvals | run the workflow again and read its plan ([above](#when-only-backblaze-has-a-copy)) |
 | `Backblaze wasn't asked for a copy, since the approved plan didn't say so` | what the line before it names, lost since the plan was made | nothing was changed. Run the whole workflow again for a new plan |
