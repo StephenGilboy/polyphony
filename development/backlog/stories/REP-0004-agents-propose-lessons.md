@@ -3,6 +3,7 @@ id: REP-0004
 context: Library
 epic: REP
 title: The Owner's agents propose Lessons - propose and my_proposals, with caps
+status: done
 type: edge
 wave: null   # after REP-0007, FER-0007 and REP-0006's PR 1 (the net set in the gate); PRs 2 to 5 after KIT-0002's PR 3
 branch: story/REP-0004-agents-propose-lessons

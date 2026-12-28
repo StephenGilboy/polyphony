@@ -9,9 +9,10 @@ import type { MotifDefinition, MotifEnv } from "@polyphony/motif";
 import { parseKeyConfig } from "@polyphony/motif/domain";
 import { type Args, parseArgs } from "../domain/args.ts";
 import { parseCursorKeys, parseDuplicateKeySecret, parseFugueConfig, responsesOpen, withOwnerSubject } from "../domain/config.ts";
-import { MOTIF, RESPOND_TOOLS, fugueManifest } from "../domain/manifest.ts";
+import { MOTIF, PAGE_CALL_TOOLS, RESPOND_TOOLS, fugueManifest } from "../domain/manifest.ts";
 import { ARG_BYTES, isOwnerTool, ownCredentialOf, ownerRefusal } from "../domain/owner.ts";
 import { closedRefusal, senderRefusal } from "../domain/respond.ts";
+import { pageCallRefusal } from "../domain/shared-draft.ts";
 import { NO_COUNTS } from "../domain/tools.ts";
 import type { ToolContext } from "./reading.ts";
 import { type D1Database, FugueStore, type Queue, type R2Bucket } from "./storage.ts";
@@ -89,6 +90,10 @@ export const definition: MotifDefinition<Args, Env, State, never, never, ToolCon
     if (isOwnerTool(tool)) {
       // The core says whether the claims' Subject is the configured Owner (FUG-0004).
       const refused = ownerRefusal(isOwner(caller.subject, state.config));
+      return refused === null ? { ok: true } : { ok: false, ...refused };
+    }
+    if (PAGE_CALL_TOOLS.includes(tool)) {
+      const refused = pageCallRefusal(caller);
       return refused === null ? { ok: true } : { ok: false, ...refused };
     }
     if (!readers) return { ok: true };

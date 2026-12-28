@@ -23,6 +23,8 @@ import type { HealthEvent, ProbeOutcome } from "./generated/motif_health_event.t
 import type { HealthPolicy } from "./generated/motif_health_policy.ts";
 import type { Lifetimes } from "./generated/lifetimes.ts";
 import type { LinkState } from "./generated/link_state.ts";
+import type { ConfirmationPage } from "./generated/confirmation_page.ts";
+import type { ConfirmationStep } from "./generated/confirmation_step.ts";
 import type { LockdownRequest } from "./generated/lockdown_request.ts";
 import type { LockdownState } from "./generated/lockdown_state.ts";
 import type { LockdownSwitch } from "./generated/lockdown_switch.ts";
@@ -95,6 +97,9 @@ export type { HealthEvent, ProbeOutcome } from "./generated/motif_health_event.t
 export type { HealthPolicy } from "./generated/motif_health_policy.ts";
 export type { Lifetimes } from "./generated/lifetimes.ts";
 export type { LinkState } from "./generated/link_state.ts";
+export type { ConfirmationKind } from "./generated/confirmation_kind.ts";
+export type { ConfirmationPage } from "./generated/confirmation_page.ts";
+export type { ConfirmationStep } from "./generated/confirmation_step.ts";
 export type { LockdownRequest } from "./generated/lockdown_request.ts";
 export type { LockdownState } from "./generated/lockdown_state.ts";
 export type { LockdownSwitch } from "./generated/lockdown_switch.ts";
@@ -133,6 +138,10 @@ export const CONTRACT_VERSION: string = rt.limits.contract_version;
 export const MAX_FAILED_CODES: number = rt.limits.max_failed_codes;
 /** How long a Pending owner grant waits for a code, in seconds (D-34): its cookie's Max-Age and the storage guard's cutoff. */
 export const PENDING_LIFETIME_SECS: number = rt.limits.pending_lifetime_secs;
+/** The longest an Owner session lives, in seconds (D-426), for the privacy page and the storage guard. */
+export const OWNER_SESSION_SECS: number = rt.limits.owner_session_secs;
+/** How long an Owner session may go unused, in seconds (D-426). */
+export const OWNER_SESSION_IDLE_SECS: number = rt.limits.owner_session_idle_secs;
 /** Codes in a backup set (D-36), for the shell that makes them. */
 export const BACKUP_SET_SIZE: number = rt.limits.backup_set_size;
 /** Characters in a backup code (D-36): 16 base32 characters, 80 bits. */
@@ -1394,6 +1403,64 @@ export function switchLockdown(read: LockdownRead, on: boolean): Result<Lockdown
   const a = lockdownArgs(read);
   if (a === undefined || typeof on !== "boolean") return fail(MALFORMED);
   return rt.call(() => raw.switch_lockdown(...a, on));
+}
+
+// ---------------------------------------------------------------- the Owner's browser session (FER-0013)
+
+/** An Owner session's row: D1's Unix seconds of its start and last use, and the Lockdown mark it began with. */
+export type OwnerSessionRow = { readonly createdAt: number; readonly lastSeen: number; readonly mark: number };
+
+/** Whether an Owner session still works at `now`: within its life, used within the hour, and no Lockdown on or begun since. A start or a last use more than 5 seconds after `now` is refused. */
+export function ownerSessionAlive(row: OwnerSessionRow, lockdown: LockdownRead, now: number): Result<boolean> {
+  const a = lockdownArgs(lockdown);
+  if (a === undefined || !isTime(row.createdAt) || !isTime(row.lastSeen) || !isTime(row.mark) || !isTime(now)) return fail(MALFORMED);
+  return rt.call(() => raw.owner_session_alive(row.createdAt, row.lastSeen, row.mark, now, ...a));
+}
+
+/** When an Owner session begun at `createdAt` ends at the latest. */
+export function ownerSessionEndsAt(createdAt: number): Result<number> {
+  return isTime(createdAt) ? rt.call(() => raw.owner_session_ends_at(createdAt)) : fail(MALFORMED);
+}
+
+/** Whether a use at `now` moves the row's last use: at most once a minute, never backwards. */
+export function lastSeenDue(lastSeen: number, now: number): Result<boolean> {
+  return isTime(lastSeen) && isTime(now) ? rt.call(() => raw.last_seen_due(lastSeen, now)) : fail(MALFORMED);
+}
+
+/** A Confirmation's row: the kind it was opened as, and D1's Unix seconds of each step (null for not yet). */
+export type ConfirmationRow = { readonly kind: string; readonly openedAt: number; readonly confirmedAt: number | null; readonly usedAt: number | null };
+
+/**
+ * What a Confirmation of `kind` says will happen, in fixed words and counts,
+ * and where the browser goes once it is confirmed; or why it can't be opened:
+ * an unlisted kind, a digest that isn't one, or counts that aren't the kind's.
+ */
+export function checkConfirmation(kind: string, digest: string, counts: Readonly<Record<string, number>>): Result<ConfirmationPage> {
+  const text = json(counts);
+  if (text === undefined || typeof kind !== "string" || typeof digest !== "string" || (rt.check(kind) ?? rt.check(digest)) !== undefined) return fail(MALFORMED);
+  return rt.call(() => raw.check_confirmation(kind, digest, text));
+}
+
+/** The row's times for WASM, or undefined when one isn't a number or null. */
+function confirmationArgs(row: ConfirmationRow): [number, number | undefined, number | undefined] | undefined {
+  const { openedAt, confirmedAt, usedAt } = row;
+  if (!isTime(openedAt) || !(confirmedAt === null || isTime(confirmedAt)) || !(usedAt === null || isTime(usedAt))) return undefined;
+  return [openedAt, confirmedAt ?? undefined, usedAt ?? undefined];
+}
+
+/** What sending the confirm form does: Go (check the code), Already (confirmed before; check no code) or Refused. `sessionAlive` is ownerSessionAlive's answer for the session it was opened in. */
+export function confirmStep(row: ConfirmationRow, sessionAlive: boolean, now: number): Result<ConfirmationStep> {
+  const a = confirmationArgs(row);
+  if (a === undefined || typeof row.kind !== "string" || rt.check(row.kind) !== undefined || typeof sessionAlive !== "boolean" || !isTime(now)) return fail(MALFORMED);
+  return rt.call(() => raw.confirm_step(row.kind, ...a, sessionAlive, now));
+}
+
+/** What using the Confirmation as `asked` does: Go, or Refused with nothing used up. */
+export function useStep(row: ConfirmationRow, asked: string, sessionAlive: boolean, now: number): Result<ConfirmationStep> {
+  const a = confirmationArgs(row);
+  if (a === undefined || typeof row.kind !== "string" || typeof asked !== "string" || (rt.check(row.kind) ?? rt.check(asked)) !== undefined) return fail(MALFORMED);
+  if (typeof sessionAlive !== "boolean" || !isTime(now)) return fail(MALFORMED);
+  return rt.call(() => raw.use_step(row.kind, asked, ...a, sessionAlive, now));
 }
 
 // ---------------------------------------------------------------- Retention (FER-0010)

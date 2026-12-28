@@ -57,6 +57,13 @@ export function textOf(r: AnyResult): string {
   return (r.content[0] as { text: string }).text;
 }
 
+/**
+ * The ok answer's text without its Proposals' references: an import's are
+ * random, so one can spell a short word a test says the answer never holds
+ * (FU-1067). The Proposals this file puts in the store have fixed ones.
+ */
+export const wordsOf = (r: AnyResult): string => textOf(r).replace(/\bP-[0-9a-z]{10}\b/g, "");
+
 /** The ok answer's JSON. */
 export function body<T = Record<string, unknown>>(r: AnyResult): T {
   return JSON.parse(textOf(r)) as T;

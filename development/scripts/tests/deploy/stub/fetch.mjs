@@ -5,7 +5,8 @@
 // present, headerEquals: [name, value] a request header that must hold
 // exactly that value, argv: a word the process's arguments must include (a
 // route only for, say, `cli.mjs with-workers-dev`), raw: true to answer a
-// string body as itself rather than as JSON (a page's HTML), d1Batch: true to
+// string body as itself rather than as JSON (a page's HTML), base64: a body of
+// bytes (an R2 object), d1Batch: true to
 // answer a D1 batch with one success a statement, and a lone query with
 // `rows`}), the first match wins,
 // every call is appended to $STUB_API_LOG (method, URL, and whether an
@@ -42,6 +43,7 @@ globalThis.fetch = async (url, init = {}) => {
     status,
     headers: { get: (h) => respHeaders[h.toLowerCase()] ?? null },
     json: async () => hit.body,
+    arrayBuffer: async () => Uint8Array.from(Buffer.from(hit.base64 ?? "", "base64")).buffer,
     text: async () => (hit.raw === true && typeof hit.body === "string" ? hit.body : JSON.stringify(hit.body ?? "")),
   };
 };

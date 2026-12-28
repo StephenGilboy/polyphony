@@ -29,6 +29,7 @@ mod lockdown;
 mod manifest;
 mod own_tools;
 mod owner_backup;
+mod owner_session;
 mod owner_totp;
 mod panels;
 mod policy;
@@ -59,6 +60,10 @@ pub use lockdown::{
 pub use manifest::{Manifest, visible_tools};
 pub use own_tools::{own_tools, own_tools_check_call, own_tools_visible};
 pub use owner_backup::{accept_backup, display_backup_code, owner_code_kind};
+pub use owner_session::{
+    check_confirmation, confirm_step, last_seen_due, owner_session_alive, owner_session_ends_at,
+    use_step,
+};
 pub use owner_totp::{
     accept_code, alert_window_since, attempt_allowed, candidate_steps, code_well_formed,
     failure_window_start, owner_totp_source, pending_expired,
@@ -104,6 +109,8 @@ struct Limits {
     contract_version: String,
     max_failed_codes: u8,
     pending_lifetime_secs: u64,
+    owner_session_secs: u64,
+    owner_session_idle_secs: u64,
     backup_set_size: usize,
     backup_code_chars: usize,
     max_probe_timeout_ms: u32,
@@ -114,7 +121,7 @@ struct Limits {
 }
 
 /// Counterpoint's byte limits, Contract version, the Owner code limit, a
-/// Pending owner grant's lifetime, a backup set's shape, the Health
+/// Pending owner grant's lifetime, an Owner session's two, a backup set's shape, the Health
 /// policy's longest probe timeout and the byte caps of an input-required
 /// result, a retry, a call's texts and a Release file, so TypeScript refuses
 /// an oversized one before copying it in without writing the limit twice.
@@ -134,6 +141,8 @@ pub fn limits() -> String {
         contract_version: CONTRACT_VERSION.to_string(),
         max_failed_codes: counterpoint::MAX_FAILED_CODES,
         pending_lifetime_secs: counterpoint::PENDING_LIFETIME_SECS,
+        owner_session_secs: counterpoint::OWNER_SESSION_SECS,
+        owner_session_idle_secs: counterpoint::OWNER_SESSION_IDLE_SECS,
         backup_set_size: counterpoint::BACKUP_SET_SIZE,
         backup_code_chars: counterpoint::BACKUP_CODE_CHARS,
         max_probe_timeout_ms: counterpoint::MAX_PROBE_TIMEOUT_MS,
