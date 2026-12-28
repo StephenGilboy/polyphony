@@ -402,7 +402,7 @@ async function judgeComponent(d, { environment, config, api, wait, rostered, pre
     const undelete = s.kind === "d1" ? ` What was written since is lost; ${UNDELETE}, would keep it.` : "";
     lines.push(`${name}: its ${s.store} store is lost: ${how(s)}; ${countIn(chosen, s)} ${UNITS[s.kind]} come back from the copy of ${copyAt(chosen.set)}${newer}.${undelete}`);
   }
-  if (brought) lines.push(`${name}: that copy was put in the bucket on ${day(setIdAt(arrivedAt))} UTC, well after its own night: it came from Backblaze, unless someone else put it there`);
+  if (brought) lines.push(`${name}: that copy was put in the bucket on ${day(setIdAt(arrivedAt))} UTC, well after its own night: it came from Backblaze, unless someone else put it there. Whether Backblaze has a newer one that can't be used stands in the log of the run that brought it`);
   if (workerGone) lines.push(`${name}: its Worker is gone ${needsKeys ? "while its data is there" : "too"}; the new one gets its old keys back, from the copy of ${copyAt(chosen.set)}`);
   else if (givesKeys) lines.push(`${name}: its Worker's own keys go back to the ones in that copy, so one that was replaced since is undone: ${d.secrets.join(", ")}`);
   try {
@@ -463,9 +463,9 @@ export async function findLosses({ environment, components, configOf, api, verif
     if (wants === undefined) return rest;
     const still = (why) => ({ ...rest, problems: [...rest.problems, ...wants.problems, ...(why === undefined ? [] : [`${name}: ${why}.`])] });
     if (outside === undefined) return still();
-    if (outside.open === undefined) return { ...rest, named: OUTSIDE, lines: [...rest.lines, ...wants.problems, `${name}: no copy in Cloudflare can be used, so once approved the production job looks for one at Backblaze, the second place they are kept. It puts ${wants.only === undefined ? "the newest usable one" : `the one from ${copyAt(wants.only)}, which the restore began with,`} into Cloudflare's bucket and stops. It loads nothing, for any component: the next plan names that copy, with its time, for your approval`] };
+    if (outside.open === undefined) return { ...rest, named: OUTSIDE, lines: [...rest.lines, ...wants.problems, `${name}: no copy in Cloudflare can be used, so once approved the production job looks for one at Backblaze, the second place they are kept. It puts ${wants.only === undefined ? "the newest usable one" : `the one from ${copyAt(wants.only)}, which the restore began with,`} into Cloudflare's bucket and stops. It loads nothing, for any component: the next plan names that copy, with its time, for your approval`, ...((await api.r2MadeAt(bucketName)) === null ? [`${name}: that bucket is gone too, so the job first applies the infrastructure plan, which makes the bucket again, and a new, empty store in place of each one that is gone. That is in the way of ${UNDELETE}: undelete a database deleted less than 7 days ago before you approve`] : [])] };
     if (approved !== undefined && approved[name] !== OUTSIDE) return still("Backblaze wasn't asked for a copy, since the approved plan didn't say so");
-    if ((await api.r2MadeAt(bucketName)) === null) return outside.beforeApply ? { ...rest, lines: [...rest.lines, `${name}: the bucket for its copies is made first; then one is brought there from Backblaze, and the run stops`] } : still("there is no bucket to bring a copy from Backblaze into");
+    if ((await api.r2MadeAt(bucketName)) === null) return outside.beforeApply ? { ...rest, waits: true, lines: [...rest.lines, `${name}: it lost data, and the bucket for its copies is gone too. This run applies the infrastructure plan first, which makes the bucket again; then it brings a copy there from Backblaze, and stops`] } : still("there is no bucket to bring a copy from Backblaze into");
     let brought;
     try {
       const { files, verifiers } = await (shelf ??= readShelf());
@@ -476,7 +476,7 @@ export async function findLosses({ environment, components, configOf, api, verif
     }
     if (brought.none !== undefined) return still(`Backblaze has no copy that can be used either: ${brought.none}`);
     if (brought.added === 0) return still(`the newest usable copy at Backblaze, from ${copyAt(brought.set)}, is in Cloudflare's bucket already, so bringing it changes nothing`);
-    const line = `${name}: the copy from ${copyAt(brought.set)} was brought from Backblaze into Cloudflare's bucket`;
+    const line = `${name}: the copy from ${copyAt(brought.set)} was brought from Backblaze into Cloudflare's bucket${brought.passedOver.length > 0 ? ` (newer ones there passed over: ${passed(brought.passedOver)})` : ""}`;
     if (approved !== undefined) return { ...rest, problems: [...rest.problems, `${line}, as approved, and nothing was loaded. Run the deploy workflow again: its plan names that copy, and approving it loads it.`] };
     shelf = undefined;
     const { wants: more, ...again } = await judge(d);
@@ -492,5 +492,5 @@ export async function findLosses({ environment, components, configOf, api, verif
   const restores = found.flatMap((f) => (f.restore === undefined ? [] : [f.restore]));
   if (problems.length > 0) return { lines, problems: problems.with(-1, `${problems.at(-1)} ${RUNBOOK}`), restores: [], named: [] };
   const named = [...restores.map(({ component, set }) => ({ component, set })), ...found.flatMap((f, i) => (f.named === undefined ? [] : [{ component: declared[i].component, set: f.named }]))];
-  return { lines: declared.length === 0 || named.length > 0 ? lines : [...lines, `no store and no Worker with data was lost (${declared.length} components checked)`], problems, restores, named };
+  return { lines: declared.length === 0 || named.length > 0 || found.some((f) => f.waits) ? lines : [...lines, `no store and no Worker with data was lost (${declared.length} components checked)`], problems, restores, named };
 }

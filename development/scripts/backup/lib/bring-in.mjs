@@ -63,7 +63,8 @@ async function filesOf(outside, { set, index, bytes }) {
  * restore uses, and changes nothing else. `only` is the one copy that will do,
  * when a restore has begun; `stores` (their declarations) and `keys` are what
  * has to open; `bucket` is Cloudflare's ({ files, get, put }).
- * -> { set, added: how many files the bucket hadn't }, or { none: why }.
+ * -> { set, added: how many files the bucket hadn't, passedOver: the newer ones
+ * and why }, or { none: why }.
  */
 export async function bringIn(declaration, { environment, outside, bucket, verifiers, openers, passOver = [], only, stores, keys }) {
   const { component } = declaration;
@@ -86,7 +87,7 @@ export async function bringIn(declaration, { environment, outside, bucket, verif
         await bucket.put(path, bytes);
         added += 1;
       }
-      return { set: chosen.set, added };
+      return { set: chosen.set, added, passedOver };
     } catch (e) {
       if (!(e instanceof BackupError)) throw e;
       left = left.map((c) => (c.set === chosen.set ? { ...c, refused: e.message } : c));
