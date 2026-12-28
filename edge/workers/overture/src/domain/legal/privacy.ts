@@ -12,6 +12,7 @@ import { COMPONENTS, COPY_DAYS, COPY_DAYS_MOST, FACTS, FORGET_ME_MISSES_MESSAGES
 
 export interface PrivacyPage {
   readonly title: string;
+  readonly origin: string;
   readonly siteName: string;
   readonly ownerName: string;
   readonly live: readonly Component[];
@@ -29,6 +30,7 @@ export interface PrivacyPage {
 export function privacyPage(config: SiteConfig, assets: PageAssets, retention: readonly RetentionRow[]): PrivacyPage {
   return {
     title: `Privacy notice - ${config.siteName}`,
+    origin: config.origin,
     siteName: config.siteName,
     ownerName: config.ownerName,
     live: COMPONENTS.filter((c) => config.live.includes(c)),
@@ -153,5 +155,5 @@ export function privacySections(model: PrivacyPage): Section[] {
 }
 
 export function privacyView(model: PrivacyPage): PageView {
-  return { title: model.title, siteName: model.siteName, accents: model.accents, assets: model.assets, sections: privacySections(model) };
+  return { title: model.title, origin: model.origin, path: "/privacy", siteName: model.siteName, accents: model.accents, assets: model.assets, sections: privacySections(model) };
 }

@@ -12,13 +12,14 @@ import { panelKinds } from "../domain/compose/panels/index.ts";
 import { parseSiteConfig, type ConfigResult, type ShowcaseFact } from "../domain/config.ts";
 import { chatPage, chatView } from "../domain/chat-page.ts";
 import { draftLinksOpen } from "../domain/draft-answer.ts";
-import { ALLOW, assetHeaders, errorHeaders, pageHeaders } from "../domain/headers.ts";
-import { homeInput, homePage } from "../domain/home.ts";
+import { addressOf } from "../domain/head.ts";
+import { ALLOW, assetHeaders, canonicalLink, errorHeaders, pageHeaders } from "../domain/headers.ts";
+import { type PageView, homeInput, homePage, homeView } from "../domain/home.ts";
 import { privacyPage, privacyView } from "../domain/legal/privacy.ts";
 import { termsPage, termsView } from "../domain/legal/terms.ts";
-import { preferredFormat } from "../domain/negotiate.ts";
-import { renderHtml, renderPage } from "../domain/render-html.ts";
-import { renderMarkdown, renderMarkdownPage } from "../domain/render-markdown.ts";
+import { type Format, preferredFormat } from "../domain/negotiate.ts";
+import { renderPage } from "../domain/render-html.ts";
+import { renderMarkdownPage } from "../domain/render-markdown.ts";
 import { ROBOTS_TEXT } from "../domain/robots.ts";
 import { route, type AssetName } from "../domain/routes.ts";
 import { ASSET_TYPES, PAGE_ASSETS } from "./assets.ts";
@@ -71,6 +72,10 @@ function answer(status: number, body: string | null, headers: Record<string, str
   return new Response(head ? null : body, { status, headers });
 }
 
+/** A page as HTML or as its twin, which names the page. */
+const pageAnswer = (view: PageView, format: Format, hsts: boolean, head: boolean) =>
+  answer(200, format === "markdown" ? renderMarkdownPage(view) : renderPage(view), { ...pageHeaders(format, hsts), ...canonicalLink(format, addressOf(view)) }, head);
+
 const robots = (hsts: boolean, head: boolean) => answer(200, ROBOTS_TEXT, assetHeaders("text/plain; charset=utf-8", hsts), head);
 
 async function asset(env: Env, name: AssetName, request: Request, hsts: boolean, head: boolean): Promise<Response> {
@@ -118,7 +123,7 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
     case "asset":
       return asset(env, r.name, request, hsts, head);
     case "draft": {
-      const served = await serveDraft(env["PUBLIC_CHAT"], r.secret, { siteName: config.config.siteName, assets: PAGE_ASSETS, hsts, startedMs }, (line) => logFor(env).event("draft_page", line));
+      const served = await serveDraft(env["PUBLIC_CHAT"], r.secret, { origin: config.config.origin, siteName: config.config.siteName, assets: PAGE_ASSETS, hsts, startedMs }, (line) => logFor(env).event("draft_page", line));
       return answer(served.status, served.body, served.headers, head);
     }
     case "chat":
@@ -144,19 +149,19 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
       }
       // A Page is Fugue's, so while composed pages are off there is none.
       if ("slug" in r) return answer(404, "Not found.\n", errorHeaders(hsts), head);
-      return answer(200, format === "markdown" ? renderMarkdown(model) : renderHtml(model), pageHeaders(format, hsts), head);
+      return pageAnswer(homeView(model), format, hsts, head);
     }
     case "privacy":
     case "privacy-twin": {
       const format = r.kind === "privacy-twin" ? "markdown" : preferredFormat(request.headers.get("accept"));
       const view = privacyView(privacyPage(config.config, PAGE_ASSETS, RETENTION));
-      return answer(200, format === "markdown" ? renderMarkdownPage(view) : renderPage(view), pageHeaders(format, hsts), head);
+      return pageAnswer(view, format, hsts, head);
     }
     case "terms":
     case "terms-twin": {
       const format = r.kind === "terms-twin" ? "markdown" : preferredFormat(request.headers.get("accept"));
       const view = termsView(termsPage(config.config, PAGE_ASSETS));
-      return answer(200, format === "markdown" ? renderMarkdownPage(view) : renderPage(view), pageHeaders(format, hsts), head);
+      return pageAnswer(view, format, hsts, head);
     }
   }
 }

@@ -11,7 +11,7 @@ import { FAKE_ASSETS } from "../fixtures/site.ts";
 
 const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
 const pageOf = (answer: unknown) => {
-  const made = draftPage(checkDraftAnswer(answer instanceof Uint8Array ? answer : bytes(answer)), { siteName: "Example Site", assets: FAKE_ASSETS });
+  const made = draftPage(checkDraftAnswer(answer instanceof Uint8Array ? answer : bytes(answer)), { origin: "https://site.example", siteName: "Example Site", assets: FAKE_ASSETS });
   const html = renderPage(made.view);
   // What a reader reads: the markup gone, entities back.
   const read = (/<main[^>]*>([^]*)<\/main>/.exec(html)?.[1] ?? "").replace(/<[^>]*>/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");

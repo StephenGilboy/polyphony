@@ -41,6 +41,10 @@ For each Page:
 
 **If the home page looks wrong on production,** unpublish it first ("Take words back") and look for the reason after that. Leave the plain page up: it does no harm by itself, and a visitor may have it open.
 
+**What a search result and a shared link show (OVT-0016).** They use the Page's title, and its first paragraph as the description, so write a first paragraph that says what the page is on its own: one of 200 characters or fewer shows whole, a longer one ends after a sentence (a full stop and a space, so keep "e.g." out of a long one). A Page that opens with a Panel or a heading has no description, except that `/` may start with its headline. A preview or search result that was already fetched keeps the old words for a while, also after you unpublish.
+
+`overture.page-heads` on staging and `production.page-heads` on production check these tags on `/`, `/chat` and the legal pages after each deploy.
+
 **Each environment's drafts use its own address.** Write staging's with `https://<staging's host>`, and production's with production's. With the other one's address a link names no place of this site, so it has no button and there is no door.
 
 ### The plain page

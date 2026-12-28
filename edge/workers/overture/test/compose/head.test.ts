@@ -1,0 +1,62 @@
+// OVT-0016's security lines over any words (B16), read back by a real HTML
+// parser (the runtime's HTMLRewriter): no title, name or paragraph can add a
+// tag to the head, and the description is always words the page shows.
+import { describe, expect, it } from "vitest";
+import { MAX_DESCRIPTION } from "../../src/domain/head.ts";
+import type { PageView } from "../../src/domain/home.ts";
+import { renderPage } from "../../src/domain/render-html.ts";
+import { hostileStrings } from "../domain/generate.ts";
+import { FAKE_ASSETS, HOSTILE } from "../fixtures/site.ts";
+
+const view = (text: string): PageView => ({
+  title: text,
+  origin: "https://example.com",
+  path: "/",
+  siteName: text,
+  accents: ["indigo"],
+  assets: FAKE_ASSETS,
+  layout: "home",
+  sections: [{ id: "intro", level: 1, heading: "H", place: "main", blocks: [{ kind: "paragraph", role: "lead", inline: [{ kind: "words", text }] }] }],
+});
+
+/** An attribute as a browser reads it; the parser gives it as written. */
+const read = (raw: string) => raw.replaceAll("&quot;", '"').replaceAll("&#39;", "'").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+
+async function parsed(html: string) {
+  const tags: string[] = [];
+  const metas = new Map<string, string>();
+  let data = "";
+  await new HTMLRewriter()
+    .on("head *", {
+      element(e) {
+        const name = e.getAttribute("property") ?? e.getAttribute("name");
+        tags.push([e.tagName, ...[...e.attributes].map(([n]) => n)].join(" "));
+        if (e.tagName === "meta" && name !== null) metas.set(name, read(e.getAttribute("content") ?? ""));
+      },
+    })
+    .on('script[type="application/ld+json"]', { text: (t) => void (data += t.text) })
+    .transform(new Response(html))
+    .text();
+  return { tags, metas, data };
+}
+
+const NASTY = [...HOSTILE, "</script><script>alert(1)</script>", "</title><base href=//evil.example>", '" http-equiv="refresh', "a\u2028b\u2029c", "x".repeat(500), "One. ".repeat(90)];
+
+describe("security: given any words as a page's title, site name and first paragraph", () => {
+  it("then the head has the same tags as with plain words, each holds the words as text, and the description is a prefix of the paragraph", async () => {
+    const plain = (await parsed(renderPage(view("Words")))).tags;
+    expect(plain.filter((t) => t.startsWith("script"))).toHaveLength(3);
+    for (const text of [...NASTY, ...hostileStrings(300)]) {
+      const said = text.replace(/\s+/g, " ").trim();
+      if (said === "") continue;
+      const { tags, metas, data } = await parsed(renderPage(view(text)));
+      expect(tags, text).toEqual(plain);
+      expect(metas.get("og:title"), text).toBe(text);
+      expect(JSON.parse(data), text).toEqual({ "@context": "https://schema.org", "@type": "WebSite", name: text, url: "https://example.com/" });
+      const description = metas.get("description") ?? "";
+      expect(metas.get("og:description")).toBe(description);
+      expect([...description].length).toBeLessThanOrEqual(MAX_DESCRIPTION);
+      expect(said.startsWith(description) || said.startsWith(description.replace(/…$/, "")), text).toBe(true);
+    }
+  });
+});
