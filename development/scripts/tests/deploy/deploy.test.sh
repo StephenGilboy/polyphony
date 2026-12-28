@@ -1246,7 +1246,7 @@ security_given_no_copy_in_cloudflare_then_an_approved_production_job_only_brings
     [[ "$(grep '^PUT ' "$STUB_API_LOG" | tail -1)" == *'/fermata/index.json'* ]] || { show "$(grep '^PUT ' "$STUB_API_LOG")"; fail "the index isn't last"; }
     if grep -q '^apply ' "$STUB_LOG"; then fail "it applied"; fi
     [[ ! -s "$STUB_API_LOG.d1" ]] || fail "a database was written"
-    if grep -v '^::add-mask::' <<<"$out" | grep -qF -e "$OUTSIDE_READ_KEY" -e token-sentinel; then fail "a key was printed"; fi
+    if grep -v '^::add-mask::' <<<"$out" | grep -F -e "$OUTSIDE_READ_KEY" -e token-sentinel >/dev/null; then fail "a key was printed"; fi
     no_sentinel "$out"
     unset EXPECTED_DIGEST EXPECTED_CONFIG EXPECTED_CONFIG_PARTS EXPECTED_COPIES
 }
