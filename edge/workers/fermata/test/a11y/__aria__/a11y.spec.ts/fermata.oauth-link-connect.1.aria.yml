@@ -1,0 +1,30 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: An Example Site With A Rather Long Name For Phone Widths
+- main:
+  - heading "Connect an app" [level=1]
+  - region "A Fixture Client With A Long Descriptive Name":
+    - heading "A Fixture Client With A Long Descriptive Name" [level=2]
+    - paragraph: This app chose its own name, and nobody has checked it.
+    - paragraph:
+      - text: It returns to
+      - strong: 127.0.0.1:33418
+      - text: .
+    - paragraph:
+      - strong: A Fixture Client With A Long Descriptive…
+      - text: can read your blog's drafts and what readers send you, read and publish your Lessons, change your profile without asking you first, and write on your blog, and publish there once
+      - strong: A Fixture Client With A Long Descriptive…
+      - text: says you agreed. Connect only apps you trust.
+    - paragraph:
+      - strong: Connecting sends access to a program on this device.
+      - text: Any program here could be using this app's name. Connect only if you started this sign-in yourself, just now.
+    - paragraph: Didn't start this? Choose Cancel. Nothing is granted.
+    - form "Connect":
+      - text: Code from your authenticator app or a backup code
+      - paragraph: The 6-digit code from your authenticator app, or one of your backup codes.
+      - textbox "Code from your authenticator app or a backup code"
+      - button "Connect"
+      - button "Cancel"
+- contentinfo:
+  - paragraph: This would give the app private access, so it takes a code from your authenticator app.
