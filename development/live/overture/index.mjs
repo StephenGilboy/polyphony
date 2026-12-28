@@ -45,7 +45,7 @@ export const scenarios = [
   },
   {
     id: "overture.page-heads",
-    title: "Given staging, when each fixed page and its Markdown twin is requested through Access, then the page names one address of its own, its Open Graph tags and a description where it has an opening paragraph, and the twin names its page",
+    title: "Given staging, when each fixed page and its Markdown twin is requested through Access, then the page names one address of its own, its Open Graph tags, a picture that answers and a description where it has an opening paragraph, and the twin names its page",
     boundary: "B16",
     environments: ["staging"],
     needs: ["access"],

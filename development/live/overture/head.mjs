@@ -1,15 +1,35 @@
 // What each page tells search engines and link previews (OVT-0016): one
 // canonical address on this host, the Open Graph tags, and a description
-// wherever the page shows an opening paragraph. Each twin names its page.
+// wherever the page shows an opening paragraph. Each page names a picture on
+// this host, which answers as a PNG of the size the page gives. Each twin
+// names its page.
 // Read-only, on staging and production. The result never says what a tag
 // held. overture.test.mjs holds the shapes to what Overture's renderer writes.
 import { fail, pass } from "../fermata/scenarios.mjs";
 
 export const PAGES = ["/", "/chat", "/privacy", "/terms"];
 export const TWINS = { "/index.md": "/", "/privacy.md": "/privacy", "/terms.md": "/terms" };
-const PROPERTIES = ["title", "type", "url", "site_name"];
+const PROPERTIES = ["title", "type", "url", "site_name", "image", "image:type", "image:width", "image:height", "image:alt"];
+const PNG = "89504e470d0a1a0a";
 
 const contents = (head, attribute, name) => [...head.matchAll(new RegExp(`<meta ${attribute}="${name}" content="([^"]*)">`, "g"))].map((m) => m[1]);
+
+/** The address of the picture a page names, or null for none on the page's own host. */
+export function pictureIn(body, address) {
+  const [named = ""] = contents(body.split("</head>")[0], "property", "og:image");
+  return URL.canParse(named) && new URL(named).origin === new URL(address).origin ? named : null;
+}
+
+/** What is wrong with a picture's answer, by the size and type the page gave. */
+export function readPicture(res, body) {
+  if (res.status !== 200) return `status ${res.status}`;
+  const head = body.split("</head>")[0];
+  const [type, width, height] = ["type", "width", "height"].map((p) => contents(head, "property", `og:image:${p}`)[0]);
+  if (type !== "image/png" || res.header("content-type") !== type) return "another type than image/png";
+  const file = Buffer.from(res.bytes);
+  if (file.length < 24 || file.subarray(0, 8).toString("hex") !== PNG) return "a file that isn't a PNG";
+  return width === "1200" && height === "630" && file.readUInt32BE(16) === 1200 && file.readUInt32BE(20) === 630 ? null : "a size that isn't 1200 by 630";
+}
 
 /** What is wrong with one page's head, in fixed words. */
 export function readHead(body, address) {
@@ -23,6 +43,7 @@ export function readHead(body, address) {
     if (values.length !== 1 || values[0] === "") bad.push(`no single og:${property}`);
     else if (property === "url" && values[0] !== address) bad.push("an og:url that isn't its own address");
   }
+  if (pictureIn(body, address) === null) bad.push("no picture on its own host");
   const descriptions = contents(head, "name", "description");
   // The opening paragraph shows as the lead under the h1; a Panel can have a lead of its own further down.
   const wanted = (body.split("<h1>")[1] ?? "").split("<h2")[0].includes('<p class="lead">') ? 1 : 0;
@@ -33,15 +54,22 @@ export function readHead(body, address) {
 /** Asks for every page and twin with `options` (Access on staging). */
 export async function checkHeads(ctx, options = {}) {
   const bad = [];
+  const pictures = new Map();
   for (const path of PAGES) {
     const res = await ctx.http.request(ctx.url(path), options);
     const problems = res.status === 200 ? readHead(res.body, ctx.url(path)) : [`status ${res.status}`];
     if (problems.length > 0) bad.push(`${path} came with ${problems.join(", ")}`);
+    const picture = res.status === 200 ? pictureIn(res.body, ctx.url(path)) : null;
+    if (picture !== null && !pictures.has(picture)) pictures.set(picture, { path, body: res.body });
+  }
+  for (const [picture, { path, body }] of pictures) {
+    const wrong = readPicture(await ctx.http.request(picture, { ...options, bytes: true }), body);
+    if (wrong !== null) bad.push(`the picture ${path} names came with ${wrong}`);
   }
   for (const [twin, path] of Object.entries(TWINS)) {
     const res = await ctx.http.request(ctx.url(twin), options);
     if (res.status !== 200) bad.push(`${twin} came with status ${res.status}`);
     else if (res.header("link") !== `<${ctx.url(path)}>; rel="canonical"`) bad.push(`${twin} doesn't name its page as canonical`);
   }
-  return bad.length > 0 ? fail(bad.join("; ")) : pass(`${PAGES.length} pages name their own address and say what they are; ${Object.keys(TWINS).length} twins name their page`);
+  return bad.length > 0 ? fail(bad.join("; ")) : pass(`${PAGES.length} pages name their own address, say what they are and show a picture; ${Object.keys(TWINS).length} twins name their page`);
 }
