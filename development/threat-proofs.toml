@@ -77,6 +77,16 @@ test = "edge/workers/fermata/test/oauth/connect.test.ts"
 name = "with Scopes, a client and a return address of its own added, then only the request the link keeps counts"
 
 [[B1]]
+guard = "an approval counts only for the Scopes its screen showed, so one opened before a release changed the agents' set gives nothing"
+test = "edge/workers/fermata/test/oauth/connect.test.ts"
+name = "from %s, with a right code, then today's screen comes back, no code is spent and nothing is given; answered again, the same link and code connect"
+
+[[B1]]
+guard = "Lockdown turned on between the hold and the code of one approval releases nothing"
+test = "edge/workers/fermata/test/oauth/connect.test.ts"
+name = "when Lockdown is turned on between the hold and the code, then nothing is released and no code is spent: the same code works once it is off (D-360)"
+
+[[B1]]
 guard = "the agents' connection ends when a Motif it names stops being live"
 test = "edge/workers/fermata/test/oauth/agent_grant.test.ts"
 name = "%s, then its token is refused, its next refresh ends it as revoked, and it stays ended when the Motif is back"

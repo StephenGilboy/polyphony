@@ -37,16 +37,26 @@ Use Claude Code for Repertoire's Owner Tools: `repertoire.approve` and widening 
 
 Fermata shows you one screen: the app's name, where that name comes from, where the app returns to, what it can do in plain sentences, and Connect and Cancel. When the app would get private access there is also a field for a code from your authenticator, or a backup code. The Scopes are on the Grants page (`/oauth/grants`) afterwards.
 
-- **claude.ai gets the agents' set:** `fugue:read`, `repertoire:propose`, `repertoire:read`, `repertoire:shelf` and `tonic:read`. The screen says "and your agents can ...". Your agents can then read your profile, blog and Lessons, keep notes and propose Lessons. They can't publish. Fermata knows claude.ai by its exact return address, not by its name, so the screen has to say that it returns to `claude.ai`.
+- **claude.ai gets the agents' set:** `fugue:read`, `fugue:read_private`, `fugue:write`, `repertoire:propose`, `repertoire:read`, `repertoire:shelf` and `tonic:read`. The screen says "and your agents can ...". Your agents can then read your profile, blog and Lessons, write drafts for your blog, keep notes and propose Lessons. Before anything on the blog goes public or is taken down, the blog asks in the app (D-462), and claude.ai shows you the question. Press yes only for something you asked for and have read: the question names this site and the code on the draft's page. The blog can't see who pressed, so this is as safe as the app that shows the question. Fermata knows claude.ai by its exact return address, not by its name, so the screen has to say that it returns to `claude.ai`.
 - **Every other app gets what it asked for,** and the screen names each private thing in a few words. There is no choice to give it less: Cancel is the choice.
-- **Claude Code for your agents:** pin exactly the five Scopes above on that server's entry, and it gets the same set.
+- **Claude Code for your agents:** pin exactly the seven Scopes above on that server's entry, and it gets the same set.
 - **Claude Code for yourself** gets what you pinned. Anything that uses that sign-in can do all of it, so let no agent work on its own with one that can curate Lessons or edit your Profile.
 
-**Enter a code only for a connection you started yourself, just now.** The screen can't tell whose claude.ai account is asking. If you didn't start it, choose Cancel. When a code is entered you get a mail that names the browser and the country, for a right code and for a wrong one.
+**Enter a code only for a connection you started yourself, just now.** The screen can't tell whose claude.ai account is asking. If you didn't start it, choose Cancel.
+
+**The mail about a code** names the app, the browser and the country. It goes out when a request gets its first code, right or wrong:
+
+- The first such request in 24 hours is mailed at once. Any other in those 24 hours becomes a line in one summary, which comes within about an hour after they end.
+- A later code for the same waiting request sends nothing, with two exceptions. The wrong code that locks codes for the hour is mailed at once (a second lock within an hour is a line in the summary), and so is a backup code that was used, or entered again after it was spent.
+- A code entered while codes are locked is a line in the summary.
+
+So no mail right now doesn't mean that nobody tried.
 
 A wrong code brings the same screen back, and the request waits ten minutes for a right one. After several wrong codes, none is taken for a while.
 
-After you connect, open the Grants page. A connection for your agents says "For your agents: can't publish". Revoke the same app's older connection, because it works until it ends or you revoke it.
+If the screen comes back with "This page has changed", what the app would get is no longer what the screen said, for example because a release came in between. Nothing was given and your code wasn't used. Read the sentences again before you choose Connect.
+
+After you connect, open the Grants page. A connection for your agents says "For your agents: can write drafts for your blog, and publish there once the app says you agreed". Revoke the same app's older connection, because it works until it ends or you revoke it.
 
 ### When claude.ai gets only what a visitor's app gets
 
@@ -66,7 +76,16 @@ Changing the set is a decision, and an agents' connection means exactly today's 
 
 **Leave your own connections alone, Claude Code's among them,** shown as "Claude Code". They hold what you pinned, and this change doesn't touch them. Don't go by the Scopes: yours can hold the same ones as your agents'. If you pinned the agents' set in Claude Code for an agent, that connection is an agents' one too, so change its list and sign in again.
 
-Until you do, an older connection never gains the new Scopes, and may read only Lessons, so to you it looks like missing Tools. It still holds every Scope it was given until you revoke it or it ends.
+Until you do, an older connection never gains the new Scopes, and may use only the public ones, so to you it looks like missing Tools. It still holds every Scope it was given until you revoke it or it ends.
+
+**The set last changed with FER-0026's second release,** which added `fugue:read_private` and `fugue:write`. After connecting claude.ai again, try the question before you rely on it:
+
+1. Ask an agent there for a short test draft of a Page with an address that nothing uses, such as `test-question`, and open its link.
+2. Ask it to publish that draft, and choose Decline. The box has to name this site and the code on the page you read, and the answer has to be `declined`. If you see no box, don't go on: ask an agent to find out why.
+3. Ask again and leave the box alone. Nothing may be published, then or later.
+4. Ask it to discard the draft.
+
+Do the same once in any other place where you mean to publish from, such as the phone app or a coding session. Only an ordinary chat and a project thread were tried (2026-12-26).
 
 If a Scope is taken out because it is unsafe, revoke those connections before the deploy as well, and any connection of your own that lists it.
 
@@ -112,13 +131,20 @@ It isn't applied to what is already stored: look through the open Proposals from
 
 Signs are Proposals from "your agents" that no agent of yours knows of, agents who hear that the day's Proposals or the queue are used up when they handed in little, or agents who hear that too many of the day's Proposals held a private term. The last is what guessing at your private terms looks like.
 
-1. On the Grants page (`/oauth/grants`), revoke the connection. That stops it at the next call. If you don't know which one it is, go by the Scopes that the page lists under "Can use": revoke every connection with `repertoire:propose`. Don't go by the mark "For your agents: can't publish". An agents' connection from before the set of Scopes last changed can hand Lessons in and has no mark, and so can one of your own that asked for the Scope. If a token of your own may be loose too, start with [a leaked token](incidents/leaked-grant-or-owner-token.md) instead.
+1. On the Grants page (`/oauth/grants`), revoke the connection. That stops it at the next call. If you don't know which one it is, go by the Scopes that the page lists under "Can use": revoke every connection with `repertoire:propose`. Don't go by the mark "For your agents". An agents' connection from before the set of Scopes last changed can hand Lessons in and has no mark, and so can one of your own that asked for the Scope. If a token of your own may be loose too, start with [a leaked token](incidents/leaked-grant-or-owner-token.md) instead.
 2. Wait a minute, so that a call already running has ended.
 3. In a session of your own, call `repertoire.proposals` with `first_day` set to the first day it could have been misused, and follow `next` until there is none. Look for the ones from "your agents" that no agent of yours knows of. Each one's `client` is the id of the connection it came through, which the Grants page doesn't show. So once you know one that isn't yours, suspect every other with the same `client`. All your projects can share one connection, so some of those may still be your agents' own: ask before you turn those down.
 4. Turn down each one that isn't your agents' as `not_a_lesson`, without opening it. Use `not_shareable` only for one that holds something private: that deletes its text, and an import can then no longer be compared with it.
 5. Connect your agents again. What was handed in still counts toward that day's limits, so your agents may have to wait until the next day (UTC).
 
-Nothing such a connection handed in was published. It could read your Lessons, "Only me" ones included, for as long as it worked.
+No Lesson that such a connection handed in was published. It could read your Lessons, "Only me" ones included, for as long as it worked.
+
+**If the page listed `fugue:write` for it, look at the blog too.** Whoever holds such a connection can answer the blog's question themselves, so they could change drafts, publish, and take down. In a session of your own, right after step 1:
+
+1. Ask for `fugue.latest` and `fugue.pages`. Take down what you didn't publish (`fugue.unpublish_post`, `fugue.unpublish_page`), and publish again what was taken down: its versions are still stored, unless they were deleted too.
+2. Ask for `fugue.drafts`, and `fugue.pages` for the Pages' drafts. Read each one before you publish it, or discard it. Do that in a session with nothing else in it, because the text may be written to steer your agent.
+
+If something bad is public right now, [Disable Fugue](motif-switch.md) first.
 
 ### When `repertoire.my_proposals` doesn't answer
 
