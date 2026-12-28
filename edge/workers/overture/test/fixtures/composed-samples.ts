@@ -92,7 +92,7 @@ export function listSamples(assets: PageAssets): PageView[] {
   const on = (siteName: string) => ({ assets, siteName, accents: ["indigo", "blue", "sky", "violet", "orange"] });
   const rows = latest(
     post({ slug: "waiting", title: "A page that never waits for its slowest part", summary: "What a home page should do when one of the things it shows is asleep, and why the answer is a deadline.", feed_at: "2026-12-18T09:30:00Z" }),
-    post({ slug: "one-long-word", title: `A title with one word that a phone can't fit: ${"word".repeat(20)}`, summary: `And a summary with another: ${"word".repeat(20)}` }),
+    post({ slug: "one-long-word", title: `A title with one word that a phone can't fit, ${"word".repeat(20)}`, summary: `And a summary with another: ${"word".repeat(20)}` }),
     post(),
   );
   return [postsView(rows, on("Example Site")), postsView(null, { ...on("A Site From A Copy"), ...fromCopy(latest(post()), HOURS_3, "fugue.latest") }), postsView(latest(), on("A Site With No Posts Listed")), postsView(null, on("A Site Whose Posts Can't Load"))];

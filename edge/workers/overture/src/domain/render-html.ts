@@ -51,13 +51,19 @@ function cards(items: readonly { readonly tag: "span" | "code"; readonly text: s
   ].join("\n");
 }
 
+/** A line that is only a link to another page is large enough to tap; a link inside a sentence stays part of it (WCAG 2.5.5). */
+function wholeLine(parts: readonly Inline[]): string {
+  const [only, ...rest] = parts;
+  return only?.kind === "page" && rest.length === 0 ? `<a class="alone" href="${attr(only.path)}">${html(only.label)}</a>` : inline(parts);
+}
+
 function block(b: Block): string {
   switch (b.kind) {
     case "paragraph":
       if (b.look === "buttons") return `<p class="actions">${b.inline.flatMap((i) => (i.kind === "link" ? [i] : [])).map((l, i) => action(l.label, l.href, i === 0)).join(" ")}</p>`;
-      return `<p${b.role === undefined ? "" : ` class="${b.role}"`}>${inline(b.inline)}</p>`;
+      return `<p${b.role === undefined ? "" : ` class="${b.role}"`}>${wholeLine(b.inline)}</p>`;
     case "heading":
-      return `<h${b.level}>${inline(b.inline)}</h${b.level}>`;
+      return `<h${b.level}>${wholeLine(b.inline)}</h${b.level}>`;
     case "code":
       // Long lines scroll inside the block, so it takes focus and has a name (WCAG 2.1.1); a group, since a landmark per block would crowd the page's own.
       return `<pre class="code" role="group" tabindex="0" aria-label="${attr(b.language === null ? "Code" : `Code, ${b.language}`)}"><code>${html(b.text)}</code></pre>`;
@@ -69,7 +75,7 @@ function block(b: Block): string {
     case "steps":
       return `<ol class="${b.look === "grid" ? "numbered" : "steps"}">\n${b.items.map((i) => `<li>${inline(i)}</li>`).join("\n")}\n</ol>`;
     case "posts":
-      return `<ol class="log">\n${b.items.map((p) => `<li>\n<p class="date">${html(p.day)}</p>\n<div>\n<h2><a href="${attr(p.path)}">${html(p.title)}</a></h2>\n<p>${html(p.summary)}</p>\n</div>\n</li>`).join("\n")}\n</ol>`;
+      return `<ol class="log">\n${b.items.map((p) => `<li>\n<p class="date">${html(p.day)}</p>\n<div>\n<h2><a class="alone" href="${attr(p.path)}">${html(p.title)}</a></h2>\n<p>${html(p.summary)}</p>\n</div>\n</li>`).join("\n")}\n</ol>`;
     case "mcp-url":
       return [
         '<div class="url-row">',

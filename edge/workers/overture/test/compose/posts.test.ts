@@ -125,7 +125,7 @@ describe("given the reading pages' routes open", () => {
     const [page, twin, asked, head] = [await visit("/posts", env, true), await visit("/posts.md", env, true), await visit("/posts", env, true, { headers: { accept: "text/markdown" } }), await visit("/posts", env, true, { method: "HEAD" })];
     expect([page.status, twin.status, head.status]).toEqual([200, 200, 200]);
     expect(page.body).toContain(`<link rel="canonical" href="${lastOrigin()}/posts">`);
-    expect(page.body).toContain('<h2><a href="/posts/a-first-post">');
+    expect(page.body).toContain('<h2><a class="alone" href="/posts/a-first-post">');
     expect(page.body).toContain(LEAD);
     expect(twin.body).toMatch(/^# Posts\n/);
     expect([asked.body, head.body, head.headers]).toEqual([twin.body, "", page.headers]);
@@ -143,8 +143,8 @@ describe("given the reading pages' routes open", () => {
     const env = deploy(cadence());
     const home = await visit("/", env, true);
     expect(home.body).toContain("Welcome in.");
-    expect(home.body).toContain('<h3><a href="/posts/a-first-post">A first post</a></h3>');
-    expect(home.body).toContain('<p><a href="/posts">All posts</a></p>');
+    expect(home.body).toContain('<h3><a class="alone" href="/posts/a-first-post">A first post</a></h3>');
+    expect(home.body).toContain('<p><a class="alone" href="/posts">All posts</a></p>');
     for (const path of [...PAGES_AND_TWINS, "/posts", "/posts.md", `/draft/${"A".repeat(43)}`]) expect((await visit(path, env, true)).body, path).toMatch(/<li><a href="\/posts">Posts<\/a><\/li>|- \[Posts\]\(\/posts\)/);
   });
 

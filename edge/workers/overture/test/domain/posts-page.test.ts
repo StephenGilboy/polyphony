@@ -26,7 +26,7 @@ const LICENCE = '<p class="date">Licence: <a href="https://example.com/licence">
 const SECOND = post({ slug: "second-post", title: "The second", summary: "More of it.", feed_at: "2026-12-18T23:59:59Z" });
 /** The list's own part of the page: from its h1 to the connect panel. */
 const own = (main: string) => /<h1>[^]*?(?=\n<section class="panel")/.exec(main)?.[0] ?? "";
-const titles = (main: string) => [...main.matchAll(/<h2><a href="\/posts\/([^"]*)">/g)].map((m) => m[1]);
+const titles = (main: string) => [...main.matchAll(/<h2><a class="alone" href="\/posts\/([^"]*)">/g)].map((m) => m[1]);
 const footer = (html: string) => /<footer[^]*<\/footer>/.exec(html)?.[0] ?? "";
 
 describe("given a list with Posts", () => {
@@ -39,8 +39,8 @@ describe("given a list with Posts", () => {
         `<p class="lead">${LEAD}</p>`,
         FEEDS,
         '<ol class="log">',
-        '<li>\n<p class="date">18 December 2026</p>\n<div>\n<h2><a href="/posts/second-post">The second</a></h2>\n<p>More of it.</p>\n</div>\n</li>',
-        '<li>\n<p class="date">12 December 2026</p>\n<div>\n<h2><a href="/posts/a-first-post">A first post</a></h2>\n<p>What this place is for.</p>\n</div>\n</li>',
+        '<li>\n<p class="date">18 December 2026</p>\n<div>\n<h2><a class="alone" href="/posts/second-post">The second</a></h2>\n<p>More of it.</p>\n</div>\n</li>',
+        '<li>\n<p class="date">12 December 2026</p>\n<div>\n<h2><a class="alone" href="/posts/a-first-post">A first post</a></h2>\n<p>What this place is for.</p>\n</div>\n</li>',
         "</ol>",
         `<p>${NEWEST}</p>`,
         LICENCE,
@@ -155,9 +155,9 @@ describe("given the home page's Latest Panel", () => {
 
   it("then with the reading pages offered each Post's title is its link, and All posts comes last", async () => {
     const p = panelPage("fugue.latest", items, true);
-    expect(p.html).toMatch(/<h3><a href="\/posts\/a-first-post">A first post<\/a><\/h3>\n<p class="date">12 December 2026<\/p>\n<p>What this place is for.<\/p>\n<p><a href="\/posts">All posts<\/a><\/p>$/);
+    expect(p.html).toMatch(/<h3><a class="alone" href="\/posts\/a-first-post">A first post<\/a><\/h3>\n<p class="date">12 December 2026<\/p>\n<p>What this place is for.<\/p>\n<p><a class="alone" href="\/posts">All posts<\/a><\/p>$/);
     expect(p.md).toMatch(/### \[A first post\]\(\/posts\/a-first-post\)\n\n12 December 2026\n\nWhat this place is for\.\n\n\[All posts\]\(\/posts\)$/);
-    expect(p.html.match(/<a href="\//g)).toHaveLength(2);
+    expect(p.html.match(/<a class="alone" href="\//g)).toHaveLength(2);
     expect(await checkMarkup(p.page)).toEqual([]);
   });
 
