@@ -3,11 +3,11 @@
 // deployed (FU-498): in full on staging, whether Fermata is deployed or held
 // (held.json's prepare_storage), and schema only on production, which never
 // gets the synthetic rows. In full it proves on real D1 what
-// FER-0002 and FER-0004 proved locally: the thirty-six triggers and eleven
+// FER-0002 and FER-0004 proved locally: the forty triggers and thirteen
 // indexes exist (FER-0003 PR 2 added three, FER-0005 six and the second
 // one-end index, FER-0007 five and the one-live index, FER-0008 six and two,
 // FER-0009 eight and one, which it lists but never writes a row for, FER-0010
-// five indexes); an Audit entry can't be updated, replaced by id (recursive
+// five indexes, FER-0013 four triggers, listed only, and two indexes); an Audit entry can't be updated, replaced by id (recursive
 // triggers on or off), back-dated or deleted, and a Grant can't end twice;
 // a Sign-in link is consumed once and can't be set back or re-issued; a
 // last-used row needs its granted entry; a token_hash is 64 hex, never a raw
@@ -85,6 +85,11 @@ export const FERMATA_D1_CHECK = Object.freeze({
     "lockdown_events_no_delete",
     "pending_owner_grant_marks_fixed",
     "pending_owner_grant_marks_once",
+    // FER-0013 (migration 0015, D-426): an Owner session begins once and unused, its times are never ahead of D1's, and only last_seen moves, forward. Listed only.
+    "owner_sessions_begin",
+    "owner_sessions_not_ahead",
+    "owner_sessions_seen_not_ahead",
+    "owner_sessions_fixed",
   ]),
   // FER-0010 (migration 0012, D-364): the retention run's indexes.
   indexes: Object.freeze([
@@ -99,6 +104,9 @@ export const FERMATA_D1_CHECK = Object.freeze({
     "retired_refresh_tokens_grant",
     "subjects_created",
     "audit_log_at",
+    // FER-0013 (migration 0015): the retention run, and ending a Subject's other sessions.
+    "owner_sessions_created",
+    "owner_sessions_subject",
   ]),
   subjectId: SUBJECT,
   linkHash: LINK,

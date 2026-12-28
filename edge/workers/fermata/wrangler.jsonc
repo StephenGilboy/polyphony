@@ -72,6 +72,11 @@
 // an older copy must not undo, outside D1. The bucket deletes an entry after
 // 90 days (infra/roots).
 //
+// The Owner's own pages (FER-0013, D-426): OWNER_PAGES is `on` on staging
+// and `off` on production until the first page that needs the Owner's session
+// there. Only `on` turns them on, so a missing or misspelt word keeps them
+// closed. The switch is a word in this file, changed by a PR (D-452).
+//
 // Access (FER-0014, D-46): staging sits behind Cloudflare Access, so Fermata
 // checks the assertion Access adds to every request, with the team and
 // audience the deploy fills from staging's state. Production has no Access.
@@ -83,7 +88,7 @@
   "workers_dev": false,
   "preview_urls": false,
   "compatibility_flags": ["global_fetch_strictly_public"],
-  "vars": { "POLYPHONY_ENVIRONMENT": "local" },
+  "vars": { "POLYPHONY_ENVIRONMENT": "local", "OWNER_PAGES": "on" },
   "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "00000000000040008000000fe4000004" }],
   "d1_databases": [
     {
@@ -128,7 +133,8 @@
         "PRIVACY_HREF": "{{privacy-href}}",
         "LIVE_COMPONENTS": "{{live-components}}",
         "ACCESS_TEAM_DOMAIN": "{{access-team-domain}}",
-        "ACCESS_AUD": "{{access-aud}}"
+        "ACCESS_AUD": "{{access-aud}}",
+        "OWNER_PAGES": "on"
       },
       "send_email": [{ "name": "SIGN_IN_MAIL", "allowed_sender_addresses": ["{{sign-in-sender}}"] }],
       "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "{{fermata-kv-id-staging}}" }],
@@ -170,7 +176,8 @@
         "SITE_NAME": "{{site-name}}",
         "PRIVACY_HREF": "{{privacy-href}}",
         "TURNSTILE_SITEKEY": "{{fermata-turnstile-sitekey}}",
-        "LIVE_COMPONENTS": "{{live-components}}"
+        "LIVE_COMPONENTS": "{{live-components}}",
+        "OWNER_PAGES": "off"
       },
       "send_email": [{ "name": "SIGN_IN_MAIL", "allowed_sender_addresses": ["{{sign-in-sender}}"] }],
       "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "{{fermata-kv-id-production}}" }],

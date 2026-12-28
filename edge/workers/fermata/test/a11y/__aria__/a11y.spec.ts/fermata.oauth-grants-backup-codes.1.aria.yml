@@ -262,6 +262,7 @@
         - checkbox "Yes, revoke every connection and delete my email address (required)" [required]
         - text: Yes, revoke every connection and delete my email address (required)
       - button "Forget me"
+  - paragraph: "You are also signed in to your own pages in this browser: for 12 hours at most, or until you haven't used them for an hour. Signing out ends that too."
   - form "Sign out":
     - button "Sign out"
 - contentinfo:

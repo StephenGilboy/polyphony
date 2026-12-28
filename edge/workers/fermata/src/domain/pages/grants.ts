@@ -13,8 +13,15 @@ const FOOTER = "Signing in with your email only proves you can read it. You see 
 
 /** The Owner's part of the page (D-326): the code step, or everyone else's Grants once it passed. Absent for a Visitor. */
 export type OwnerSection =
-  | { readonly kind: "step"; readonly error?: OwnerStepError; readonly typed?: string }
-  | { readonly kind: "all"; readonly others: readonly SubjectGrants[]; readonly more: boolean; readonly backup?: BackupPanel; readonly lockdown?: LockdownPanel; readonly authenticator?: AuthenticatorPanel };
+  | { readonly kind: "step"; readonly error?: OwnerStepError; readonly typed?: string; readonly pages?: OwnerPagesPanel }
+  | { readonly kind: "all"; readonly others: readonly SubjectGrants[]; readonly more: boolean; readonly backup?: BackupPanel; readonly lockdown?: LockdownPanel; readonly authenticator?: AuthenticatorPanel; readonly pages?: OwnerPagesPanel };
+
+/**
+ * The Owner's own pages (FER-0013, D-426), absent while their switch is off:
+ * whether this browser is signed in to them, or a code here would do it, or
+ * Lockdown keeps them closed; and the longest a session lasts, in seconds.
+ */
+export type OwnerPagesPanel = { readonly state: "signed_in" | "signed_out" | "lockdown"; readonly life: number };
 
 /**
  * The Owner's authenticator on the verified view (FER-0012, D-374): the
@@ -183,13 +190,25 @@ function statusWords(s: GrantsStatus): string {
 }
 
 /** The Grants page's email form (D-325): the sign-in form, posting to /oauth/grants with the grants Turnstile action. */
-export function renderGrantsSignIn(m: SignInPage): string {
+const SIGN_OUT = `<form method="post" action="${GRANTS_SIGN_OUT_PATH}" aria-label="Sign out">
+<button class="button" type="submit">Sign out</button>
+</form>`;
+
+const STILL_SIGNED_IN = `
+<section class="panel" aria-labelledby="own-pages">
+<h2 id="own-pages">You are still signed in to your own pages</h2>
+<p>You have been signed out of this page, but not of your own pages in this browser.</p>
+${SIGN_OUT}
+</section>`;
+
+/** The email form. `ownerSession`: this browser's Grants session has ended but the Owner is still signed in to their own pages, so the page also offers to sign out (FER-0013). */
+export function renderGrantsSignIn(m: SignInPage & { readonly ownerSession?: true }): string {
   const title = "See your connections";
   const body = `<p>Enter your email address to see the apps you connected and switch any of them off.</p>
 <section class="panel" aria-label="${title}">
 ${signInForm({ ...m.form, purpose: "grants" })}
 </section>
-<p>Following a link from another site shows this form again, even if you are signed in: the page only opens from this site.</p>`;
+<p>Following a link from another site shows this form again, even if you are signed in: the page only opens from this site.</p>${m.ownerSession === undefined ? "" : STILL_SIGNED_IN}`;
   return page(m, m.form.error === undefined ? title : `Error: ${title}`, body, title, FOOTER);
 }
 
@@ -224,13 +243,26 @@ const STEP_ERROR: Record<OwnerStepError, string> = {
   locked: "Too many codes were wrong in the last hour. Try again later.",
 };
 
+/** What the code step says about the Owner's own pages. */
+function stepPages(p: OwnerPagesPanel | undefined): string {
+  if (p === undefined) return "";
+  return p.state === "lockdown" ? "<p>Lockdown is on, so the code doesn't open your own pages.</p>\n" : `<p>The code also signs you in to your own pages in this browser, for ${html(lifetimeInWords(p.life))} at most.</p>\n`;
+}
+
+/** What the verified page says about them, beside Sign out. */
+function verifiedPages(o: OwnerSection | undefined): string {
+  if (o?.kind !== "all" || o.pages === undefined || o.pages.state === "signed_out") return "";
+  if (o.pages.state === "lockdown") return "\n<p>Lockdown is on, so your own pages stay closed.</p>";
+  return `\n<p>You are also signed in to your own pages in this browser: for ${html(lifetimeInWords(o.pages.life))} at most, or until you haven't used them for an hour. Signing out ends that too.</p>`;
+}
+
 /** The Owner's code step: a native labelled field that accepts paste and password managers, and an error that names it (D-123). */
-function ownerStep(error: OwnerStepError | undefined, typed: string | undefined): string {
+function ownerStep(error: OwnerStepError | undefined, typed: string | undefined, pages: OwnerPagesPanel | undefined): string {
   const message = error === undefined ? "" : STEP_ERROR[error];
   return `<section class="panel" aria-labelledby="owner-step">
 <h2 id="owner-step">Everyone's connections</h2>
 <p>As the site owner you can see every connection, after a code from your authenticator app.</p>
-<form method="post" action="${GRANTS_OWNER_PATH}" novalidate aria-label="Confirm with your authenticator">
+${stepPages(pages)}<form method="post" action="${GRANTS_OWNER_PATH}" novalidate aria-label="Confirm with your authenticator">
 <div class="field">
 <label for="owner-code">Code from your authenticator app or a backup code</label>
 <p class="hint" id="owner-code-hint" data-hint>The 6-digit code from your authenticator app, or one of your backup codes.</p>
@@ -347,7 +379,7 @@ function backupPart(o: OwnerSection | undefined): string {
 
 function ownerPart(o: OwnerSection | undefined): string {
   if (o === undefined) return "";
-  if (o.kind === "step") return `\n${ownerStep(o.error, o.typed)}`;
+  if (o.kind === "step") return `\n${ownerStep(o.error, o.typed, o.pages)}`;
   return `\n${others(o.others, o.more)}`;
 }
 
@@ -405,10 +437,8 @@ export function renderGrants(m: GrantsPage): string {
     `${stepError === undefined ? "" : "Error: "}${titleOf(m.owner)}`,
     `${status}<p>Each app you connected, what it can use, and when it was last used. Revoking one stops it on its next call.</p>
 ${backupPart(m.owner)}${list}${more}${ownerPart(m.owner)}
-${forgetSection(m.forget ?? "form")}
-<form method="post" action="${GRANTS_SIGN_OUT_PATH}" aria-label="Sign out">
-<button class="button" type="submit">Sign out</button>
-</form>`,
+${forgetSection(m.forget ?? "form")}${verifiedPages(m.owner)}
+${SIGN_OUT}`,
     "Your connections",
     FOOTER,
   );

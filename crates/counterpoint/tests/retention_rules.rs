@@ -56,6 +56,14 @@ mod retention_rules {
     }
 
     #[test]
+    fn given_an_owner_session_then_it_is_due_24_hours_after_it_started() {
+        let cutoff = retention_cutoff(RetentionRecord::OwnerSession, t(NOW)).unwrap();
+        assert_eq!(cutoff.get(), NOW - DAY);
+        // Long past its life by then, so the run never ends a live one.
+        const { assert!(DAY > counterpoint::OWNER_SESSION_SECS) };
+    }
+
+    #[test]
     fn given_an_ended_pending_owner_grant_or_a_retired_token_then_it_is_due_24_hours_after_its_end()
     {
         for r in [
