@@ -72,6 +72,12 @@ mod retention_rules {
     }
 
     #[test]
+    fn given_a_held_owner_request_then_it_is_due_24_hours_after_it_was_asked() {
+        let cutoff = retention_cutoff(RetentionRecord::OwnerHeldRequest, t(NOW)).unwrap();
+        assert_eq!(cutoff.get(), NOW - DAY);
+    }
+
+    #[test]
     fn given_an_ended_pending_owner_grant_or_a_retired_token_then_it_is_due_24_hours_after_its_end()
     {
         for r in [

@@ -23,13 +23,13 @@ mod schema_export {
     use counterpoint::{
         AccessIdentity, Answers, BackupDecision, BackupFound, CallFailure, CodeDecision,
         ConfirmationKind, ConfirmationPage, ConfirmationStep, CounterpointError, ElicitResponse,
-        ForgetAllowed, HealthEvent, HealthPolicy, InputRequired, IsolateBreakers, Lifetimes,
-        LinkState, LockdownRequest, LockdownState, LockdownSwitch, LockdownVerdict, MotifHealth,
-        MotifStatus, OwnerAttempt, OwnerCodeKind, OwnerTotpSource, PageBlocks, PagePlan,
-        PanelAnswerCheck, PanelOutcome, PanelOutcomeInput, PanelPolicyFields, ProbeAnswer,
-        Registry, Release, RetentionRecord, RetryInput, Scope, ScopeClaims, ScopeRequest, ScopeSet,
-        SnapshotUse, SubjectKind, SubjectRetention, ToolManifest, ToolName, ToolResult, UiResource,
-        ViewerTier,
+        ForgetAllowed, HealthEvent, HealthPolicy, HeldRequestState, InboxTry, InputRequired,
+        IsolateBreakers, Lifetimes, LinkState, LockdownRequest, LockdownState, LockdownSwitch,
+        LockdownVerdict, MotifHealth, MotifStatus, OwnerAttempt, OwnerCodeKind, OwnerCodeUse,
+        OwnerProof, OwnerTotpSource, PageBlocks, PagePlan, PanelAnswerCheck, PanelOutcome,
+        PanelOutcomeInput, PanelPolicyFields, ProbeAnswer, Registry, Release, RetentionRecord,
+        RetryInput, Scope, ScopeClaims, ScopeRequest, ScopeSet, SnapshotUse, SubjectKind,
+        SubjectRetention, ToolManifest, ToolName, ToolResult, UiResource, ViewerTier,
     };
     use schemars::{JsonSchema, schema_for};
 
@@ -66,6 +66,11 @@ mod schema_export {
             ("elicit_response.schema.json", render::<ElicitResponse>()),
             ("elicit_retry_input.schema.json", render::<RetryInput>()),
             ("forget_allowed.schema.json", render::<ForgetAllowed>()),
+            (
+                "held_request_state.schema.json",
+                render::<HeldRequestState>(),
+            ),
+            ("inbox_try.schema.json", render::<InboxTry>()),
             ("input_required.schema.json", render::<InputRequired>()),
             ("lifetimes.schema.json", render::<Lifetimes>()),
             ("link_state.schema.json", render::<LinkState>()),
@@ -114,6 +119,8 @@ mod schema_export {
             ),
             ("owner_backup_found.schema.json", render::<BackupFound>()),
             ("owner_totp_source.schema.json", render::<OwnerTotpSource>()),
+            ("owner_code_use.schema.json", render::<OwnerCodeUse>()),
+            ("owner_proof.schema.json", render::<OwnerProof>()),
             ("owner_code_kind.schema.json", render::<OwnerCodeKind>()),
             ("owner_code_decision.schema.json", render::<CodeDecision>()),
             ("release.schema.json", render::<Release>()),
@@ -206,7 +213,7 @@ mod schema_export {
         let outcome = export(&dir, write, ci);
         assert_eq!(
             outcome,
-            Ok(Outcome { checked: 50 }),
+            Ok(Outcome { checked: 54 }),
             "{}",
             outcome.as_ref().err().map_or("", String::as_str)
         );
@@ -243,8 +250,8 @@ mod schema_export {
     #[test]
     fn given_matching_files_when_compared_then_it_passes() {
         let s = Scratch::filled("matching");
-        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 50 }));
-        assert_eq!(export(&s.0, false, true), Ok(Outcome { checked: 50 }));
+        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 54 }));
+        assert_eq!(export(&s.0, false, true), Ok(Outcome { checked: 54 }));
     }
 
     #[test]
@@ -304,14 +311,14 @@ mod schema_export {
         let s = Scratch::new("write");
         let error = export(&s.0, true, false).unwrap_err();
         assert!(
-            error.contains("rewrote 50 schema files; review and commit them"),
+            error.contains("rewrote 54 schema files; review and commit them"),
             "{error}"
         );
         fs::write(s.0.join("scope.schema.json"), "{}\n").unwrap();
         let error = export(&s.0, true, false).unwrap_err();
         assert!(error.contains("rewrote 1 schema files"), "{error}");
-        assert_eq!(export(&s.0, true, false), Ok(Outcome { checked: 50 }));
-        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 50 }));
+        assert_eq!(export(&s.0, true, false), Ok(Outcome { checked: 54 }));
+        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 54 }));
     }
 
     /// CTR-0003: errors travel to TypeScript adjacently tagged, so the
