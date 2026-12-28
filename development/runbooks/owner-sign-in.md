@@ -149,6 +149,19 @@ The sign-in page answers the same whether or not a link was sent, so it never sa
 
 Asking again resends nothing in any of these cases. Wait, then ask once.
 
+## When the code for a new authenticator doesn't arrive
+
+Setting up a new authenticator on the connections page (`/oauth/grants`) takes an Owner code and then a code mailed to you (FER-0019, D-441). Do it in a new private window, with `/oauth/grants` typed by hand and no other page of the site open in it.
+
+**Until you type the mailed code, nothing has changed.** Your authenticator and your backup codes still work, and so does every connected app. Only the one code you entered to ask is used up. If no mail comes:
+
+1. Look in your spam folder. The subject starts "Your code for a new authenticator".
+2. Start again under "Authenticator" with a new code. The newest mail's code is the only one that works. If you ask with backup codes, each try uses one up, so use your authenticator if you have it.
+3. If the page says the email couldn't be sent, or mail stays down, wait if you can. While mail is down you can't sign in to the connections page anew either, because that takes a Sign-in link. Apps that are already connected go on working, and Lockdown works [from the terminal](lockdown.md#from-the-terminal).
+4. If you can't wait, because your authenticator is lost or no longer yours alone, use the bootstrap reset: `--rotate owner-totp` for production, `owner-totp-staging` for staging ([steps](bootstrap.md#the-owners-authenticator-re-enrol-first-reset-last-fer-0012-d-374)). It needs no email, no authenticator and no backup code. It needs your GitHub and Cloudflare accounts, and your approval of production's deploy.
+
+Five wrong tries, ten minutes, Lockdown, signing out or a bootstrap reset also end a request. The page then says that the code can't be used any more: start again.
+
 ## Each environment keeps its own Profile
 
 Tonic signs and stores the Profile per environment (D-351): what you publish on staging never reaches production. After Tonic is released to production, sign in there the same way, then draft and publish the Profile again with `tonic.draft_profile` and `tonic.publish_profile` (`replaces` is `null` for the first one).
