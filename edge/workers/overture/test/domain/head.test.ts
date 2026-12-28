@@ -166,7 +166,7 @@ describe("given what a page's own picture says (OVT-0016)", () => {
     const view = fuguePage("path", [textItem(p("Words."))], { slot: null, title: "About me" });
     expect(view.pictured).toEqual({ title: "About me", small: "Example Owner" });
     expect(headOf(withPicture(view, PICTURE))?.picture).toEqual({ address: "https://example.com/pages/about.png?v=abc", alt: "Words on it", own: true });
-    expect(headOf(withPicture(view, null))?.picture).toEqual(headOf(HOME)?.picture);
+    expect(headOf(view)?.picture).toEqual(headOf(HOME)?.picture);
   });
 
   it("then the home Page read at its slug keeps the site's picture, as its address is /", () => {
@@ -178,6 +178,10 @@ describe("given what a page's own picture says (OVT-0016)", () => {
   it("then /, a page that can't be shown and the site's other pages have none", () => {
     const gone = (type: "paused" | "unknown") => viewOf({ place: "path", path: "/pages/about", own: [own("motif", "x")], head: { origin: "motif", title: "Secret title", heading: "Secret", blocks: [] }, answer: { type } });
     for (const view of [HOME, fuguePage("home", [textItem(p("Words."))], { title: "Home" }), gone("paused"), gone("unknown"), privacyView(privacyPage(CONFIG, FAKE_ASSETS, RETENTION))]) expect(view.pictured).toBeUndefined();
+    const titled = (over: Partial<PageInput>) => viewOf({ place: "path", path: "/pages/about", head: { origin: "motif", title: "A title", heading: "A title", blocks: [] }, answer: { type: "unplanned" }, ...over });
+    // Nothing of it shows, so it is a 503; and a title from the site's config is no Page's.
+    for (const view of [titled({}), titled({ head: { origin: "config", title: "A title", heading: "A title", blocks: [] }, own: [own("config", "x")] })]) expect(view.pictured).toBeUndefined();
+    expect(titled({ own: [own("motif", "x")] }).pictured?.title).toBe("A title");
   });
 });
 

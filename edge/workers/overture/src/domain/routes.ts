@@ -26,9 +26,9 @@ export interface DraftRoute {
   readonly secret: string;
 }
 
-/** A Post's own page by its slug, or its Markdown twin (FUG-0010, D-438). */
+/** A Post's own page by its slug, its Markdown twin (FUG-0010, D-438) or its picture for shared links (OVT-0016). */
 export interface PostRoute {
-  readonly kind: "post" | "post-twin";
+  readonly kind: "post" | "post-twin" | "post-picture";
   readonly slug: string;
 }
 
@@ -61,9 +61,9 @@ export type Route =
 export const CHAT_PATHS = { "/chat/session": "session", "/chat/turn": "turn" } as const;
 export type ChatRouteName = (typeof CHAT_PATHS)[keyof typeof CHAT_PATHS];
 
-/** A Fugue Page by its slug, or its Markdown twin (OVT-0011, D-383). Whether there is such a Page is Fugue's to say. */
+/** A Fugue Page by its slug, its Markdown twin (OVT-0011, D-383) or its picture for shared links (OVT-0016). Whether there is such a Page is Fugue's to say. */
 export interface PageRoute {
-  readonly kind: "page" | "page-twin";
+  readonly kind: "page" | "page-twin" | "page-picture";
   readonly slug: string;
 }
 
@@ -133,21 +133,25 @@ function asset(rest: string): Owned | null {
   return name === undefined ? null : { kind: "asset", name };
 }
 
-/** Nothing is decoded: a slug has none of the characters an address would encode, nor the twin's dot. Posts and Pages have the same form. */
-function slugged(name: string): { readonly slug: string; readonly twin: boolean } | null {
-  const twin = name.endsWith(".md");
-  const slug = twin ? name.slice(0, -3) : name;
-  return isPageSlug(slug) ? { slug, twin } : null;
+/** What a page answers as beside its HTML, by the end of its address. */
+const FORMS = { ".md": "-twin", ".png": "-picture" } as const;
+type Form = "" | (typeof FORMS)[keyof typeof FORMS];
+
+/** Nothing is decoded: a slug has none of the characters an address would encode, nor a form's dot. Posts and Pages have the same form. */
+function slugged(name: string): { readonly slug: string; readonly form: Form } | null {
+  const [end, form] = Object.entries(FORMS).find(([e]) => name.endsWith(e)) ?? ["", "" as const];
+  const slug = name.slice(0, name.length - end.length);
+  return isPageSlug(slug) ? { slug, form } : null;
 }
 
 function fuguePage(name: string): PageRoute | null {
   const at = slugged(name);
-  return at === null ? null : { kind: at.twin ? "page-twin" : "page", slug: at.slug };
+  return at === null ? null : { kind: `page${at.form}`, slug: at.slug };
 }
 
 function post(name: string): PostRoute | null {
   const at = slugged(name);
-  return at === null ? null : { kind: at.twin ? "post-twin" : "post", slug: at.slug };
+  return at === null ? null : { kind: `post${at.form}`, slug: at.slug };
 }
 
 /**

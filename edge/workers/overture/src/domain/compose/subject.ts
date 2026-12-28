@@ -61,7 +61,7 @@ export function composeSubject(input: SubjectInput): ComposedPage {
     status: 200,
     bare: false,
     reasons: [],
-    view: { ...frame(input), title: `${text.title} - ${input.siteName}`, path: input.path, links: text.links, ...(text.description === undefined ? {} : { description: text.description }), ...(text.article === undefined ? {} : { article: text.article }), sections: [first, ...sections, ...(connect === null ? [] : [connect]), siteFooter(flags)] },
+    view: { ...frame(input), title: `${text.title} - ${input.siteName}`, path: input.path, links: text.links, ...(text.description === undefined ? {} : { description: text.description }), ...(text.article === undefined ? {} : { article: text.article, pictured: { title: text.title, small: `Post by ${text.article.author}` } }), sections: [first, ...sections, ...(connect === null ? [] : [connect]), siteFooter(flags)] },
   };
 }
 

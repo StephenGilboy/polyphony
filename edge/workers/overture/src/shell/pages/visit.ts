@@ -6,11 +6,13 @@
 import type { PagesConfig } from "../../domain/compose/config.ts";
 import type { ComposedPage, Copy } from "../../domain/compose/page.ts";
 import { type RestingKeys, type RestingTables, restingTables } from "../../domain/compose/resting.ts";
-import { addressOf } from "../../domain/head.ts";
+import { addressOf, withPicture } from "../../domain/head.ts";
 import { type HomeSource, canonicalLink, composedHeaders } from "../../domain/headers.ts";
 import type { Format } from "../../domain/negotiate.ts";
 import { renderPage } from "../../domain/render-html.ts";
 import { renderMarkdownPage } from "../../domain/render-markdown.ts";
+import type { PictureAsk } from "../picture/file.ts";
+import { ownPicture, servePagePicture } from "../picture/page.ts";
 import { copyStore } from "./copies.ts";
 
 export type PageOutcome = "page_ok" | "page_degraded" | "page_paused" | "page_unavailable" | "page_copy_failed";
@@ -18,6 +20,7 @@ export const PAGE_OUTCOMES = ["page_ok", "page_degraded", "page_paused", "page_u
 
 export interface PageLine {
   readonly request_id: string;
+  /** Fixed words; for a picture the last one says whether its file was drawn, kept from before, or not sent. */
   readonly reason: string | null;
   readonly status: number;
   readonly duration_ms: number;
@@ -34,7 +37,8 @@ export interface Asked {
   /** The deploy's environment and origin: where its Copies are kept. */
   readonly environment: string;
   readonly origin: string;
-  readonly format: Format;
+  /** The page, its Markdown twin, or its picture for shared links, whose request also says if its file is needed. */
+  readonly format: Format | PictureAsk;
   readonly hsts: boolean;
   /** When the request arrived, in milliseconds. */
   readonly startedMs: number;
@@ -50,6 +54,8 @@ export interface PageDeps {
 export interface ServedPage {
   readonly status: number;
   readonly body: string;
+  /** A picture's file, in place of a body; null when only the headers go out. */
+  readonly file?: Uint8Array | null;
   readonly headers: Record<string, string>;
 }
 
@@ -87,8 +93,8 @@ export interface Visit {
   readonly copyFailed: (what: CopyFault) => void;
   /** Work for after the response. */
   readonly later: (work: Promise<void>) => void;
-  /** The page as a Response's parts, with its line in the log. `reason` says what it lacks as a whole, instead of each Panel's own. */
-  readonly serve: (page: Extract<ComposedPage, { view: unknown }>, reason: string | null, homeSource?: HomeSource) => ServedPage;
+  /** The page as a Response's parts, with its line in the log. `reason` says what it lacks as a whole, instead of each Panel's own. Null when the page's picture was asked for and it has none of its own. */
+  readonly serve: (page: Extract<ComposedPage, { view: unknown }>, reason: string | null, homeSource?: HomeSource) => Promise<ServedPage | null>;
 }
 
 export function openVisit(publicChat: unknown, place: "home" | "path", asked: Asked, log: PageLog, deps: PageDeps): Visit {
@@ -133,12 +139,22 @@ export function openVisit(publicChat: unknown, place: "home" | "path", asked: As
     },
     copyFailed,
     later: (work) => deps.waitUntil?.(work),
-    serve(page, reason, homeSource) {
-      status = page.status;
-      const body = format === "markdown" ? renderMarkdownPage(page.view) : renderPage(page.view);
-      const outcome = page.page === "paused" ? "page_paused" : page.status === 503 ? "page_unavailable" : page.degraded ? "page_degraded" : "page_ok";
-      const reasons = reason === null ? page.reasons.slice(0, MAX_REASONS) : [reason];
-      log(outcome, line(reasons.length === 0 ? null : reasons.join(":")));
+    async serve(page, reason, homeSource) {
+      const answered = (sent: number, ...more: string[]) => {
+        status = sent;
+        const outcome = page.page === "paused" ? "page_paused" : page.status === 503 ? "page_unavailable" : page.degraded ? "page_degraded" : "page_ok";
+        const reasons = [...(reason === null ? page.reasons.slice(0, MAX_REASONS) : [reason]), ...more];
+        log(outcome, line(reasons.length === 0 ? null : reasons.join(":")));
+      };
+      if (typeof format !== "string") {
+        const picture = await servePagePicture(page, format, hsts, pages.retrySecs, { environment: asked.environment, origin: asked.origin, waitUntil: (p) => deps.waitUntil?.(p) });
+        if (picture === null) return null;
+        answered(picture.status, `picture_${picture.how}`);
+        return { status: picture.status, body: "", file: picture.file, headers: picture.headers };
+      }
+      const own = format === "markdown" ? null : await ownPicture(page.view);
+      const body = format === "markdown" ? renderMarkdownPage(page.view) : renderPage(own === null ? page.view : withPicture(page.view, { version: own.version, alt: own.layout.alt }));
+      answered(page.status);
       return { status: page.status, body, headers: { ...composedHeaders(format, hsts, page, pages.retrySecs, homeSource), ...canonicalLink(format, addressOf(page.view)) } };
     },
   };

@@ -27,6 +27,7 @@ import { POST_PATH, postView, postsView } from "../../../../../edge/workers/over
 import { FAKE_ASSETS, LOCAL_MCP_URL, sampleConfig } from "../../../../../edge/workers/overture/test/fixtures/site.ts";
 import { renderHtml, renderPage } from "../../../../../edge/workers/overture/src/domain/render-html.ts";
 import { renderMarkdownPage } from "../../../../../edge/workers/overture/src/domain/render-markdown.ts";
+import { withPicture } from "../../../../../edge/workers/overture/src/domain/head.ts";
 import { homePage } from "../../../../../edge/workers/overture/src/domain/home.ts";
 import { scenarios as productionScenarios } from "../../../../live/production/index.mjs";
 import { eventKinds } from "../../../../live/overture/chat.mjs";
@@ -311,6 +312,7 @@ test("given a site whose pages have their tags, the check passes, through Access
 test("given the blog open, the check reads the list and its newest Post too, which must say that it is an article; while /posts is a 404 it asks for neither", async () => {
   const LIST = renderPage(postsView(SAMPLE_LATEST));
   const POST = renderPage(postView(SAMPLE_POST));
+  const OWN = renderPage(withPicture(postView(SAMPLE_POST), { version: "1", alt: "A first post" }));
   assert.ok(LIST.includes(`href="${POST_PATH}"`));
   const own = (host, body) => body.replaceAll("https://example.com", `https://${host}`);
   const run = async (list, post) => {
@@ -342,7 +344,11 @@ test("given the blog open, the check reads the list and its newest Post too, whi
     [page(POST.replace("BlogPosting", "WebSite")), "the newest post came with no structured data of its own"],
     [page(POST.replace('"@type"', "@type")), "the newest post came with no structured data of its own"],
     [page(POST.replace(/("url":"[^"]*)"\}<\/script>/, '$1x"}</script>')), "the newest post came with no structured data of its own"],
+    [page(POST.replace('"@type":"BlogPosting"', '"@type":"BlogPosting","image":"https://example.com/connect/assets/site-preview.png"')), "the newest post came with structured data with another picture than the post's own"],
+    [page(OWN.replace(/,"image":"[^"]*"/, "")), "the newest post came with structured data with another picture than the post's own"],
   ]) assert.deepEqual([(await run(page(LIST), post)).detail], [why]);
+  const pictured = await run(page(LIST), page(OWN));
+  assert.deepEqual([pictured.ok, pictured.asked], [true, ["/posts", POST_PATH, `${POST_PATH}.png`]], pictured.detail);
   assert.equal((await run(() => new Response("", { status: 503 }), none)).detail, "/posts came with status 503");
 });
 
