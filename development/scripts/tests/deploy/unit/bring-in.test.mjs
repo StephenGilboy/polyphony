@@ -375,10 +375,29 @@ test("given a store that no copy has data for, in either place, then the deploy 
   assert.match(await stops(w), /The copy from 2026-12-28 08:41 UTC \(20261228T084136Z\) has nothing in it either.* is in Cloudflare's bucket already, so bringing it changes nothing/);
 });
 
-test("given Fermata's database lost and no copy in Cloudflare, then its copy is brought in, and the deploy still waits for what can load it", async () => {
-  const { w } = await both({ losses: [(v) => v.database("fermata", "fermata-2", null), (v) => v.files.clear()] });
-  assert.match(await stops(w), /fermata's d1 store is lost.*No deploy can load it before OPS-0005's PR 7/);
-  assert.ok(w.files.has(indexPath(LAST, "fermata")));
+test("security: given Fermata's database lost and no copy in Cloudflare, then the first approval brings one in from Backblaze, the next plan names it as the first one said, and the second approval loads it and does the last step", async () => {
+  const losses = [(v) => v.database("fermata", "fermata-2", null), (v) => v.files.clear(), (v) => v.log({ kind: "lockdown", at: NIGHT + 3600, id: "1", state: "on" })];
+  const { w } = await both({ losses });
+  const first = await w.approve();
+  assert.deepEqual([first.problems, w.approved], [[], { fermata: OUTSIDE }]);
+  assert.match(first.lines.join("\n"), /fermata: no copy in Cloudflare can be used, .* It loads nothing, for any component: the next plan names that copy, with its time, for your approval/);
+  assert.match(await stops(w), /fermata: the copy from 2026-12-27 08:41 UTC \(20261227T084136Z\) was brought from Backblaze into Cloudflare's bucket, as approved, and nothing was loaded/);
+  assert.equal(w.d1.get("fermata-2").prepare("SELECT count(*) AS n FROM sqlite_master").get().n, 0);
+
+  const second = await w.approve();
+  assert.deepEqual([second.problems, w.approved], [[], { fermata: LAST }]);
+  assert.match(second.lines.join("\n"), /come back from the copy of 2026-12-27.*\nfermata: after that and before its Worker is deployed.*\nfermata: that copy was put in the bucket on .* it came from Backblaze/);
+  await w.passes();
+  assert.equal(w.d1.get("fermata-2").prepare("SELECT count(*) AS n FROM audit_log WHERE event = 'granted'").get().n, 1);
+  assert.deepEqual(w.d1.get("fermata-2").prepare("SELECT state FROM lockdown_events").all().map((r) => r.state), ["on"]);
+  assert.equal(w.marker("fermata"), null);
+});
+
+test("security: given the safety log's part of Backblaze's newest copy was altered, then an older one is brought in for Fermata's database", async () => {
+  const { w, b2 } = await both({ losses: [(v) => v.database("fermata", "fermata-2", null), (v) => v.files.clear()] });
+  const file = b2.files.find((f) => f.fileName === partPath(LAST, "fermata", 2, "safety"));
+  file.bytes = flipped(file.bytes);
+  assert.match(await w.passes(), /fermata: the copy from 2026-12-26 08:41 UTC .* was brought from Backblaze .*safety was altered/);
 });
 
 test("given Tonic's Worker gone with every copy in Cloudflare, then its old keys come back from Backblaze's", async () => {

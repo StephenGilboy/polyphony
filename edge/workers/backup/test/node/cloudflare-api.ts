@@ -14,7 +14,7 @@ type Kv = {
   delete(key: string): Promise<void>;
 };
 type R2 = {
-  list(o: object): Promise<{ objects: { key: string; size: number; etag: string }[]; truncated: boolean; cursor?: string }>;
+  list(o: object): Promise<{ objects: { key: string; size: number; etag: string; uploaded?: Date }[]; truncated: boolean; cursor?: string }>;
   get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
   put(key: string, value: Uint8Array, o: object): Promise<unknown>;
 };
@@ -58,7 +58,7 @@ export function cloudflareApi(stores: Stores) {
     if (rest === "") return ok({ creation_date: new Date(made * 1000).toISOString() });
     if (rest === "/objects") {
       const page = await bucket.list({ prefix: query.get("prefix") ?? "", limit: 2, cursor: query.get("cursor") ?? undefined });
-      return ok(page.objects.map(({ key, size, etag }) => ({ key, size, etag })), { cursor: page.cursor ?? "", is_truncated: page.truncated });
+      return ok(page.objects.map(({ key, size, etag, uploaded }) => ({ key, size, etag, last_modified: uploaded?.toISOString() })), { cursor: page.cursor ?? "", is_truncated: page.truncated });
     }
     const key = decodeURIComponent(rest.slice("/objects/".length));
     if (method === "PUT") {
