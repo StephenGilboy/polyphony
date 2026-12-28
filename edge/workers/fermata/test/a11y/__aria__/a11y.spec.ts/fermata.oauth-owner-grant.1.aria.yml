@@ -3,7 +3,7 @@
 - banner:
   - paragraph: An Example Site With A Rather Long Name For Phone Widths
 - main:
-  - heading "Enter your code" [level=1]
+  - heading "Connect an app" [level=1]
   - region "A Fixture Client With A Long Descriptive Name":
     - heading "A Fixture Client With A Long Descriptive Name" [level=2]
     - paragraph:
@@ -11,19 +11,20 @@
       - strong: a-rather-long-subdomain.client-example-host.example.test
       - text: . Check that it's the app you meant.
     - paragraph:
-      - text: With the right code, you go back to
+      - text: It returns to
       - strong: a-rather-long-subdomain.client-example-host.example.test
-      - text: ", and it can use:"
-    - list:
-      - listitem:
-        - code: fugue:write
-      - listitem:
-        - code: tonic:write
-    - form "Your code":
+      - text: .
+    - paragraph:
+      - strong: A Fixture Client With A Long Descriptive…
+      - text: can change your profile without asking you first and write on your blog, and publish there once
+      - strong: A Fixture Client With A Long Descriptive…
+      - text: says you agreed. Connect only apps you trust.
+    - paragraph: Didn't start this? Choose Cancel. Nothing is granted.
+    - form "Connect":
       - text: Code from your authenticator app or a backup code
       - paragraph: The 6-digit code from your authenticator app, or one of your backup codes. This request waits for 10 minutes.
       - textbox "Code from your authenticator app or a backup code"
-      - button "Continue"
-    - paragraph: Didn't start this? Close this page. Nothing is granted without the code.
+      - button "Connect"
+      - button "Cancel"
 - contentinfo:
   - paragraph: This would give the app private access, so it takes a code from your authenticator app.

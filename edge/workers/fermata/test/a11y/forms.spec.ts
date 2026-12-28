@@ -10,10 +10,10 @@ import { expect, test } from "@playwright/test";
 import { pageHeaders } from "../../src/domain/pages/headers.ts";
 import { renderGrants, renderGrantsSignIn, renderOpenGrants } from "../../src/domain/pages/grants.ts";
 import { renderConfirm } from "../../src/domain/pages/confirm.ts";
-import { renderOwnerCode } from "../../src/domain/pages/owner_code.ts";
+import { renderConnect } from "../../src/domain/pages/connect.ts";
 import { renderConsent, renderSignIn } from "../../src/domain/pages/pages.ts";
 import { sameOrigin } from "../../src/domain/sign_in/links.ts";
-import { consentQuestion, fermataSite } from "../fixtures/a11y-site.ts";
+import { connectAgents, fermataSite } from "../fixtures/a11y-site.ts";
 
 const TOKEN = "t".repeat(43);
 const LINK = `/oauth/link/${TOKEN}`;
@@ -100,8 +100,8 @@ test("given the Owner's Grants page, when the Owner pastes a code and presses th
 // FER-0008 (plan review must-do 1): the held Owner grant's field takes a backup code typed as shown, hyphens and all, with no digit-only keypad.
 test("given a held Owner grant's code page, when the Owner types a hyphenated backup code and submits, then the POST names this origin and carries exactly what was typed", async ({ page }) => {
   const [held] = fermataSite.samples["/oauth/owner-grant"];
-  if (held === undefined) throw new Error("the a11y samples hold no Owner code page");
-  const site = await serve((path) => (path === "/oauth/owner-grant" ? renderOwnerCode(held) : undefined));
+  if (held === undefined) throw new Error("the a11y samples hold no waiting request");
+  const site = await serve((path) => (path === "/oauth/owner-grant" ? renderConnect(held) : undefined));
   // A synthetic code in the backup alphabet, for this test only.
   const typed = ["ABCD", "EFGH", "JKLM", "NPQR"].join("-");
   try {
@@ -115,7 +115,7 @@ test("given a held Owner grant's code page, when the Owner types a hyphenated ba
     const post = site.got.find((g) => g.method === "POST");
     expect(post?.path).toBe("/oauth/owner-grant");
     expect(post?.headers.origin).toBe(site.origin);
-    expect(post?.body).toBe(`code=${typed}`);
+    expect(post?.body).toBe(`page=private&code=${typed}&decision=approve`);
   } finally {
     site.server.close();
   }
@@ -219,36 +219,32 @@ for (const [holds, path] of [["a Sign-in link's token", LINK], ["an authorizatio
   });
 }
 
-// FER-0017 (D-449, D-123): the Owner's question by keyboard alone. Nothing is selected, the browser never stops the form, and our own error takes focus.
-test("given the consent page's question, when the Owner presses Approve without an answer and then answers with the keyboard, then each POST says the page and only what was chosen", async ({ page }) => {
-  let shown = renderConsent({ ...consentQuestion, action: LINK });
+// FER-0026 (D-464, D-123): the Owner's one screen by keyboard alone. The browser never stops the form, our own error takes focus, and Enter in the field connects.
+test("given the Owner's screen, when Connect is pressed without a code and then a code is typed and Enter pressed, then each POST says the page, the code and approve", async ({ page }) => {
+  let shown = renderConnect({ ...connectAgents, action: LINK });
   const site = await serve((path) => (path === LINK ? shown : undefined));
   const posts = () => site.got.filter((g) => g.method === "POST");
   try {
     await page.goto(`${site.origin}${LINK}`);
-    const group = page.getByRole("radiogroup", { name: "Will any of your agents use this app?" });
-    const yes = page.getByRole("radio", { name: "Yes, even if I use it too" });
-    const onlyMe = page.getByRole("radio", { name: "No, only me" });
-    await expect(group).toBeVisible();
-    await expect(yes).not.toBeChecked();
-    await expect(onlyMe).not.toBeChecked();
-    shown = renderConsent({ ...consentQuestion, action: LINK, problem: "no-answer" });
-    await page.getByRole("button", { name: "Approve" }).press("Enter");
+    shown = renderConnect({ ...connectAgents, action: LINK, problem: "code-missing" });
+    await page.getByRole("button", { name: "Connect" }).press("Enter");
     await expect.poll(() => posts().length).toBe(1);
-    expect(posts()[0]?.body).toBe("page=question&decision=approve");
+    expect(posts()[0]?.body).toBe("page=agents&code=&decision=approve");
     expect(posts()[0]?.headers.origin).toBe(site.origin);
 
     await expect(page.locator(".error-summary")).toBeFocused();
-    await expect(group).toHaveAttribute("aria-invalid", "true");
-    for (const answer of [yes, onlyMe]) await expect(answer).toHaveAccessibleDescription(/^Say if any of your agents will use this app /);
-    await expect(yes).not.toBeChecked();
-    await page.getByRole("link", { name: "Say if any of your agents will use this app" }).press("Enter");
-    await expect(yes).toBeFocused();
-    await page.keyboard.press("Space");
-    await expect(yes).toBeChecked();
-    await page.getByRole("button", { name: "Approve" }).press("Enter");
+    const field = page.getByLabel("Code from your authenticator app or a backup code");
+    await page.getByRole("link", { name: "Enter a code from your authenticator app, or a backup code" }).press("Enter");
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await page.keyboard.type("123456");
+    await page.keyboard.press("Enter");
     await expect.poll(() => posts().length).toBe(2);
-    expect(posts()[1]?.body).toBe("page=question&agents=yes&decision=approve");
+    expect(posts()[1]?.body).toBe("page=agents&code=123456&decision=approve");
+    await page.goto(`${site.origin}${LINK}`);
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect.poll(() => posts().length).toBe(3);
+    expect(posts()[2]?.body).toContain("decision=deny");
   } finally {
     site.server.close();
   }
