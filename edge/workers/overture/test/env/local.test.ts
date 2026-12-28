@@ -12,7 +12,7 @@ describe("given local's sample site config", () => {
     const html = await r.text();
     expect(html).toContain(LOCAL_MCP_URL);
     expect(html).toContain("Example Site");
-    expect(html).toContain("Example Owner");
+    expect(await (await get("/chat")).text()).toContain("Example Owner");
     expect(r.headers.get("strict-transport-security")).toBe("max-age=31536000");
   });
 

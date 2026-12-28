@@ -9,9 +9,10 @@
 // because the package loads its WASM as it is imported and the page
 // registry, which imports this, also runs outside Workers.
 import type { MotifState, PagePlan, PanelOn, PanelOutcome, PanelOutcomeInput, PlanItem, ReadResult, ViewerTier } from "@polyphony/counterpoint";
-import type { ShowcaseFact, SiteLink } from "../config.ts";
+import type { SiteLink } from "../config.ts";
 import type { Block, PageAssets, PageView, Section } from "../home.ts";
 import { asOf } from "./as-of.ts";
+import type { SiteNumber } from "./numbers.ts";
 import { type Piece, cut } from "./sections.ts";
 import { type SpineFlags, type SpinePart, connectSection, placedPart, siteFooter, siteLinks } from "./spine.ts";
 import type { TextItem } from "./text.ts";
@@ -95,7 +96,7 @@ export interface PageInput {
   /** SITE_LINKS: `/` shows them whatever its words come from (D-383). */
   readonly links: readonly SiteLink[];
   /** What `site.numbers` shows (numbers.ts); with none it is absent, as if the Page never had it. */
-  readonly numbers: readonly ShowcaseFact[];
+  readonly numbers: readonly SiteNumber[];
   readonly answer: PageAnswer;
   readonly kinds: ReadonlyMap<string, PanelKind>;
   /** By Copy key. */

@@ -9,7 +9,7 @@ import { fail, pass } from "../fermata/scenarios.mjs";
 
 /**
  * How long the check goes on asking. A gateway or a Fugue that was asleep can be late for a visit: `/` then shows a
- * saved copy, the config's words or no Panels, and a page nobody published answers 503. After a failed read Overture
+ * saved copy, none of the Page's words or no Panels, and a page nobody published answers 503. After a failed read Overture
  * asks nobody for `retrySecs`, so a shorter wait could fail a good deploy (the unit test compares the two).
  */
 export const ASK_FOR_MS = 60_000;

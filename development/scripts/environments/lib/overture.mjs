@@ -1,9 +1,9 @@
 // Overture's site config (FU-480, D-104, D-262): the check the deploy and the
 // guard run on POLYPHONY_OVERTURE_SITE before it reaches Overture's vars. The
-// variable is one JSON object per environment holding the Owner's copy and
-// links; each member fills one placeholder. The values are judged by
-// Overture's own parseSiteConfig (pure), so the deploy and Overture can't
-// disagree. A problem names the variable and the member, never the value.
+// variable is one JSON object per environment holding the Owner's links and
+// what the legal pages say of them; each member fills one placeholder. The
+// values are judged by Overture's own parseSiteConfig (pure), so the deploy
+// and Overture can't disagree. A problem names the variable and the member, never the value.
 // Loaded only if the repo has Overture: a copy without edge/workers/ (the
 // deploy suite's "no Workers" run) still loads the deploy's libraries.
 import { execFileSync } from "node:child_process";
@@ -22,14 +22,19 @@ export const OVERTURE_SITE_VAR = "POLYPHONY_OVERTURE_SITE";
 
 /** Each member of POLYPHONY_OVERTURE_SITE: the placeholder it fills and Overture's key for it. */
 export const OVERTURE_SITE_MEMBERS = Object.freeze({
-  description: { placeholder: "{{site-description}}", key: "SITE_DESCRIPTION", required: true },
-  examples: { placeholder: "{{agent-examples}}", key: "AGENT_EXAMPLES", required: true },
   jurisdiction: { placeholder: "{{owner-jurisdiction}}", key: "OWNER_JURISDICTION", required: true },
   contact: { placeholder: "{{contact-href}}", key: "CONTACT_HREF", required: true },
   links: { placeholder: "{{site-links}}", key: "SITE_LINKS", required: false },
   hsts: { placeholder: "{{hsts}}", key: "HSTS", required: false },
-  showcase: { placeholder: "{{showcase}}", key: "SHOWCASE", required: false },
 });
+
+/**
+ * Members that held the home page's words until they moved to a Fugue Page (OVT-0011 PR 7), each with the var Overture
+ * read it from. They are ignored, whatever they hold: a deploy before that needs `description` and `examples`, so they
+ * stay in the variable in case that pull request is ever reverted. FU-869 ends that and refuses them like any other
+ * unknown member. Nothing else in the repo may read these names (overture-retired.test.mjs).
+ */
+export const RETIRED_SITE_MEMBERS = Object.freeze({ description: "SITE_DESCRIPTION", examples: "AGENT_EXAMPLES", showcase: "SHOWCASE" });
 
 export const OVERTURE_SITE_PLACEHOLDERS = Object.freeze(Object.values(OVERTURE_SITE_MEMBERS).map((m) => m.placeholder));
 
@@ -44,16 +49,6 @@ const OTHERS = {
   LICENCE_HOLDER: "Holder",
 };
 
-// FU-753 PR 2: a showcase fact may name a count instead of a value, and the
-// deploy fills the value from the commit it deploys, so the numbers on the
-// Home page never go stale and nobody types them.
-/** The counts a showcase fact can name: what each one counts in the deployed commit. */
-export const SHOWCASE_COUNTS = Object.freeze({
-  "pull-requests": "the pull requests merged into the deployed commit's history (squash merges, subject ending (#n))",
-  "rust-tests": "the #[test] functions in the Rust crates",
-  "decisions": "the numbered decision files in requirements/decisions/",
-});
-
 function rustFiles(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     if (e.name === "target" || e.name.startsWith(".")) return [];
@@ -63,9 +58,13 @@ function rustFiles(dir) {
 }
 
 /** What git needs and no more: a deploy job's environment also holds its secrets (OPS-0005). */
-const gitEnv = () => Object.fromEntries(Object.entries(process.env).filter(([n]) => n === "PATH" || n === "HOME" || n.startsWith("GIT_")));
+export const gitEnv = () => Object.fromEntries(Object.entries(process.env).filter(([n]) => n === "PATH" || n === "HOME" || n.startsWith("GIT_")));
 
-/** The counts in the repository at `root`: { ok, counts } or { ok: false, reason }. Refuses a shallow clone, where the history is cut. */
+/**
+ * The counts in the repository at `root`, for SITE_NUMBERS: { ok, counts } or { ok: false, reason }. They are the pull
+ * requests merged into its history (squash merges, subject ending (#n)), the #[test] functions in the Rust crates and
+ * the numbered decision files. Refuses a shallow clone, where the history is cut.
+ */
 export function repoCounts(root = REPO) {
   try {
     if (execFileSync("git", ["-C", root, "rev-parse", "--is-shallow-repository"], { encoding: "utf8", env: gitEnv() }).trim() !== "false") {
@@ -80,30 +79,7 @@ export function repoCounts(root = REPO) {
   }
 }
 
-const formatCount = (n) => new Intl.NumberFormat("en-US").format(n);
-
-/** The showcase with each counted fact's value filled: { ok, showcase } or { ok: false, reason }. Counts are read once, only if a fact names one. */
-function fillCounts(showcase, counts) {
-  const facts = showcase?.facts;
-  if (!Array.isArray(facts) || !facts.some((f) => f !== null && typeof f === "object" && "count" in f)) return { ok: true, showcase };
-  let read;
-  const filled = [];
-  for (const f of facts) {
-    if (f === null || typeof f !== "object" || !("count" in f)) {
-      filled.push(f);
-      continue;
-    }
-    const keys = Object.keys(f).sort();
-    if (keys.length !== 2 || keys[0] !== "count" || keys[1] !== "label") return { ok: false, reason: `${OVERTURE_SITE_VAR}.showcase.facts: a counted fact has exactly a count and a label` };
-    if (typeof f.count !== "string" || !Object.hasOwn(SHOWCASE_COUNTS, f.count)) return { ok: false, reason: `${OVERTURE_SITE_VAR}.showcase.facts names a count the deploy doesn't know; it knows ${Object.keys(SHOWCASE_COUNTS).join(", ")}` };
-    read ??= counts();
-    if (!read.ok) return { ok: false, reason: `${OVERTURE_SITE_VAR}.showcase.facts: ${read.reason}` };
-    filled.push({ value: formatCount(read.counts[f.count]), label: f.label });
-  }
-  return { ok: true, showcase: { ...showcase, facts: filled } };
-}
-
-/** Overture's var value for each member: text as given, lists and objects as JSON; optional members left out are defaults ([] links, HSTS on, no showcase). */
+/** Overture's var value for each member: text as given, lists and objects as JSON; optional members left out are defaults ([] links, HSTS on). */
 function varsOf(site) {
   const out = {};
   for (const [member, { key }] of Object.entries(OVERTURE_SITE_MEMBERS)) {
@@ -113,12 +89,11 @@ function varsOf(site) {
   }
   if (out.SITE_LINKS === undefined) out.SITE_LINKS = "[]";
   if (out.HSTS === undefined) out.HSTS = "on";
-  if (out.SHOWCASE === undefined) out.SHOWCASE = "";
   return out;
 }
 
-/** POLYPHONY_OVERTURE_SITE read and judged: { ok, vars } (Overture key -> var value) or { ok: false, reason }. Never echoes a value. `counts` reads the repository's counts (tests pass their own). */
-export function readOvertureSite(raw, counts = repoCounts) {
+/** POLYPHONY_OVERTURE_SITE read and judged: { ok, vars } (Overture key -> var value) or { ok: false, reason }. Never echoes a value. */
+export function readOvertureSite(raw) {
   if (typeof raw !== "string" || raw === "") return { ok: false, reason: `${OVERTURE_SITE_VAR} is not set` };
   let v;
   try {
@@ -128,20 +103,15 @@ export function readOvertureSite(raw, counts = repoCounts) {
   }
   const members = Object.keys(OVERTURE_SITE_MEMBERS);
   if (v === null || typeof v !== "object" || Array.isArray(v)) return { ok: false, reason: `${OVERTURE_SITE_VAR} must be a JSON object of ${members.join(", ")}` };
-  const unknown = Object.keys(v).filter((k) => !members.includes(k));
+  const unknown = Object.keys(v).filter((k) => !members.includes(k) && !Object.hasOwn(RETIRED_SITE_MEMBERS, k));
   if (unknown.length) return { ok: false, reason: `${OVERTURE_SITE_VAR} has members Overture doesn't read: ${unknown.join(", ")}` };
   const missing = members.filter((m) => OVERTURE_SITE_MEMBERS[m].required && v[m] === undefined);
   if (missing.length) return { ok: false, reason: `${OVERTURE_SITE_VAR} is missing: ${missing.join(", ")}` };
-  for (const m of ["description", "jurisdiction", "contact", "hsts"]) {
+  for (const m of ["jurisdiction", "contact", "hsts"]) {
     if (v[m] !== undefined && typeof v[m] !== "string") return { ok: false, reason: `${OVERTURE_SITE_VAR}.${m} must be a string` };
   }
-  for (const m of ["examples", "links"]) {
-    if (v[m] !== undefined && !Array.isArray(v[m])) return { ok: false, reason: `${OVERTURE_SITE_VAR}.${m} must be a list` };
-  }
-  if (v.showcase !== undefined && (v.showcase === null || typeof v.showcase !== "object" || Array.isArray(v.showcase))) return { ok: false, reason: `${OVERTURE_SITE_VAR}.showcase must be an object` };
-  const showcase = fillCounts(v.showcase, counts);
-  if (!showcase.ok) return showcase;
-  const vars = varsOf({ ...v, ...(v.showcase === undefined ? {} : { showcase: showcase.showcase }) });
+  if (v.links !== undefined && !Array.isArray(v.links)) return { ok: false, reason: `${OVERTURE_SITE_VAR}.links must be a list` };
+  const vars = varsOf(v);
   if (overtureConfig === null) return { ok: false, reason: `${OVERTURE_SITE_VAR} can't be checked: Overture isn't in this repo` };
   const parsed = overtureConfig.parseSiteConfig({ ...OTHERS, ...vars });
   if (!parsed.ok) {
@@ -153,9 +123,16 @@ export function readOvertureSite(raw, counts = repoCounts) {
 }
 
 /** What is wrong with POLYPHONY_OVERTURE_SITE, or null. */
-export function overtureSiteProblem(raw, counts = repoCounts) {
-  const r = readOvertureSite(raw, counts);
+export function overtureSiteProblem(raw) {
+  const r = readOvertureSite(raw);
   return r.ok ? null : r.reason;
+}
+
+/** One line naming the retired members a readable POLYPHONY_OVERTURE_SITE still has, or null. Names only. */
+export function retiredSiteNotice(raw) {
+  if (!readOvertureSite(raw).ok) return null;
+  const found = Object.keys(RETIRED_SITE_MEMBERS).filter((m) => Object.hasOwn(JSON.parse(raw), m));
+  return found.length === 0 ? null : `${OVERTURE_SITE_VAR} still has ${found.join(", ")}: ignored, since the home page's words are a Page in Fugue. Leave them for now (development/runbooks/home-page.md, "Undo a release")`;
 }
 
 /** The var a placeholder fills, from a read site, or undefined for a placeholder that isn't Overture's. */

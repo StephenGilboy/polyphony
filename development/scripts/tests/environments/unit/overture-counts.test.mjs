@@ -1,49 +1,18 @@
-// FU-753 PR 2: a showcase fact may name a count instead of a value, and the
-// deploy fills it from the commit it deploys, so the Home page's numbers
-// never go stale and nobody types them.
+// FU-753 PR 2, OVT-0011: the site's numbers are counted from the commit a
+// deploy ships, so they never go stale and nobody types them.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readOvertureSite, repoCounts, SHOWCASE_COUNTS } from "../../../environments/lib/overture.mjs";
+import { repoCounts, siteNumbers } from "../../../environments/lib/overture.mjs";
 
-const SITE = { description: "A fixture site.", examples: ["What does Robin build?"], jurisdiction: "Fixture County", contact: "https://contact.example.net/robin" };
-const COUNTS = () => ({ ok: true, counts: { "pull-requests": 1234, "rust-tests": 56, decisions: 7 } });
-const showcaseOf = (r) => JSON.parse(r.vars.SHOWCASE);
-const site = (facts) => JSON.stringify({ ...SITE, showcase: { heading: "Built here", text: "Robin built this.", facts } });
-
-test("given counted facts, the deploy fills each value from the repository's counts, formatted, keeping the order and the typed facts", () => {
-  const r = readOvertureSite(site([{ value: "11", label: "days" }, { count: "pull-requests", label: "pull requests" }, { count: "rust-tests", label: "tests" }, { count: "decisions", label: "decisions" }]), COUNTS);
-  assert.ok(r.ok, r.reason);
-  assert.deepEqual(showcaseOf(r).facts, [
-    { value: "11", label: "days" },
-    { value: "1,234", label: "pull requests" },
-    { value: "56", label: "tests" },
-    { value: "7", label: "decisions" },
-  ]);
-});
-
-test("given no counted facts, the repository is never read", () => {
-  const never = () => assert.fail("counts read");
-  assert.ok(readOvertureSite(site([{ value: "11", label: "days" }]), never).ok);
-  assert.ok(readOvertureSite(JSON.stringify(SITE), never).ok);
-});
-
-test("security: given a count the deploy doesn't know, a counted fact with other members, or counts it can't read, the deploy refuses naming the member, never the value", () => {
-  const cases = [
-    [[{ count: "secret-value", label: "x" }], COUNTS, /names a count the deploy doesn't know/],
-    [[{ count: "decisions", label: "x", value: "secret-value" }], COUNTS, /exactly a count and a label/],
-    [[{ count: "decisions", label: "x" }], () => ({ ok: false, reason: "this clone is shallow" }), /shallow/],
-  ];
-  for (const [facts, counts, reason] of cases) {
-    const r = readOvertureSite(site(facts), counts);
-    assert.equal(r.ok, false);
-    assert.match(r.reason, /POLYPHONY_OVERTURE_SITE\.showcase\.facts/);
-    assert.match(r.reason, reason);
-    assert.doesNotMatch(r.reason, /secret-value/);
-  }
+test("given the repository's counts, Overture's var holds the three it knows; given none it can read, the deploy refuses with the reason", () => {
+  const counts = { "pull-requests": 1234, "rust-tests": 56, decisions: 7 };
+  assert.deepEqual(siteNumbers(() => ({ ok: true, counts })), { ok: true, value: JSON.stringify(counts) });
+  assert.deepEqual(siteNumbers(() => ({ ok: false, reason: "this clone is shallow" })), { ok: false, reason: "this clone is shallow" });
+  assert.equal(siteNumbers(() => ({ ok: true, counts: { ...counts, decisions: 0 } })).ok, false);
 });
 
 test("given a repository, it counts squash-merged pull requests, Rust #[test] functions and decision files", () => {
@@ -94,8 +63,4 @@ test("security: given a deploy job's secrets in the environment, then git is sta
     }
     rmSync(bin, { recursive: true, force: true });
   }
-});
-
-test("given the counts a fact can name, each says what it counts", () => {
-  assert.deepEqual(Object.keys(SHOWCASE_COUNTS), ["pull-requests", "rust-tests", "decisions"]);
 });

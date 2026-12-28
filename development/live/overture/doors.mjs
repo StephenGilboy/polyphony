@@ -44,12 +44,12 @@ function readSource(res) {
   const source = res.header(SOURCE);
   if (source === "page") return { page: true };
   if (res.body.includes(PAUSED)) return { paused: true };
-  return { wait: source === "config", page: false };
+  return { wait: source === "none", page: false };
 }
 
 /**
  * checkDoors(ctx, { withAccess, pageRequired }): asks for `/` until the home Page fills it, then for each of its own
- * links. A gateway or a Fugue that was asleep explains the config's words and a 503, so those are asked again, all
+ * links. A gateway or a Fugue that was asleep explains a `/` without the Page and a 503, so those are asked again, all
  * within ASK_FOR_MS. Anything else that is wrong fails at once.
  */
 export async function checkDoors(ctx, { withAccess, pageRequired }, { now, sleep } = CLOCK) {

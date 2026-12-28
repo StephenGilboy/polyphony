@@ -9,13 +9,16 @@ const TWINS = { "/index.md": "/", "/privacy.md": "/privacy", "/terms.md": "/term
 const TAG = /canonical|property="og:|name="description"|twitter:|ld\+json/;
 
 describe("given a preview service or a crawler on a public page", () => {
-  it.each(PAGES)("then %s has one title, one description, one canonical address and one of each Open Graph tag", async (path) => {
+  it.each(PAGES)("then %s has one title, at most one description, one canonical address and one of each Open Graph tag", async (path) => {
     const r = await get(path);
     expect([r.status, r.headers.get("link")]).toEqual([200, null]);
     const head = (await r.text()).split("</head>")[0] ?? "";
     expect(head.match(/<title>[^<]+<\/title>/g)).toHaveLength(1);
     expect([...head.matchAll(/<link rel="canonical" href="([^"]*)">/g)].map((m) => m[1])).toEqual([`${ORIGIN}${path}`]);
-    for (const tag of ['name="description"', ...["title", "type", "url", "site_name", "description", "image", "image:type", "image:width", "image:height", "image:alt"].map((p) => `property="og:${p}"`)]) expect(head.split(`<meta ${tag} content="`), tag).toHaveLength(2);
+    const count = (tag: string) => head.split(`<meta ${tag} content="`).length - 1;
+    for (const property of ["title", "type", "url", "site_name", "image", "image:type", "image:width", "image:height", "image:alt"]) expect(count(`property="og:${property}"`), property).toBe(1);
+    // Without the home Page `/` has no words that say what it is (OVT-0011).
+    for (const tag of ['name="description"', 'property="og:description"']) expect(count(tag), tag).toBe(path === "/" ? 0 : 1);
   });
 
   it("then each names the site's picture on the configured origin, and it answers as a PNG of the size and type the page gives, with an asset's headers and no page's CSP opened for it", async () => {
@@ -39,10 +42,6 @@ describe("given a preview service or a crawler on a public page", () => {
     expect(others(picture)).toEqual(others(css));
     const file = new DataView(await picture.arrayBuffer());
     expect([file.getUint32(0), file.getUint32(16), file.getUint32(20)]).toEqual([0x89504e47, 1200, 630]);
-  });
-
-  it("then / is described by the site config's sentence while it shows that", async () => {
-    expect(await (await get("/")).text()).toContain('<meta name="description" content="A personal MCP server: ask your AI agent about Example Owner&#39;s work.">');
   });
 
   it.each(Object.entries(TWINS))("then the twin %s names %s as canonical in its Link header, and so does the page read as Markdown", async (twin, path) => {

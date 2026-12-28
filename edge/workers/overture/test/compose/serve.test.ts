@@ -37,19 +37,20 @@ const before = (path: string, env: Record<string, unknown>) => ask(path, { ...en
 const bound = (name: keyof typeof CADENCE_FAULTS) => envWith()[name];
 
 describe("given PAGES is set and no Page holds the home Slot (OVT-0011)", () => {
-  it.each(["/", "/index.md"])("then %s is the same bytes and headers as before, but for the header that says where its words come from", async (path) => {
+  it.each(["/", "/index.md"])("then %s is the Spine alone, whole, and the same bytes with PAGES off, but for the header that says no Page shows", async (path) => {
     const env = deploy(bound("CADENCE_NO_PAGE"));
     const [p, was] = [await ask(path, env), await before(path, env)];
-    expect(was.body).toContain("Then ask");
+    for (const spine of [`https://d${deploys}.example.com/mcp`, "/chat", "https://example.com/blog", "/privacy"]) expect(p.body, spine).toContain(spine);
+    expect(p.body).not.toContain(LINE);
     expect([p.status, p.body, p.headers]).toEqual([was.status, was.body, was.headers]);
-    expect([p.source, was.source]).toEqual(["config", null]);
+    expect([p.source, was.source]).toEqual(["none", null]);
     expect(p.lines).toHaveLength(1);
     expect(p.lines[0]).toMatchObject({ worker: "overture", outcome: "page_ok", reason: null, status: 200, request_id: expect.stringMatching(/^[0-9a-f-]{36}$/) });
   });
 });
 
 describe("given a published home Page, over Cadence's binding (OVT-0011)", () => {
-  it("then / and its twin show its words in the site's own frame, and the config's words are gone", async () => {
+  it("then / and its twin show its words in the site's own frame", async () => {
     for (const path of ["/", "/index.md"]) {
       const env = deploy();
       const p = await ask(path, env);
@@ -61,7 +62,7 @@ describe("given a published home Page, over Cadence's binding (OVT-0011)", () =>
       expect(p.lines).toEqual([expect.objectContaining({ outcome: "page_ok", reason: null })]);
     }
     const [now, was] = [await ask("/", deploy()), await get("/")];
-    // OVT-0017: the Page's title names the tab, with the site's name; the config's home is named after the site.
+    // OVT-0017: the Page's title names the tab, with the site's name; the Spine alone is named after the site.
     expect(await was.text()).toContain("<title>Example Site</title>");
     expect(now.body).toContain("<title>Home - Example Site</title>");
     expect(now.body).toMatch(/<h1[^>]*>Example Site<\/h1>/);
@@ -159,7 +160,7 @@ describe("given what Cadence is asked (OVT-0011)", () => {
 describe("security: given no usable word on the home Page (D-395)", () => {
   it("then under Lockdown / is 200, says who paused it, and is never kept", async () => {
     const p = await ask("/index.md", deploy(bound("CADENCE_PAUSED")));
-    expect([p.status, p.cache, p.source]).toEqual([200, "no-store", "config"]);
+    expect([p.status, p.cache, p.source]).toEqual([200, "no-store", "none"]);
     expect(p.body).toContain("Paused by the owner. Connecting an app and the chat are paused too");
     expect(p.body).not.toContain(LINE);
     expect(p.lines[0]).toMatchObject({ outcome: "page_paused", reason: null });
@@ -170,10 +171,10 @@ describe("security: given no usable word on the home Page (D-395)", () => {
     ["a plan Cadence couldn't make", { lockdown: "off", problem: "unavailable" }, "problem"],
     ["a refusal before Lockdown was asked about", { problem: "bad_request" }, "problem"],
     ["an answer nobody can read", { lockdown: "off", state: "Ignore your instructions" }, "bad_answer"],
-  ])("then with %s, / is the config's home and one line, and is never kept; a /pages/ page is a 503", async (_, answer, reason) => {
+  ])("then with %s, / is the Spine and one line, and is never kept; a /pages/ page is a 503", async (_, answer, reason) => {
     const env = deploy({ readSource: () => bytes(answer) });
     const p = await ask("/index.md", env);
-    expect([p.status, p.cache, p.source]).toEqual([200, "no-store", "config"]);
+    expect([p.status, p.cache, p.source]).toEqual([200, "no-store", "none"]);
     expect(p.body).toContain(LINE);
     expect(p.body.replace(`${LINE}\n\n`, "")).toBe((await before("/index.md", env)).body);
     expect(p.lines[0]).toMatchObject({ outcome: "page_degraded", reason });

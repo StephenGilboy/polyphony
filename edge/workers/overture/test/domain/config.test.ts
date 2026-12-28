@@ -3,7 +3,7 @@
 // the key, never its value.
 import { describe, expect, it } from "vitest";
 import { parseSiteConfig } from "../../src/domain/config.ts";
-import { LOCAL_MCP_URL, SAMPLE_CONTACT, SAMPLE_EXAMPLES, SAMPLE_LIFETIMES, SAMPLE_LINKS, SAMPLE_LIVE, siteVars } from "../fixtures/site.ts";
+import { LOCAL_MCP_URL, SAMPLE_CONTACT, SAMPLE_LIFETIMES, SAMPLE_LINKS, SAMPLE_LIVE, siteVars } from "../fixtures/site.ts";
 
 const vars = (over: Record<string, unknown> = {}) => {
   const out: Record<string, unknown> = { ...siteVars(LOCAL_MCP_URL), POLYPHONY_ENVIRONMENT: "local" };
@@ -23,9 +23,7 @@ describe("given the sample site config", () => {
         origin: "https://example.com",
         siteName: "Example Site",
         ownerName: "Example Owner",
-        description: "A personal MCP server: ask your AI agent about Example Owner's work.",
         links: SAMPLE_LINKS,
-        examples: SAMPLE_EXAMPLES,
         hsts: true,
         live: SAMPLE_LIVE,
         lifetimes: SAMPLE_LIFETIMES,
@@ -33,7 +31,6 @@ describe("given the sample site config", () => {
         contactHref: SAMPLE_CONTACT,
         licence: "Example licence",
         licenceHolder: "Example Owner",
-        showcase: null,
       },
     });
   });
@@ -74,18 +71,12 @@ describe("security: given site config that is missing or invalid", () => {
     ["SITE_NAME", { SITE_NAME: "bidi ‮ override" }],
     ["OWNER_DISPLAY_NAME", { OWNER_DISPLAY_NAME: undefined }],
     ["OWNER_DISPLAY_NAME", { OWNER_DISPLAY_NAME: "new\nline" }],
-    ["SITE_DESCRIPTION", { SITE_DESCRIPTION: undefined }],
-    ["SITE_DESCRIPTION", { SITE_DESCRIPTION: "d".repeat(281) }],
     ["SITE_LINKS", { SITE_LINKS: "not json" }],
     ["SITE_LINKS", { SITE_LINKS: JSON.stringify({ label: "x", href: "https://x.example" }) }],
     ["SITE_LINKS", { SITE_LINKS: JSON.stringify([{ label: "", href: "https://x.example" }]) }],
     ["SITE_LINKS", { SITE_LINKS: JSON.stringify([{ label: "x" }]) }],
     ["SITE_LINKS", { SITE_LINKS: JSON.stringify([{ label: "x", href: "https://x.example", extra: 1 }]) }],
     ["SITE_LINKS", { SITE_LINKS: JSON.stringify(Array.from({ length: 13 }, (_, i) => ({ label: `l${i}`, href: "https://x.example" }))) }],
-    ["AGENT_EXAMPLES", { AGENT_EXAMPLES: undefined }],
-    ["AGENT_EXAMPLES", { AGENT_EXAMPLES: "[]" }],
-    ["AGENT_EXAMPLES", { AGENT_EXAMPLES: JSON.stringify(["ok", 3]) }],
-    ["AGENT_EXAMPLES", { AGENT_EXAMPLES: JSON.stringify(Array.from({ length: 9 }, (_, i) => `q${i}`)) }],
     ["HSTS", { HSTS: "yes" }],
     ["HSTS", { HSTS: "max-age=31536000; includeSubDomains" }],
     ["HSTS", { HSTS: "" }],

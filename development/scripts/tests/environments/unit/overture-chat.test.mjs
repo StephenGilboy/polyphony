@@ -28,7 +28,7 @@ const raw = (over = {}) => JSON.stringify({ ...CHAT, ...over });
 // A synthetic production sitekey, built in parts so the secrets scan never takes it for a key.
 const SITEKEY = ["0x4AAAAAAA", "FixtureChat", "key01"].join("");
 const KV = "00112233445566778899aabbccddeeff";
-const SITE = { description: "A fixture site for the deploy's tests.", examples: ["What does Robin build?"], jurisdiction: "Fixture County", contact: "https://contact.example.net/robin" };
+const SITE = { jurisdiction: "Fixture County", contact: "https://contact.example.net/robin" };
 const facts = (over = {}) => ({
   siteName: "Fixture Site",
   lifetimes: JSON.stringify({ sign_in_link: 420, access_token: 1800, grant_visitor: 864000, grant_owner: 432000 }),

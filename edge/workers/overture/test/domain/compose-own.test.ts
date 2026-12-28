@@ -195,14 +195,13 @@ describe("given a list whose every item is one code span", () => {
     expect(await checkMarkup(s.html)).toEqual([]);
   });
 
-  it("then on a page with several, and the config's own questions, every id is there once", async () => {
+  it("then on a page with several, every id is there once", async () => {
     const cards = ul(codeSpan("a"), codeSpan("b"));
-    const questions = { origin: "config", section: { id: "ask", level: 2, heading: "Then ask", place: "main", blocks: [{ kind: "questions", items: ["c"] }] } } as const;
     const page = read(pageAnswer([textItem(cards, h(2, "More"), cards)]));
-    const composed = composePage(pageInput({ own: [...page.own.map((o) => ({ origin: "motif", items: o }) as const), questions], answer: planned(["own", "own"]) }));
+    const composed = composePage(pageInput({ own: page.own.map((o) => ({ origin: "motif", items: o }) as const), answer: planned(["own"]) }));
     if (composed.page === "not_found") throw new Error("not found");
     const html = renderPage(composed.view);
-    expect(ids(html).filter((i) => i?.startsWith("question-")).sort()).toEqual(["question-1", "question-2", "question-3", "question-4", "question-5", "question-status"]);
+    expect(ids(html).filter((i) => i?.startsWith("question-")).sort()).toEqual(["question-1", "question-2", "question-3", "question-4", "question-status"]);
     expect(await checkMarkup(html)).toEqual([]);
   });
 

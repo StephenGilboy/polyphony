@@ -53,14 +53,13 @@ function config(vars: Record<string, string>) {
   return c.config;
 }
 
-/** The sample home pages: the plain sample, and one with long text and no links. */
+/** The sample home pages: the plain sample, and one with a long name and address and no links. */
 export const homeSamples = [
   homePage(config(siteVars(LOCAL_MCP_URL)), TESTKIT_ASSETS),
   homePage(
     config({
       ...siteVars("https://a-rather-long-subdomain-name.example-owner-site.example.com/mcp"),
       SITE_NAME: "An Example Site With A Rather Long Name",
-      SITE_DESCRIPTION: "A personal MCP server with a longer description, so the page has to wrap it at phone width without losing anything or scrolling sideways.",
       SITE_LINKS: "[]",
     }),
     TESTKIT_ASSETS,

@@ -10,7 +10,7 @@ import { restingTables } from "../../src/domain/compose/resting.ts";
 import type { PageName } from "../../src/domain/compose/source.ts";
 import { serveFuguePage } from "../../src/shell/pages/fugue.ts";
 import { HOME_COPY_KEY, homeCopy } from "../../src/shell/pages/home-copy.ts";
-import { KINDS, NOW, own, pageInput } from "../fixtures/compose.ts";
+import { KINDS, NOW, pageInput } from "../fixtures/compose.ts";
 import { p, pageAnswer, textItem } from "../fixtures/fugue-page.ts";
 
 const PAGES: PagesConfig = { pageDeadlineMs: 2_000, readDeadlineMs: 1_600, sourceDeadlineMs: 600, refreshDeadlineMs: 5_000, copyFreshSecs: 60, copyStaleSecs: 3_600, retrySecs: 45 };
@@ -21,7 +21,7 @@ interface LocalKv {
 }
 const KV = (env as unknown as { HOME_COPY: LocalKv }).HOME_COPY;
 const pageOf = (words: string) => pageAnswer([textItem(p(words))], { title: "Home" });
-const [KEPT, NEW, CONFIG] = ["Kept words", "New words", "Words of config."];
+const [KEPT, NEW, SPINE] = ["Kept words", "New words", "Connect your AI app"];
 
 const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -70,7 +70,7 @@ function world() {
     },
     async ask(name: PageName = { slot: "home" }) {
       const work: Promise<unknown>[] = [];
-      const home = pageInput({ kinds: KINDS, own: [own("config", "config")] });
+      const home = pageInput({ kinds: KINDS, own: [] });
       const from = Date.now();
       const got = await serveFuguePage(
         w,
@@ -132,7 +132,7 @@ describe("given a data centre with no Copy of the home Page (OVT-0011)", () => {
     w.counted({ get });
     const from = Date.now();
     const got = await Promise.race([w.ask(), sleep(PAGES.readDeadlineMs / 2 + 300)]);
-    expect(got).toMatchObject({ status: 200, source: "config" });
+    expect(got).toMatchObject({ status: 200, source: "none" });
     expect(Date.now() - from).toBeLessThan(PAGES.readDeadlineMs / 2 + 300);
   });
 
@@ -188,7 +188,7 @@ describe("given a data centre with no Copy of the home Page (OVT-0011)", () => {
     for (const none of [undefined, null, {}, "x"]) {
       const w = world();
       w.kv = none;
-      expect(await w.ask()).toMatchObject({ status: 200, source: "config" });
+      expect(await w.ask()).toMatchObject({ status: 200, source: "none" });
     }
   });
 });
@@ -207,7 +207,7 @@ describe("security: given KV's Copy and the Owner's stop switches", () => {
       await keep(age);
       const got = await w.ask();
       expect(got.body).not.toContain(KEPT);
-      expect(got.body).toContain(CONFIG);
+      expect(got.body).toContain(SPINE);
       expect(await kept()).toMatchObject({ made_at: NOW - age });
     }
   });
@@ -269,7 +269,7 @@ describe("given what is written to KV and removed (D-402)", () => {
     const read = w.readSource;
     let n = 0;
     w.readSource = () => ((w.source = ++n === 1 ? failed("deadline") : found(pageOf(NEW))), read());
-    expect((await w.ask()).source).toBe("config");
+    expect((await w.ask()).source).toBe("none");
     expect((await kept())?.value).toEqual(pageOf(NEW));
   });
 

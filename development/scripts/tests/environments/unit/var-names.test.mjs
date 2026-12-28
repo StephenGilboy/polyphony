@@ -25,13 +25,13 @@ test("given every Worker on main, then each var set at local is set at staging a
 test("given Overture as it was before FU-480 (site vars only at local), then each missing var is named for each level", () => {
   const c = read("overture");
   for (const env of ["staging", "production"]) {
-    delete c.env[env].vars.SITE_DESCRIPTION;
-    delete c.env[env].vars.AGENT_EXAMPLES;
+    delete c.env[env].vars.OWNER_JURISDICTION;
+    delete c.env[env].vars.CONTACT_HREF;
   }
   const found = varNames("overture", c);
   assert.equal(found.length, 4);
   for (const env of ["staging", "production"]) {
-    for (const v of ["SITE_DESCRIPTION", "AGENT_EXAMPLES"]) assert.ok(found.some((f) => f.path === `env.${env}.vars` && f.message.includes(v) && f.message.includes(env)), `${env} ${v}`);
+    for (const v of ["OWNER_JURISDICTION", "CONTACT_HREF"]) assert.ok(found.some((f) => f.path === `env.${env}.vars` && f.message.includes(v) && f.message.includes(env)), `${env} ${v}`);
   }
 });
 

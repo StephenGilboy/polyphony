@@ -11,14 +11,14 @@ import type { PageName } from "../../src/domain/compose/source.ts";
 import { copyStore } from "../../src/shell/pages/copies.ts";
 import { serveFuguePage } from "../../src/shell/pages/fugue.ts";
 import type { PageLine } from "../../src/shell/pages/visit.ts";
-import { KINDS, NOW, own, pageInput } from "../fixtures/compose.ts";
+import { KINDS, NOW, pageInput } from "../fixtures/compose.ts";
 import { type PageItem, h, p, pageAnswer, panelItem, textItem } from "../fixtures/fugue-page.ts";
 
 const PAGES: PagesConfig = { pageDeadlineMs: 2_000, readDeadlineMs: 1_600, sourceDeadlineMs: 600, refreshDeadlineMs: 5_000, copyFreshSecs: 60, copyStaleSecs: 3_600, retrySecs: 45 };
 const ONLINE: MotifHealth = { state: "Online", reason: "ProbeRecovered", failures: 0, successes: 0, last_change_at: 1, last_probe_at: 1, probe_due: false, digest: "0".repeat(64) };
 const REGISTRY: Registry = { version: 1, history: [], motifs: { fugue: ONLINE, tonic: ONLINE } };
 const LINE = "Some parts of this page may be missing right now.";
-const [CONFIG, WORDS, PANEL, NOTE, LINK] = ["Words of config.", "The owner's words", "post one", "Latest can't load right now.", "https://example.com/blog"];
+const [WORDS, PANEL, NOTE, LINK] = ["The owner's words", "post one", "Latest can't load right now.", "https://example.com/blog"];
 
 const keyOf = (kind: string, args: PanelArgs): string => {
   const k = copyKey(kind, args, "public");
@@ -100,7 +100,7 @@ function world({ slug = false as boolean | string, pages = PAGES, real = false, 
     },
     async ask(leave = false) {
       const work: Promise<unknown>[] = [];
-      const home = pageInput({ kinds: KINDS, own: [own("config", "config")], links: [{ label: "Blog", href: LINK }] });
+      const home = pageInput({ kinds: KINDS, own: [], links: [{ label: "Blog", href: LINK }] });
       const got = await serveFuguePage(
         w,
         { name, home, places: [], pages, environment, origin: "https://site.example", format: "markdown", hsts: true, startedMs: w.now() },
@@ -126,7 +126,7 @@ describe("given a Page that comes so late that its Panels have less than half of
   };
 
   it.each([
-    ["Lockdown unknown", { lockdown: "unknown" }, "config", "lockdown_unknown:page_late"],
+    ["Lockdown unknown", { lockdown: "unknown" }, "none", "lockdown_unknown:page_late"],
     ["a problem", { lockdown: "off", problem: "x" }, "page", "problem:page_late"],
   ])("then the log says so beside %s", async (_, panels, source, reason) => {
     const w = slow(900, panels);
@@ -189,13 +189,13 @@ describe("given a Fugue that hangs (OVT-0011)", () => {
     expect(panels?.deadlineMs).toBeGreaterThan(500);
   });
 
-  it("then without a Copy / is the config's home and a path page a 503, neither kept", async () => {
+  it("then without a Copy / is the Spine with one line and a path page a 503, neither kept", async () => {
     for (const slug of [false, true]) {
       const w = world({ slug, pages: TIGHT, real: true });
       hangs(w);
       const got = await w.ask(true);
-      expect([got.status, got.cache, got.source]).toEqual(slug ? [503, "no-store", undefined] : [200, "no-store", "config"]);
-      expect(got.body.includes(CONFIG)).toBe(!slug);
+      expect([got.status, got.cache, got.source]).toEqual(slug ? [503, "no-store", undefined] : [200, "no-store", "none"]);
+      expect(got.body).toContain(LINE);
       expect(w.logged[0]?.reason).toBe("deadline");
     }
   });
@@ -216,25 +216,27 @@ describe("given every answer, every Copy and every state (OVT-0011, the plan's t
   const WHOLE = { problem: { lockdown: "off", problem: "unavailable" }, "lockdown on": { lockdown: "on" }, "lockdown unknown": { lockdown: "unknown" }, "not probed": { lockdown: "off", plan: "not_found" }, unreadable: 7 } as const;
   const PANELS = ["good", "refused plan", "no answer", "lockdown on", "lockdown unknown", "says Disabled"] as const;
   const COPIES = { none: null, fresh: 10, stale: 600, old: 3_601 } as const;
-  type Shows = "page" | "config" | "config+line" | "paused";
+  type Shows = "page" | "spine" | "spine+line" | "paused";
 
   /** The plan's table, said again here in the order a reader would check it. */
   function expected(source: string, state: MotifState, copy: keyof typeof COPIES, panels: (typeof PANELS)[number]): { shows: Shows; general: boolean; asOf: boolean; path: number } {
-    const none = (shows: Shows, path: number) => ({ shows, general: shows === "config+line", asOf: false, path });
+    const none = (shows: Shows, path: number) => ({ shows, general: shows === "spine+line", asOf: false, path });
     if (source === "lockdown on") return none("paused", 503);
-    if (["problem", "lockdown unknown", "unreadable"].includes(source)) return none("config+line", 503);
-    if (source === "not probed") return none("config", 404);
-    if (state === "Disabled") return none("config", 503);
+    if (["problem", "lockdown unknown", "unreadable"].includes(source)) return none("spine+line", 503);
+    if (source === "not probed") return none("spine+line", 404);
+    if (state === "Disabled") return none("spine+line", 503);
     const usable = copy === "fresh" || copy === "stale";
     // Only a fresh Copy spares Fugue the read, so then its answer doesn't matter.
     if (copy !== "fresh") {
-      if (source === "not found" || source === "not offered") return none("config", 404);
-      if (source === "opaque" || source === "bad arguments") return none("config", 503);
-      if (source !== "good" && !usable) return none("config", 503);
+      // Only Fugue's own no makes the Spine a whole page (OVT-0011, the table's first row).
+      if (source === "not found") return none("spine", 404);
+      if (source === "not offered") return none("spine+line", 404);
+      if (source === "opaque" || source === "bad arguments") return none("spine+line", 503);
+      if (source !== "good" && !usable) return none("spine+line", 503);
     }
     if (panels === "lockdown on") return none("paused", 503);
-    if (panels === "lockdown unknown") return none("config+line", 503);
-    if (panels === "says Disabled") return none("config", 503);
+    if (panels === "lockdown unknown") return none("spine+line", 503);
+    if (panels === "says Disabled") return none("spine+line", 503);
     return { shows: "page", general: panels !== "good", asOf: copy === "stale" && source !== "good", path: 200 };
   }
 
@@ -265,17 +267,14 @@ describe("given every answer, every Copy and every state (OVT-0011, the plan's t
           expect(got.status, why).toBe(slug ? want.path : 200);
           expect(got.body.includes(WORDS), why).toBe(page);
           expect(got.body.includes("As of "), why).toBe(want.asOf);
-          expect(got.source, why).toBe(slug ? undefined : page ? "page" : "config");
+          expect(got.source, why).toBe(slug ? undefined : page ? "page" : "none");
           expect(got.headers["retry-after"], why).toBe(got.status === 503 ? "45" : undefined);
           if (got.status === 404) continue;
           expect(got.body.includes("Paused by the owner"), why).toBe(want.shows === "paused");
           expect(got.body.includes(LINE), why).toBe(want.general || (got.status === 503 && want.shows !== "paused"));
           expect(got.body, why).toContain("https://example.com/mcp");
-          if (!slug) {
-            expect(got.body, why).toContain(LINK);
-            expect(got.body.includes(CONFIG), why).toBe(!page);
-          }
-          // Whole pages alone may be kept by a browser: the Page with its Panels, and the config's home when there is no Page.
+          if (!slug) expect(got.body, why).toContain(LINK);
+          // Whole pages alone may be kept by a browser: the Page with its Panels, and the Spine when there is no Page.
           const whole = (page && panels === "good") || (source === "not found" && copy !== "fresh" && state !== "Disabled");
           expect(got.cache, why).toBe(whole ? "public, max-age=0, must-revalidate" : "no-store");
         }
@@ -416,7 +415,7 @@ describe("given what becomes of the Page's Copy (D-402)", () => {
   it("then a late read is made once more after the response, with more time, and its Page is kept", async () => {
     const w = world();
     w.source = (ms) => Promise.resolve(bytes({ lockdown: "off", state: "Online", key: "k", ...(ms === PAGES.refreshDeadlineMs ? found(PAGE) : failed("deadline")) }));
-    expect((await w.ask()).body).toContain(CONFIG);
+    expect((await w.ask()).body).toContain(LINE);
     expect(await w.copy()).toMatchObject({ madeAt: NOW });
     expect(w.reads.map((r) => r.deadlineMs)).toEqual([600, PAGES.refreshDeadlineMs]);
   });
@@ -480,7 +479,7 @@ describe("security: given a Page of which nothing shows (D-382)", () => {
       w.page = found(pageOf(latest));
       w.panels = () => Promise.reject(new Error("down"));
       const got = await w.ask();
-      expect([got.status, got.source]).toEqual(slug ? [503, undefined] : [200, "config"]);
+      expect([got.status, got.source]).toEqual(slug ? [503, undefined] : [200, "none"]);
       expect(got.body).toContain(LINE);
       expect(got.cache).toBe("no-store");
     }

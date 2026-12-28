@@ -35,7 +35,7 @@
 // PAGES (OVT-0011) turns on the pages composed from Fugue's: `on` in staging
 // and production, and anything else is off. Their times are constants
 // (src/domain/compose/config.ts, D-452). The deploy counts SITE_NUMBERS
-// from the commit. Local has neither, so `/` is the config's home.
+// from the commit. Local has neither, so `/` has only Overture's own parts.
 //
 // HOME_COPY (OVT-0011, D-402) is a KV namespace of Overture's own, with one
 // key: the last good answer for the home Page. It is a cache of what is
@@ -54,9 +54,7 @@
     "MCP_URL": "https://example.com/mcp",
     "SITE_NAME": "Example Site",
     "OWNER_DISPLAY_NAME": "Example Owner",
-    "SITE_DESCRIPTION": "A personal MCP server: ask your AI agent about Example Owner's work.",
     "SITE_LINKS": "[{\"label\":\"Blog\",\"href\":\"https://example.com/blog\"}]",
-    "AGENT_EXAMPLES": "[\"What is Example Owner working on?\",\"Which talks has Example Owner given?\",\"How can I get in touch with Example Owner?\"]",
     "LIVE_COMPONENTS": "[\"fermata\",\"cadence\",\"overture\",\"motif-echo\"]",
     "FERMATA_LIFETIMES": "{\"sign_in_link\":900,\"access_token\":3600,\"grant_visitor\":2592000,\"grant_owner\":604800}",
     "OWNER_JURISDICTION": "Example Country",
@@ -101,9 +99,7 @@
         "MCP_URL": "{{mcp-url}}",
         "SITE_NAME": "{{site-name}}",
         "OWNER_DISPLAY_NAME": "{{owner-display-name}}",
-        "SITE_DESCRIPTION": "{{site-description}}",
         "SITE_LINKS": "{{site-links}}",
-        "AGENT_EXAMPLES": "{{agent-examples}}",
         "HSTS": "{{hsts}}",
         "OWNER_JURISDICTION": "{{owner-jurisdiction}}",
         "CONTACT_HREF": "{{contact-href}}",
@@ -111,7 +107,6 @@
         "FERMATA_LIFETIMES": "{{fermata-lifetimes}}",
         "CONTENT_LICENCE": "{{content-licence}}",
         "LICENCE_HOLDER": "{{licence-holder}}",
-        "SHOWCASE": "{{showcase}}",
         "PAGES": "on",
         "SITE_NUMBERS": "{{site-numbers}}",
         "CHAT": "{{overture-chat}}",
@@ -153,9 +148,7 @@
         "MCP_URL": "{{mcp-url}}",
         "SITE_NAME": "{{site-name}}",
         "OWNER_DISPLAY_NAME": "{{owner-display-name}}",
-        "SITE_DESCRIPTION": "{{site-description}}",
         "SITE_LINKS": "{{site-links}}",
-        "AGENT_EXAMPLES": "{{agent-examples}}",
         "HSTS": "{{hsts}}",
         "OWNER_JURISDICTION": "{{owner-jurisdiction}}",
         "CONTACT_HREF": "{{contact-href}}",
@@ -163,7 +156,6 @@
         "FERMATA_LIFETIMES": "{{fermata-lifetimes}}",
         "CONTENT_LICENCE": "{{content-licence}}",
         "LICENCE_HOLDER": "{{licence-holder}}",
-        "SHOWCASE": "{{showcase}}",
         "PAGES": "on",
         "SITE_NUMBERS": "{{site-numbers}}",
         "CHAT": "{{overture-chat}}"
