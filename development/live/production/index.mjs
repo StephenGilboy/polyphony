@@ -16,6 +16,10 @@
 //                   naming the metadata (serverInfo needs a token: not here)
 //   unrouted-paths  /mcpx, /oauthx and /MCP are never served: no 2xx, no
 //                   redirect, and a Worker that answers says 404
+//   owner-pages-closed  /oauth/confirm answers as a path Fermata doesn't
+//                   serve: the Owner's own pages are off here (FER-0013).
+//                   The PR that turns OWNER_PAGES on in production replaces
+//                   this check
 //   legal-pages     /privacy, /terms and their .md twins answer 200, and so
 //                   does a file of the page shell's SRI manifest under
 //                   /connect/assets/ (Fermata's pages load them)
@@ -101,6 +105,17 @@ export const scenarios = [
       if (res.status < 400) bad.push(`${path} answered ${res.status}`);
       else if (workerReason(res) !== null && res.status !== 404) bad.push(`${path}: a Worker answered ${res.status}`);
       else good.push(`${path} answered ${res.status}`);
+    }
+    return report(bad, good);
+  }),
+  scenario("owner-pages-closed", "Given production, where the Owner's own pages are off, when /oauth/confirm is opened or posted to, then it answers exactly as a path Fermata doesn't serve", "B28", deployed("fermata"), async (ctx) => {
+    const bad = [];
+    const good = [];
+    for (const method of ["GET", "POST"]) {
+      const init = method === "GET" ? {} : { method, headers: { origin: new URL(ctx.url("/")).origin, "content-type": "application/x-www-form-urlencoded" }, body: "" };
+      const [res, unserved] = [await ctx.http.request(ctx.url("/oauth/confirm"), init), await ctx.http.request(ctx.url("/oauth/no-such-page"), init)];
+      const same = res.status === 404 && unserved.status === 404 && jsonOf(res)?.error === "not_found" && res.body === unserved.body;
+      (same ? good : bad).push(`a ${method} of /oauth/confirm answered ${res.status}${res.status === 404 && !same ? ", but not as a path Fermata doesn't serve does" : ""}`);
     }
     return report(bad, good);
   }),

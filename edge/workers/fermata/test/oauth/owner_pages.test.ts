@@ -55,8 +55,8 @@ describe("given a live Owner session, when Cadence asks who it stands for", () =
     const a = await ownerPages(f).session(cookie);
     expect(a).toEqual({ ok: true, subjectId: OWNER, scopes: expect.any(String), endsAt: now() + 12 * H });
     expect(scopesOf(a)).toEqual(expect.arrayContaining(["cadence:read", "echo:read"]));
-    later(1800);
-    expect(await ownerPages(f).session(cookie)).toMatchObject({ ok: true, endsAt: now() + 12 * H - 1800 });
+    const older = await ownerSession(f, { begun: 1800 });
+    expect(await ownerPages(f).session(older.cookie)).toMatchObject({ ok: true, endsAt: now() + 12 * H - 1800 });
   });
 
   it("security: then its Scopes are the Owner's in the live Motifs alone, and none of Reach Page is among them", async () => {
@@ -186,11 +186,17 @@ describe("security: given Lockdown, or the switch turned off", () => {
 describe("security: given a Fermata that can't answer", () => {
   it("when storage fails, a setting is missing or something throws, then the answer is the same refusal, and Fermata's log has a line for it", async () => {
     const { cookie, reference } = await confirmed();
+    const throws = fermata();
+    Object.defineProperty(throws.env, "DB", {
+      get() {
+        throw new Error(`down ${reference}`);
+      },
+    });
     const broken: [string, F][] = [
       ["owner_session_failed", fermata({ DB: without("owner_sessions") })],
       ["startup_refused", fermata({ SUBJECT_PEPPER: "" })],
       ["pages_unconfigured", fermata({ SIGN_IN_LINK_KEY: "" })],
-      ["owner_pages_failed", fermata({ DB: { get prepare(): never { throw new Error(`down ${reference}`); } } })],
+      ["owner_pages_failed", throws],
     ];
     for (const [line, f] of broken) {
       const { result, lines } = await captured(() => allThree(f, cookie, reference));
@@ -217,7 +223,7 @@ describe("security: given a Fermata that can't answer", () => {
 
 describe("given the deployed entrypoint", () => {
   it("then OwnerPages answers over a real binding, as a caller in another Worker sees it", async () => {
-    const entry = (exports as unknown as { OwnerPages: Pick<OwnerPages, "session" | "openConfirmation" | "useConfirmation"> }).OwnerPages;
+    const entry = exports["OwnerPages"] as Pick<OwnerPages, "session" | "openConfirmation" | "useConfirmation">;
     const f = fermata();
     const { cookie } = await ownerSession(f);
     expect(await entry.session(cookie)).toMatchObject({ ok: true, subjectId: OWNER });

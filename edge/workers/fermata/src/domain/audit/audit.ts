@@ -56,7 +56,7 @@ const NEEDS: Readonly<Record<AuditEvent, { readonly grant: boolean; readonly cli
   // A code confirmed one thing on the Owner's own pages (FER-0013, D-426).
   owner_confirmed: { grant: false, client: false },
   revoked_by_owner: { grant: true, client: true },
-  // The Owner's code step on the Grants page (D-326): its success, and the code that entered the lockout there.
+  // The Owner's code step on the Grants page (D-326): its success, and the code that entered the lockout there or on the confirm page (D-426).
   owner_view_verified: { grant: false, client: false },
   owner_view_denied: { grant: false, client: false },
   // A new backup set replaced the live one (FER-0008 PR 4, D-36).

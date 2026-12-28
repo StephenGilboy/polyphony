@@ -11,6 +11,11 @@ export function ownerSessionIdOf(cookieHeader: string | null): string | null {
   return sessionIdIn(cookieHeader, OWNER_COOKIE);
 }
 
+/** Whether this is the Owner session's cookie and nothing beside it, `__Host-fermata-owner=<id>`: how another Worker hands it to Fermata. */
+export function isOwnerCookieAlone(v: unknown): v is string {
+  return typeof v === "string" && !v.includes(";") && ownerSessionIdOf(v) !== null;
+}
+
 /** Whether the request carries the cookie at all, well formed or not: only then does a sign-out clear it. */
 export function carriesOwnerCookie(cookieHeader: string | null): boolean {
   return (cookieHeader ?? "").split(/;\s*/).some((p) => p.startsWith(`${OWNER_COOKIE}=`));
