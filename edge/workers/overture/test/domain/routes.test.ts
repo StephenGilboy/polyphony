@@ -2,7 +2,7 @@
 // Overture's own paths; everything else is 404.
 import { describe, expect, it } from "vitest";
 import { ASSET_NAMES, route } from "../../src/domain/routes.ts";
-import { OWNED_PATHS, namedIn } from "../fixtures/owned.ts";
+import { OWNED_PATHS, closedEverywhere, namedIn } from "../fixtures/owned.ts";
 
 const ORIGIN = "https://example.com";
 const at = (path: string, method = "GET", scheme = "https:") => {
@@ -55,9 +55,9 @@ describe("given a request on https", () => {
 
 // FU-945: a page with no row would be served on both hosts (D-425), and no live check would ask for it.
 describe("security: given a path Overture owns", () => {
-  it.each(OWNED_PATHS)("%s has a named row in the route table, on staging at least", (path) => {
-    expect(at(path).kind).not.toBe("not-found");
-    expect(namedIn("staging", path), `${path} needs a row in ROUTE_TABLE (testkit's environments.ts)`).toBe(true);
+  it.each(OWNED_PATHS)("%s has a named row in the route table, on staging at least or closed everywhere", (path) => {
+    expect(route("GET", new URL(path, ORIGIN), ORIGIN, true).kind).not.toBe("not-found");
+    expect(namedIn("staging", path) || closedEverywhere(path), `${path} needs a row in ROUTE_TABLE (testkit's environments.ts)`).toBe(true);
   });
 });
 
@@ -171,5 +171,22 @@ describe("given a Page's address (OVT-0011, D-383)", () => {
   it.each(["/pages", "/pages/", "/pages/.md", "/pages/A", "/pages/a.html", "/pages/a.md.md", "/pages/a.MD", "/pages/a/b", "/pages/a%2Fb", "/pages/%61", "/pages/a/", "/Pages/a", "/pages//a", "/pages/a_b", "/pagesa"])("security: then %s names none, whatever the method", (path) => {
     for (const m of ["GET", "POST"]) expect(at(path, m), m).toEqual({ kind: "not-found" });
     expect(at(path, "GET", "http:")).toEqual({ kind: "not-found" });
+  });
+});
+
+// FUG-0019 (D-463)
+describe("security: given a path under /draft/", () => {
+  const secret = "A".repeat(43);
+  const url = (path: string, scheme = "https:") => new URL(`${scheme}//crafted.example${path}`);
+
+  it("then it is an unknown path while draft links aren't open, whatever the method or scheme", () => {
+    for (const method of ["GET", "HEAD", "POST", "OPTIONS"]) for (const scheme of ["https:", "http:"]) expect(route(method, url(`/draft/${secret}`, scheme), ORIGIN)).toEqual({ kind: "not-found" });
+  });
+
+  it("then once they are open, all that follows is the secret, as it stands, and only a read is answered", () => {
+    for (const rest of [secret, "", "a", `${secret}/`, "%41", "a/b", `${secret}.md`]) expect(route("GET", url(`/draft/${rest}`), ORIGIN, true)).toEqual({ kind: "draft", secret: rest });
+    expect(route("POST", url(`/draft/${secret}`), ORIGIN, true)).toEqual({ kind: "method-not-allowed" });
+    expect(route("GET", url(`/draft/${secret}`, "http:"), ORIGIN, true)).toEqual({ kind: "redirect", location: `${ORIGIN}/draft/${secret}` });
+    for (const path of ["/draft", "/drafts", "/Draft/a", "/draftx"]) expect(route("GET", url(path), ORIGIN, true)).toEqual({ kind: "not-found" });
   });
 });

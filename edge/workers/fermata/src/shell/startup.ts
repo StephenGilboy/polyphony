@@ -25,6 +25,8 @@ export type Fermata = {
   readonly liveMotifs: readonly string[];
   /** Staging's Access team and application, or null where there is no Access in front (FER-0014). */
   readonly access: AccessFacts | null;
+  /** Whether the Owner's own pages are open here (FER-0013). */
+  readonly ownerPages: boolean;
   /** Fermata's logger, for this environment (OPS-0004). */
   readonly log: FermataLog;
   /** The Subject an email address derives to under this environment's pepper, and its kind. */
@@ -63,6 +65,7 @@ async function start(env: Readonly<Record<string, unknown>>): Promise<Startup> {
     ownerSubjectId: config.ownerSubjectId,
     liveMotifs: config.liveMotifs,
     access: config.access,
+    ownerPages: config.ownerPages,
     log: fermataLog(config.environment),
     async subjectFor(address: string): Promise<Result<Subject>> {
       const derived = await deriveSubjectId(address, pepper);

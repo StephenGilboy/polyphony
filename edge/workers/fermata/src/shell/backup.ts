@@ -19,6 +19,7 @@ export const backup: Declaration = {
         sign_in_link_requests: LINK,
         grants_link_requests: LINK,
         grants_sessions: "short-lived: a session on the Grants page",
+        owner_sessions: "short-lived: the Owner's session on their own pages, and a signed-out one must not come back",
         pending_owner_grants: OWNER_CODE,
         pending_owner_grant_marks: OWNER_CODE,
         owner_code_failures: OWNER_CODE,

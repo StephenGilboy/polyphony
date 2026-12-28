@@ -74,7 +74,7 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     // Plain vars: the environment, and in staging and production the deploy's placeholders (FER-0004, D-104).
     expect(config.vars).toEqual(
       env === undefined
-        ? { POLYPHONY_ENVIRONMENT: "local" }
+        ? { POLYPHONY_ENVIRONMENT: "local", OWNER_PAGES: "on" }
         : {
             POLYPHONY_ENVIRONMENT: env,
             FERMATA_ISSUER: "{{oauth-issuer}}",
@@ -95,6 +95,8 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
             // The live components, filled by the deploy (D-379, FU-746).
             LIVE_COMPONENTS: "{{live-components}}",
             // Staging's Access team and application (FER-0014, D-46); production has no Access.
+            // The Owner's own pages (FER-0013, D-426): closed on production until the first page that needs them there.
+            OWNER_PAGES: env === "staging" ? "on" : "off",
             ...(env === "staging" ? { ACCESS_TEAM_DOMAIN: "{{access-team-domain}}", ACCESS_AUD: "{{access-aud}}" } : {}),
           },
     );

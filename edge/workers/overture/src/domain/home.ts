@@ -133,6 +133,8 @@ export interface PageView {
   readonly layout?: "home" | "chat";
   /** Scripts this page loads after the shell's own: a module of the shell's, with its SRI, or a third party's async script that can't carry one. */
   readonly scripts?: readonly PageScript[];
+  /** Loads no script, the shell's own included, so it has no accent picker (a draft's page, FUG-0019). */
+  readonly still?: true;
 }
 
 export type PageScript = { readonly kind: "module"; readonly ref: AssetRef } | { readonly kind: "async"; readonly href: string };

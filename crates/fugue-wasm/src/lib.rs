@@ -74,7 +74,7 @@ pub use pages::{
     publish_first_page_index, publish_page_index, split_signed_page_index, unpublish_page_index,
 };
 pub use publishing::{
-    Index, TextMarkdown, accept_post, check_note, check_post, first_index_entry,
+    Index, TextMarkdown, accept_post, check_note, check_page, check_post, first_index_entry,
     first_index_generation, index_entry, next_index_generation, note_markdown, text_markdown,
     unpublish_entry,
 };

@@ -111,7 +111,7 @@ function auxiliaries(env: "local" | "staging" | "production") {
       modulesRoot: join(fugueOut, "out"),
       modules: modulesOf(fugueOut),
       compatibilityDate: "2026-12-01",
-      bindings: { POLYPHONY_ENVIRONMENT: env, FUGUE_RESPONSES: "closed", CADENCE_ISSUER: TEST_ISSUER, CADENCE_VERIFYING_KEYS: keys, ...fugueBindings(), FUGUE_INDEX_SIGNING_KEY: JSON.stringify({ ...INDEX_KEY.jwk, kid: INDEX_KEY.kid }), SITE_ORIGIN: "https://example.com" },
+      bindings: { POLYPHONY_ENVIRONMENT: env, FUGUE_RESPONSES: "closed", CADENCE_ISSUER: TEST_ISSUER, CADENCE_VERIFYING_KEYS: keys, ...fugueBindings(), FUGUE_INDEX_SIGNING_KEY: JSON.stringify({ ...INDEX_KEY.jwk, kid: INDEX_KEY.kid }), SITE_ORIGIN: "https://example.com", DRAFT_LINKS: "open" },
       d1Databases: { DB: "fugue-asking-db" },
       r2Buckets: { POSTS: "fugue-asking-posts" },
       queueProducers: { MODERATION: "fugue-asking-moderation" },

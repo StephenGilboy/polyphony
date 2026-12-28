@@ -1,8 +1,9 @@
 // The Owner's draft Tools' flows (FUG-0004 PR 2): what each reads and
 // writes, in what order, and which package call judges it. No rule lives
 // here: the draft check, the diff and the Owner check are fugue-core's, and
-// every answer is built by domain/owner.ts. Reached only after Counterpoint
-// granted the Tool's Scope and the core named the claims' Subject the Owner.
+// every answer is built by domain/owner.ts. The flows are reached only after
+// Counterpoint granted the Tool's Scope and the core named the claims'
+// Subject the Owner; `diffOf` also serves a page's call (shared-draft.ts).
 import { type CheckedDraft, type DraftPage, type PageDiff, type PostDiff, type Result, checkDraft, postDiff } from "@polyphony/fugue";
 import { ENDED_SWEEP } from "../domain/asking.ts";
 import { type DraftLink, LINKS_PER_DRAFT, LINK_SECS, draftUrl } from "../domain/draft-link.ts";
@@ -141,7 +142,7 @@ export async function storedAnswer(ctx: ToolContext, draft: CheckedDraft, diff: 
   try {
     return draftAnswer(draft, diff, reason, (await linkTo(ctx, ctx.siteOrigin, draft.slug, w, draft.version))?.link);
   } catch {
-    return draftAnswer(draft, diff, reason ?? "link-failed", undefined);
+    return draftAnswer(draft, diff, reason === null ? "link-failed" : `${reason}:link-failed`, undefined);
   }
 }
 

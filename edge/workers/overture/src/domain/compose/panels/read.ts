@@ -4,12 +4,13 @@
 import type { LinkPlace } from "../../chat/places.ts";
 import type { Block, Inline } from "../../home.ts";
 import type { PanelKind } from "../page.ts";
-import { type Outline, codeBlock, day, each, fields, line, link, outline, quoted, textBlocks, words } from "../text.ts";
+import { type LinkRule, type Outline, codeBlock, day, each, fields, line, link, outline, quoted, textBlocks, words } from "../text.ts";
 
 const t = (text: string): Inline[] => [words(text)];
 const labelled = (label: string, text: string): Inline[] => [{ kind: "strong", text: label }, words(` ${text}`)];
 
-function block(v: unknown, places: readonly LinkPlace[], at: Outline): Block[] | null {
+/** One of a Post's Blocks, its headings placed `at`. A draft's page shows them by the same function (draft-page.ts). */
+export function block(v: unknown, places: LinkRule, at: Outline): Block[] | null {
   const f = fields(v);
   switch (f?.kind) {
     case "text":

@@ -25,7 +25,7 @@ type Motif = ReturnType<typeof fugueWith>;
 
 /** Fugue on a site where drafts can be read. */
 function fugue(over: Record<string, unknown> = {}): Motif {
-  return fugueWith({ FUGUE_INDEX_SIGNING_KEY: SIGNING_KEY, SITE_ORIGIN: SITE, ...over });
+  return fugueWith({ FUGUE_INDEX_SIGNING_KEY: SIGNING_KEY, DRAFT_LINKS: "open", SITE_ORIGIN: SITE, ...over });
 }
 
 function owner(): TestClaims {

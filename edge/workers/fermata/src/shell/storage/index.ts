@@ -1,7 +1,7 @@
 // Fermata's D1 store (FER-0002, D-245): the functions FER-0003, FER-0004,
 // FER-0005, FER-0007 and FER-0010 call. Prepared statements with bound
 // values only.
-export { type D1Database, type StoreFailure, type Stored } from "./d1.ts";
+export { type D1Database, type D1PreparedStatement, type StoreFailure, type Stored } from "./d1.ts";
 export { recordSubject } from "./subjects.ts";
 export { GRANTS_HISTORY_MAX, appendAudit, auditStatement, grantEnded, grantedEntry, grantsHistory, ownerDenialsSince, readAudit, recordGranted } from "./audit.ts";
 export { lastUsedOf, recordLastUsed } from "./last-used.ts";
@@ -13,6 +13,7 @@ export {
   type SubjectCandidate,
   deleteDueAuditEntries,
   deleteDueGrantsSessions,
+  deleteDueOwnerSessions,
   deleteDuePendingOwnerGrants,
   deleteDueRetiredRefreshTokens,
   deleteDueSignInLinks,
@@ -52,6 +53,7 @@ export {
   releasePendingOwnerGrant,
 } from "./pending_owner_grants.ts";
 export { type DueDigest, addOwnerAlertLine, claimDueOwnerDigests, openOwnerAlertWindow, unclaimOwnerDigest } from "./owner_alerts.ts";
+export { type NewOwnerSession, type OwnerSessionRead, endBrowserSessions, ownerSessionSeen, readOwnerSession, startOwnerSession } from "./owner_sessions.ts";
 export { forgetSubject } from "./forget.ts";
 export { safetyFacts } from "./safety_log.ts";
 export { type DueVolumeAlert, type VolumeCount, claimVolumeAlert, countSignInLinks, markVolumeAlertSent, recordVolumeJump } from "./sign_in_volume.ts";

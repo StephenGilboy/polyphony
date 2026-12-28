@@ -7,7 +7,9 @@
 // (src/shell/startup.ts). Nothing has a default. FER-0004 adds the OAuth
 // issuer and the one resource, both from the deploy (D-104, D-255).
 // FER-0014 adds staging's Access team and application, read by the one rule
-// Cadence uses too.
+// Cadence uses too. FER-0013 adds the switch for the Owner's own pages: only
+// `on` turns them on, and anything else, or nothing, is off, so a wrong word
+// closes them and stops nothing else.
 import { type AccessFacts, type Lifetimes, liveScopes, parseLifetimes, parseOwnerSubject, readAccessFacts } from "@polyphony/counterpoint";
 import { isTestKey } from "./sign_in/turnstile.ts";
 
@@ -31,6 +33,8 @@ export type FermataConfig = {
   readonly liveMotifs: readonly string[];
   /** The Access team and application in front of staging (FER-0014, D-46); null elsewhere, where there is no Access. */
   readonly access: AccessFacts | null;
+  /** Whether the Owner's own pages are open here (`OWNER_PAGES`, FER-0013, D-426): while not, no Owner session starts or works. */
+  readonly ownerPages: boolean;
 };
 
 /** A live component that is a Motif is named `motif-<id>` (the Worker's folder name, D-379). */
@@ -120,6 +124,6 @@ export function readConfig(env: Readonly<Record<string, unknown>>): ConfigRead {
   }
   return {
     ok: true,
-    value: { environment, pepper, ownerEmail, ownerSubjectId: owner.value, lifetimes: lifetimes.value, issuer: issuerUrl.href, resource: resourceUrl.href, liveMotifs, access: facts === null ? null : facts.value },
+    value: { environment, pepper, ownerEmail, ownerSubjectId: owner.value, lifetimes: lifetimes.value, issuer: issuerUrl.href, resource: resourceUrl.href, liveMotifs, access: facts === null ? null : facts.value, ownerPages: env["OWNER_PAGES"] === "on" },
   };
 }

@@ -1,0 +1,31 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: An Example Site With A Rather Long Name For Phone Widths
+- main:
+  - heading "Your connections" [level=1]
+  - paragraph: Each app you connected, what it can use, and when it was last used. Revoking one stops it on its next call.
+  - paragraph: You have no connections.
+  - region "Everyone's connections":
+    - heading "Everyone's connections" [level=2]
+    - paragraph: As the site owner you can see every connection, after a code from your authenticator app.
+    - paragraph: The code also signs you in to your own pages in this browser, for 12 hours at most.
+    - form "Confirm with your authenticator":
+      - text: Code from your authenticator app or a backup code
+      - paragraph: The 6-digit code from your authenticator app, or one of your backup codes.
+      - textbox "Code from your authenticator app or a backup code"
+      - button "See everyone's connections"
+  - region "Forget me":
+    - heading "Forget me" [level=2]
+    - paragraph: Every connection is revoked at once, and your email address, your sign-in links and when each connection was last used are deleted.
+    - paragraph: The Audit log keeps its entries for each connection and for this request, under an ID that isn't your address, until they are a year old.
+    - form "Forget me":
+      - group "Forget me":
+        - text: Forget me
+        - checkbox "Yes, revoke every connection and delete my email address (required)" [required]
+        - text: Yes, revoke every connection and delete my email address (required)
+      - button "Forget me"
+  - form "Sign out":
+    - button "Sign out"
+- contentinfo:
+  - paragraph: Signing in with your email only proves you can read it. You see and revoke only your own connections.
