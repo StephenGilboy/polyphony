@@ -1,7 +1,8 @@
 // OVT-0010: moving the home page onto the composer changes nothing a
 // visitor or an agent gets. The files in test/fixtures/home-before were
 // written by the renderers on main at 303deb61, before the composer; the
-// favicon link in each .html was added by hand since (FU-927).
+// favicon link in each .html was added by hand since (FU-927), and so were
+// the tags for search engines and link previews (OVT-0016).
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { SiteConfig } from "../../src/domain/config.ts";

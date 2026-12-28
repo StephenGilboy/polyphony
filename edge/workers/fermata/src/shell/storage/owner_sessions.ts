@@ -62,6 +62,16 @@ export function ownerSessionSeen(db: D1Database, hash: string, now: number): Pro
   });
 }
 
+/**
+ * Ends every Owner session of owner's except the one under keep, or all of
+ * them for null (FER-0013, D-426): for re-enrolment's confirm batch, beside
+ * endOtherGrantsSessions. Null for a malformed Subject or hash.
+ */
+export function endOtherOwnerSessions(db: D1Database, owner: string, keep: string | null): D1PreparedStatement | null {
+  if (!isSubjectId(owner) || (keep !== null && !HASH.test(keep))) return null;
+  return db.prepare("DELETE FROM owner_sessions WHERE subject_id = ?1 AND (?2 IS NULL OR session_hash <> ?2)").bind(owner, keep);
+}
+
 /** Sign-out: ends this browser's Grants session and Owner session together or not at all. One that isn't there is not an error. */
 export function endBrowserSessions(db: D1Database, s: { readonly grants: string | null; readonly owner: string | null }): Promise<Stored<null>> {
   const statements = [

@@ -7,6 +7,8 @@ import { scenarios } from "../../../../live/overture/index.mjs";
 import { ROBOTS } from "../../../../live/overture/robots.mjs";
 import { ROBOTS_TEXT } from "../../../../../edge/workers/overture/src/domain/robots.ts";
 import { createHttp } from "../../../../live/lib/http.mjs";
+import { PAGES, readHead } from "../../../../live/overture/head.mjs";
+import { headFor, linkFor } from "./page-head.mjs";
 import { checkDoors, doorsOn, ownLinks } from "../../../../live/overture/doors.mjs";
 import { NO_SUCH_DRAFT, checkDraft } from "../../../../live/overture/draft.mjs";
 import { draftAnswerOf } from "./draft-page.mjs";
@@ -261,6 +263,43 @@ test("given a page's HTML, the check finds the links that stay on the site, with
   assert.ok(!links.some((l) => l.path === "/source") || NEWCOMERS.includes(U("/source")));
   assert.deepEqual(ownLinks('<a href="https://elsewhere.test/x">a</a><a href="mailto:a@b.test">b</a><a class="action" href="/a?b=1&amp;c=2#d">c</a><a href="/a?b=1&amp;c=2#d">c</a>', U("/")), [{ path: "/a?b=1&c=2", id: "d" }]);
   assert.deepEqual([doorsOn(NEWCOMERS), doorsOn(CONFIG)], [3, 0]);
+});
+
+// OVT-0016: the tags. The pages are written by Overture's own renderer.
+const heads = scenarios.find((s) => s.id === "overture.page-heads");
+const productionHeads = productionScenarios.find((s) => s.id === "production.page-heads");
+
+test("given what Overture's renderer writes, the head check finds nothing wrong, and each fault by its name", () => {
+  for (const view of [NEWCOMERS, CONFIG]) assert.deepEqual(readHead(view, U("/")), []);
+  assert.ok(CONFIG.includes('<p class="lead">') && CONFIG.includes('<meta name="description"'));
+  for (const [body, why] of [
+    [CONFIG.replace(/<link rel="canonical"[^\n]*\n/, "$&$&"), ["2 canonical addresses"]],
+    [CONFIG.replace(/<link rel="canonical"[^\n]*\n/, ""), ["0 canonical addresses"]],
+    [CONFIG.replace(/<meta name="description"[^\n]*\n/, ""), ["0 descriptions, not 1"]],
+    [CONFIG.replace(/<meta name="description"[^\n]*\n/, "$&$&"), ["2 descriptions, not 1"]],
+    [CONFIG.replaceAll('<p class="lead">', "<p>"), ["1 descriptions, not 0"]],
+    [CONFIG.replace(/(<meta property="og:title" content=")[^"]*/, "$1"), ["no single og:title"]],
+    [CONFIG.replace(/(<meta property="og:url" content=")/, "$1x"), ["an og:url that isn't its own address"]],
+  ]) assert.deepEqual(readHead(body, U("/")), why);
+  // A Panel's lead is not the page's.
+  assert.deepEqual(readHead(`${headFor(new URL(U("/")).host, "/")}<h1>A</h1><h2>B</h2><p class="lead">C</p>`, U("/")), []);
+});
+
+test("given a site whose pages have their tags, the check passes, through Access on staging and with no credential on production, and never says what a tag held", async () => {
+  assert.deepEqual([heads.environments, heads.needs], [["staging"], ["access"]]);
+  assert.deepEqual(heads.targets(ctxOf(staging(), ["cadence"])), []);
+  for (const [s, access] of [[heads, true], [productionHeads, false]]) {
+    const seen = [];
+    const world = (status = 200) => ({ seen, fetch: async (url, init) => {
+      const { host, pathname } = new URL(url);
+      seen.push({ path: pathname, headers: init.headers });
+      return new Response(headFor(host, pathname), { status, headers: linkFor(host, pathname) });
+    } });
+    assert.deepEqual(await s.run(ctxOf(world())), { ok: true, detail: "4 pages name their own address and say what they are; 3 twins name their page" });
+    assert.deepEqual(seen.map((x) => x.path), [...PAGES, "/index.md", "/privacy.md", "/terms.md"]);
+    for (const x of seen) assert.equal(Object.keys(x.headers).some((h) => /^cf-access-client/i.test(h)), access, x.path);
+    assert.match((await s.run(ctxOf(world(503)))).detail, /^\/ came with status 503; .*\/terms\.md came with status 503$/);
+  }
 });
 
 test("given a gateway that was asleep, the check asks for / until the home Page fills it", async () => {

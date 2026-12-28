@@ -10,6 +10,7 @@ import { askDraft } from "./read.ts";
 import type { PageLine, ServedPage } from "./visit.ts";
 
 export interface DraftSite {
+  readonly origin: string;
   readonly siteName: string;
   readonly assets: PageAssets;
   readonly hsts: boolean;

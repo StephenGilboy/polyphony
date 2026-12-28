@@ -1,7 +1,7 @@
 // /draft/<secret> through the Worker (FUG-0019, D-463): one read through
 // Cadence, and its answer.
 import { describe, expect, it } from "vitest";
-import { POST, shown } from "./fixtures/draft.ts";
+import { PAGE, POST, shown } from "./fixtures/draft.ts";
 import { STAGING_MCP_URL } from "./fixtures/site.ts";
 import { captured, envWith, get } from "./helpers.ts";
 
@@ -55,6 +55,22 @@ describe("security: given a path under /draft/", () => {
     expect(lines).toHaveLength(1);
     expect(JSON.parse(lines[0] ?? "")).toMatchObject({ outcome: "draft_page", reason, status, request_id: asked[0]?.[2] });
     for (const t of [SECRET, "4821", "a-post", "The title"]) expect(lines[0]).not.toContain(t);
+  });
+
+  it.each([
+    [shown("post", POST)],
+    [shown("page", PAGE)],
+    [{ lockdown: "off", draft: "changed" }],
+    [{ lockdown: "off", draft: "not_found" }],
+    [{ lockdown: "on" }],
+  ])("then no answer has a search or preview tag, an address of its own or a data block, and a draft's name isn't in its head (%#)", async (answer) => {
+    const r = await get(`/draft/${SECRET}`, { env: world(answer).env });
+    expect(r.headers.get("link")).toBeNull();
+    const html = await r.text();
+    const head = /<head>[^]*<\/head>/.exec(html)?.[0] ?? "";
+    expect(head).toContain("<title>Draft</title>");
+    expect(html).not.toMatch(/name="description"|rel="canonical"|property="og:|name="twitter:|ld\+json/);
+    for (const t of ["/draft/", SECRET, "The title", "The summary", "The page"]) expect(head).not.toContain(t);
   });
 
   it("then a cut, changed or overlong secret goes to Cadence as it stands, and gets a wrong one's page", async () => {

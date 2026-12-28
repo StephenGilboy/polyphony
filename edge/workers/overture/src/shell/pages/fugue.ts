@@ -15,6 +15,7 @@ import { type ComposedPage, type Copy, type PageAnswer, composePage } from "../.
 import type { Holder } from "../../domain/compose/resting.ts";
 import { type PageFrame, type PageName, type SourceAnswer, type Words, framed, fuguesAnswer, pageKind, withPanelRead, wordless, wordsOf } from "../../domain/compose/source.ts";
 import type { LinkPlace } from "../../domain/chat/places.ts";
+import { PAGES_PREFIX } from "../../domain/routes.ts";
 import { type HomeCopy, homeCopy } from "./home-copy.ts";
 import { outcomesUnder, sourceKey } from "./outcomes.ts";
 import { type PanelAsk, askPanels, retry, settle, spared, usable } from "./panels.ts";
@@ -36,7 +37,7 @@ export interface FuguePage extends Asked {
 export async function serveFuguePage(publicChat: unknown, page: FuguePage, log: PageLog, deps: PageDeps = {}): Promise<ServedPage | null> {
   const place = "slot" in page.name ? "home" : "path";
   const visit = openVisit(publicChat, place, page, log, deps);
-  const frame: PageFrame = { ...page.home, place };
+  const frame: PageFrame = { ...page.home, place, path: "slug" in page.name ? `${PAGES_PREFIX}${page.name.slug}` : "/" };
   const outcomeOf = outcomesUnder(page.pages);
   const seconds = () => Math.floor(visit.now() / 1000);
   const compose = (input: PageFrame, answer: PageAnswer, copies: ReadonlyMap<string, Copy> = new Map()) => composePage({ ...input, answer, copies, outcomeOf, now: seconds() });
