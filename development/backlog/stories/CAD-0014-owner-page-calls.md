@@ -8,6 +8,7 @@ wave: null   # FER-0013 and CTR-0011 are done
 branch: story/CAD-0014-owner-page-calls
 model_tier: top
 paths:
+  - Cargo.lock
   - crates/counterpoint/**
   - crates/counterpoint-wasm/**
   - edge/packages/counterpoint/**
