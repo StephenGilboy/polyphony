@@ -63,8 +63,8 @@ export function jobOutputDigest(hex) {
 }
 const toOutput = (hex) => [...hex].map((c) => OUTPUT_ALPHABET[HEX.indexOf(c)]).join("");
 
-/** The copies production-plan named, { component: set }, as a job output: in the same letters, for the same reason, and readable back. */
-export const copiesOutput = (restores) => toOutput(Buffer.from(JSON.stringify(Object.fromEntries(restores.map((r) => [r.component, r.set])))).toString("hex"));
+/** The copies production-plan named, { component: set } (or OUTSIDE for one to look for at Backblaze), as a job output: in the same letters, for the same reason, and readable back. */
+export const copiesOutput = (named) => toOutput(Buffer.from(JSON.stringify(Object.fromEntries(named.map((r) => [r.component, r.set])))).toString("hex"));
 
 /** What copiesOutput wrote. Throws for anything else, a missing one included: then nobody can tell what was approved. */
 export function approvedCopies(text) {

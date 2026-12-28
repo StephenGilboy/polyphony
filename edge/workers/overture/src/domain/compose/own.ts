@@ -19,7 +19,7 @@ export interface PageText {
 }
 
 /** A heading inside a quote is the quoted text's, not the page's: bold words, so the outline stays the page's own. */
-const inQuote = (item: TextItem): Block => (item.kind === "raw-heading" ? { kind: "paragraph", inline: [{ kind: "styled", tag: "strong", content: item.inline }] } : item);
+export const inQuote = (item: TextItem): Block => (item.kind === "raw-heading" ? { kind: "paragraph", inline: [{ kind: "styled", tag: "strong", content: item.inline }] } : item);
 
 /** One Block that isn't a Panel. A Page holds no Prompt or Poll (D-393), so either is the wrong shape. */
 function ownItems(v: unknown, places: readonly LinkPlace[]): readonly TextItem[] | null {

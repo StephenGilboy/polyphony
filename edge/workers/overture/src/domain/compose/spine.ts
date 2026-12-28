@@ -23,7 +23,8 @@ const PAUSED: Block = { kind: "paragraph", inline: [t("Paused by the owner. Conn
 /** For someone who may never have heard of MCP: explained here, once (D-455). */
 const FIRST: Block = { kind: "paragraph", inline: [t("Ask from an app you already use, such as Claude. It connects through MCP, a standard way for AI apps to use other services.")] };
 
-function mcpUrl(url: string, connectPage: boolean): Block[] {
+/** `ask` is a sentence to copy once the app is connected, on a page about one thing (FUG-0010). */
+function mcpUrl(url: string, connectPage: boolean, ask?: string): Block[] {
   return [
     FIRST,
     { kind: "mcp-url", url },
@@ -36,6 +37,7 @@ function mcpUrl(url: string, connectPage: boolean): Block[] {
       ],
     },
     ...(connectPage ? [{ kind: "paragraph", inline: [t("More help is on "), { kind: "page", label: "the connection page", path: "/connect" }, t(".")] } as const] : []),
+    ...(ask === undefined ? [] : [{ kind: "paragraph", inline: [t("Then ask it about this post:")] } as const, { kind: "questions", items: [ask] } as const]),
   ];
 }
 
@@ -55,9 +57,9 @@ export function placedPart(part: SpinePart, url: string, flags: SpineFlags, plac
 }
 
 /** The connect panel, without the chat's line if the Page placed the chat; null when the Page placed the MCP URL. */
-export function connectSection(url: string, flags: SpineFlags, paused: boolean, placed: ReadonlySet<SpinePart>): Section | null {
+export function connectSection(url: string, flags: SpineFlags, paused: boolean, placed: ReadonlySet<SpinePart>, ask?: string): Section | null {
   if (placed.has("site.mcp_url")) return null;
-  return connect("panel", [...(paused ? [PAUSED] : []), ...mcpUrl(url, flags.connectPage), ...(placed.has("site.chat") ? [] : [CHAT])]);
+  return connect("panel", [...(paused ? [PAUSED] : []), ...mcpUrl(url, flags.connectPage, ask), ...(placed.has("site.chat") ? [] : [CHAT])]);
 }
 
 /** The Owner's links beside the home page's intro, from the site config: there whatever its words come from (D-383). */

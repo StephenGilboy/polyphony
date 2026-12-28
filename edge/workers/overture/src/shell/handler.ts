@@ -19,6 +19,7 @@ import { termsPage, termsView } from "../domain/legal/terms.ts";
 import { type Format, preferredFormat } from "../domain/negotiate.ts";
 import { renderPage } from "../domain/render-html.ts";
 import { renderMarkdownPage } from "../domain/render-markdown.ts";
+import { POSTS_LIVE, postsOffered } from "../domain/posts.ts";
 import { ROBOTS_TEXT } from "../domain/robots.ts";
 import { route, type AssetName } from "../domain/routes.ts";
 import { ASSET_TYPES, PAGE_ASSETS } from "./assets.ts";
@@ -27,6 +28,7 @@ import { serveChat } from "./chat/serve.ts";
 import { siteverifyWith } from "./chat/siteverify.ts";
 import { serveDraft } from "./pages/draft.ts";
 import { serveFuguePage } from "./pages/fugue.ts";
+import { servePost } from "./pages/post.ts";
 import { PAGE_OUTCOMES } from "./pages/visit.ts";
 import { serveSitePicture, siteAssets } from "./picture/site.ts";
 import { RETENTION } from "./retention.ts";
@@ -94,7 +96,7 @@ async function asset(env: Env, name: AssetName, request: Request, hsts: boolean,
   return new Response(got.body, { status: 200, headers });
 }
 
-export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LIVE_CHAT_DEPS): Promise<Response> {
+export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LIVE_CHAT_DEPS, postsLive: boolean = POSTS_LIVE): Promise<Response> {
   const head = request.method === "HEAD";
   const startedMs = Date.now();
   const { site: config, pages, numbers } = configOf(env);
@@ -110,7 +112,7 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
     return answer(503, "This site is not configured yet.\n", errorHeaders(false), head);
   }
   const { hsts } = config.config;
-  const r = route(request.method, new URL(request.url), config.config.origin);
+  const r = route(request.method, new URL(request.url), config.config.origin, postsLive);
   switch (r.kind) {
     case "not-found":
       return answer(404, "Not found.\n", errorHeaders(hsts), head);
@@ -135,6 +137,14 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
       const chat = chatConfigOf(env, config.config.origin);
       const model = chatPage(config.config, chat.ok ? chat.chat : null, await siteAssets(config.config));
       return answer(200, renderPage(chatView(model)), pageHeaders("html", hsts, "chat"), head);
+    }
+    case "post":
+    case "post-twin": {
+      if (pages === null || !postsOffered(postsLive, true, config.config.live)) return answer(404, "Not found.\n", errorHeaders(hsts), head);
+      const format = r.kind === "post-twin" ? "markdown" : preferredFormat(request.headers.get("accept"));
+      const asked = { slug: r.slug, frame: homeInput(homePage(config.config, await siteAssets(config.config))), pages, environment: String(env["POLYPHONY_ENVIRONMENT"]), origin: config.config.origin, format, hsts, startedMs };
+      const page = await servePost(env["PUBLIC_CHAT"], asked, (outcome, line) => logFor(env).event(outcome, line), { waitUntil: chatDeps.waitUntil });
+      return page === null ? answer(404, "Not found.\n", errorHeaders(hsts), head) : answer(page.status, page.body, page.headers, head);
     }
     case "home":
     case "home-twin":

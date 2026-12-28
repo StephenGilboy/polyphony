@@ -2,7 +2,9 @@
 // matches on its own paths; everything else is 404, so a route that reaches
 // Overture by mistake serves nothing. Plain HTTP is redirected for GET and
 // HEAD on an owned path, to the configured origin, never the request's host.
+import { POSTS_PREFIX } from "./compose/post.ts";
 import { isPageSlug } from "./compose/slug.ts";
+import { POSTS_LIVE } from "./posts.ts";
 
 /** The page shell's assets, served at /connect/assets/<name> (D-261); the manifest in @polyphony/site-shell names the same. */
 export const ASSET_NAMES = ["tokens.css", "overture.css", "accent.js", "page.js", "chat.js", "favicon.svg", "preview.png"] as const;
@@ -25,8 +27,15 @@ export interface DraftRoute {
   readonly secret: string;
 }
 
+/** A Post's own page by its slug, or its Markdown twin (FUG-0010, D-438). */
+export interface PostRoute {
+  readonly kind: "post" | "post-twin";
+  readonly slug: string;
+}
+
 export type Route =
   | DraftRoute
+  | PostRoute
   | { readonly kind: "home" }
   | { readonly kind: "home-twin" }
   | { readonly kind: "privacy" }
@@ -55,6 +64,7 @@ export interface PageRoute {
 
 type Owned =
   | DraftRoute
+  | PostRoute
   | { readonly kind: "home" }
   | { readonly kind: "home-twin" }
   | { readonly kind: "privacy" }
@@ -69,7 +79,7 @@ type Owned =
 
 /**
  * Every path Overture answers, with CHAT_PATHS above: `owned` reads only
- * these two. The catch-all route brings Overture every path (D-425), so a
+ * these two and, once open, POSTS_PREFIXES below. The catch-all route brings Overture every path (D-425), so a
  * path added here is live on both hosts unless config keeps it off. The
  * tests need a route table row for each, and a 404 on production from each
  * that production doesn't route by name (FU-945). A prefix row names all
@@ -97,9 +107,12 @@ export const OWNED_PREFIXES = {
   [DRAFT_PREFIX]: (secret: string): DraftRoute => ({ kind: "draft", secret }),
 } as const satisfies Readonly<Record<string, (rest: string) => Owned | null>>;
 
-function owned(path: string): Owned | null {
+/** The reading pages (FUG-0010), owned only while `postsLive`: PR 4 moves them into the tables above, with their route rows. */
+export const POSTS_PREFIXES = { [POSTS_PREFIX]: post } as const satisfies Readonly<Record<string, (rest: string) => Owned | null>>;
+
+function owned(path: string, postsLive: boolean): Owned | null {
   if (Object.hasOwn(OWNED_EXACT, path)) return OWNED_EXACT[path as keyof typeof OWNED_EXACT];
-  for (const [prefix, read] of Object.entries(OWNED_PREFIXES)) if (path.startsWith(prefix)) return read(path.slice(prefix.length));
+  for (const [prefix, read] of Object.entries({ ...OWNED_PREFIXES, ...(postsLive ? POSTS_PREFIXES : {}) })) if (path.startsWith(prefix)) return read(path.slice(prefix.length));
   return null;
 }
 
@@ -109,21 +122,31 @@ function asset(rest: string): Owned | null {
   return name === undefined ? null : { kind: "asset", name };
 }
 
-/** Nothing is decoded: a slug has none of the characters an address would encode, nor the twin's dot. */
-function fuguePage(name: string): PageRoute | null {
+/** Nothing is decoded: a slug has none of the characters an address would encode, nor the twin's dot. Posts and Pages have the same form. */
+function slugged(name: string): { readonly slug: string; readonly twin: boolean } | null {
   const twin = name.endsWith(".md");
   const slug = twin ? name.slice(0, -3) : name;
-  return isPageSlug(slug) ? { kind: twin ? "page-twin" : "page", slug } : null;
+  return isPageSlug(slug) ? { slug, twin } : null;
+}
+
+function fuguePage(name: string): PageRoute | null {
+  const at = slugged(name);
+  return at === null ? null : { kind: at.twin ? "page-twin" : "page", slug: at.slug };
+}
+
+function post(name: string): PostRoute | null {
+  const at = slugged(name);
+  return at === null ? null : { kind: at.twin ? "post-twin" : "post", slug: at.slug };
 }
 
 /**
  * `url` is the request's parsed URL (dot segments already resolved by the
  * URL parser); `origin` the configured https origin.
  */
-export function route(method: string, url: { readonly protocol: string; readonly pathname: string; readonly search: string }, origin: string): Route {
+export function route(method: string, url: { readonly protocol: string; readonly pathname: string; readonly search: string }, origin: string, postsLive: boolean = POSTS_LIVE): Route {
   // The chat's routes take POST, which the page routes refuse; their own gate checks the method, the scheme and the origin.
   if (Object.hasOwn(CHAT_PATHS, url.pathname)) return { kind: "chat", name: CHAT_PATHS[url.pathname as keyof typeof CHAT_PATHS] };
-  const target = owned(url.pathname);
+  const target = owned(url.pathname, postsLive);
   if (target === null) return { kind: "not-found" };
   const readOnly = method === "GET" || method === "HEAD";
   if (!readOnly) return { kind: "method-not-allowed" };
