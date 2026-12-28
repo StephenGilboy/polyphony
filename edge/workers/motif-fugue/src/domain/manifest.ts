@@ -67,6 +67,10 @@ const SLOT = {
 const GIVE_LINK = " If the answer holds a link, give it to the Owner to read the draft before you ask to publish. Never write one yourself.";
 /** The same, where a draft is published. */
 const LINK_FIRST = " If you have a link to the draft, give it to the Owner first, so they can read it before they answer.";
+/** The same for a Page that is public now: an address in the app's question can't be clicked. "If": a site may have none. */
+const PAGE_FIRST = " Before you call this, look the Page up in fugue.pages, and if it has a url there, give that to the Owner, so they can open the page before they answer. Never write one yourself.";
+/** Posts have no page of their own until FUG-0010 opens them (FU-1077). */
+const NO_POST_PAGE = " Posts have no page on the site yet, so tell the Owner the Post's title, and never write an address for it.";
 
 export function fugueManifest(contract: string): ToolManifest {
   return {
@@ -282,7 +286,7 @@ export function fugueManifest(contract: string): ToolManifest {
       },
       {
         name: TOOL_UNPUBLISH_POST,
-        description: "Owner only. Takes a Post off the list; it keeps its place in the Feed's history, and its versions stay stored. The app asks the Owner to confirm first.",
+        description: "Owner only. Takes a Post off the list; it keeps its place in the Feed's history, and its versions stay stored. The app asks the Owner to confirm first." + NO_POST_PAGE,
         input_schema: { type: "object", properties: { slug: SLUG, replaces: REPLACES }, required: ["slug", "replaces"], additionalProperties: false },
         required_scope: "fugue:write",
         annotations: DESTROYS,
@@ -344,7 +348,7 @@ export function fugueManifest(contract: string): ToolManifest {
       {
         name: TOOL_PUBLISH_PAGE,
         description:
-          "Owner only. Publishes the slug's Page draft, or changes only the Slot of the version already published: the version you name must be that draft's or the published one (after reading show_page_draft). Every check runs again on the stored text, then the app asks the Owner to confirm, and only on a yes Fugue signs the new Page index. The answer names every Slot it moved." + LINK_FIRST,
+          "Owner only. Publishes the slug's Page draft, or changes only the Slot of the version already published: the version you name must be that draft's or the published one (after reading show_page_draft). Every check runs again on the stored text, then the app asks the Owner to confirm, and only on a yes Fugue signs the new Page index. The answer names every Slot it moved." + LINK_FIRST + PAGE_FIRST,
         input_schema: {
           type: "object",
           properties: { slug: PAGE_SLUG, version: PAGE_VERSION, replaces: PAGE_REPLACES, slot: SLOT },
@@ -356,14 +360,14 @@ export function fugueManifest(contract: string): ToolManifest {
       },
       {
         name: TOOL_UNPUBLISH_PAGE,
-        description: "Owner only. Takes a Page off the list and frees its Slot; its versions stay stored. The app asks the Owner to confirm first.",
+        description: "Owner only. Takes a Page off the list and frees its Slot; its versions stay stored. The app asks the Owner to confirm first." + PAGE_FIRST,
         input_schema: { type: "object", properties: { slug: PAGE_SLUG, replaces: PAGE_REPLACES }, required: ["slug", "replaces"], additionalProperties: false },
         required_scope: "fugue:write",
         annotations: DESTROYS,
       },
       {
         name: TOOL_PAGES,
-        description: "Owner only. The published Pages (slug, version, revision, Slot) from the signed Page index with its generation, which Page fills each Slot, and the stored Page drafts.",
+        description: "Owner only. The published Pages (slug, version, revision, Slot, and the url where the site shows it, if it has one) from the signed Page index with its generation, which Page fills each Slot, and the stored Page drafts.",
         input_schema: { type: "object", properties: {}, additionalProperties: false },
         required_scope: "fugue:read_private",
         annotations: READ_ONLY,

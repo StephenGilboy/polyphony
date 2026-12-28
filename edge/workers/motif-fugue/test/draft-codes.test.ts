@@ -336,6 +336,59 @@ describe("security: the host a question names is the configured one", () => {
   });
 });
 
+describe("the address of a Page that is public now (FU-1076)", () => {
+  const LINE = "See the page as it is now at example.com/pages/first-post before you answer.";
+  const messageOf = async (m: Motif, call: [string, Record<string, unknown>]) => (await asks(m, call)).requests.confirm.message;
+
+  it("given a published Page, when it is taken down, moved to the home page or published anew, then the question names its address; a new one has none", async () => {
+    const m = fugue();
+    const version = await draft(m, "Published words.", "page");
+    expect(await messageOf(m, publishCall("page", version))).not.toContain("/pages/");
+    await confirmed(m, owner(), ...publishCall("page", version));
+    const down: [string, Record<string, unknown>] = ["fugue.unpublish_page", { slug: "first-post", replaces: 1 }];
+    expect(await messageOf(m, down)).toMatch(new RegExp(`^Take this page off your site[?] ${LINE} Submit or Accept `));
+    expect(await messageOf(m, ["fugue.publish_page", { slug: "first-post", version, replaces: 1, slot: "home" }])).toMatch(new RegExp(`^Change your home page[?] ${LINE} `));
+    const next = await draft(m, "Words of the next draft.", "page", "first-post", 2);
+    expect(await messageOf(m, publishCall("page", next, "first-post", 1))).toMatch(new RegExp(`show the code [0-9]{4}[.] ${LINE} `));
+    expect(body(await confirmed(m, owner(), ...down))).toMatchObject({ done: true, generation: 2 });
+  });
+
+  it("given a published Page whose own words name another address, when it is taken down, then the question names only the site's", async () => {
+    const m = fugue();
+    await confirmed(m, owner(), ...publishCall("page", await draft(m, "See https://elsewhere.example/pages/first-post instead.", "page")));
+    const message = await messageOf(m, ["fugue.unpublish_page", { slug: "first-post", replaces: 1 }]);
+    expect(message).toContain(LINE);
+    expect(message).not.toContain("elsewhere");
+  });
+
+  it("given a public Post, when it is taken down or published anew, then no address, since a Post has no page yet", async () => {
+    const m = fugue();
+    await confirmed(m, owner(), ...publishCall("post", await draft(m, "Published words.")));
+    const next = await draft(m, "Words of the next draft.", "post", "first-post", 2);
+    const messages = [await messageOf(m, ["fugue.unpublish_post", { slug: "first-post", replaces: 1 }]), await messageOf(m, publishCall("post", next, "first-post", 1))];
+    for (const message of messages) {
+      expect(message).not.toMatch(/See the page|[/]posts?[/]|[/]pages[/]/);
+      expect(message).toContain('Its slug is "first-post"');
+    }
+  });
+
+  it("given a site, then fugue.pages gives each published Page's link, the home page's too; with no site, none and no address in the question", async () => {
+    const m = fugue();
+    const version = await draft(m, "Published words.", "page");
+    await confirmed(m, owner(), "fugue.publish_page", { slug: "first-post", version, replaces: 0, slot: "home" });
+    await draft(m, "Not public.", "page", "other-page");
+    const pages = async (from: Motif) => body((await callWith(from, owner(), "fugue.pages", {})) as ToolResult);
+    const page = { slug: "first-post", version, revision: 1, slot: "home" };
+    const listed = await pages(m);
+    expect(listed).toMatchObject({ pages: [{ ...page, url: "https://www.example.com/pages/first-post" }], slots: { home: "first-post" } });
+    expect(JSON.stringify(listed)).not.toContain("/pages/other-page");
+    const bare = fugue({ SITE_ORIGIN: undefined });
+    expect(await pages(bare)).toMatchObject({ pages: [page] });
+    expect(JSON.stringify(await pages(bare))).not.toContain("url");
+    expect(await messageOf(bare, ["fugue.unpublish_page", { slug: "first-post", replaces: 1 }])).toMatch(/^Take this page off your site[?] Submit or Accept /);
+  });
+});
+
 // ------------------------------------------------------------ acceptance
 
 describe("given a site where drafts can't be read yet", () => {

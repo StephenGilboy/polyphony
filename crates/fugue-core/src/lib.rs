@@ -143,7 +143,7 @@ pub use public::{
     public_note, public_post, reaction_counts,
 };
 pub use question::{
-    DRAFT_CODE_DIGITS, DraftMark, MAX_QUESTION_TITLE_CHARS, PublishQuestion, asks_first,
+    DRAFT_CODE_DIGITS, DraftMark, MAX_QUESTION_TITLE_CHARS, PublishQuestion, SiteHost, asks_first,
     draft_host, publish_question, unpublish_page_question, unpublish_question, withdraw_question,
 };
 pub use rate::{
