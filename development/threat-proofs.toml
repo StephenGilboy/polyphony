@@ -82,6 +82,11 @@ test = "edge/workers/fermata/test/oauth/connect.test.ts"
 name = "from %s, with a right code, then today's screen comes back, no code is spent and nothing is given; answered again, the same link and code connect"
 
 [[B1]]
+guard = "a code typed in an older tab gives nothing to the app whose request waits"
+test = "edge/workers/fermata/test/oauth/connect.test.ts"
+name = "when an older tab's app %s and ran out, then a right code there gives neither app anything, and the same code works on the newer screen"
+
+[[B1]]
 guard = "Lockdown turned on between the hold and the code of one approval releases nothing"
 test = "edge/workers/fermata/test/oauth/connect.test.ts"
 name = "when Lockdown is turned on between the hold and the code, then nothing is released and no code is spent: the same code works once it is off (D-360)"

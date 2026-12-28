@@ -4,7 +4,8 @@
 // (no script), and a status takes focus on load. Fermata ships no CSS.
 // Each form is named: readers list a page's forms as landmarks, and an
 // unnamed one is a stop nobody can tell apart from the next.
-import { BACKUP_NUDGE_BELOW, GRANTS_AUTHENTICATOR_CONFIRM_PATH, GRANTS_AUTHENTICATOR_PATH, GRANTS_BACKUP_PATH, GRANTS_FORGET_PATH, GRANTS_LIST_MAX, GRANTS_LOCKDOWN_PATH, GRANTS_OWNER_PATH, GRANTS_PATH, OWNER_VIEW_SUBJECTS_MAX, GRANTS_REVOKE_PATH, GRANTS_SIGN_OUT_PATH, type GrantRow, type GrantsStatus, type SubjectGrants } from "../grants_view/grants_view.ts";
+import type { OwnerProof, RequestBegan } from "@polyphony/counterpoint";
+import { BACKUP_NUDGE_BELOW, GRANTS_AUTHENTICATOR_CONFIRM_PATH, GRANTS_AUTHENTICATOR_PATH, GRANTS_BACKUP_PATH, GRANTS_FORGET_PATH, GRANTS_INBOX_CODE_PATH, GRANTS_LIST_MAX, GRANTS_LOCKDOWN_PATH, GRANTS_OWNER_PATH, GRANTS_PATH, OWNER_VIEW_SUBJECTS_MAX, GRANTS_REVOKE_PATH, GRANTS_SIGN_OUT_PATH, type GrantRow, type GrantsStatus, type SubjectGrants } from "../grants_view/grants_view.ts";
 import { grouped, otpauthUri } from "../owner_grant/enrolment.ts";
 import { html, oauthPath } from "./escape.ts";
 import { type Shell, type SignInPage, lifetimeInWords, page, signInForm } from "./pages.ts";
@@ -14,7 +15,7 @@ const FOOTER = "Signing in with your email only proves you can read it. You see 
 /** The Owner's part of the page (D-326): the code step, or everyone else's Grants once it passed. Absent for a Visitor. */
 export type OwnerSection =
   | { readonly kind: "step"; readonly error?: OwnerStepError; readonly typed?: string; readonly pages?: OwnerPagesPanel }
-  | { readonly kind: "all"; readonly others: readonly SubjectGrants[]; readonly more: boolean; readonly backup?: BackupPanel; readonly lockdown?: LockdownPanel; readonly authenticator?: AuthenticatorPanel; readonly pages?: OwnerPagesPanel };
+  | { readonly kind: "all"; readonly others: readonly SubjectGrants[]; readonly more: boolean; readonly backup?: BackupPanel; readonly lockdown?: LockdownPanel; readonly authenticator?: AuthenticatorPanel; readonly inbox?: InboxPanel; readonly pages?: OwnerPagesPanel };
 
 /**
  * The Owner's own pages (FER-0013, D-426), absent while their switch is off:
@@ -27,10 +28,18 @@ export type OwnerPagesPanel = { readonly state: "signed_in" | "signed_out" | "lo
 /**
  * The Owner's authenticator on the verified view (FER-0012, D-374): the
  * setup script's (deploy) or one set up here and since when, a notice
- * (the last setup expired, or setting up is unavailable), and a code
- * step's answer.
+ * (AuthenticatorNotice), and a code step's answer.
  */
-export type AuthenticatorPanel = { readonly source: "deploy" | "stored"; readonly since: number | null; readonly notice?: "expired" | "unavailable"; readonly error?: OwnerStepError; readonly typed?: string };
+export type AuthenticatorPanel = { readonly source: "deploy" | "stored"; readonly since: number | null; readonly notice?: AuthenticatorNotice; readonly error?: OwnerStepError; readonly typed?: string };
+
+/** expired: the last setup took too long; ended: something else ended it (Lockdown, FER-0019); unavailable: setting up doesn't work now; unmailed: the Inbox code couldn't be sent (FER-0019). */
+export type AuthenticatorNotice = "expired" | "ended" | "unavailable" | "unmailed";
+
+/** Why the Inbox code field is shown again: not such a code's shape, which counts no try, or a wrong one with the tries left. */
+export type InboxProblem = { readonly kind: "shape" } | { readonly kind: "wrong"; readonly left: number };
+
+/** What waits for a code from the Owner's inbox in this session (FER-0019, D-441), and a try's answer. */
+export type InboxPanel = { readonly purpose: OwnerProof; readonly beganWith: RequestBegan; readonly problem?: InboxProblem; readonly typed?: string };
 
 /** The enrol page (FER-0012): the new secret, shown once, and the confirm form; without `secret`, the confirm form alone after a wrong code. */
 export interface AuthenticatorSetupPage extends Shell {
@@ -342,20 +351,52 @@ ${b.error === undefined ? "" : `<p class="error" id="backup-code-error" data-err
 
 export const AUTHENTICATOR_FIRST = "Your authenticator is the one the setup script gave you. If you lose it, sign in, enter a backup code below and set up a new one here.";
 export const AUTHENTICATOR_EXPIRED = "That setup took longer than 10 minutes and was cancelled. Start again with a new code.";
-const AUTHENTICATOR_UNAVAILABLE = "Setting up a new authenticator isn't available right now. Your authenticator still works.";
+const NOTICES: Readonly<Record<AuthenticatorNotice, string>> = Object.freeze({
+  expired: AUTHENTICATOR_EXPIRED,
+  ended: "That setup can't be finished any more. Start again with a new code.",
+  unavailable: "Setting up a new authenticator isn't available right now. Your authenticator still works.",
+  unmailed: "We couldn't send the email with your code, so nothing has changed: your authenticator and backup codes still work. The code you entered here is used up. Start again with a new one.",
+});
+
+const INBOX_WHAT: Readonly<Record<OwnerProof, string>> = Object.freeze({ authenticator: "a new authenticator", backup_codes: "new backup codes" });
+
+/** What a try's answer says. */
+const inboxProblem = (i: InboxProblem): string =>
+  i.kind === "shape" ? "That isn't an emailed code. It has 8 letters and digits, like ABCD-EFGH." : `That isn't the code we emailed you. You can try ${i.left === 1 ? "once more" : `${i.left} more times`}.`;
+
+/** The code from the Owner's inbox (FER-0019): first on the page, with what it is for above the field. Only the session that asked gets it. */
+function inboxSection(i: InboxPanel): string {
+  const what = INBOX_WHAT[i.purpose];
+  const old = i.purpose === "backup_codes" || i.beganWith === "backup" ? "\n<p>When you finish, your old backup codes stop working and you get new ones.</p>" : "";
+  const problem = i.problem === undefined ? "" : `<p class="error" id="inbox-code-error" data-error>${html(inboxProblem(i.problem))}</p>\n`;
+  return `<section class="panel" aria-labelledby="inbox-code-title">
+<h2 id="inbox-code-title">Enter the code we emailed you</h2>
+<p>You asked for ${what}. We sent a code to your email address. It works for 10 minutes, and only here.</p>${old}
+<form method="post" action="${GRANTS_INBOX_CODE_PATH}" novalidate aria-label="Enter the code we emailed you">
+<input type="hidden" name="purpose" value="${html(i.purpose)}">
+<div class="field">
+<label for="inbox-code">Code from the email</label>
+<p class="hint" id="inbox-code-hint" data-hint>8 letters and digits, like ABCD-EFGH. Not the code from your authenticator app.</p>
+${problem}<input id="inbox-code" name="code" type="text" autocomplete="off" spellcheck="false"${i.typed === undefined ? "" : ` value="${html(i.typed)}"`} aria-describedby="inbox-code-hint${problem === "" ? "" : " inbox-code-error"}"${problem === "" ? "" : ' aria-invalid="true"'}>
+</div>
+<button class="button" type="submit">Continue</button>
+</form>
+<p>If the email doesn't come, look in your spam folder. Nothing has changed yet, and your authenticator and backup codes still work. To get another email, start again below with a new code.</p>
+</section>`;
+}
 
 /** The Authenticator section: which authenticator is in use, and a form that takes one more Owner code to set up a new one (D-123: the same field as the step). */
 function authenticatorSection(a: AuthenticatorPanel): string {
   const message = a.error === undefined ? "" : STEP_ERROR[a.error];
   const words = a.source === "stored" && a.since !== null ? `Your authenticator was set up here on ${html(dateInWords(a.since))}.` : html(AUTHENTICATOR_FIRST);
-  const notice = a.notice === undefined ? "" : `<p class="status" role="status">${html(a.notice === "expired" ? AUTHENTICATOR_EXPIRED : AUTHENTICATOR_UNAVAILABLE)}</p>\n`;
+  const notice = a.notice === undefined ? "" : `<p class="status" role="status">${html(NOTICES[a.notice])}</p>\n`;
   return `<section class="panel" aria-labelledby="authenticator">
 <h2 id="authenticator">Authenticator</h2>
 ${notice}<p>${words}</p>
 <form method="post" action="${GRANTS_AUTHENTICATOR_PATH}" novalidate aria-label="Set up a new authenticator">
 <div class="field">
 <label for="authenticator-code">Code from your authenticator app or a backup code</label>
-<p class="hint" id="authenticator-code-hint" data-hint>Setting up a new authenticator takes a fresh code. The old one keeps working until you confirm the new one.</p>
+<p class="hint" id="authenticator-code-hint" data-hint>Setting up a new authenticator takes a fresh code, and then one we email you. The old one keeps working until you confirm the new one.</p>
 ${a.error === undefined ? "" : `<p class="error" id="authenticator-code-error" data-error>${html(message)}</p>\n`}<input id="authenticator-code" name="code" type="text" autocomplete="one-time-code" spellcheck="false"${a.typed === undefined ? "" : ` value="${html(a.typed)}"`} aria-describedby="authenticator-code-hint${a.error === undefined ? "" : " authenticator-code-error"}"${a.error === undefined ? "" : ' aria-invalid="true"'}>
 </div>
 <button class="button" type="submit">Set up a new authenticator</button>
@@ -430,6 +471,7 @@ ${body}
 /** Each state of the page has its own title, each naming the h1 (WCAG 2.4.2). */
 function titleOf(o: OwnerSection | undefined): string {
   if (o === undefined) return "Your connections";
+  if (o.kind === "all" && o.inbox !== undefined) return "Your connections: enter the code we emailed you";
   return o.kind === "step" ? "Your connections, site owner" : "Your connections and everyone else's";
 }
 
@@ -440,11 +482,13 @@ export function renderGrants(m: GrantsPage): string {
   const pagesError = m.owner?.kind === "all" && m.owner.pages?.state === "signed_out" ? m.owner.pages.error : undefined;
   const stepError = m.owner?.kind === "step" ? m.owner.error : m.owner?.kind === "all" ? (lockdownError ?? authenticatorError ?? pagesError ?? m.owner.backup?.error) : undefined;
   const field = m.owner?.kind === "all" ? (lockdownError !== undefined ? "lockdown-code" : authenticatorError !== undefined ? "authenticator-code" : pagesError !== undefined ? "own-pages-code" : "backup-code") : "owner-code";
+  const waiting = m.owner?.kind === "all" ? m.owner.inbox : undefined;
+  const summary = waiting?.problem !== undefined ? { id: "inbox-code", words: inboxProblem(waiting.problem) } : stepError !== undefined ? { id: field, words: STEP_ERROR[stepError] } : undefined;
   const status =
-    stepError !== undefined
+    summary !== undefined
       ? `<div class="error-summary" tabindex="-1" autofocus aria-labelledby="error-summary-title">
 <h2 id="error-summary-title">There is a problem</h2>
-<ul><li><a href="#${field}">${html(STEP_ERROR[stepError])}</a></li></ul>
+<ul><li><a href="#${summary.id}">${html(summary.words)}</a></li></ul>
 </div>
 `
       : m.status === null
@@ -454,8 +498,8 @@ export function renderGrants(m: GrantsPage): string {
   const more = m.more ? `\n<p>Only your first ${GRANTS_LIST_MAX} connections are shown.</p>` : "";
   return page(
     m,
-    `${stepError === undefined ? "" : "Error: "}${titleOf(m.owner)}`,
-    `${status}<p>Each app you connected, what it can use, and when it was last used. Revoking one stops it on its next call.</p>
+    `${summary === undefined ? "" : "Error: "}${titleOf(m.owner)}`,
+    `${status}${waiting === undefined ? "" : `${inboxSection(waiting)}\n`}<p>Each app you connected, what it can use, and when it was last used. Revoking one stops it on its next call.</p>
 ${backupPart(m.owner)}${list}${more}${ownerPart(m.owner)}
 ${forgetSection(m.forget ?? "form")}${verifiedPages(m.owner)}
 ${SIGN_OUT}`,
@@ -545,6 +589,24 @@ ${m.error === undefined ? "" : `<p class="error" id="confirm-code-error" data-er
 <button class="button" type="submit">Back to your connections</button>
 </form>`,
     "Set up your new authenticator",
+    FOOTER,
+  );
+}
+
+/**
+ * An Inbox code that can't be used (FER-0019, D-441): one answer for a code
+ * from another session, one used before, one too old, too many tries, and
+ * anything else that ended the request, so it says nothing about which.
+ */
+export function renderInboxCodeEnded(m: Shell): string {
+  return page(
+    m,
+    "That code can't be used any more",
+    `<p>That code can't be used any more. Start again.</p>
+<form method="get" action="${GRANTS_PATH}" aria-label="Back to your connections">
+<button class="button" type="submit">Back to your connections</button>
+</form>`,
+    "That code can't be used any more",
     FOOTER,
   );
 }

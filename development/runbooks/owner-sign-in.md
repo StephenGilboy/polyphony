@@ -54,7 +54,7 @@ So no mail right now doesn't mean that nobody tried.
 
 A wrong code brings the same screen back, and the request waits ten minutes for a right one. After several wrong codes, none is taken for a while.
 
-If the screen comes back with "This page has changed", what the app would get is no longer what the screen said, for example because a release came in between. Nothing was given and your code wasn't used. Read the sentences again before you choose Connect.
+If the screen comes back with "This page has changed", what the app would get is no longer what the screen said, for example because a release came in between. Or you typed the code in an older tab while another app's request waits: the screen that came back is that other app's. Nothing was given and your code wasn't used. Read the app's name and the sentences again before you choose Connect.
 
 After you connect, open the Grants page. A connection for your agents says "For your agents: can write drafts for your blog, and publish there once the app says you agreed". Revoke the same app's older connection, because it works until it ends or you revoke it.
 
@@ -81,13 +81,21 @@ Until you do, an older connection never gains the new Scopes, and may use only t
 **The set last changed with FER-0026's second release,** which added `fugue:read_private` and `fugue:write`. After connecting claude.ai again, try the question before you rely on it:
 
 1. Ask an agent there for a short test draft of a Page with an address that nothing uses, such as `test-question`, and open its link.
-2. Ask it to publish that draft, and choose Decline. The box has to name this site and the code on the page you read, and the answer has to be `declined`. If you see no box, don't go on: ask an agent to find out why.
+2. Ask it to publish that draft, and choose Decline. The box has to name this site and the code on the page you read, and the answer has to be `declined`. If you see no box, revoke the connection on the Grants page first, and only then look whether the draft was published: an app that answers for you shows no box either. Take down what was published, and ask an agent to find out why before you connect again.
 3. Ask again and leave the box alone. Nothing may be published, then or later.
 4. Ask it to discard the draft.
 
 Do the same once in any other place where you mean to publish from, such as the phone app or a coding session. Only an ordinary chat and a project thread were tried (2026-12-26).
 
 If a Scope is taken out because it is unsafe, revoke those connections before the deploy as well, and any connection of your own that lists it.
+
+### Stopping your agents from writing on the blog
+
+On the Grants page, revoke their connection. That stops the next call.
+
+- **What stays:** every draft, every draft link for up to a day, and whatever is public. Discard a draft, or change it, and its links end at once.
+- **Connecting the same app again gives it all back,** writing on the blog included. The screen has no smaller choice.
+- **To keep the notes and the Lessons without the blog,** the two Scopes `fugue:read_private` and `fugue:write` have to leave the agents' set. That is a decision and a release: ask an agent for it. Until it is out, leave claude.ai unconnected.
 
 ### When the page says to try again later
 
@@ -129,7 +137,7 @@ It isn't applied to what is already stored: look through the open Proposals from
 
 ### If a connection may be in the wrong hands
 
-Signs are Proposals from "your agents" that no agent of yours knows of, agents who hear that the day's Proposals or the queue are used up when they handed in little, or agents who hear that too many of the day's Proposals held a private term. The last is what guessing at your private terms looks like.
+Signs are Proposals from "your agents" that no agent of yours knows of, agents who hear that the day's Proposals or the queue are used up when they handed in little, or agents who hear that too many of the day's Proposals held a private term. The last is what guessing at your private terms looks like. On the blog, the sign is a Post, a Page or a draft that nobody asked for, or one that is gone. Nothing is mailed when the blog changes (FU-715), so you see it only by looking.
 
 1. On the Grants page (`/oauth/grants`), revoke the connection. That stops it at the next call. If you don't know which one it is, go by the Scopes that the page lists under "Can use": revoke every connection with `repertoire:propose`. Don't go by the mark "For your agents". An agents' connection from before the set of Scopes last changed can hand Lessons in and has no mark, and so can one of your own that asked for the Scope. If a token of your own may be loose too, start with [a leaked token](incidents/leaked-grant-or-owner-token.md) instead.
 2. Wait a minute, so that a call already running has ended.
@@ -192,6 +200,19 @@ The sign-in page answers the same whether or not a link was sent, so it never sa
 - this browser already has an unused Sign-in link for the Owner's address that hasn't expired (the `sign_in_link` lifetime in `POLYPHONY_FERMATA_LIFETIMES`). Use that link, or wait for it to expire (D-331).
 
 Asking again resends nothing in any of these cases. Wait, then ask once.
+
+## When the code for a new authenticator doesn't arrive
+
+Setting up a new authenticator on the connections page (`/oauth/grants`) takes an Owner code and then a code mailed to you (FER-0019, D-441). Do it in a new private window, with `/oauth/grants` typed by hand and no other page of the site open in it.
+
+**Until you type the mailed code, nothing has changed.** Your authenticator and your backup codes still work, and so does every connected app. Only the one code you entered to ask is used up. If no mail comes:
+
+1. Look in your spam folder. The subject starts "Your code for a new authenticator".
+2. Start again under "Authenticator" with a new code. The newest mail's code is the only one that works. If you ask with backup codes, each try uses one up, so use your authenticator if you have it.
+3. If the page says the email couldn't be sent, or mail stays down, wait if you can. While mail is down you can't sign in to the connections page anew either, because that takes a Sign-in link. Apps that are already connected go on working, and Lockdown works [from the terminal](lockdown.md#from-the-terminal).
+4. If you can't wait, because your authenticator is lost or no longer yours alone, use the bootstrap reset: `--rotate owner-totp` for production, `owner-totp-staging` for staging ([steps](bootstrap.md#the-owners-authenticator-re-enrol-first-reset-last-fer-0012-d-374)). It needs no email, no authenticator and no backup code. It needs your GitHub and Cloudflare accounts, and your approval of production's deploy.
+
+Five wrong tries, ten minutes, Lockdown, signing out or a bootstrap reset also end a request. The page then says that the code can't be used any more: start again.
 
 ## Each environment keeps its own Profile
 
