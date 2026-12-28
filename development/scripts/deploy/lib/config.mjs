@@ -138,7 +138,7 @@ export function childEnv(env) {
 export const JOBS = {
   // Staging's Owner TOTP secret, like production's: random, from the
   // bootstrap, shown once, never derived (FER-0012, D-374).
-  staging: { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: [...ACCESS_EMAILS, SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET", SIGNING_ROOT, ADD_KEY], vars: [...DEPLOY_CONFIG_VARS, ...BACKUP_VARS], deployConfig: true, optional: [REPERTOIRE_CONFIG, RECOVERY_KEY, ...PRIVATE_CONFIG] },
+  staging: { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: [...ACCESS_EMAILS, SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET", SIGNING_ROOT, ADD_KEY], vars: [...DEPLOY_CONFIG_VARS, ...BACKUP_VARS], deployConfig: true, optional: [REPERTOIRE_CONFIG, RECOVERY_KEY, READ_KEY, ...PRIVATE_CONFIG] },
   "staging-live": { token: null, roots: { staging: RO() }, ids: false, extra: [], vars: ["POLYPHONY_STAGING_HOST"] },
   "production-plan": { token: "CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION", roots: { production: RO(), shared: RO("SHARED_") }, ids: true, extra: [...ALERTS, MCP_RATE_LIMIT], vars: PLAN_REQUIRED_VARS, optional: PRIVATE_CONFIG },
   // Production's Owner TOTP secret: random, made by the bootstrap and shown
@@ -149,9 +149,10 @@ export const JOBS = {
   // (D-397), likewise. Both jobs hold GitHub's recovery key, which opens a
   // copy when a component gets its old keys back: optional, since a deploy
   // that restores nothing must not wait for it (jobWarnings says when it is
-  // no good). Both jobs hold the backup Worker's Backblaze key (D-399), never the
-  // reading one, which waits for a job that restores too.
-  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", SUBJECT_PEPPER, CLAIMS_SEED, SIGNING_ROOT, ADD_KEY, ...ALERTS, MCP_RATE_LIMIT], vars: [...DEPLOY_CONFIG_VARS, ...BACKUP_VARS], deployConfig: true, optional: [REPERTOIRE_CONFIG, RECOVERY_KEY, ...PRIVATE_CONFIG] },
+  // no good). Both jobs hold the backup Worker's Backblaze key (D-399), and the
+  // one that reads the copies there, for when Cloudflare's bucket has none that
+  // can be used: optional, like the recovery key.
+  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", SUBJECT_PEPPER, CLAIMS_SEED, SIGNING_ROOT, ADD_KEY, ...ALERTS, MCP_RATE_LIMIT], vars: [...DEPLOY_CONFIG_VARS, ...BACKUP_VARS], deployConfig: true, optional: [REPERTOIRE_CONFIG, RECOVERY_KEY, READ_KEY, ...PRIVATE_CONFIG] },
   // Staging's state rotation (OPS-0009, D-317): staging's own credentials
   // plus the next passphrase, masked first and never in a root's
   // environment; state-rotate.mjs hands it to tofu alone. The mode
@@ -358,11 +359,15 @@ export function checkJob(job, env, { placeholders = new Set() } = {}) {
   return [];
 }
 
-/** What a job should say and go on: a recovery key that opens nothing is found now, not on the day of a loss (OPS-0005). */
+/** What a job should say and go on: a recovery key that opens nothing, or no key to Backblaze, is found now, not on the day of a loss (OPS-0005). */
 export function jobWarnings(job, env) {
   if (!optionalSecretNames(job).includes(RECOVERY_KEY)) return [];
   const p = recoveryKeyProblem(env[RECOVERY_KEY], env[RECIPIENTS]);
-  return p === null ? [] : [`${p}. This deploy goes on, but one that has to restore something would stop.`];
+  const outside = isOutsideKey(env[READ_KEY]) ? null : `${READ_KEY} is not set, or isn't a Backblaze application key as <key id>:<key>; run development/scripts/backup/outside-store.sh (D-399)`;
+  return [
+    ...(p === null ? [] : [`${p}. This deploy goes on, but one that has to restore something would stop.`]),
+    ...(outside === null ? [] : [`${outside}. This deploy goes on, but one that needs a copy from Backblaze would stop.`]),
+  ];
 }
 
 async function main(argv) {

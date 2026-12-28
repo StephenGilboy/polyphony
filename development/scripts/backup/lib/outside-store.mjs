@@ -5,7 +5,7 @@
 // anyone for the lock's days, and three keys for it:
 //
 //   add    the `backup` Worker's: it can add files under sets/ and hide them
-//   read   for a restore (a later part of OPS-0005), in that environment alone
+//   read   the deploy's, for a restore (bring-in.mjs), in that environment alone
 //   list   the daily check's, in drift: names, sizes and locks, never contents
 //
 // Each key is tried before it is stored, straight into GitHub. The Owner's
