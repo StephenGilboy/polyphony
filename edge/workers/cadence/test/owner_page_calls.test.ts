@@ -345,6 +345,29 @@ describe("how a call that was sent ends", () => {
     expect(lines.join("\n")).not.toContain(SECRET);
   });
 
+  it("given a fault of Cadence's own, then before the call is sent it is unavailable, and after it a write is maybe_done", async () => {
+    const w = await world();
+    const broken = { waitUntil: () => { throw new Error(COOKIE); } };
+    const { result, records, lines } = await logsOf(() => callText({ env: w.env, ctx: broken }));
+    expect(result).toBe('{"answer":"unavailable"}');
+    expect(mine(records).map((r) => [r.outcome, r.reason])).toEqual([["error", "owner-page:lessons_pile:exception"]]);
+    expect(lines.join("\n")).not.toContain("__Host");
+    expect(w.repertoire.calls).toEqual([]);
+
+    // The last time the binding is read is to send the call: that one breaks.
+    const binding = w.env["MOTIF_REPERTOIRE"];
+    let [reads, breakAt] = [0, Infinity];
+    Object.defineProperty(w.env, "MOTIF_REPERTOIRE", { enumerable: true, get: () => { if (++reads === breakAt) throw new Error(SECRET); return binding; } });
+    await call(w);
+    reads = 0;
+    expect((await call(w)).answer).toBe("ok");
+    breakAt = reads;
+    reads = 0;
+    expect(await callText(w, { name: "lessons_choose" })).toBe('{"answer":"maybe_done"}');
+    reads = 0;
+    expect(await callText(w)).toBe('{"answer":"failed"}');
+  });
+
   it("given a read, then only the registry's read is handed to waitUntil; given a write, the call too", async () => {
     const w = await world();
     await call(w);
