@@ -38,7 +38,7 @@ Before its first migration, every deploy looks for a store or a Worker that was 
 - `its posts store is lost`, `its profile store is lost`: the same for Fugue's bucket and Tonic's KV. There is no undelete, so approve.
 - `newer ones passed over`: the copy is older than last night's, and the line says why.
 - `published after that copy, still served, and without its draft and history: <slugs>`: only Fugue's database was lost. Those Posts stay on the site. To change one, draft it again from its published text.
-- `what its safety log says happened since the copy is done again`: Fermata's database is among what was lost. Approving also ends every connection anyone has, and may leave [some steps for you](#after-fermatas-database-came-back).
+- `what its safety log says happened since the copy is done again`: Fermata's database is among what was lost. Approving also ends every connection anyone has and turns Lockdown on: nobody can connect and the chat is closed until you [turn it off](#turning-lockdown-off-after-a-restore). There may be [more steps for you](#after-fermatas-database-came-back) before that.
 - `the new one gets its old keys back`: a Worker is gone. It gets the keys its data was written with.
 - `own keys go back to the ones in that copy`: the Worker is still there, and its keys are replaced by the copy's all the same, because the data that comes back was written with those. If one of them was replaced since because it leaked, replace it again afterwards.
 
@@ -99,6 +99,8 @@ If the log was lost too, or can't tell, the run takes the worst as true: the aut
 | `backup codes were made or used since the copy` | sign in to the Grants page with your authenticator and make a new set |
 | `its safety log can't tell what else changed since the copy` | in this order: the reset, as above; new backup codes; then turn Lockdown off |
 
+**Expect an alarming email.** Within about an hour of the restore, Fermata writes to you that Lockdown was turned on from the terminal, and that someone holds your second factor or your Cloudflare account if you didn't do it. After a restore, it was the deploy. Check that the time in the email is the time of that deploy's job; then it needs nothing, no new key either. If the time is another one, take the email at its word and follow the [Lockdown runbook](lockdown.md). None comes if Lockdown was already on in the copy. Turning Lockdown off sends an email too.
+
 Three things nobody can bring back or keep:
 
 - **If the log was lost with the database,** someone who used Forget me since the copy is back. The log's line says so. If you know who asked, do it again.
@@ -113,9 +115,15 @@ Owner: on your Mac, in the repository's folder, run:
 development/scripts/lockdown/lockdown.sh off production
 ```
 
-It worked if it ends with a row whose state is `off`. For staging, name `staging`. Or use the Lockdown section of the Grants page, with a fresh code. After a restore no key has to be replaced first, unless you had pressed Lockdown yourself because one leaked: then follow [After a Lockdown](lockdown.md#after-a-lockdown).
+It worked if it ends with a row whose state is `off`. For staging, name `staging`. Or use the Lockdown section of the Grants page, with a fresh code. After a restore no key has to be replaced first, unless you had pressed Lockdown yourself because one leaked: then follow [After a Lockdown](lockdown.md#after-a-lockdown). If the command stops, look under "If it stops instead" in [From the terminal](lockdown.md#from-the-terminal).
 
-While it is on, nobody can connect, the chat is closed, and the home page shows its built-in text. The live checks that follow a deploy fail for the same reason, so after a restore on staging turn it off and run them again before you look for another fault.
+While it is on, nobody can connect, the chat is closed, and the home page shows its built-in text. The live checks that follow a deploy fail for the same reason.
+
+**After a restore on staging, production's next release waits until this is done,** a restore of production's own data too:
+
+1. Turn Lockdown off on staging.
+2. On GitHub, open the deploy run that the push to `main` started, and re-run its failed `staging-live` job there. In a run that someone started by hand that job doesn't count, and production stays [refused](deploy.md#a-refused-promotion).
+3. Once it passed, have the agent account start a fresh run for production, which you can then approve ([why not you](deploy.md#a-run-stephen-started-himself)).
 
 ### What the messages mean
 
