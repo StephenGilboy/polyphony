@@ -61,7 +61,7 @@ export function fermataApp(signIn: SignIn, fetchCerts: FetchCerts, grants: Retur
       if (server === null) return jsonError("unavailable", 503);
       if (route === "authorize") return authorize(request, s.fermata, server.getOAuthApi(env), env["DB"] as D1Database, signIn, env, (p) => ctx.waitUntil(p));
       if (route === "token") return token(request, env, ctx, s.fermata);
-      if (route === "grants" || route === "grants_sign_out" || route === "grants_revoke" || route === "grants_owner" || route === "grants_backup" || route === "grants_lockdown" || route === "grants_forget" || route === "grants_authenticator" || route === "grants_authenticator_confirm") {
+      if (route === "grants" || route === "grants_sign_out" || route === "grants_revoke" || route === "grants_owner" || route === "grants_backup" || route === "grants_lockdown" || route === "grants_forget" || route === "grants_authenticator" || route === "grants_authenticator_confirm" || route === "grants_inbox_code") {
         const c = { env, db: env["DB"] as D1Database, fermata: s.fermata, waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p), api: server.getOAuthApi(env) };
         if (route === "grants_revoke") return grants.revoke(request, c);
         if (route === "grants_owner") return grants.ownerStep(request, c);
@@ -70,6 +70,7 @@ export function fermataApp(signIn: SignIn, fetchCerts: FetchCerts, grants: Retur
         if (route === "grants_forget") return grants.forget(request, c);
         if (route === "grants_authenticator") return grants.startAuthenticator(request, c);
         if (route === "grants_authenticator_confirm") return grants.confirmAuthenticator(request, c);
+        if (route === "grants_inbox_code") return grants.inboxCode(request, c);
         return route === "grants" ? grants.page(request, c) : grants.signOut(request, c);
       }
       if (route === "owner_grant") return ownerGrant(request, env, s.fermata, server.getOAuthApi(env), env["DB"] as D1Database, (p) => ctx.waitUntil(p));

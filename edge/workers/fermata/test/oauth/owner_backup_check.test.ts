@@ -42,7 +42,7 @@ async function liveSet(): Promise<void> {
   for (const c of CODES) await db.prepare("INSERT INTO owner_backup_codes (code_hash, set_id) VALUES (?1, ?2)").bind(await backupCodeHash(k, c), "e".repeat(32)).run();
 }
 
-const check = async (code: string, backupKey: CryptoKey | null = null, now = NOW) => checkOwnerCode(db, { key: await totp(), backupKey: backupKey ?? (await pepper()), owner: OWNER, code, now, guessId: nextGuess() });
+const check = async (code: string, backupKey: CryptoKey | null = null, now = NOW) => checkOwnerCode(db, { use: "owner_step", key: await totp(), backupKey: backupKey ?? (await pepper()), owner: OWNER, code, now, guessId: nextGuess() });
 const failures = async () => (await rows("audit_log")).filter((e) => e["event"] === "owner_totp_failed").length;
 
 describe("given the Owner's live backup set, when a backup code is entered", () => {
@@ -76,7 +76,7 @@ describe("given the Owner's live backup set, when a backup code is entered", () 
 describe("security: backup codes fail closed", () => {
   it("given no pepper, or another pepper, then a code in the set is refused and still counts", async () => {
     await liveSet();
-    const none = await checkOwnerCode(db, { key: await totp(), backupKey: null, owner: OWNER, code: CODES[0], now: NOW, guessId: nextGuess() });
+    const none = await checkOwnerCode(db, { use: "owner_step", key: await totp(), backupKey: null, owner: OWNER, code: CODES[0], now: NOW, guessId: nextGuess() });
     expect(none).toEqual({ kind: "Refuse", spentReuse: false });
     expect(await check(CODES[0], await pepper(OTHER_PEPPER))).toEqual({ kind: "Refuse", spentReuse: false });
     expect(await rows("owner_code_failures")).toHaveLength(2);
