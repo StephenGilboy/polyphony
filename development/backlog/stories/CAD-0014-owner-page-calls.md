@@ -18,7 +18,7 @@ paths:
   - development/scripts/tests/**
   - development/threat-model.md
   - development/threat-proofs.toml
-  - edge/workers/motif-fugue/**
+  - edge/workers/motif-fugue/test/**
   - development/review/abuse-cases.md
   - GLOSSARY.md
 depends_on: [FER-0013, CAD-0011, CAD-0013, CTR-0011]
