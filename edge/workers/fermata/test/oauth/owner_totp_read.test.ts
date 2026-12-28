@@ -94,8 +94,8 @@ type Link = Awaited<ReturnType<typeof linkFor>>;
 const open = (f: F, l: Link) => f.send(new Request(`${f.origin}${l.path}`, { headers: { cookie: l.cookie }, redirect: "manual" }));
 const form = (f: F, path: string, cookie: string, body: string) =>
   f.send(new Request(`${f.origin}${path}`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", origin: f.origin, cookie }, body }));
-/** The Owner's page asks about agents while an authenticator is set up; these tests answer that only they use the app. */
-const answer = (f: F, l: Link, decision: "approve" | "deny", page = "page=question&agents=no") => form(f, l.path, l.cookie, `${page}&decision=${decision}`);
+/** The Owner's approval from the screen for a Private Scope, with a code that is wrong, so what is held stays held. */
+const answer = (f: F, l: Link, decision: "approve" | "deny", page = "page=private&code=12") => form(f, l.path, l.cookie, `${page}&decision=${decision}`);
 const PLAIN = "page=plain";
 const errorOf = (r: Response) => new URL(r.headers.get("location") ?? "https://none.example.test").searchParams.get("error");
 const spent = async () => (await rows("sign_in_links")).filter((r) => r["used_at"] !== null).length;
@@ -209,7 +209,8 @@ describe("security: given a request waiting for the Owner's code, when the authe
     const { result, lines } = await captured(() => form(f, "/oauth/owner-grant", cookie, code));
     await expectTryAgain(result);
     expect(lines.some((x) => x.includes("owner_totp_unavailable"))).toBe(true);
-    expect(await rows("owner_code_failures")).toEqual([]);
+    // The one from the approval, which was wrong.
+    expect(await rows("owner_code_failures")).toHaveLength(1);
     expect((await rows("pending_owner_grants"))[0]?.["ended_at"]).toBeNull();
     recover();
     expect(f.client.codeFrom(await form(f, "/oauth/owner-grant", cookie, code))).not.toBeNull();

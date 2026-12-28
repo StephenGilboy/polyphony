@@ -140,26 +140,27 @@ const INBOX_ADVICE = "so they can probably read your email. Change your email pa
 
 /**
  * The first hold in a window (FU-979). A hold exists only after the mailed
- * link was opened in the browser that asked and Approve was pressed, so
- * the mail says that an address typed in isn't enough.
+ * link was opened in the browser that asked and the app was approved there,
+ * so the mail says that an address typed in isn't enough. Its code came in
+ * the same step, right or wrong (FER-0026): the mail is true for both.
  */
 function heldMail(to: string, from: string, siteName: string, environment: Served, f: AlertFacts): SignInMail {
   const text = [
-    `An app is waiting for a code from your authenticator before it gets access in your name on ${environment}.`,
+    `Someone signed in with your email address and entered a code to connect an app in your name on ${environment}.`,
     "",
     `  When: ${dateInWords(f.at)}`,
     ...appLines(f, "With a right code it gets"),
     `  From: ${f.browser}, country ${f.country ?? "unknown"}`,
     "",
     ...bracketNote([f]),
-    "If you are connecting an app right now, this is you. Enter the code on the page in your browser.",
+    "If you are connecting an app right now, this is you. There is nothing to do.",
     "",
-    `If it isn't you, don't enter a code. The app gets no access without one. Typing your email address is not enough to get this far: someone opened the sign-in link we emailed you and pressed Approve, ${INBOX_ADVICE}`,
+    `If it isn't you: typing your email address is not enough to get this far. Someone opened the sign-in link we emailed you and approved the app, ${INBOX_ADVICE} Then check your connections page on ${environment} (/oauth/grants). If the app is listed there as connected, the code was right: end it, and press Lockdown on that page.`,
     "",
     "Any more sign-ins like this in the next day will come in one summary, not separate emails.",
     "",
   ].join("\n");
-  return Object.freeze({ to, from, subject: `An app is waiting for your code on ${siteIn(siteName, environment)}`, text });
+  return Object.freeze({ to, from, subject: `An app is being connected on ${siteIn(siteName, environment)}`, text });
 }
 
 /**
@@ -389,7 +390,7 @@ function digestEnding(entries: readonly DigestLine[], hidden: boolean, environme
     return [
       `If you were connecting ${one ? "an app around then" : "apps at those times"}, this was you. There is nothing to do.`,
       "",
-      `If it wasn't you: typing your email address is not enough to get this far. Someone opened the sign-in link we emailed you and pressed Approve, ${INBOX_ADVICE} ${check}`,
+      `If it wasn't you: typing your email address is not enough to get this far. Someone opened the sign-in link we emailed you and approved the app, ${INBOX_ADVICE} ${check}`,
       "",
       `${one ? "This step alone gave the app no access. It" : "These steps alone gave no app access. They"} also needed a code from your authenticator or a backup code.`,
     ];

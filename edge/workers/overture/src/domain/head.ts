@@ -28,7 +28,7 @@ export interface HeadPicture {
 
 export const PICTURE = { width: 1200, height: 630, type: "image/png" } as const;
 
-/** The one line on the site's picture, which `scripts/preview.ts` draws. No name: the file is in the repository, and every Owner's site serves it (D-104). */
+/** The one line on the picture in the repository, which `scripts/preview.ts` draws without a name, because every Owner's site serves it (D-104); and the small line on the site's own. */
 export const PICTURE_LINE = "A personal site your AI can talk to";
 
 /** The longest description, in characters. */
@@ -45,7 +45,7 @@ export function headOf(view: PageView): PageHeadTags | null {
     siteName: view.siteName,
     description: descriptionOf(view),
     address,
-    picture: { address: `${view.origin}${view.assets.picture}`, alt: PICTURE_LINE },
+    picture: { address: `${view.origin}${view.assets.picture.href}`, alt: view.assets.picture.alt },
     links: view.links ?? [],
     website: view.layout === "home" ? { name: view.siteName, url: address } : null,
   };

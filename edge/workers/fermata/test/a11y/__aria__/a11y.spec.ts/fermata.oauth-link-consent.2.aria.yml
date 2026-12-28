@@ -16,8 +16,7 @@
       - text: ", and this app can use:"
     - list:
       - listitem:
-        - code: fugue:write
-    - paragraph: This is private access. After you approve, you'll be asked for a code from your authenticator app.
+        - code: echo:read
     - paragraph:
       - strong: Approving sends access to a program on this device.
       - text: Any program here could be using this app's name. Approve only if you started this sign-in yourself, just now.

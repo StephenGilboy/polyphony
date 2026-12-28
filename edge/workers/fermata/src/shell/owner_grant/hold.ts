@@ -2,21 +2,24 @@
 // approval would grant a Private scope, Fermata completes nothing: it holds
 // a Pending owner grant with exactly the Scopes shown, binds it to this
 // browser with its own Strict cookie (only the keyed hash is stored), writes
-// owner_grant_requested and answers the code page. A live pending blocks a
+// owner_grant_requested and checks the code that came with the approval
+// (FER-0026) as release.ts does for one entered later. A live pending blocks a
 // new one (logged, nothing written, no alert); a timed-out one is ended
 // first, once. A new hold alerts the Owner (PR 4a): at once if it is the
 // first in a window, else as a digest line.
+import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
-import { clientIdentity } from "../../domain/oauth/client_identity.ts";
 import { PENDING_LIFETIME_SECS, ownerGrantCookie, ownerGrantHashInput } from "../../domain/owner_grant/pending.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
-import { renderOwnerCode, renderOwnerWaiting } from "../../domain/pages/owner_code.ts";
+import { renderOwnerWaiting } from "../../domain/pages/owner_code.ts";
 import { hostOf } from "../oauth/link.ts";
 import { keyedHash, pagesFor } from "../pages.ts";
 import { type FermataLog, logFermata } from "../oauth/log.ts";
-import type { WaitUntil } from "../oauth/sign_in/index.ts";
+import type { PostedCode, WaitUntil } from "../oauth/sign_in/index.ts";
 import type { Fermata } from "../startup.ts";
 import { alertOwner } from "./alert.ts";
+import { enterCode, waitingScreen } from "./release.ts";
+import type { OwnerTotp } from "./totp.ts";
 import { unavailableNow } from "../oauth/respond.ts";
 import { type D1Database, appendAudit, holdPendingOwnerGrant } from "../storage/index.ts";
 
@@ -24,13 +27,18 @@ export interface HoldRequest {
   readonly request: Request;
   readonly env: Readonly<Record<string, unknown>>;
   readonly db: D1Database;
-  readonly f: Pick<Fermata, "environment" | "log">;
+  readonly f: Fermata;
+  readonly api: OAuthHelpers;
   readonly waitUntil: WaitUntil;
   readonly owner: string;
   readonly client: { readonly id: string; readonly label: string };
   readonly redirectUri: unknown;
   readonly scopes: readonly string[];
   readonly now: number;
+  /** The Owner's authenticator, as read before the link was spent. */
+  readonly totp: OwnerTotp;
+  /** The code that came with the approval; without one the hold waits for it. */
+  readonly posted?: PostedCode;
   /** The Lockdown mark the authorize read (D-360): kept with the hold, put into the Grant's props at release. */
   readonly lockdownMark: number;
 }
@@ -52,21 +60,18 @@ export async function holdOwnerGrant(h: HoldRequest): Promise<Response> {
   const cookieHash = await keyedHash(p.key, ownerGrantHashInput(value));
   const redirectHost = hostOf(h.redirectUri);
   const scopes = h.scopes.join(" ");
-  const held = await holdPendingOwnerGrant(
-    h.db,
-    {
-      cookieHash,
-      ownerSubject: h.owner,
-      authQuery: new URL(h.request.url).search.slice(1),
-      clientId: h.client.id,
-      clientName: h.client.label,
-      redirectHost,
-      scopes,
-      createdAt: h.now,
-      lockdownMark: h.lockdownMark,
-    },
-    PENDING_LIFETIME_SECS,
-  );
+  const pending = {
+    cookieHash,
+    ownerSubject: h.owner,
+    authQuery: new URL(h.request.url).search.slice(1),
+    clientId: h.client.id,
+    clientName: h.client.label,
+    redirectHost,
+    scopes,
+    createdAt: h.now,
+    lockdownMark: h.lockdownMark,
+  };
+  const held = await holdPendingOwnerGrant(h.db, pending, PENDING_LIFETIME_SECS);
   if (!held.ok) {
     logFermata(h.f.log, "owner_grant_hold_failed");
     return unavailableNow();
@@ -79,8 +84,11 @@ export async function holdOwnerGrant(h: HoldRequest): Promise<Response> {
   }
   await audit(h.db, h.f.log, "owner_grant_requested", h.owner, { id: h.client.id, name: h.client.label }, scopes);
   logFermata(h.f.log, "owner_grant_held");
-  alertOwner({ env: h.env, f: h.f, db: h.db, waitUntil: h.waitUntil, request: h.request, siteName: p.shell.siteName, kind: "held", owner: h.owner, now: h.now, pending: { clientName: h.client.label, redirectHost, scopes } });
-  const headers = new Headers(pageHeaders(p.config.hsts));
+  alertOwner({ env: h.env, f: h.f, db: h.db, waitUntil: h.waitUntil, request: h.posted?.request ?? h.request, siteName: p.shell.siteName, kind: "held", owner: h.owner, now: h.now, pending });
+  const answer = h.posted === undefined ? waitingScreen(p, pending) : await enterCode({ env: h.env, f: h.f, api: h.api, db: h.db, waitUntil: h.waitUntil, request: h.posted.request, p, totp: h.totp, cookieHash, typed: h.posted.code });
+  // An answer that ended the request clears the cookie itself. After any other the hold still waits, in this browser.
+  if (answer.headers.has("set-cookie")) return answer;
+  const headers = new Headers(answer.headers);
   headers.append("set-cookie", ownerGrantCookie(value));
-  return new Response(renderOwnerCode({ ...p.shell, clientLabel: h.client.label, redirectHost, identity: clientIdentity(h.client.id, redirectHost), scopes: h.scopes, lifetime: PENDING_LIFETIME_SECS }), { status: 200, headers });
+  return new Response(answer.body, { status: answer.status, headers });
 }

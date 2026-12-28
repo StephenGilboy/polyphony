@@ -201,6 +201,28 @@ impl DraftMark {
     }
 }
 
+/// The site's host as a question names it, for the address of a published
+/// Page. Made from the site's configured origin, never from a Page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SiteHost(String);
+
+impl SiteHost {
+    /// The host of the site at `origin`, or none if it isn't a plain origin.
+    pub fn new(origin: &str) -> Option<Self> {
+        draft_host(origin).map(|host| Self(host.to_owned()))
+    }
+
+    /// The line that says where the published Page `slug` is. A word follows
+    /// the address, so that no slug reads as a link to the form check.
+    fn live_line(&self, slug: &PostSlug) -> String {
+        format!(
+            "See the page as it is now at {}/pages/{} before you answer.",
+            self.0,
+            slug.as_str()
+        )
+    }
+}
+
 /// A publish's question, before it is known how the draft can be told.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublishQuestion {
@@ -212,23 +234,34 @@ pub struct PublishQuestion {
     title: String,
     /// Whether the stored draft is what goes out. A Slot move has none.
     of_draft: bool,
+    /// Whether it is a Page that is public now, so that its address opens
+    /// what this publish changes. Posts have no page of their own yet.
+    live_page: bool,
 }
 
 impl PublishQuestion {
     /// The finished question. With `mark` it names the host and the code of
     /// the draft page, in its second sentence, but only if a stored draft
     /// is what would be published: a code beside anything else would vouch
-    /// for a page that shows other words.
-    pub fn words(&self, mark: Option<&DraftMark>) -> String {
-        let fixed = match mark {
-            Some(m) if self.of_draft => format!(
-                "{} {} {}",
-                self.asks,
-                page_line(&m.host, &m.code),
-                self.facts
-            ),
-            _ => format!("{} {}", self.asks, self.facts),
-        };
+    /// for a page that shows other words. With `site` it then names the
+    /// address of the Page as it is now, but only if one is public.
+    pub fn words(&self, mark: Option<&DraftMark>, site: Option<&SiteHost>) -> String {
+        let draft = mark
+            .filter(|_| self.of_draft)
+            .map(|m| page_line(&m.host, &m.code));
+        let live = site
+            .filter(|_| self.live_page)
+            .map(|s| s.live_line(&self.slug));
+        let fixed = [
+            Some(self.asks.to_owned()),
+            draft,
+            live,
+            Some(self.facts.clone()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ");
         finished(&fixed, &self.slug, Some(&self.title))
     }
 }
@@ -282,6 +315,7 @@ pub fn publish_question(
         slug: post.slug().clone(),
         title: post.title().as_str().to_owned(),
         of_draft: true,
+        live_page: false,
     }
 }
 
@@ -380,20 +414,27 @@ pub(crate) fn publish_page_question(
         slug: slug.clone(),
         title: page.title().as_str().to_owned(),
         of_draft: !same_text,
+        live_page: before.is_some(),
     }
 }
 
 /// The question before the Page listed under `slug` is taken down; `home`
 /// is whether it holds the home Slot, and `page` is its text, if it could
-/// be read.
-pub fn unpublish_page_question(slug: &PostSlug, home: bool, page: Option<&SitePage>) -> String {
+/// be read. With `site` the second sentence names the Page's address.
+pub fn unpublish_page_question(
+    slug: &PostSlug,
+    home: bool,
+    page: Option<&SitePage>,
+    site: Option<&SiteHost>,
+) -> String {
     let place = if home {
         "It's your home page, and no page takes its place."
     } else {
         "Your home page stays as it is."
     };
+    let live = site.map_or_else(String::new, |s| format!(" {}", s.live_line(slug)));
     let fixed = format!(
-        "Take this page off your site? Submit or Accept takes it down now. Decline changes nothing. It's the version that is already published. {place}"
+        "Take this page off your site?{live} Submit or Accept takes it down now. Decline changes nothing. It's the version that is already published. {place}"
     );
     finished(&fixed, slug, page.map(|p| p.title().as_str()))
 }

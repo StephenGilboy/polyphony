@@ -44,7 +44,7 @@ export const TESTKIT_ASSETS: PageAssets = {
   page: { href: "/assets/page.js", integrity: sri("page.js") },
   chat: { href: "/assets/chat.js", integrity: sri("chat.js") },
   icon: "/assets/favicon.svg",
-  picture: "/assets/preview.png",
+  picture: { href: "/assets/preview.png", alt: "A picture" },
 };
 
 function config(vars: Record<string, string>) {

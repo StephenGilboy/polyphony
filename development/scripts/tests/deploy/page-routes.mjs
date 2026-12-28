@@ -19,5 +19,5 @@ const routes = [...PAGES, ...Object.keys(TWINS)].map((path) => ({
   body: `${PAGES.includes(path) ? headFor(HOST, path) : "# A page\n"}${MORE[path]?.body ?? ""}`,
   headers: { "content-type": PAGES.includes(path) ? "text/html" : "text/markdown", "x-content-type-options": "nosniff", ...linkFor(HOST, path), ...MORE[path]?.headers },
 }));
-routes.push({ url: `^https://${HOST}${PICTURE_PATH}`.replaceAll(".", "\\.") + "\\?v=1$", base64: PICTURE_FILE.toString("base64"), headers: { "content-type": "image/png", "x-content-type-options": "nosniff" } });
+routes.push({ url: `^https://${HOST}${PICTURE_PATH}`.replaceAll(".", "\\.") + "(\\?v=1)?$", base64: PICTURE_FILE.toString("base64"), headers: { "content-type": "image/png", "x-content-type-options": "nosniff" } });
 process.stdout.write(JSON.stringify(routes).slice(1, -1));
