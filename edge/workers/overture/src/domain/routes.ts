@@ -10,6 +10,10 @@ export type AssetName = (typeof ASSET_NAMES)[number];
 
 export const ASSETS_PREFIX = "/connect/assets/";
 
+/** The site's own picture for shared links (OVT-0016): drawn from the site config, so not one of the shell's files. */
+const SITE_PICTURE = "site-preview.png";
+export const SITE_PICTURE_PATH = `${ASSETS_PREFIX}${SITE_PICTURE}`;
+
 export const PAGES_PREFIX = "/pages/";
 
 /** A draft's page by its link's secret (FUG-0019, D-463). */
@@ -32,6 +36,7 @@ export type Route =
   | PageRoute
   | { readonly kind: "robots" }
   | { readonly kind: "asset"; readonly name: AssetName }
+  | { readonly kind: "site-picture" }
   | { readonly kind: "chat-page" }
   | { readonly kind: "chat"; readonly name: ChatRouteName }
   | { readonly kind: "redirect"; readonly location: string }
@@ -59,7 +64,8 @@ type Owned =
   | { readonly kind: "chat-page" }
   | PageRoute
   | { readonly kind: "robots" }
-  | { readonly kind: "asset"; readonly name: AssetName };
+  | { readonly kind: "asset"; readonly name: AssetName }
+  | { readonly kind: "site-picture" };
 
 /**
  * Every path Overture answers, with CHAT_PATHS above: `owned` reads only
@@ -98,6 +104,7 @@ function owned(path: string): Owned | null {
 }
 
 function asset(rest: string): Owned | null {
+  if (rest === SITE_PICTURE) return { kind: "site-picture" };
   const name = ASSET_NAMES.find((n) => n === rest);
   return name === undefined ? null : { kind: "asset", name };
 }

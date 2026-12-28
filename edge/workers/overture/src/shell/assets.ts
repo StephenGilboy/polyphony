@@ -1,6 +1,7 @@
 // The page shell's assets as the Home page links them: the stable paths and
 // the SRI hashes from @polyphony/site-shell's manifest (D-261).
 import { ASSET_MANIFEST } from "@polyphony/site-shell";
+import { PICTURE_LINE } from "../domain/head.ts";
 import type { PageAssets } from "../domain/home.ts";
 
 const ref = (name: keyof typeof ASSET_MANIFEST.files) => ({ href: `${ASSET_MANIFEST.path}${name}`, integrity: ASSET_MANIFEST.files[name] });
@@ -8,6 +9,7 @@ const ref = (name: keyof typeof ASSET_MANIFEST.files) => ({ href: `${ASSET_MANIF
 /** The start of a file's hash, for an address that changes when the file does. */
 const version = (name: keyof typeof ASSET_MANIFEST.files) => ASSET_MANIFEST.files[name].replace("sha384-", "").replaceAll("+", "-").replaceAll("/", "_").slice(0, 12);
 
+/** The picture here has no name on it: a page of the site takes `siteAssets` (picture/site.ts), which names the site's own. */
 export const PAGE_ASSETS: PageAssets = {
   tokens: ref("tokens.css"),
   site: ref("overture.css"),
@@ -15,7 +17,7 @@ export const PAGE_ASSETS: PageAssets = {
   page: ref("page.js"),
   chat: ref("chat.js"),
   icon: `${ASSET_MANIFEST.path}favicon.svg`,
-  picture: `${ASSET_MANIFEST.path}preview.png?v=${version("preview.png")}`,
+  picture: { href: `${ASSET_MANIFEST.path}preview.png?v=${version("preview.png")}`, alt: PICTURE_LINE },
 };
 
 /** Each asset's content type, by name; never from the assets binding's guess. */
