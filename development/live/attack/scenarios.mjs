@@ -36,7 +36,7 @@ const OTHER_CLIENT = "Polyphony live check (other client)";
 const SAY = "echo.say";
 const JSON_TYPE = { "content-type": "application/json", accept: "application/json, text/event-stream" };
 const FORM = { "content-type": "application/x-www-form-urlencoded" };
-/** An approval from the page a Visitor sees, which asks nothing about agents (FER-0017). */
+/** An approval from the page a Visitor sees, which never asks for the Owner's code (FER-0026). */
 const APPROVE = "page=plain&decision=approve";
 
 /** A tools/call of Echo with a bearer, the shape Cadence's end-to-end check sends. */

@@ -1,8 +1,8 @@
 ---
 id: FU-1064
 release: FER-0026
-picked_up_by: "FER-0026, in the PR that changes the agents' set, before its Owner step"
-status: "open"
+picked_up_by: "FER-0026 PR 1 (done: both places go by the app's name and leave the Owner's own connections alone, which don't change)"
+status: "done"
 ---
 
 From REP-0004's last code review (Round 1, PR 6). When the agents' Scopes change, the Owner is told to revoke every connection whose Scopes include `repertoire:propose` but not `repertoire:curate`. That can take the Owner's own Claude Code connection, which they want to keep because it publishes on the blog. The rule stands in two places: "When the agents' Scopes change" in `development/runbooks/owner-sign-in.md`, and the comment on `OWNER_AGENT_SCOPES` in `crates/counterpoint/src/policy/table.rs`.

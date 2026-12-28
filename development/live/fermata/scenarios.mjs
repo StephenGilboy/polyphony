@@ -312,7 +312,7 @@ export async function askForSignInLink(ctx, clientId, takeOptions = {}) {
     return { ok: true, link, cookie, origin, verifier };
 }
 
-/** An approval from the page a Visitor sees, which asks nothing about agents (FER-0017). */
+/** An approval from the page a Visitor sees, which never asks for the Owner's code (FER-0026). */
 const APPROVE = "page=plain&decision=approve";
 
 async function signInFlow(ctx) {
@@ -323,7 +323,7 @@ async function signInFlow(ctx) {
     const { link, cookie, origin, verifier } = asked;
     const opened = await ctx.http.request(link, { headers: { cookie }, withAccess: true });
     if (opened.status !== 200 || !opened.body.includes('value="approve"')) return fail(`the link opened ${opened.status}, not the consent screen`);
-    if (opened.body.includes('name="agents"')) return fail("the consent screen asked a Visitor the Owner's question about agents");
+    if (opened.body.includes('name="code"')) return fail("the consent screen asked a Visitor for the Owner's code");
     const approved = await ctx.http.request(link, { method: "POST", headers: { cookie, origin, "content-type": "application/x-www-form-urlencoded" }, body: APPROVE, withAccess: true });
     const location = approved.header("location");
     let code = null;
