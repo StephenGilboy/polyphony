@@ -10,6 +10,8 @@ import { type TextItem, codeBlock, each, fields, line, quoted, textItems } from 
 
 export interface PageText {
   readonly title: string;
+  /** Whether it is the home page, whichever address it was read at. */
+  readonly isHome: boolean;
   /** The Page's Blocks for `plan_page`, made from what it holds, not from the list beside it that says the same. */
   readonly blocks: readonly PageBlock[];
   /** Its own words: one run for each `own` Block, in their order. */
@@ -55,5 +57,5 @@ export function readPageText(value: unknown, places: readonly LinkPlace[]): Page
   const title = line(body?.title);
   const items = each(body?.blocks, (i) => pageItem(i, places));
   if (title === null || items === null) return null;
-  return { title, blocks: items.map((i) => i.block), own: items.flatMap((i) => (i.own === undefined ? [] : [i.own])) };
+  return { title, isHome: body?.slot === "home", blocks: items.map((i) => i.block), own: items.flatMap((i) => (i.own === undefined ? [] : [i.own])) };
 }

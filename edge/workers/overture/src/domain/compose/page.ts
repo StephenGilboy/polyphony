@@ -82,6 +82,9 @@ export interface Copy {
 
 export interface PageInput {
   readonly place: "home" | "path";
+  /** The site's configured origin, and the page's own path on it. */
+  readonly origin: string;
+  readonly path: string;
   readonly siteName: string;
   readonly mcpUrl: string;
   readonly accents: readonly string[];
@@ -151,14 +154,17 @@ export function composePage(input: PageInput): ComposedPage {
   const reasons = [...new Set(parts.flatMap((p) => (p.part === "panel" && p.noted !== null ? [p.noted] : [])))];
   const bare = parts.length === 0;
   const contentGone = paused || !shown(input.head.origin) || input.own.some((o) => !shown(o.origin));
+  const status = input.place === "path" && (contentGone || (general && bare)) ? 503 : 200;
   return {
     page: paused ? "paused" : "ok",
     degraded: general || reasons.length > 0,
-    status: input.place === "path" && (contentGone || (general && bare)) ? 503 : 200,
+    status,
     bare,
     reasons,
     view: {
       title: head.title,
+      origin: input.origin,
+      path: status === 503 ? null : input.path,
       siteName: input.siteName,
       accents: input.accents,
       assets: input.assets,
