@@ -39,6 +39,7 @@ acceptance:
 security:
   - "Given a flagged Proposal, when a choice to publish it comes without the security tick, then it is refused"
   - "Given a Source label that is new, or on no public Lesson yet, when a choice to publish it comes without the label's own box where D-450 needs it, then it is refused; the box is part of the choice, of the list's digest and of what the code confirms"
+  - "Given an Evidence site that is new, or on no public Lesson yet, when a choice to publish comes without that site's own box where D-451 needs it, then it is refused; the ticked names and kinds are part of the choice, of the list's digest and of what the code confirms"
   - "Given a digest that is not the fixed list's, when it is carried out, then nothing is published"
   - "Given a list already carried out, when it is asked for again, then nothing is published twice and the answer is the first result"
   - "Given a choice kept in another tab after the last screen was shown, when the list is fixed, then it is refused and nothing unseen is confirmed"
