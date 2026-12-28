@@ -27,8 +27,8 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 7 | ACC-0005 The accessibility page (layout B, picked) | round 3 | #520 | D-427, FU-925 | OVT-0002 PR 1 | eb9796e2 |
 | 8 | REP-0016 Search Lessons by meaning (also writes REP-0017 and REP-0018, which have no plan of their own yet) | round 3 | #526 | D-411, D-412, FU-920 | nothing for PR 1 (FU-894 merged in #529); OPS-0008's limits, and Stephen's spend cap for `repertoire-search`, for PR 2 | eb9796e2 |
 | 9 | FER-0018 Every app the Owner connects waits for a code (chosen by Stephen) | round 3 | #531 | D-443, closes OQ-25 | FER-0019, being built; FER-0026; its plan read again and reviewed, below | eb9796e2 |
-| 11 | REP-0015 Repertoire keeps the Owner's review and publishes the confirmed list | round 3 | #509 | D-435 | CAD-0014 (its plan is on `main`, #750), and a short plan review for its label and site boxes, three refusals without a result, and what OVT-0015's approved plan needs from it (notes 5 to 9 of its plan) | eb9796e2 |
-| 12 | OVT-0015 Your Lessons, the approval page (design picked) | round 5 | #509 | D-436 | REP-0015, and what its plan review settles. Then, PR by PR: 6b waits for the Owner's pass on staging and for FER-0019 live on production; 8a needs only REP-0015; 8b waits for PRs 7 and 8a live on production, a live report from REP-0006's harness that is current that day and whose cost the Owner has agreed to, and the Owner's choice below | 920e5034 |
+| 11 | REP-0015 Repertoire keeps the Owner's review and publishes the confirmed list | round 5 | #509 | D-435 | CAD-0014's build (its plan is on `main`, #750) | 225567bb |
+| 12 | OVT-0015 Your Lessons, the approval page (design picked) | round 5 | #509 | D-436 | REP-0015. Its plan answers everything this one asks of it. Then, PR by PR: 6b waits for the Owner's pass on staging and for FER-0019 live on production; 8a needs only REP-0015; 8b waits for PRs 7 and 8a live on production, a live report from REP-0006's harness that is current that day and whose cost the Owner has agreed to, and the Owner's choice below | 920e5034 |
 | 13 | CTR-0012 The rules for approving a Motif from another repository | round 3 | #528 | D-416 to D-418 | a short plan review of three lines, below; KIT-0001 and CTR-0011 are done | eb9796e2 |
 | 14 | FER-0020 Your Motifs: look one up and approve one version | round 2 | #528 | D-414, D-415, FU-914, FU-916, FU-917 | CTR-0012 (FER-0013 is done) | eb9796e2 |
 | 15 | FER-0021 Pause, start again and remove a Motif | round 2 | #528 | D-419, FU-918 | FER-0020 | eb9796e2 |
@@ -79,7 +79,7 @@ Nothing here starts until Stephen has chosen.
   - **FER-0013 came off** (#720) and is done (#743). OVT-0015 and CAD-0014 have the lines that follow from it.
   - **OVT-0004:** nobody's agent can hold a `Page` Scope (D-463), so the page must not list one, and Cadence's own Tools (CAD-0008) belong in its list. That touches PRs 1 and 2, so all of it waits for one short plan review.
   - **OVT-0002's PR 4** must put the mark that keeps a Page off the list into the question Fugue asks before publishing (D-462).
-  - **REP-0015 and OVT-0015** were compared with REP-0021's code. Both have a line for the site boxes now. REP-0015's six results lack three refusals that the form names today.
+  - **REP-0015 and OVT-0015** were compared with REP-0021's code. Both have a line for the site boxes now. REP-0015's plan has its missing refusals since round 5.
   - **OPS-0008** needs a price for DeepSeek V4.1 Flash, the chat's second model (D-454).
   - **FUG-0017** has no plan yet. When it gets one, keeping a Post off the lists goes through the question of D-462 too.
   - INFRA-0009, TON-0006, ACC-0005, REP-0016, CTR-0012, FER-0021 and ACC-0004 have nothing new that changes their plans. FER-0022, FER-0023, FER-0018 and REP-0008 still wait for the reviews named here. FER-0011 still waits for its choice.
@@ -109,15 +109,15 @@ Nothing here starts until Stephen has chosen.
 - **#509's two stories left here** (REP-0015, OVT-0015) share one commit with FER-0013, FER-0019 and CAD-0014, which are on `main`, and build in the order listed. Stephen merges REP-0015's PR 2 and OVT-0015's PRs 6a, 6b, 8a and 8b. The page's design and one code for a whole list are already Stephen's choice.
 - **What Stephen accepts by merging #509's plans:**
   - *D-426:* a taken-over Overture could show one list while a code confirms another.
-  - *D-435:* one code publishes a list of up to 50 Lessons (amends D-345).
+  - *D-435:* one code publishes a list of up to 50 Lessons (amends D-345). Every tick stays and is part of what the code confirms, and what Repertoire keeps of a review holds no proposer's words.
   - *D-436:* the Owner's own pages live under `/your/` (adds to D-44), and stay closed in each environment until `YOUR_PAGES` is `on` there. Production waits for the Owner's pass on staging.
 - **OVT-0015's plan was changed and approved on 2026-12-28** (rounds 4 and 5). What the Owner accepts by merging it is listed in those rounds. *One choice is the Owner's, needed only before PR 8b:* whether readers see that an agent handed a Lesson in, or only the Owner does.
 - **ACC-0005's list of gaps is out of date.** FU-831 is done, so its row must go. FU-830 now says that VoiceOver can reach the answers by moving back from the question box, and only the Owner's repeat pass and a testkit check are left. Correct the plan's table and the page's words before the build.
-- **New Source labels (D-450, REP-0020's plan, #594)** touch two stories here (REP-0004's part is on `main`). The lines were added on 2026-12-24 and no review has seen them:
-  - **REP-0015** keeps the label's own box with the choice, in the list's digest and in what the code confirms. It depends on REP-0020, which is done. Its six results have no place yet for a label that needs a box nobody ticked, so it gets a short plan review before its PR 1.
+- **New Source labels (D-450, REP-0020's plan, #594)** touch two stories here (REP-0004's part is on `main`). The lines were added on 2026-12-24 and reviewed on 2026-12-28:
+  - **REP-0015** keeps the label's own box with the choice, in the list's digest and in what the code confirms. It depends on REP-0020, which is done. Its plan has all of it since round 5.
   - **OVT-0015** shows that box beside the publish buttons. The picked design doesn't have it. Its plan has it since round 5.
 - **New evidence sites (REP-0021, D-451)** touch the same stories. The story is done. Both were compared with its code on 2026-12-28:
-  - **REP-0015** and **OVT-0015**: one box for each new site, up to five, kept with the rest of the choice, each with the site's name and its kind (new, or not public yet). OVT-0015's plan has it since round 5. REP-0015's note 7 says how there; no review has seen it.
+  - **REP-0015** and **OVT-0015**: one box for each new site, up to five, kept with the rest of the choice, each with the site's name and its kind (new, or not public yet). Both plans have it since their round 5.
 - **REP-0018** waits for REP-0015: once that is on `main`, REP-0018 gains it in `depends_on`. CAD-0015 can gain FER-0013 and CAD-0014 now, since both are there.
 - **#509's commit** adds lines beside other shelved plans' lines in the CAD, FER, OVT and REP epic pages and in D-345. Coming off before those plans, it shows small conflicts there. Take only its own lines.
 - **FER-0023 needs an answer from Stephen first.** Nothing starts ticked when an app connects. The picked board page (3A) showed a Motif's read ticked already. Its next plan round asks Stephen about that difference, together with where the choice stands now.
