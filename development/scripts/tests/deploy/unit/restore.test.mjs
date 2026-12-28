@@ -82,7 +82,7 @@ test("given a run that stopped just before the marker came off, when a row was w
   await w.copy("fermata", -1, FULL.fermata, { keys: await sealKeys({ ...OLD.fermata, OWNER_TOTP_KEY: "another" }) });
   w.stopBefore = Infinity;
   const lines = (await w.deploy()).lines.join("\n");
-  assert.match(lines, /^fermata: goes on with the restore from the copy of 2026-12-27 08:41 UTC$/m);
+  assert.match(lines, /^fermata: goes on with the restore from the copy of 2026-12-27 08:41 UTC; its Worker's keys come from that copy too$/m);
   isBack(w, "fermata");
   assert.equal(w.d1.get("fermata-1").prepare("SELECT count(*) AS n FROM audit_log").get().n, 2);
 });
@@ -112,7 +112,7 @@ test("given Tonic's old Worker still bound to another KV, then \"no marker\" is 
   w.bound.set("motif-tonic", [{ type: "kv_namespace", name: "PROFILE", resource: "tonic-0" }]);
   w.answers = [null];
   await w.api.kvPut("tonic-1", MARKER_KEY, JSON.stringify(newMarker(LAST, [{ store: "profile", kind: "kv", resource: "tonic-1", workerBound: false }])));
-  assert.match(await w.passes(), /^motif-tonic: goes on with the restore from the copy of 2026-12-27 08:41 UTC$/m);
+  assert.match(await w.passes(), /^motif-tonic: goes on with the restore from the copy of 2026-12-27 08:41 UTC; its Worker's keys come from that copy too$/m);
   assert.deepEqual(w.seen.waits, [KV_SETTLES_MS]);
   assert.ok(w.seen.writes.includes("kv empty tonic-1"), "what an unfinished load left is emptied");
   isBack(w, "motif-tonic");

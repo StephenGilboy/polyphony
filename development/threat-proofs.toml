@@ -1793,6 +1793,21 @@ name = "an_allowed_call_always_gives_claims_that_name_it_with_the_one_scope_the_
 # ---- B26 Data Workers, the backup bucket and the recovery keys (OPS-0005, D-396 to D-399)
 
 [[B26]]
+guard = "production loads no copy but the one its approved plan named, when that one opens and can't be loaded"
+test = "development/scripts/tests/deploy/unit/approved.test.mjs"
+name = "security: given a copy that opens and can't be loaded, then production stops before it writes anything; once that copy is on the list, the next plan names the older one"
+
+[[B26]]
+guard = "a part altered at the same size after the approval stops production"
+test = "development/scripts/tests/deploy/unit/approved.test.mjs"
+name = "security: given a copy that is altered after the approval, then production stops before it writes anything, and doesn't take the older one"
+
+[[B26]]
+guard = "production stops when something was lost after the approval"
+test = "development/scripts/tests/deploy/unit/approved.test.mjs"
+name = "security: given a loss, or a newer copy, that came after the approval, then production stops"
+
+[[B26]]
 guard = "every part of a copy is sealed"
 test = "edge/packages/backup/test/copy.test.ts"
 name = "then every part is age ciphertext, and nothing they see holds a value, a stored key or a secret"

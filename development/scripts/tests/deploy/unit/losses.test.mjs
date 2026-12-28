@@ -31,7 +31,7 @@ test("given a store that Cloudflare no longer has, as the production plan finds 
   w.r2.delete(FUGUE);
   const { lines, problems } = await w.losses();
   assert.deepEqual(problems, []);
-  assert.deepEqual(lines.map((l) => l.replace(/ UTC.*/, "")), ["motif-fugue: its posts store is lost: it is gone; 3 objects come back from the copy of 2026-12-27 08:41", "motif-repertoire: its d1 store is lost: it is gone; 30 rows come back from the copy of 2026-12-27 08:41", "motif-tonic: its profile store is lost: it is gone; 3 keys come back from the copy of 2026-12-27 08:41"]);
+  assert.deepEqual(lines.map((l) => l.replace(/ UTC.*/, "")), ["motif-fugue: its posts store is lost: it is gone; 3 objects come back from the copy of 2026-12-27 08:41", "motif-fugue: its Worker's own keys go back to the ones in that copy, so one that was replaced since is undone: FUGUE_INDEX_SIGNING_KEY", "motif-repertoire: its d1 store is lost: it is gone; 30 rows come back from the copy of 2026-12-27 08:41", "motif-tonic: its profile store is lost: it is gone; 3 keys come back from the copy of 2026-12-27 08:41", "motif-tonic: its Worker's own keys go back to the ones in that copy, so one that was replaced since is undone: TONIC_SIGNING_KEY"]);
   assert.deepEqual(w.seen.waits, [], "a namespace that isn't there needs no second look");
 });
 
@@ -235,7 +235,7 @@ test("given Fugue's database lost with Posts in its bucket, then only the databa
   w.d1.delete("fugue-1");
   const { lines, problems } = await w.losses();
   assert.deepEqual(problems, []);
-  assert.match(lines.join("\n"), /^motif-fugue: its d1 store is lost: it is gone; [^\n]*$/);
+  assert.match(lines.join("\n"), /^motif-fugue: its d1 store is lost: it is gone; [^\n]*\nmotif-fugue: its Worker's own keys go back [^\n]*$/);
 });
 
 test("security: given Cloudflare can't be read, then the deploy stops instead of taking that for an empty or a healthy store", async () => {

@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { bindsOtherStores, deployWorkers, readConfigs } from "../../../deploy/lib/workers.mjs";
 import { readManifest } from "../../../deploy/lib/generated.mjs";
 import { openersOf } from "../../../backup/lib/restore.mjs";
+import { approvedCopies, copiesOutput } from "../../../deploy/lib/plan-digest.mjs";
 import { componentSigningJwk, newIdentity, publicHalves, recipientEntry, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
 import { DECLARATIONS } from "../../../backup/lib/copies.mjs";
 import { findLosses } from "../../../backup/lib/losses.mjs";
@@ -39,6 +40,7 @@ const SEALED = Object.fromEntries(DECLARATIONS.map((d) => [d.component, d.secret
 /** GitHub's recovery key for these tests, and what the copies are sealed to. */
 export const KEY = newIdentity();
 export const RECIPIENT = recipientEntry("github", KEY);
+const OWNER = recipientEntry("owner", newIdentity());
 /** What the environment secret POLYPHONY_RECOVERY_KEY holds, spelled out: the bootstrap has stored it like this since OPS-0005 PR 2. */
 export const stored = (current, accepted = []) => JSON.stringify({ current: { id: recipientEntry("github", current).id, identity: current }, accepted: accepted.map((k) => ({ id: recipientEntry("github", k).id, identity: k })) });
 export const PEPPER = randomBytes(32).toString("base64url");
@@ -216,7 +218,15 @@ export function world() {
   };
   // A Worker keeps the stores it was deployed with when one is replaced.
   for (const c of COMPONENTS) bound.set(c, storesOf(c));
-  w.losses = () => findLosses({ environment: ENV, components: [...w.components, ...w.prepared], prepared: w.prepared, openers: w.openers, configOf, api: w.api, verifyingKeys: w.keys, roster: w.roster, wait: async (ms) => { seen.waits.push(ms); w.settle?.(); } });
+  w.losses = () => findLosses({ environment: ENV, components: [...w.components, ...w.prepared], prepared: w.prepared, openers: w.openers, approved: w.approved, passOver: w.passOver, configOf, api: w.api, verifyingKeys: w.keys, roster: w.roster, wait: async (ms) => { seen.waits.push(ms); w.settle?.(); } });
+  /** What production-plan says and names, which holds no recovery key; its copies are then the approved ones, passed on as the workflow does. */
+  w.approve = async () => {
+    const mine = w.openers;
+    [w.openers, w.approved] = [openersOf({ recipients: JSON.stringify([OWNER, RECIPIENT]) }), undefined];
+    const plan = await w.losses();
+    [w.openers, w.approved] = [mine, approvedCopies(copiesOutput(plan.restores))];
+    return plan;
+  };
   /** A whole deploy. Nothing but reads may happen before the check has passed. */
   w.deploy = async () => {
     const guard = (component, args) => {

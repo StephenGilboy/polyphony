@@ -28,13 +28,24 @@ const SEALED_TO_NONE = "it is sealed to no recovery key this job may use";
 export const openable = (candidates, { ids }) =>
   candidates.map((c) => ("refused" in c || c.index.sealedTo.some((id) => ids.includes(id)) ? c : { ...c, refused: SEALED_TO_NONE }));
 
-/** One part of a component's copy, opened in memory. Throws a BackupError, which quotes nothing. */
-async function openPart(index, store, kind, keys, get) {
+/** One part of a component's copy as it lies there, sealed, with the hash the index signs. Throws a BackupError, which quotes nothing. */
+async function readPart(index, store, get) {
   const what = store === SECRETS ? "keys" : `${store} part`;
   const order = index.parts.findIndex((p) => p.store === store);
   const bytes = order < 0 ? null : await get(partPath(index.set, index.component, order, store));
   if (bytes === null) throw new BackupError(`its ${what} ${store === SECRETS ? "are" : "is"} missing`);
   if ((await sha256(bytes)) !== index.parts[order].sha256) throw new BackupError(`its ${what} ${store === SECRETS ? "were" : "was"} altered`);
+  return bytes;
+}
+
+/** Throws unless these parts are the ones that were signed: as far as a job without the recovery key can tell whether a copy can be used. */
+export async function checkSealed(stores, index, get) {
+  for (const store of stores) await readPart(index, store, get);
+}
+
+/** The same part, opened in memory. */
+async function openPart(index, store, kind, keys, get) {
+  const bytes = await readPart(index, store, get);
   const key = keys.find((k) => index.sealedTo.includes(k.id));
   if (key === undefined) throw new BackupError(SEALED_TO_NONE);
   return decodePart(await open(bytes, key.identity), { store, kind });
@@ -79,10 +90,11 @@ export function parseMarker(text) {
  * keys are given back, and there is nothing to load. A KV that a deployed
  * Worker is already bound to is refused: a later run takes `loading` beside a
  * bound Worker for an old answer of a KV that is loaded, which holds only
- * while no load ever starts there.
+ * while no load ever starts there. `keys` is false when the Worker keeps
+ * the keys it has, since nothing that was lost was written with them.
  */
-export function newMarker(set, stores = []) {
+export function newMarker(set, stores = [], { keys = true } = {}) {
   const served = stores.find((s) => s.kind === "kv" && s.workerBound);
   if (served !== undefined) throw new BackupError(`${served.store}: a Worker is already bound to it, so nothing is loaded into it`);
-  return { v: 1, set, stage: stores.length === 0 ? "loaded" : "loading", stores: stores.map(({ store, resource, createdAt }) => ({ store, resource, ...(createdAt === undefined ? {} : { createdAt }) })) };
+  return { v: 1, set, stage: stores.length === 0 ? "loaded" : "loading", ...(keys ? {} : { keys: false }), stores: stores.map(({ store, resource, createdAt }) => ({ store, resource, ...(createdAt === undefined ? {} : { createdAt }) })) };
 }
