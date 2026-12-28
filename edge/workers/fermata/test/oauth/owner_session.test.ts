@@ -1,8 +1,9 @@
-// FER-0013 PR 2a (D-426): the Owner's browser session, on real local D1. The
+// FER-0013 PRs 2a and 2b (D-426): the Owner's browser session, on real local D1. The
 // code that passes the Owner step also starts it, under its own cookie. It
 // ends by itself (12 hours, or an hour unused), at sign-out and at any
 // Lockdown, and is never a Grant. A code that loses to a sign-out starts
-// nothing and isn't spent. With the switch off, nothing here happens.
+// nothing and isn't spent. A verified Grants session without one can start it
+// later, with a fresh code. With the switch off, nothing here happens.
 import { describe, expect, it, vi } from "vitest";
 import { GRANTS_COOKIE, grantsSessionHashInput } from "../../src/domain/grants_view/grants_view.ts";
 import { OWNER_COOKIE, ownerSessionHashInput } from "../../src/domain/grants_view/owner_session.ts";
@@ -80,6 +81,29 @@ async function resolve(f: F, cookie: string | null) {
   if (p === null || !s.ok) throw new Error("not started");
   return resolveOwnerSession({ cookie, pages: p, db: f.env["DB"] as D1Database, fermata: s.fermata, now: now() });
 }
+
+/** The real D1, refusing every query that names `table`. */
+function without(table: string): D1Database {
+  const real = db as unknown as D1Database;
+  return {
+    prepare: (q) => {
+      if (q.includes(table)) throw new Error("down");
+      return real.prepare(q);
+    },
+    batch: (s) => real.batch(s),
+  };
+}
+
+/** The Owner's Grants session past its code step, with no Owner session beside it, begun so many seconds ago: its cookie and its row's hash. */
+async function verifiedSession(f: F, o: { readonly begun?: number; readonly subject?: string } = {}): Promise<{ cookie: string; hash: string }> {
+  const id = random();
+  const hash = await hashOf(f, grantsSessionHashInput(id));
+  await db.prepare("INSERT INTO grants_sessions (session_hash, subject_id, created_at, owner_verified) VALUES (?1, ?2, ?3, 1)").bind(hash, o.subject ?? OWNER, now() - (o.begun ?? 0)).run();
+  return { cookie: `${GRANTS_COOKIE}=${id}`, hash };
+}
+
+/** The Grants page's offer to start an Owner session later. */
+const LATER = 'aria-label="Sign in to your own pages"';
 
 /** The real D1, with `before` run once just before the nth batch: the Owner step's first batch reserves the guess, its second commits. */
 function beforeBatch(n: number, before: () => Promise<unknown>): D1Database {
@@ -366,6 +390,166 @@ describe("security: given a right code that loses to another request", () => {
     expect(r.status).toBe(400);
     expect(await rows("owner_sessions")).toHaveLength(1);
     expect(await events()).toContain("owner_totp_failed");
+  });
+});
+
+describe("given a verified Grants session with no live Owner session", () => {
+  it("such as after a code entered during Lockdown, when Lockdown is off, then the page offers the code step again and a fresh code starts one", async () => {
+    const f = fermata();
+    const { cookie } = await grantsSession(f);
+    await press();
+    const during = sent(await step(f, cookie, await codeFor(-1)));
+    expect(await (await get(f, during)).text()).not.toContain(LATER);
+    await clear();
+    const page = await (await get(f, during)).text();
+    expect(page).toContain(LATER);
+    expect(page).toContain("Enter a code to open your own pages in this browser, for 12 hours at most.");
+    const r = await step(f, during, await codeFor());
+    expect(r.status).toBe(303);
+    expect(cookiesOf(r)).toHaveLength(2);
+    expect(await resolve(f, sent(r))).toEqual({ subjectId: OWNER, endsAt: now() + 12 * H });
+    const after = await (await get(f, sent(r))).text();
+    expect(after).toContain("You are also signed in to your own pages in this browser");
+    expect(after).not.toContain(LATER);
+  });
+
+  it("then a code replaces the Grants session under a new id, still verified, and never moves its end", async () => {
+    const f = fermata();
+    const { cookie, hash } = await verifiedSession(f, { begun: 40 });
+    const r = await step(f, cookie, await codeFor());
+    expect(cookiesOf(r)).toHaveLength(2);
+    const left = await rows("grants_sessions");
+    expect(left).toMatchObject([{ subject_id: OWNER, created_at: now() - 40, owner_verified: 1 }]);
+    expect(left[0]?.["session_hash"]).not.toBe(hash);
+    expect(await (await get(f, cookie)).text()).toContain("See your connections</h1>");
+    expect(await events()).toEqual(["owner_session_started"]);
+  });
+
+  it("and the Owner session that was there has ended, then a code starts a new one and the old row goes", async () => {
+    const f = fermata();
+    const { cookie } = await verifiedSession(f);
+    const old = await ownerSession(f, { begun: 2 * H, seen: H });
+    const r = await step(f, `${cookie}; ${old.cookie}`, await codeFor());
+    expect(await resolve(f, sent(r))).not.toBeNull();
+    expect((await rows("owner_sessions")).map((x) => x["session_hash"])).not.toContain(old.hash);
+  });
+
+  it("security: when the code is wrong, then the page says so at that field, the guess counts and nothing starts", async () => {
+    const f = fermata();
+    const { cookie, hash } = await verifiedSession(f);
+    const r = await step(f, cookie, "000000");
+    const page = await r.text();
+    expect(r.status).toBe(400);
+    expect(page).toContain('<a href="#own-pages-code">');
+    expect(page).toContain('value="000000"');
+    expect(cookiesOf(r)).toEqual([]);
+    expect(await rows("owner_code_failures")).toHaveLength(1);
+    expect(await rows("owner_sessions")).toEqual([]);
+    expect(await rows("grants_sessions")).toMatchObject([{ session_hash: hash }]);
+  });
+
+  it("security: when five codes are wrong, then the one hourly lockout holds here too, for the right code as well", async () => {
+    const f = fermata();
+    const { cookie } = await verifiedSession(f);
+    for (let i = 0; i < 4; i++) expect((await step(f, cookie, "000000")).status).toBe(400);
+    expect((await step(f, cookie, "000000")).status).toBe(429);
+    expect((await step(f, cookie, await codeFor())).status).toBe(429);
+    expect(await rows("owner_sessions")).toEqual([]);
+  });
+
+  it("security: when a sign-out lands before the commit, then no session starts, the code is not spent, and it isn't logged as a wrong one", async () => {
+    const f = fermata({ DB: beforeBatch(2, () => db.prepare("DELETE FROM grants_sessions").run()) });
+    const { cookie } = await verifiedSession(f);
+    const { result: r, lines } = await captured(async () => step(f, cookie, await codeFor()));
+    expect(r.status).toBe(303);
+    expect(cookiesOf(r)).toEqual([]);
+    expect(await rows("owner_sessions")).toEqual([]);
+    expect(await rows("grants_sessions")).toEqual([]);
+    expect(await rows("owner_totp_state")).toEqual([]);
+    expect(await events()).toEqual([]);
+    expect(lines.join("\n")).toContain("grants_owner_step_lost");
+  });
+
+  it("security: when two presses send the same code at once, then one Owner session starts and the other press signs nobody out", async () => {
+    const f = fermata();
+    const { cookie } = await verifiedSession(f);
+    const code = await codeFor();
+    const both = await Promise.all([step(f, cookie, code), step(f, cookie, code)]);
+    const started = both.filter((r) => cookiesOf(r).length === 2);
+    expect(started).toHaveLength(1);
+    expect(both.filter((r) => cookiesOf(r).length === 0)).toHaveLength(1);
+    expect(await rows("owner_sessions")).toHaveLength(1);
+    expect(await rows("grants_sessions")).toHaveLength(1);
+    expect(await resolve(f, sent(started[0] as Response))).not.toBeNull();
+  });
+
+  it.each([
+    ["Lockdown is on", {}, press],
+    ["the switch is off", { OWNER_PAGES: "off" }, async () => undefined],
+  ])("security: while %s, then it isn't offered, and a code posted anyway is neither counted nor spent", async (_, over, before) => {
+    const f = fermata(over);
+    const { cookie, hash } = await verifiedSession(f);
+    await before();
+    expect(await (await get(f, cookie)).text()).not.toContain(LATER);
+    const r = await step(f, cookie, await codeFor());
+    expect([r.status, r.headers.get("location"), cookiesOf(r)]).toEqual([303, "/oauth/grants", []]);
+    expect(await rows("owner_code_failures")).toEqual([]);
+    expect(await rows("owner_totp_state")).toEqual([]);
+    expect(await rows("owner_sessions")).toEqual([]);
+    expect(await rows("grants_sessions")).toMatchObject([{ session_hash: hash }]);
+  });
+
+  it("security: but with a live Owner session, then a code posted again changes nothing and isn't counted", async () => {
+    const f = fermata();
+    const { cookie, hash } = await verifiedSession(f);
+    const live = await ownerSession(f);
+    const r = await step(f, `${cookie}; ${live.cookie}`, "000000");
+    expect([r.status, cookiesOf(r)]).toEqual([303, []]);
+    expect(await rows("owner_code_failures")).toEqual([]);
+    expect(await rows("grants_sessions")).toMatchObject([{ session_hash: hash }]);
+    expect((await rows("owner_sessions")).map((x) => x["session_hash"])).toEqual([live.hash]);
+  });
+
+  it("security: from another site or for a Visitor, then nothing starts and no code is counted", async () => {
+    const f = fermata();
+    const { cookie } = await verifiedSession(f);
+    for (const origin of ["https://evil.example.test", "null"]) expect((await post(f, "/oauth/grants/owner", cookie, { code: await codeFor() }, origin)).status).toBe(403);
+    const visitor = await verifiedSession(f, { subject: subjectId("Visitor") });
+    expect(cookiesOf(await step(f, visitor.cookie, await codeFor()))).toEqual([]);
+    expect(await rows("owner_sessions")).toEqual([]);
+    expect(await rows("owner_code_failures")).toEqual([]);
+  });
+});
+
+describe("security: given a read that fails, then nothing goes on without it", () => {
+  it("when Lockdown can't be read at the Owner step, then the page is unavailable, no code is counted or spent and nothing changes", async () => {
+    const f = fermata({ DB: without("lockdown_events") });
+    for (const { cookie, hash } of [await grantsSession(f), await verifiedSession(f)]) {
+      const { result: r } = await captured(async () => step(f, cookie, await codeFor()));
+      expect([r.status, cookiesOf(r)]).toEqual([503, []]);
+      expect((await rows("grants_sessions")).map((x) => x["session_hash"])).toContain(hash);
+    }
+    expect(await rows("owner_code_failures")).toEqual([]);
+    expect(await rows("owner_totp_state")).toEqual([]);
+    expect(await rows("owner_sessions")).toEqual([]);
+  });
+
+  it("when the Owner session can't be read, then the Grants page says it is unavailable, with a Grants session or without, and a code isn't counted", async () => {
+    const f = fermata({ DB: without("owner_sessions") });
+    const own = await ownerSession(f);
+    const [before, after] = [await grantsSession(f), await verifiedSession(f)];
+    for (const cookie of [own.cookie, `${before.cookie}; ${own.cookie}`, `${after.cookie}; ${own.cookie}`]) expect((await captured(() => get(f, cookie))).result.status).toBe(503);
+    expect((await captured(async () => step(f, `${after.cookie}; ${own.cookie}`, await codeFor()))).result.status).toBe(503);
+    expect(await rows("owner_code_failures")).toEqual([]);
+  });
+
+  it("when a Lockdown begins and ends while the code is being checked, then the session that starts never works: its mark was read first", async () => {
+    const f = fermata({ DB: beforeBatch(1, async () => (await press(), clear())) });
+    const { cookie } = await grantsSession(f);
+    const r = await step(f, cookie, await codeFor());
+    expect(cookiesOf(r)).toHaveLength(2);
+    expect(await rows("owner_sessions")).toMatchObject([{ lockdown_mark: 0 }]);
+    expect(await resolve(f, sent(r))).toBeNull();
   });
 });
 

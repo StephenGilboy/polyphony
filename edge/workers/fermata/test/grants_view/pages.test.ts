@@ -142,7 +142,19 @@ describe("given the Owner's Grants page (FER-0005 PR 4a, D-326)", () => {
     const all = (state: "signed_in" | "signed_out" | "lockdown") => owner({ kind: "all", others: [], more: false, pages: { state, life: 43_200 } });
     expect(all("signed_in")).toContain("for 12 hours at most, or until you haven't used them for an hour.");
     expect(all("lockdown")).toContain("Lockdown is on, so your own pages stay closed.");
-    for (const html of [all("signed_out"), owner({ kind: "all", others: [], more: false }), owner({ kind: "step" })]) expect(html).not.toContain("own pages");
+    expect(all("signed_out")).toContain("Enter a code to open your own pages in this browser, for 12 hours at most.");
+    for (const html of [all("signed_in"), all("lockdown"), step("signed_out")]) expect(html).not.toContain("own-pages-code");
+    for (const html of [owner({ kind: "all", others: [], more: false }), owner({ kind: "step" })]) expect(html).not.toContain("own pages");
+  });
+
+  it("then a verified page not signed in to them has a named form with one labelled code field, and a wrong code's error names that field (FER-0013)", () => {
+    const later = (o: { error?: "refused" | "locked"; typed?: string }) => owner({ kind: "all", others: [], more: false, backup: { live: true, unspent: 2 }, pages: { state: "signed_out", life: 43_200, ...o } });
+    expect(later({})).toContain('<form method="post" action="/oauth/grants/owner" novalidate aria-label="Sign in to your own pages">');
+    expect(later({})).toContain('<label for="own-pages-code">Code from your authenticator app or a backup code</label>');
+    const wrong = later({ error: "refused", typed: '"><b>' });
+    expect(wrong).toContain('<a href="#own-pages-code">');
+    expect(wrong).toContain('value="&quot;&gt;&lt;b&gt;"');
+    expect(wrong).toContain("<title>Error: ");
   });
 
   it("before the code step, then a named form posts one labelled code field to /oauth/grants/owner, with no digit-only keypad", () => {
