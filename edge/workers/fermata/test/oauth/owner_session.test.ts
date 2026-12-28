@@ -72,7 +72,7 @@ const cookiesOf = (r: Response) => r.headers.getSetCookie();
 const cookieNamed = (r: Response, name: string) => cookiesOf(r).find((c) => c.startsWith(`${name}=`));
 const sent = (r: Response) => cookiesOf(r).map((c) => c.split(";")[0]).join("; ");
 const events = async () => (await rows("audit_log")).map((e) => e["event"]);
-const press = () => db.prepare("INSERT INTO lockdown_events (state, via) VALUES ('on', 'cli')").run();
+const press = (): Promise<unknown> => db.prepare("INSERT INTO lockdown_events (state, via) VALUES ('on', 'cli')").run();
 const clear = () => db.prepare("INSERT INTO lockdown_events (state, via) VALUES ('off', 'cli')").run();
 
 /** Who the session in this Cookie header stands for, as the Owner's pages will ask. */
@@ -485,7 +485,7 @@ describe("given a verified Grants session with no live Owner session", () => {
 
   it.each([
     ["Lockdown is on", {}, press],
-    ["the switch is off", { OWNER_PAGES: "off" }, async () => undefined],
+    ["the switch is off", { OWNER_PAGES: "off" }, async (): Promise<unknown> => undefined],
   ])("security: while %s, then it isn't offered, and a code posted anyway is neither counted nor spent", async (_, over, before) => {
     const f = fermata(over);
     const { cookie, hash } = await verifiedSession(f);
@@ -544,7 +544,12 @@ describe("security: given a read that fails, then nothing goes on without it", (
   });
 
   it("when a Lockdown begins and ends while the code is being checked, then the session that starts never works: its mark was read first", async () => {
-    const f = fermata({ DB: beforeBatch(1, async () => (await press(), clear())) });
+    const f = fermata({
+      DB: beforeBatch(1, async () => {
+        await press();
+        await clear();
+      }),
+    });
     const { cookie } = await grantsSession(f);
     const r = await step(f, cookie, await codeFor());
     expect(cookiesOf(r)).toHaveLength(2);

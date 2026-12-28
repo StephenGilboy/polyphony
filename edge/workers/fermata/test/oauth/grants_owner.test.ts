@@ -120,7 +120,8 @@ describe("given the Owner's Grants session, when a valid code is entered", () =>
     expect(await events()).toContain("owner_view_verified");
     expect(await guesses()).toBe(0);
 
-    const body = await (await page(f, fresh)).text();
+    // With both cookies, as the browser sends them: the code signed it in to the Owner's own pages too (FER-0013).
+    const body = await (await page(f, r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; "))).text();
     expect(body).toContain('<h2 id="everyone">Everyone else\'s connections</h2>');
     expect(body).toContain(`<h3 id="subject-1">${VISITOR_EMAIL}</h3>`);
     expect(body).toContain("Fixture Client");

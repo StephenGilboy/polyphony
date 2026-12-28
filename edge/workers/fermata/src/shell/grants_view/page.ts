@@ -176,12 +176,15 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
 
     /**
      * The Owner's code step (D-326): same origin, a live session whose
-     * Subject Counterpoint says is the Owner, not yet verified, and the TOTP
-     * secret configured, all before checkOwnerCode, so nothing else spends
+     * Subject Counterpoint says is the Owner, and the TOTP secret configured, all before checkOwnerCode, so nothing else spends
      * the Owner's hourly budget. A release replaces the session in the
      * step's own batch, and the same batch starts the Owner session unless
      * the switch is off or Lockdown is on (FER-0013, D-426); anything else
-     * answers the page with the error.
+     * answers the page with the error. A session already verified takes the
+     * step again only to start an Owner session it could have now and hasn't.
+     * A backup code that loses to a sign-out stays unspent here, but its
+     * safety log entry is written already (D-398): a restore counts it as
+     * spent, which errs on the safe side.
      */
     async ownerStep(request: Request, c: GrantsContext): Promise<Response> {
       const p = await pagesFor(c.env);
@@ -202,7 +205,12 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
       }
       const session = read?.value ?? null;
       const key = await ownerTotpKeyFor(c.env, c.db, c.fermata.ownerSubjectId);
-      if (oldHash === null || session === null || session.ownerVerified || key === null || !grantsSessionIsOwner(session.subjectId, c.fermata.ownerSubjectId)) return seeOther(GRANTS_PATH);
+      if (oldHash === null || session === null || key === null || !grantsSessionIsOwner(session.subjectId, c.fermata.ownerSubjectId)) return seeOther(GRANTS_PATH);
+      if (session.ownerVerified) {
+        const live = c.fermata.ownerPages ? await ownerSessionLive(ownerAsk(request, c, p, now)) : true;
+        if (live === "failed") return unavailableNow();
+        if (live) return seeOther(GRANTS_PATH);
+      }
       // Read before the code, so a Lockdown pressed after this leaves the new session with an old mark, which never works.
       const lockdown = c.fermata.ownerPages ? await lockdownRead(c.db) : null;
       if (lockdown !== null && !lockdown.ok) {
@@ -211,6 +219,7 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
       }
       const marked = lockdown === null ? null : lockdownMark(lockdown.value);
       const mark = marked !== null && marked.ok ? marked.value : null;
+      if (session.ownerVerified && mark === null) return seeOther(GRANTS_PATH);
 
       const typed = ownerStepCodeOf((await formOf(request, OWNER_STEP_FORM_MAX)) ?? "");
       const guessId = hexId();
@@ -236,7 +245,7 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
       if (!(await record(c.env, c.fermata.log, spendFacts(outcome.spend, guessId)))) return unavailableNow();
       const id = deps.random();
       const newHash = await keyedHash(p.key, grantsSessionHashInput(id));
-      const replace = ownerVerifiedSession(c.db, oldHash, newHash);
+      const replace = ownerVerifiedSession(c.db, oldHash, newHash, session.ownerVerified ? "verified" : "unverified");
       const starts = mark === null ? null : await ownerSessionStart(request, c, p, { id: deps.random(), grantsHash: newHash, owner, now, mark });
       const committed = replace === null || starts === "failed" ? null : await commitOwnerCode(c.db, { owner, guessId, spend: outcome.spend }, [...replace, ...(starts?.statements ?? [])]);
       if (starts === "failed" || committed === null || !committed.ok) {
@@ -268,8 +277,11 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
       const replaced = await readGrantsSession(c.db, newHash, now, linkLifetime);
       // Signed out meanwhile: the step is spent and there is no session to raise.
       if (!replaced.ok || replaced.value === null) return seeOther(GRANTS_PATH, grantsSessionClear());
-      await audit(c, "owner_view_verified", owner);
-      logFermata(c.fermata.log, "grants_owner_verified");
+      // Starting later, the view was verified before: owner_session_started, in the batch, is what happened.
+      if (!session.ownerVerified) {
+        await audit(c, "owner_view_verified", owner);
+        logFermata(c.fermata.log, "grants_owner_verified");
+      }
       return seeOther(GRANTS_PATH, grantsSessionCookie(id, linkLifetime), ...(starts === null ? [] : [starts.cookie]));
     },
 
@@ -634,7 +646,7 @@ async function list(request: Request, c: GrantsContext, p: Pages, session: Grant
       const since = state.value.kind === "On" ? state.value.since : null;
       const panel: LockdownPanel = { on, since, ...(answer?.at === "lockdown" ? { error: answer.error, typed: answer.typed } : {}) };
       lockdownOn = on;
-      owner = { kind: "all", others: all.others, more: all.more, backup, lockdown: panel, authenticator, ...pages };
+      owner = { kind: "all", others: all.others, more: all.more, backup, lockdown: panel, authenticator, ...(ownPages === undefined ? {} : { pages: { ...ownPages, ...(answer?.at === "step" ? { error: answer.error, typed: answer.typed } : {}) } }) };
     } else if ((await ownerTotpKeyFor(c.env, c.db, c.fermata.ownerSubjectId)) !== null) owner = answer?.at === "step" ? { kind: "step", error: answer.error, typed: answer.typed, ...pages } : { kind: "step", ...pages };
   }
   const query = new URL(request.url).searchParams;
