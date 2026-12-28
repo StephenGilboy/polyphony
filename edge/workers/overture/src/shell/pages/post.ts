@@ -43,7 +43,7 @@ interface Read {
 async function serveSubject(publicChat: unknown, page: ReadingPage, { path, kind, args, subject }: Read, log: PageLog, deps: PageDeps): Promise<ServedPage | null> {
   const visit = openVisit(publicChat, "path", page, log, deps);
   const blocks: PageBlock[] = [{ type: "panel", kind, args }];
-  const { read, copies, keep } = await askPanels(visit, { place: "path", tier: "public", kinds: new Map([[kind, subjectKind(subject)]]) }, JSON.stringify({ place: "path", blocks })).done;
+  const { read, copies, keep } = await askPanels(visit, { place: "path", tier: "public", kinds: new Map([[kind, subjectKind(subject.read)]]) }, JSON.stringify({ place: "path", blocks })).done;
   keep();
   const composed = composeSubject({ ...page.frame, origin: page.origin, path, subject, answer: read.answer, copies, outcomeOf: outcomesUnder(page.pages), now: Math.floor(visit.now() / 1000), tier: "public" });
   return composed.page === "not_found" ? null : visit.serve(composed, read.reason);
