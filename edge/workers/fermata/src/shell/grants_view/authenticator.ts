@@ -1,8 +1,8 @@
 // Re-enrolling the Owner's authenticator on the Grants page (FER-0012,
 // D-374). Start: same origin, the verified Owner's session, a fresh Owner
-// code (TOTP or backup); a code that releases inserts a Pending enrolment,
-// sealed under OWNER_TOTP_KEY, in the code's own batch, and the answer
-// shows the new secret once. Confirm: the newest unexpired Pending
+// code (TOTP or backup); a right code makes a Held owner request in its own
+// batch and mails an Inbox code (FER-0019, D-441). No secret is drawn yet:
+// the Inbox code does that (inbox_code.ts) and shows it once. Confirm: the newest unexpired Pending
 // enrolment this session started (nothing from the form names it) is
 // unsealed and its key checks the code through checkOwnerCode, so one
 // hourly budget, one lockout and the step's spend cover it too; a code
@@ -15,15 +15,14 @@
 // only ever in the enrol page's body.
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
 import { confirmCodeOf, ownerStepCodeOf, OWNER_STEP_FORM_MAX } from "../../domain/grants_view/grants_view.ts";
-import { base32 } from "../../domain/owner_grant/enrolment.ts";
 import { grantsSessionIsOwner, mustWaitForNextStep, pendingTimedOut, totpSource } from "../../domain/owner_grant/code.ts";
-import { type OwnerStepError, renderAuthenticatorDone, renderAuthenticatorSetup } from "../../domain/pages/grants.ts";
+import { type AuthenticatorNotice, type OwnerStepError, renderAuthenticatorDone, renderAuthenticatorSetup } from "../../domain/pages/grants.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
 import { sameOrigin } from "../../domain/sign_in/links.ts";
-import { type GrantsSession, auditStatement, commitOwnerCode, confirmEnrolment, endOtherGrantsSessions, endOtherOwnerSessions, lastUsedStep, insertPendingEnrolment, readPendingEnrolment, replaceBackupSet } from "../storage/index.ts";
+import { type GrantsSession, auditStatement, commitOwnerCode, confirmEnrolment, endOtherGrantsSessions, endOtherOwnerSessions, lastUsedStep, enrolledByRequest, enrolmentRequestStands, readPendingEnrolment, replaceBackupSet } from "../storage/index.ts";
 import { drawBackupSet, ownerBackupKeyFrom } from "../owner_grant/backup.ts";
 import { checkOwnerCode } from "../owner_grant/check.ts";
-import { ownerTotpSealKeyFrom, sealOwnerTotp, unsealOwnerTotp } from "../owner_grant/sealed.ts";
+import { ownerTotpSealKeyFrom, unsealOwnerTotp } from "../owner_grant/sealed.ts";
 import { deployFingerprintFor, ownerTotpKeyFor, totpKey } from "../owner_grant/totp.ts";
 import { formOf } from "../oauth/link.ts";
 import { logFermata } from "../oauth/log.ts";
@@ -32,28 +31,25 @@ import { record, spendFacts } from "../safety_log/index.ts";
 import type { Pages } from "../pages.ts";
 import type { GrantsContext } from "./page.ts";
 import { ownerSessionHashOf } from "./owner_session.ts";
-import { setupQr } from "./qr.ts";
+import { type InboxAnswer, mailInboxCode, newInboxRequest } from "./inbox_code.ts";
 import { hexId, sessionHashOf, sessionOf } from "./session.ts";
-
-/** RFC 4226 R6 asks for at least 128 bits; 160, as the bootstrap draws. */
-const SECRET_BYTES = 20;
 
 /** What the Grants page lends these routes: its page with a code's answer, its alerts, its Audit entries and its answers. */
 export interface GrantsKit {
   readonly now: () => number;
-  readonly again: (request: Request, c: GrantsContext, p: Pages, session: GrantsSession, now: number, answer: AuthenticatorAnswer) => Promise<Response>;
+  readonly again: (request: Request, c: GrantsContext, p: Pages, session: GrantsSession, now: number, answer: AuthenticatorAnswer | InboxAnswer) => Promise<Response>;
   readonly alert: (request: Request, c: GrantsContext, p: Pages, session: GrantsSession, now: number) => (kind: "denied" | "locked" | "backup_used" | "backup_spent_reuse" | "backup_set_made" | "totp_enrolled", backupReplaced?: boolean) => void;
-  readonly audit: (c: GrantsContext, event: "owner_view_denied" | "owner_totp_failed" | "owner_backup_code_used", subjectId: string) => Promise<void>;
+  readonly audit: (c: GrantsContext, event: "owner_view_denied" | "owner_totp_failed" | "owner_backup_code_used" | "owner_inbox_code_failed", subjectId: string) => Promise<void>;
   readonly guessId: () => string;
   readonly refusedCrossSite: () => Response;
   readonly seeOther: (location: string) => Response;
 }
 
 /** The Authenticator panel's answer on the Grants page: a code's error and what was typed, or a notice. */
-export type AuthenticatorAnswer = { readonly at: "authenticator"; readonly error?: OwnerStepError; readonly typed?: string; readonly notice?: "expired" | "unavailable" };
+export type AuthenticatorAnswer = { readonly at: "authenticator"; readonly error?: OwnerStepError; readonly typed?: string; readonly notice?: AuthenticatorNotice };
 
-/** Same origin, POST and a live, verified Owner session: the session, a Response to answer instead, or null for none of it (see the page). */
-async function verifiedOwner(request: Request, c: GrantsContext, p: Pages, k: GrantsKit, now: number): Promise<GrantsSession | Response> {
+/** Same origin, POST and a live, verified Owner session: the session, a Response to answer instead, or null when this browser has no such session. */
+export async function verifiedOwner(request: Request, c: GrantsContext, p: Pages, k: GrantsKit, now: number): Promise<GrantsSession | Response | null> {
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST", "cache-control": "no-store" } });
   const url = new URL(request.url);
   if (!sameOrigin(url.origin, request.headers.get("origin"), request.headers.get("sec-fetch-site"))) {
@@ -65,54 +61,49 @@ async function verifiedOwner(request: Request, c: GrantsContext, p: Pages, k: Gr
     logFermata(c.fermata.log, "grants_session_read_failed");
     return unavailableNow();
   }
-  if (session === null || !session.ownerVerified || !grantsSessionIsOwner(session.subjectId, c.fermata.ownerSubjectId)) return k.seeOther("/oauth/grants");
-  return session;
+  return session !== null && session.ownerVerified && grantsSessionIsOwner(session.subjectId, c.fermata.ownerSubjectId) ? session : null;
 }
 
-/** POST /oauth/grants/authenticator: a fresh Owner code starts a Pending enrolment and shows its secret once. */
+/** POST /oauth/grants/authenticator: a fresh Owner code makes a Held owner request and mails its Inbox code; the page then asks for it. */
 export async function startEnrolment(request: Request, c: GrantsContext, p: Pages, k: GrantsKit): Promise<Response> {
   const now = k.now();
   const session = await verifiedOwner(request, c, p, k, now);
+  if (session === null) return k.seeOther("/oauth/grants");
   if (session instanceof Response) return session;
   const owner = session.subjectId;
-  const [key, sealKey, fingerprint, sessionRef, backupKey] = await Promise.all([
+  const [key, sealKey, fingerprint, sessionHash, backupKey] = await Promise.all([
     ownerTotpKeyFor(c.env, c.db, c.fermata.ownerSubjectId),
     ownerTotpSealKeyFrom(c.env),
     deployFingerprintFor(c.env),
     sessionHashOf(request, p),
     ownerBackupKeyFrom(c.env),
   ]);
-  if (key === null || sessionRef === null) return k.seeOther("/oauth/grants");
+  if (key === null || sessionHash === null) return k.seeOther("/oauth/grants");
   const typed = ownerStepCodeOf((await formOf(request, OWNER_STEP_FORM_MAX)) ?? "");
   // Without the seal key (or a deploy secret to record) nothing is written and no code is spent.
   if (sealKey === null || fingerprint === null) {
     logFermata(c.fermata.log, "grants_authenticator_unavailable");
     return k.again(request, c, p, session, now, { at: "authenticator", notice: "unavailable" });
   }
-  const enrolmentId = hexId();
-  const secret = crypto.getRandomValues(new Uint8Array(SECRET_BYTES));
-  const sealed = await sealOwnerTotp(sealKey, secret, { owner, enrolmentId });
-  const insert = (beganWith: "totp" | "backup") => insertPendingEnrolment(c.db, { enrolmentId, owner, sessionRef, beganWith, sealed: sealed.sealed, iv: sealed.iv, replacesFp: fingerprint, now });
-  if (insert("totp") === null) {
-    logFermata(c.fermata.log, "grants_authenticator_failed");
-    return unavailableNow();
-  }
-
   const guessId = k.guessId();
-  const outcome = await checkOwnerCode(c.db, { key, backupKey, owner, code: typed, now, guessId });
+  const outcome = await checkOwnerCode(c.db, { use: "new_authenticator", key, backupKey, owner, code: typed, now, guessId });
   if (outcome.kind === "failed") return unavailableNow();
   const alert = k.alert(request, c, p, session, now);
   const refused = await refusal(c, k, alert, owner, outcome);
   if (refused !== null) return k.again(request, c, p, session, now, { at: "authenticator", error: refused, typed });
-  if (outcome.kind !== "Release") return unavailableNow();
+  if (outcome.kind !== "Held") return unavailableNow();
 
   const backup = "backup" in outcome.spend;
+  const held = await newInboxRequest(c, p, { purpose: outcome.proof, beganWith: backup ? "backup" : "totp", owner, sessionHash, fingerprint, now });
+  if (held === null) {
+    logFermata(c.fermata.log, "grants_authenticator_failed");
+    return unavailableNow();
+  }
   if (!(await record(c.env, c.fermata.log, spendFacts(outcome.spend, guessId)))) return unavailableNow();
-  const statement = insert(backup ? "backup" : "totp");
-  const committed = statement === null ? null : await commitOwnerCode(c.db, { owner, guessId, spend: outcome.spend }, [statement]);
-  if (committed === null || !committed.ok || !committed.value) {
-    // A racing code took this step, or D1 refused the batch: nothing was started and this guess stays counted.
-    if (committed?.ok === true) await k.audit(c, "owner_totp_failed", owner);
+  const committed = await commitOwnerCode(c.db, { owner, guessId, spend: outcome.spend }, held.statements);
+  if (!committed.ok || !committed.value) {
+    // A racing code took this step, or D1 refused the batch: nothing was asked for and this guess stays counted.
+    if (committed.ok) await k.audit(c, "owner_totp_failed", owner);
     logFermata(c.fermata.log, "grants_authenticator_failed");
     return unavailableNow();
   }
@@ -120,15 +111,17 @@ export async function startEnrolment(request: Request, c: GrantsContext, p: Page
     await k.audit(c, "owner_backup_code_used", owner);
     alert("backup_used");
   }
-  logFermata(c.fermata.log, "grants_authenticator_started");
-  const text = base32(secret);
-  return new Response(renderAuthenticatorSetup({ ...p.shell, secret: text, qr: setupQr(p.shell.siteName, text) }), { status: 200, headers: pageHeaders(p.config.hsts) });
+  logFermata(c.fermata.log, "grants_authenticator_asked");
+  // The page waits for the send, so it can say that no mail is coming.
+  if (!(await mailInboxCode(request, c, p, held, now))) return k.again(request, c, p, session, now, { at: "authenticator", notice: "unmailed" });
+  return k.seeOther("/oauth/grants");
 }
 
 /** POST /oauth/grants/authenticator/confirm: a code from the Pending secret makes it Live. */
 export async function confirmEnrolmentRoute(request: Request, c: GrantsContext, p: Pages, k: GrantsKit): Promise<Response> {
   const now = k.now();
   const session = await verifiedOwner(request, c, p, k, now);
+  if (session === null) return k.seeOther("/oauth/grants");
   if (session instanceof Response) return session;
   const owner = session.subjectId;
   const sessionRef = await sessionHashOf(request, p);
@@ -142,6 +135,13 @@ export async function confirmEnrolmentRoute(request: Request, c: GrantsContext, 
   const expired = pendingTimedOut(row.createdAt, now);
   // An expired setup spends no code: the Owner starts again.
   if (expired !== false) return expired === null ? unavailableNow() : k.again(request, c, p, session, now, { at: "authenticator", notice: "expired" });
+  // Nor does one that no Inbox code made, or that Lockdown has ended (FER-0019).
+  const stands = await enrolmentRequestStands(c.db, row.enrolmentId);
+  if (!stands.ok) {
+    logFermata(c.fermata.log, "grants_read_failed");
+    return unavailableNow();
+  }
+  if (!stands.value) return k.again(request, c, p, session, now, { at: "authenticator", notice: "ended" });
   // A bootstrap reset since the start would outrank this setup the moment it went Live (D-374 rule 4): cancel it, as expired, rather than say it took over.
   const source = totpSource((await deployFingerprintFor(c.env)) ?? undefined, row.replacesFp);
   if (source === null) return unavailableNow();
@@ -166,11 +166,11 @@ export async function confirmEnrolmentRoute(request: Request, c: GrantsContext, 
   // So does every Owner session but this browser's own (FER-0013), also while the switch is off, so none comes back with it.
   const closePages = endOtherOwnerSessions(c.db, owner, await ownerSessionHashOf(request.headers.get("cookie"), p));
   const entries = [
-    makeAuditEntry({ event: "owner_totp_enrolled", subjectId: owner }),
     makeAuditEntry({ event: "owner_sessions_ended", subjectId: owner }),
     ...(replaceSet ? [makeAuditEntry({ event: "owner_backup_set_made", subjectId: owner })] : []),
   ];
-  const recorded = entries.map((e) => (e.ok ? auditStatement(c.db, e.value) : null));
+  // owner_totp_enrolled checks Lockdown's mark again, in the batch itself.
+  const recorded = [enrolledByRequest(c.db, row.enrolmentId), ...entries.map((e) => (e.ok ? auditStatement(c.db, e.value) : null))];
   if (confirm === null || signOut === null || closePages === null || recorded.some((s) => s === null) || (replaceSet && newSet === null)) {
     logFermata(c.fermata.log, "grants_authenticator_failed");
     return unavailableNow();
@@ -185,7 +185,7 @@ export async function confirmEnrolmentRoute(request: Request, c: GrantsContext, 
   const typed = confirmCodeOf((await formOf(request, OWNER_STEP_FORM_MAX)) ?? "");
   const guessId = k.guessId();
   // Only a TOTP code from the new secret confirms it: no backup code, and not the old authenticator's.
-  const outcome = await checkOwnerCode(c.db, { key, backupKey: null, owner, code: typed, now, guessId });
+  const outcome = await checkOwnerCode(c.db, { use: "confirm_authenticator", key, backupKey: null, owner, code: typed, now, guessId });
   if (outcome.kind === "failed") return unavailableNow();
   const alert = k.alert(request, c, p, session, now);
   const refused = await refusal(c, k, alert, owner, outcome);

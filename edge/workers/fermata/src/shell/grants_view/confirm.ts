@@ -3,7 +3,7 @@
 // takes it. Everything that can say no comes before checkOwnerCode, so a
 // bad request never costs a guess. The code's spend, the confirmation and
 // its Audit entry are one batch. Nothing here logs a reference or a code.
-import { PENDING_LIFETIME_SECS, confirmStep } from "@polyphony/counterpoint";
+import { type ConfirmationKind, PENDING_LIFETIME_SECS, confirmStep } from "@polyphony/counterpoint";
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
 import { CONFIRM_FORM_MAX, confirmFormOf, referenceIn, returnTo } from "../../domain/grants_view/owner_confirmation.ts";
 import type { AlertKind } from "../../domain/owner_grant/alert.ts";
@@ -79,7 +79,7 @@ export async function confirmPage(request: Request, c: SignInContext): Promise<R
   }
 
   const guessId = hexId();
-  const outcome = await checkOwnerCode(c.db, { key: totpKey, backupKey: await ownerBackupKeyFrom(c.env), owner, code: typed, now, guessId });
+  const outcome = await checkOwnerCode(c.db, { use: { confirm: found.kind }, key: totpKey, backupKey: await ownerBackupKeyFrom(c.env), owner, code: typed, now, guessId });
   if (outcome.kind === "failed") return unavailableNow();
   const alert = (kind: AlertKind) =>
     alertOwner({ env: c.env, f: c.fermata, db: c.db, waitUntil: c.waitUntil, request, siteName: p.shell.siteName, kind, owner, now, pending: null, place: "confirm", pastCodeStep: true });
@@ -124,7 +124,7 @@ export async function confirmPage(request: Request, c: SignInContext): Promise<R
   return goOn(found.page.return_path);
 }
 
-type Standing = { readonly step: "Refused" } | { readonly step: "Go" | "Already"; readonly page: NonNullable<ReturnType<typeof pageOf>> };
+type Standing = { readonly step: "Refused" } | { readonly step: "Go" | "Already"; /** Counterpoint's list knows it, or there would be no page. */ readonly kind: ConfirmationKind; readonly page: NonNullable<ReturnType<typeof pageOf>> };
 
 /** What the confirm form would do to this session's Confirmation now, with its page. "failed" when storage didn't answer (logged). */
 async function standing(c: SignInContext, key: ConfirmationKey, now: number): Promise<Standing | "failed"> {
@@ -137,7 +137,7 @@ async function standing(c: SignInContext, key: ConfirmationKey, now: number): Pr
   const step = stored === null ? null : confirmStep(stored.row, true, now);
   const page = stored === null ? null : pageOf(stored);
   if (step === null || !step.ok || step.value === "Refused" || page === null) return { step: "Refused" };
-  return { step: step.value, page };
+  return { step: step.value, kind: stored?.row.kind as ConfirmationKind, page };
 }
 
 async function audit(c: SignInContext, event: "owner_view_denied" | "owner_totp_failed" | "owner_backup_code_used", subjectId: string): Promise<void> {

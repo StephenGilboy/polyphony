@@ -21,6 +21,8 @@ export const GRANTS_LOCKDOWN_PATH = "/oauth/grants/lockdown";
 /** Where the verified Owner starts a new authenticator, and confirms it (FER-0012, D-374). */
 export const GRANTS_AUTHENTICATOR_PATH = "/oauth/grants/authenticator";
 export const GRANTS_AUTHENTICATOR_CONFIRM_PATH = "/oauth/grants/authenticator/confirm";
+/** Where the code mailed for a new authenticator is typed (FER-0019, D-441). */
+export const GRANTS_INBOX_CODE_PATH = "/oauth/grants/inbox-code";
 /** Forget me (FER-0010): a Visitor ends every Grant and deletes their address. */
 export const GRANTS_FORGET_PATH = "/oauth/grants/forget";
 /** The largest Forget me form read: it holds one ticked box. */

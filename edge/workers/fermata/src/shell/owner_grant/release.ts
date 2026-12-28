@@ -135,7 +135,7 @@ export async function ownerGrant(request: Request, env: Readonly<Record<string, 
   const code = new URLSearchParams((await formOf(request, MAX_FORM_BYTES)) ?? "").getAll("code");
   const typed = code.length === 1 ? (code[0] ?? "") : "";
   const id = guessId();
-  const outcome = await checkOwnerCode(db, { key: totp.key, backupKey: await ownerBackupKeyFrom(env), owner: pending.ownerSubject, code: typed, now, guessId: id });
+  const outcome = await checkOwnerCode(db, { use: "release_grant", key: totp.key, backupKey: await ownerBackupKeyFrom(env), owner: pending.ownerSubject, code: typed, now, guessId: id });
   if (outcome.kind === "failed") return unavailableNow();
   const alert = (kind: "denied" | "locked" | "backup_used" | "backup_spent_reuse") => alertOwner({ env, f, db, waitUntil, request, siteName: p.shell.siteName, kind, owner: pending.ownerSubject, now, pending });
   // A spent backup code entered again is mailed at once (FER-0008, D-36), beside any lockout entry.
