@@ -147,7 +147,7 @@ On staging only for now: production keeps the switch `OWNER_PAGES` off, and `/oa
 - **Confirming.** Before anything is published from your own pages, a page says in fixed words what is about to happen and asks for a fresh code. It waits ten minutes. Read the counts on it: if they aren't what you chose, close the page and nothing happens.
 - **Where to type a code.** Until FER-0019 is built, type one only on the Grants page, the page an app's sign-in shows, and `/oauth/confirm`. No other page on this site asks for one, and one that does isn't ours.
 - **Signing out.** "Sign out" on the Grants page ends both sign-ins in that browser: the one to the Grants page and the one to your own pages. A new authenticator, set up on the Grants page, ends both in every other browser and keeps the one you set it up in. Lockdown ends the sign-ins to your own pages in every browser, yours too, but **not** those to the Grants page.
-- **If wrong codes were mailed about "your own pages"** and they weren't yours, someone has a browser that is signed in as you. Turn Lockdown on ([Lockdown](lockdown.md)): it ends every sign-in to your own pages for good. That browser may still be signed in to the Grants page, so then set up a new authenticator there from a browser of yours.
+- **If wrong codes were mailed about "your own pages"** and they weren't yours, someone has a browser that is signed in as you. Turn Lockdown on from the terminal ([Lockdown](lockdown.md)), since the Grants page takes no code while the codes are locked. It ends every sign-in to your own pages for good. That browser may still be signed in to the Grants page, so set up a new authenticator there from a browser of yours, once the hour's lock ends.
 
 ## When no Sign-in email arrives
 
