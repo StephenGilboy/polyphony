@@ -153,7 +153,7 @@ On staging only for now: production keeps the switch `OWNER_PAGES` off, and `/oa
 
 - **Signing in.** Open the Grants page (`/oauth/grants`), use the link from the email, then type a code. That also signs this browser in to your own pages, for at most 12 hours and at most one hour without use. Closing the browser ends it too. It is no connection: no app can use it, and `/mcp` refuses it.
 - **Confirming.** Before anything is published from your own pages, a page says in fixed words what is about to happen and asks for a fresh code. It waits ten minutes. Read the counts on it: if they aren't what you chose, close the page and nothing happens.
-- **Where to type a code.** Until FER-0019 is built, type one only on the Grants page, the page an app's sign-in shows, and `/oauth/confirm`. No other page on this site asks for one, and one that does isn't ours.
+- **Where to type a code.** Type an authenticator or backup code only on the Grants page, the page an app's sign-in shows, and `/oauth/confirm`. Type a code we mailed you only on the Grants page, under "Enter the code we emailed you". No other page on this site asks for one, and one that does isn't ours.
 - **Signing out.** "Sign out" on the Grants page ends both sign-ins in that browser: the one to the Grants page and the one to your own pages. A new authenticator, set up on the Grants page, ends both in every other browser and keeps the one you set it up in. Lockdown ends the sign-ins to your own pages in every browser, yours too, but **not** those to the Grants page.
 - **If wrong codes were mailed about "your own pages"** and they weren't yours, someone has a browser that is signed in as you. Turn Lockdown on from the terminal ([Lockdown](lockdown.md)), since the Grants page takes no code while the codes are locked. It ends every sign-in to your own pages for good. That browser may still be signed in to the Grants page, so set up a new authenticator there from a browser of yours, once the hour's lock ends.
 
@@ -167,18 +167,23 @@ The sign-in page answers the same whether or not a link was sent, so it never sa
 
 Asking again resends nothing in any of these cases. Wait, then ask once.
 
-## When the code for a new authenticator doesn't arrive
+## When the mailed code doesn't arrive
 
-Setting up a new authenticator on the connections page (`/oauth/grants`) takes an Owner code and then a code mailed to you (FER-0019, D-441). Do it in a new private window, with `/oauth/grants` typed by hand and no other page of the site open in it.
+Setting up a new authenticator and making new backup codes, both on the connections page (`/oauth/grants`), take an Owner code and then a code mailed to you (FER-0019, D-441).
+
+**Every time you do either**, open a new private window, type `/oauth/grants` on that environment's site by hand, and open no other page of the site in it. If another page of the site were ever taken over, what it left in your usual browser isn't in a new private window.
 
 **Until you type the mailed code, nothing has changed.** Your authenticator and your backup codes still work, and so does every connected app. Only the one code you entered to ask is used up. If no mail comes:
 
-1. Look in your spam folder. The subject starts "Your code for a new authenticator".
-2. Start again under "Authenticator" with a new code. The newest mail's code is the only one that works. If you ask with backup codes, each try uses one up, so use your authenticator if you have it.
-3. If the page says the email couldn't be sent, or mail stays down, wait if you can. While mail is down you can't sign in to the connections page anew either, because that takes a Sign-in link. Apps that are already connected go on working, and Lockdown works [from the terminal](lockdown.md#from-the-terminal).
-4. If you can't wait, because your authenticator is lost or no longer yours alone, use the bootstrap reset: `--rotate owner-totp` for production, `owner-totp-staging` for staging ([steps](bootstrap.md#the-owners-authenticator-re-enrol-first-reset-last-fer-0012-d-374)). It needs no email, no authenticator and no backup code. It needs your GitHub and Cloudflare accounts, and your approval of production's deploy.
+1. Look in your spam folder. The subject starts "Your code for a new authenticator" or "Your code for new backup codes".
+2. Press "Send it again". It takes no new code of yours, and there are three emails at most for one request. Only the code in the newest one works. The ten minutes and the five tries go on from the first.
+3. After the third email, or after ten minutes, start again under "Authenticator" or "Backup codes" with a new code. If you ask with backup codes, each start uses one up, so use your authenticator if you have it.
+4. If the page says the email couldn't be sent, or mail stays down, wait if you can. While mail is down you can't sign in to the connections page anew either, because that takes a Sign-in link. Apps that are already connected go on working, and Lockdown works [from the terminal](lockdown.md#from-the-terminal).
+5. If you can't wait, because your authenticator is lost or no longer yours alone, use the bootstrap reset: `--rotate owner-totp` for production, `owner-totp-staging` for staging ([steps](bootstrap.md#the-owners-authenticator-re-enrol-first-reset-last-fer-0012-d-374)). It needs no email, no authenticator and no backup code. It needs your GitHub and Cloudflare accounts, and your approval of production's deploy. It makes no backup codes: those wait until mail works again.
 
-Five wrong tries, ten minutes, Lockdown, signing out or a bootstrap reset also end a request. The page then says that the code can't be used any more: start again.
+"Cancel" ends a request, and its mailed code then does nothing. Five wrong tries, ten minutes, Lockdown, signing out or a bootstrap reset end one too. The page then says that the code can't be used any more: start again.
+
+**If you didn't ask** and a code arrives, or the page shows a request you didn't make, someone has used one of your codes. Don't type the mailed code anywhere. Follow [the Owner's inbox or authenticator compromised](incidents/owner-inbox-or-authenticator-compromised.md).
 
 ## Each environment keeps its own Profile
 

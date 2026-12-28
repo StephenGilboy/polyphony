@@ -98,7 +98,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FER-0013 The Owner's browser session, and a fresh code that confirms exactly what was shown | FER-0005, FER-0007, FER-0008, FER-0009, FER-0010 and FER-0012 merged | no |
 | unplaced | FER-0014 Consent pages say where an app's name comes from and warn when access goes to this device; Fermata checks staging's Access | FER-0004, FER-0007 and CAD-0002 merged | yes |
 | unplaced | FER-0017 On the consent page the Owner can give an app exactly his agents' Scopes, whatever it asked for | FER-0004, FER-0007 and FER-0014 merged | yes |
-| unplaced | FER-0019 A mailed code before a new authenticator or new backup codes | FER-0012 and FER-0013 merged | no |
+| unplaced | FER-0019 A mailed code before a new authenticator or new backup codes | FER-0012 and FER-0013 merged | yes |
 | unplaced | FER-0025 The Owner's agents can also read the Owner's profile and blog | FER-0017 merged | no |
 | unplaced | FER-0026 One short screen connects the Owner's apps, and claude.ai may write drafts | FUG-0018, FUG-0019, FER-0025, FER-0014 and FER-0017 merged | no |
 | unplaced | FUG-0001 Publishing core - Blocks, the Markdown subset, Posts, Notes, the Post index and the public frame | CTR-0001 and ANT-0001 merged | yes |
