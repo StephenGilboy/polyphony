@@ -6,8 +6,10 @@
 //
 // What a copy can bring back needs no stop. For a store that was lost the
 // deploy is handed the copy's part to load (load.mjs), and for a Worker that
-// is gone the keys its data was written with (restore.mjs). A restore that
-// stopped half-way is handed over again until it is finished.
+// is gone the keys its data was written with (restore.mjs). For Fermata's
+// database it is handed one more step, to do once that is migrated
+// (last-step.mjs). A restore that stopped half-way is handed over again until
+// it is finished.
 //
 // Copies are read only when something looks wrong, so a broken backup never
 // holds up a release of an environment that has lost nothing.
@@ -438,7 +440,8 @@ async function judgeComponent(d, { environment, config, api, wait, now, rostered
  * restore is { component, set, marker, at, secrets, load, finish }: the copy it comes from, the marker to write, or
  * null for one that is there already, where it lives, the opened keys, which
  * go nowhere but into the new Worker, and what loads its stores once every
- * marker is written, when it has any to load. The copy's parts are already
+ * marker is written, when it has any to load. finish({ owner, totpSecret }) is only there while Fermata's last step
+ * is left to do, and answers what the Owner has to do. The copy's parts are already
  * open and checked by then, so nothing is written for one that can't be used.
  *
  * `outside` is the second place the copies are kept (Backblaze), for a

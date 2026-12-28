@@ -76,7 +76,7 @@ security:
   - "Given write access to the backup bucket only, when the deploy runs, then no live store is emptied."
   - "Given a Grant revoked after the copy, when the copy is restored, then its access and refresh tokens are refused."
   - "Given Lockdown was on in the copy, or was pressed after it, when it is restored, then it is still on."
-  - "Given an authenticator or backup set replaced after the copy, when it is restored, then the old one is refused, the starting secret is refused too, and only the bootstrap reset lets the Owner in."
+  - "Given an authenticator or backup set replaced after the copy, when it is restored, then the old one is refused and the starting secret is refused too; the Owner gets in with the bootstrap reset, or with a backup code of a set that nothing was made or spent in since, which works as it would have without the loss."
   - "Given the first enrolment was made after the copy, when it is restored, then the starting secret is refused."
   - "Given the safety log is gone or came from the copy, with or without an enrolment in the copy, when Fermata is restored, then Lockdown is on and no restored factor works."
   - "Given a Subject forgotten after the copy, when it is restored, then no row holds their email before anything serves; given they came back before the copy, then they stay; given the copy fell between the log entry and the delete, then they are still removed."

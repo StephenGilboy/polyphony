@@ -1,13 +1,13 @@
 # Runbook: restoring data
 
-What can be brought back today, store by store. Staging and production are copied every night. When a store or a Worker was lost, the next deploy puts it back from the newest good copy ([below](#a-deploy-that-finds-lost-data)), and fetches that copy from Backblaze first when Cloudflare has none ([how](#when-only-backblaze-has-a-copy)), except Fermata's database, which waits for OPS-0005's PR 7. A copy is up to a day old, and Cloudflare's undelete of a database loses nothing, so for a database try that first. Later parts of OPS-0005 finish this page.
+What can be brought back today, store by store. Staging and production are copied every night. When a store or a Worker was lost, the next deploy puts it back from the newest good copy ([below](#a-deploy-that-finds-lost-data)), and fetches that copy from Backblaze first when Cloudflare has none ([how](#when-only-backblaze-has-a-copy)). After Fermata's database came back, the Owner has [a few steps of their own](#after-fermatas-database-came-back). A copy is up to a day old, and Cloudflare's undelete of a database loses nothing, so for a database try that first. Later parts of OPS-0005 finish this page.
 
 Every step that changes data is the Owner's (D-20, D-47). An agent helping finds the time to go back to, and tells the Owner what to run.
 
 | Store | A bad change | The store is gone |
 | --- | --- | --- |
 | Fugue's and Repertoire's D1 | D1 Time Travel, in place, within 30 days | Cloudflare's undelete, within 7 days of the deletion; otherwise the next deploy loads the nightly copy |
-| Fermata's D1 | D1 Time Travel, in place, within 30 days | Cloudflare's undelete, within 7 days of the deletion. The nightly copy has it, and every deploy waits until OPS-0005's PR 7 can load it |
+| Fermata's D1 | D1 Time Travel, in place, within 30 days | The same. After a load, everyone connects again, and the Owner has [steps to take](#after-fermatas-database-came-back) |
 | Fugue's R2 and Tonic's KV | No history: publish the text again | The next deploy loads the nightly copy |
 | Antiphon's D1 (Messages, Marks, Vocabulary) | D1 Time Travel, in place, within 30 days | Cloudflare's undelete, within 7 days of the deletion. After that, Messages and Marks can't be recovered |
 | Fermata's KV (client registrations) | No history: people reconnect, which registers their client again | The next deploy loads the nightly copy if it can, and goes on without it if it can't. Everyone signs in again either way |
@@ -38,6 +38,7 @@ Before its first migration, every deploy looks for a store or a Worker that was 
 - `its posts store is lost`, `its profile store is lost`: the same for Fugue's bucket and Tonic's KV. There is no undelete, so approve.
 - `newer ones passed over`: the copy is older than last night's, and the line says why.
 - `published after that copy, still served, and without its draft and history: <slugs>`: only Fugue's database was lost. Those Posts stay on the site. To change one, draft it again from its published text.
+- `what its safety log says happened since the copy is done again`: Fermata's database is among what was lost. Approving also ends every connection anyone has, and may leave [some steps for you](#after-fermatas-database-came-back).
 - `the new one gets its old keys back`: a Worker is gone. It gets the keys its data was written with.
 - `own keys go back to the ones in that copy`: the Worker is still there, and its keys are replaced by the copy's all the same, because the data that comes back was written with those. If one of them was replaced since because it leaked, replace it again afterwards.
 
@@ -63,7 +64,7 @@ If no copy in Cloudflare's bucket can be used, because the copies went with the 
 **In production it takes two approvals,** because the plan holds no key to Backblaze and can't say which copy is there:
 
 1. The first plan says `once approved the production job looks for one at Backblaze`. Approving that lets the job fetch the copy, and nothing else, unless the plan also says `that bucket is gone too`, below. If the store is a database deleted less than 7 days ago, [undelete it](#a-deleted-database) instead.
-2. The job then stops, red, with `was brought from Backblaze into Cloudflare's bucket, as approved, and nothing was loaded`. That is how it should end. Nothing else was changed, for any component, unless the bucket was gone too. If the line goes on with `newer ones there passed over`, Backblaze has newer copies that can't be used, and the copy that was fetched loses more. `was altered` means that someone may have tampered with them: ask an agent before you approve the next plan.
+2. The job then stops, red, with `was brought from Backblaze into Cloudflare's bucket, as approved, and nothing was loaded`. That is how it should end. Nothing else was changed, for any component, unless the bucket was gone too. If the line goes on with `newer ones there passed over`, Backblaze has newer copies that can't be used, and the copy that was fetched loses more. `was altered`, `the index is malformed` and `the index is for another set` mean that someone may have tampered with them: ask an agent before you approve the next plan.
 3. Run the deploy workflow again. This plan names the copy, with its time and its id, and says when it was put in the bucket. It can't read Backblaze, so whether there are newer ones stands only in the log of the run in step 2. Read the time, and approve if it is right: that loads it.
 
 **If the bucket itself is gone too,** the first plan says `that bucket is gone too, so the job first applies the infrastructure plan`. That makes the bucket again, and also a new, empty store in place of each one that is gone, which is in the way of Cloudflare's undelete. So undelete every database deleted less than 7 days ago before you approve. A restore that stopped, and whose copy is gone from Cloudflare since, fetches that same copy and no other.
@@ -78,13 +79,51 @@ It writes a restore marker into the component's own storage, loads the copy, rea
 - **While the marker is there,** that component's nightly copy fails with an undeclared table or key.
 - **Until the next good night, that component's copies name the old store.** If its Worker is lost as well before then, the deploy stops with `another ... store`. Ask an agent.
 
+### After Fermata's database came back
+
+A copy of the sign-in database is too old to know what was ended since. So before Fermata's Worker is deployed, the run does one more step, from the [safety log](../../GLOSSARY.md#recovery), which Fermata keeps outside its database:
+
+- whoever used Forget me since the copy is removed again;
+- an authenticator that was changed since stops working, and so does the starting secret, so nobody can use a stolen one again;
+- if backup codes were made or used since, none of the copy's work;
+- Lockdown is turned on, which ends every connection made before. It is turned off again if it was off both in the copy and in the log.
+
+If the log was lost too, or can't tell, the run takes the worst as true: the authenticator and every backup code stop working, and Lockdown stays on.
+
+**The end of the job's log says what is left for you.** Everyone else only has to connect again.
+
+| The log says | Do this |
+| --- | --- |
+| `whoever its safety log says used Forget me ... has ended`, and no more | nothing. Connect your own clients again |
+| `the authenticator was changed since the copy` | wait until the deploy is done, run the bootstrap with `--rotate owner-totp` (staging: `owner-totp-staging`), and deploy that environment again ([bootstrap](bootstrap.md#the-owners-authenticator-re-enrol-first-reset-last-fer-0012-d-374)). A backup code from the copy still works if the line doesn't say that they stopped |
+| `backup codes were made or used since the copy` | sign in to the Grants page with your authenticator and make a new set |
+| `its safety log can't tell what else changed since the copy` | in this order: the reset, as above; new backup codes; then turn Lockdown off |
+| `Lockdown is on, and stays on until the Owner turns it off` | [turn it off](#turning-lockdown-off-after-a-restore) once the rest is done |
+
+Three things nobody can bring back or keep:
+
+- **If the log was lost with the database,** someone who used Forget me since the copy is back. The log's line says so. If you know who asked, do it again.
+- **Wrong codes are counted from zero again.** The limit on guesses at the Owner's codes, and on Sign-in links, starts over once. Alerts that hadn't been sent are lost.
+- **Fermata's own keys are the copy's,** as [below](#what-a-restore-does).
+
+#### Turning Lockdown off after a restore
+
+Owner: on your Mac, in the repository's folder, run:
+
+```sh
+development/scripts/lockdown/lockdown.sh off production
+```
+
+It worked if it ends with a row whose state is `off`. For staging, name `staging`. Or use the Lockdown section of the Grants page, with a fresh code. After a restore no key has to be replaced first, unless you had pressed Lockdown yourself because one leaked: then follow [After a Lockdown](lockdown.md#after-a-lockdown).
+
+While it is on, nobody can connect, the chat is closed, and the home page shows its built-in text. The live checks that follow a deploy fail for the same reason, so after a restore on staging turn it off and run them again before you look for another fault.
+
 ### What the messages mean
 
 A run that stops on a loss is red with `lost data (OPS-0005)` or, from the dry run, `dry-run: refused:`. Nothing was migrated, no Worker was deployed and no key was made.
 
 | The message says | What was lost | What to do |
 | --- | --- | --- |
-| `fermata's d1 store is lost` | Fermata's database | undelete it within 7 days, [below](#a-deleted-database). No deploy can load its copy until OPS-0005's PR 7, because someone may have used Forget me since |
 | `store is lost` and `No copy of it can be restored` | the store, and every copy is unusable for the reason named | a database: undelete it. Otherwise ask an agent the same day; no copy is kept past 90 days |
 | `Backblaze has no copy that can be used either` | what the line before it names; the reasons are given by copy | a database: undelete it. Otherwise ask an agent the same day |
 | `no copy could be brought from Backblaze` | what the line before it names. Backblaze was down or refused, its key is missing or no good, or Cloudflare's bucket took no file | run the workflow again. If it says the same and names Backblaze or its key, make new keys ([below](#the-copy-at-backblaze)), which work at once. If it names `Cloudflare API PUT`, new keys don't help: most likely an altered file of that copy is in Cloudflare's bucket, locked for up to 30 days. Ask an agent |
@@ -96,6 +135,7 @@ A run that stops on a loss is red with `lost data (OPS-0005)` or, from the dry r
 | `store has lost index/current` or `pages/index/current` | the list of Fugue's published Posts or Pages, though something else is in its bucket: often a first Page published after the bucket was lost | **every deploy to that environment waits until OPS-0005's PR 8**, because no deploy may write over a bucket with something in it. Don't empty the bucket to get past it. Ask an agent the same day |
 | `Worker is gone while its data is there` | the Worker, and with it the keys its data needs, and this time the copy can't give them back; the message says why | don't make the Worker by hand: it would get new keys. `sealed to no recovery key` means the job's own key is no good ([bootstrap](bootstrap.md#the-recovery-keys)). `another ... store` means the data isn't the data the copy was made of: ask an agent |
 | `only a run that deploys its Worker loads it` | a store of a component that is held from deploys | nothing is loaded for it until it is deployed: ask an agent |
+| `what changed since that copy couldn't be done again` | nothing new: Fermata's data is loaded, and Cloudflare failed during [the step after it](#after-fermatas-database-came-back) | run the deploy again. Fermata isn't deployed until that step is done |
 | `its restore from ... stopped` | nothing new: Cloudflare failed part-way, or the store doesn't hold what was put in it | run the deploy again. If it stops at the same place twice, ask an agent |
 | `the approved plan named the copy of ...` or `the approved plan named no copy for ...` | the store or Worker named, and the copy the production job would use isn't the one you approved | nothing was changed. [Go on after such a stop](#a-deploy-that-finds-lost-data), above |
 | `passed-over.json lists ... for it, which is the id of none of its copies` | the store or Worker named; and someone listed a copy that isn't there, mostly by a mistyped id | nothing was changed. Copy the id from the line that named the copy, and correct the list ([above](#a-deploy-that-finds-lost-data)) |
@@ -104,14 +144,14 @@ A run that stops on a loss is red with `lost data (OPS-0005)` or, from the dry r
 | `there is no copy to compare it with` | perhaps nothing: a store is empty or a Worker is missing, in a component that has had good copies, and none can be checked | the daily check below says why. Repair the copies first, or find out who removed them |
 | `the check for lost data failed`, or an error from Cloudflare's API | nothing is known to be lost: Cloudflare couldn't be asked | run the job again; a refusal (401 or 403) needs the token looked at ([bootstrap](bootstrap.md)) |
 
-A store that is empty but is the same one its copies name was emptied, not lost. The deploy says so, leaves it alone and goes on. Fermata's client registrations and its safety log never stop a deploy, and nothing ever loads the safety log.
+A store that is empty but is the same one its copies name was emptied, not lost. The deploy says so, leaves it alone and goes on. Fermata's client registrations and its safety log never stop a deploy, and nothing ever loads the safety log: one that came from a copy can't say what happened after it.
 
 ## A deleted database
 
 Act the same day: after 7 days Cloudflare refuses.
 
 - **Production, before you approve a deploy:** nothing is in the way. Leave the approval waiting or reject it, undelete the database, then run the deploy again.
-- **Staging, or production once a deploy has run since:** the deploy has already made a new database with the same name, and unless it was Fermata's it has loaded the copy into it. Cloudflare then asks for another name for the one that comes back. Ask an agent before you undelete: the config has to point to the right one afterwards.
+- **Staging, or production once a deploy has run since:** the deploy has already made a new database with the same name, and it has loaded the copy into it. Cloudflare then asks for another name for the one that comes back. Ask an agent before you undelete: the config has to point to the right one afterwards.
 
 Owner: undelete it with Cloudflare's D1 undelete API (https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/undelete/). Nothing in this repo does it yet.
 
@@ -128,7 +168,7 @@ The Worker logs one `night_done` line, whose `count` is how many components were
 | `<store>-too-large-to-copy...` | a store has passed what one read can hold, so the component isn't copied any more | needs a change to the copy: open a follow-up the same day |
 | `over-half-the-size-limit` | the copy is good, and the store is getting there | open a follow-up |
 | `clients-left-out-as-too-large` | the copy is good, without Fermata's client registrations; someone may be filling them | see [spam or a flood](incidents/flood-on-antiphon-or-fugue.md); after a restore, people connect again |
-| `safety-left-out-as-too-large` | the copy is good, without Fermata's safety log; a restore never uses the log from a copy, so nothing is lost | very many people pressing Forget me, or someone making them: the same page |
+| `safety-left-out-as-too-large` | the copy is good, without Fermata's safety log. Should its database be restored from that copy, the run can't tell whether the log is whole, and [takes the worst as true](#after-fermatas-database-came-back) | very many people pressing Forget me, or someone making them: the same page |
 | `<store>-shrank-sharply` | the copy is good, but the store lost over half its rows since the last one | find out why before the older copies go, 30 days on |
 | `<store>-is-empty-but-had-data-in...` | the store looks lost; no copy made since counts | start with the sections above. If the store was emptied and not lost, a deploy goes on and only names it, so don't wait for a red run |
 | `posts-lost-an-index-it-once-had` | Fugue's bucket no longer has the list of its published Posts or Pages, though its database says there was one, so there is no copy of Fugue tonight and the older ones stay | the same day: a deploy stops on it too, [above](#a-deploy-that-finds-lost-data) |
