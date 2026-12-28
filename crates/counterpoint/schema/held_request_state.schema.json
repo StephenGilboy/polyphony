@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HeldRequestState",
+  "description": "Where a Held owner request stands. JSON: its name. The Owner is told only\nwhether it is `Open`; the reasons are for tests and logs.",
+  "oneOf": [
+    {
+      "description": "An inbox code may be tried.",
+      "type": "string",
+      "const": "Open"
+    },
+    {
+      "description": "It made its one thing, or something ended it.",
+      "type": "string",
+      "const": "Used"
+    },
+    {
+      "description": "Ten minutes since it was made, or made after now.",
+      "type": "string",
+      "const": "Expired"
+    },
+    {
+      "description": "Every try is used up.",
+      "type": "string",
+      "const": "NoTriesLeft"
+    },
+    {
+      "description": "Lockdown was pressed since, whether or not it is off again.",
+      "type": "string",
+      "const": "LockedSince"
+    },
+    {
+      "description": "Another deploy secret is in force: the bootstrap reset outranks it\n(D-374 rule 4).",
+      "type": "string",
+      "const": "Outranked"
+    }
+  ]
+}

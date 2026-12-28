@@ -17,6 +17,8 @@ const SEED: Record<string, (db: Db) => Promise<void>> = {
       db.prepare("INSERT INTO grants_sessions VALUES (?, ?, ?, 0)").bind("b".repeat(64), SUBJECT, now),
       db.prepare("INSERT INTO owner_sessions VALUES (?, ?, ?, 0, ?)").bind("4".repeat(64), SUBJECT, now, now),
       db.prepare("INSERT INTO owner_confirmations VALUES (?, ?, 'lessons_review', ?, '{}', ?, NULL, NULL)").bind("5".repeat(64), "4".repeat(64), "6".repeat(64), now),
+      db.prepare("INSERT INTO grants_sessions VALUES (?, ?, ?, 1)").bind("7".repeat(64), SUBJECT, now),
+      db.prepare("INSERT INTO owner_held_requests VALUES (?, ?, ?, ?, 'authenticator', 'totp', ?, 0, ?, 1, 0, NULL, NULL)").bind("8".repeat(32), "9".repeat(64), SUBJECT, "7".repeat(64), "3".repeat(64), now),
       db.prepare("INSERT INTO retired_refresh_tokens VALUES (?, 'grant-1', ?)").bind("c".repeat(64), now),
       db.prepare("INSERT INTO owner_totp_state VALUES (?, 59000000)").bind(SUBJECT),
       db.prepare("INSERT INTO owner_backup_sets VALUES (?, ?, ?, NULL)").bind("d".repeat(32), SUBJECT, OLD),

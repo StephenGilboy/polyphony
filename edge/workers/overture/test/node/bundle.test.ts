@@ -60,7 +60,8 @@ describe("security: the production bundle", () => {
       expect(f.endsWith(".map"), f).toBe(false);
       expect(readFileSync(join(assets, f), "utf8")).not.toMatch(/sourceMappingURL|preview/i);
     }
-    expect(bundle.text).not.toMatch(/preview/i);
+    // The one thing named so is the picture shared links show (OVT-0016).
+    expect(bundle.text.replaceAll("preview.png", "")).not.toMatch(/preview/i);
   });
 });
 

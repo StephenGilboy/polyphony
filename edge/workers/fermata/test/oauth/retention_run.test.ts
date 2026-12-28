@@ -93,6 +93,18 @@ describe("given the scheduled retention run", () => {
     expect((await rows("owner_sessions")).map((r) => r["session_hash"])).toEqual([tokenHash(2)]);
   });
 
+  it("then a Held owner request asked more than 24 hours ago goes and is counted, ended or not, and a younger one stays", async () => {
+    for (const [n, at, used] of [[1, now - DAY - 2, null], [2, now - DAY - 1, now - DAY], [3, now - 60, null]] as const) {
+      await db.batch([
+        db.prepare("INSERT INTO grants_sessions (session_hash, subject_id, created_at, owner_verified) VALUES (?1, ?2, ?3, 1)").bind(tokenHash(n), OWNER, at),
+        db.prepare("INSERT INTO owner_held_requests (request_id, code_hash, owner_subject, session_hash, purpose, began_with, replaces_fp, lockdown_mark, created_at) VALUES (?1, ?2, ?3, ?2, 'authenticator', 'totp', ?2, 0, ?4)").bind(tokenHash(n).slice(32), tokenHash(n), OWNER, at),
+        db.prepare("UPDATE owner_held_requests SET used_at = ?2 WHERE request_id = ?1").bind(tokenHash(n).slice(32), used),
+      ]);
+    }
+    expect(counts(await run())["owner_held_request"]).toBe(2);
+    expect((await rows("owner_held_requests")).map((r) => r["session_hash"])).toEqual([tokenHash(3)]);
+  });
+
   it("then an Owner confirmation opened more than 24 hours ago goes and is counted, and a younger one stays", async () => {
     for (const [n, at] of [[1, now - DAY - 1], [2, now - 60]] as const) {
       await db.batch([

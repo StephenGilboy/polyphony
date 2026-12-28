@@ -23,6 +23,7 @@ export const AUDIT_EVENTS = Object.freeze([
   "grants_session_started",
   "owner_session_started",
   "owner_confirmed",
+  "owner_inbox_code_used",
   "revoked_by_owner",
   "owner_view_verified",
   "owner_view_denied",
@@ -55,6 +56,8 @@ const NEEDS: Readonly<Record<AuditEvent, { readonly grant: boolean; readonly cli
   owner_session_started: { grant: false, client: false },
   // A code confirmed one thing on the Owner's own pages (FER-0013, D-426).
   owner_confirmed: { grant: false, client: false },
+  // The code mailed for a new authenticator or new backup codes was typed, and used its request up (FER-0019, D-441).
+  owner_inbox_code_used: { grant: false, client: false },
   revoked_by_owner: { grant: true, client: true },
   // The Owner's code step on the Grants page (D-326): its success, and the code that entered the lockout there.
   owner_view_verified: { grant: false, client: false },

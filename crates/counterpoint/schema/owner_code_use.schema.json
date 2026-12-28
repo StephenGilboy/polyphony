@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OwnerCodeUse",
+  "description": "Everything an Owner code does: a closed list. JSON: its `snake_case`\nname, or `{\"confirm\": kind}`.",
+  "oneOf": [
+    {
+      "description": "The Owner's step on the Grants page (D-326).",
+      "type": "string",
+      "const": "owner_step"
+    },
+    {
+      "description": "Releasing a Pending owner grant (D-34).",
+      "type": "string",
+      "const": "release_grant"
+    },
+    {
+      "description": "Turning Lockdown on or off (D-37).",
+      "type": "string",
+      "const": "switch_lockdown"
+    },
+    {
+      "description": "Starting a new authenticator (D-374).",
+      "type": "string",
+      "const": "new_authenticator"
+    },
+    {
+      "description": "Confirming one, with a code from it. The one it confirms was made with\nan inbox code already.",
+      "type": "string",
+      "const": "confirm_authenticator"
+    },
+    {
+      "description": "Making a new set of backup codes (D-36).",
+      "type": "string",
+      "const": "new_backup_codes"
+    },
+    {
+      "description": "Confirming one thing on the Owner's own pages (D-426).",
+      "type": "object",
+      "properties": {
+        "confirm": {
+          "$ref": "#/$defs/ConfirmationKind"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "confirm"
+      ]
+    }
+  ],
+  "$defs": {
+    "ConfirmationKind": {
+      "description": "What a Confirmation can be for: a closed list. A story that needs another\nkind adds it here, with its words, its counts and where it returns to.",
+      "oneOf": [
+        {
+          "description": "The Owner's marks on the Lessons agents handed in (OVT-0015).",
+          "type": "string",
+          "const": "lessons_review"
+        }
+      ]
+    }
+  }
+}

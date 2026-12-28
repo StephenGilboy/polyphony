@@ -29,6 +29,8 @@ export interface PageAssets {
   readonly chat: AssetRef;
   /** The favicon's path (FU-927); no hash, since browsers don't check SRI on an icon. */
   readonly icon: string;
+  /** The site's picture for shared links (OVT-0016), with the start of its hash: services keep a picture by its address. */
+  readonly picture: string;
 }
 
 export interface HomePage {

@@ -16,9 +16,32 @@ describe("given a preview service or a crawler on a public page", () => {
     expect(head.match(/<title>[^<]+<\/title>/g)).toHaveLength(1);
     expect([...head.matchAll(/<link rel="canonical" href="([^"]*)">/g)].map((m) => m[1])).toEqual([`${ORIGIN}${path}`]);
     const count = (tag: string) => head.split(`<meta ${tag} content="`).length - 1;
-    for (const property of ["title", "type", "url", "site_name"]) expect(count(`property="og:${property}"`), property).toBe(1);
+    for (const property of ["title", "type", "url", "site_name", "image", "image:type", "image:width", "image:height", "image:alt"]) expect(count(`property="og:${property}"`), property).toBe(1);
     // Without the home Page `/` has no words that say what it is (OVT-0011).
     for (const tag of ['name="description"', 'property="og:description"']) expect(count(tag), tag).toBe(path === "/" ? 0 : 1);
+  });
+
+  it("then each names the site's picture on the configured origin, and it answers as a PNG of the size and type the page gives, with an asset's headers and no page's CSP opened for it", async () => {
+    const named = new Set<string>();
+    for (const path of PAGES) {
+      const r = await get(path);
+      const head = (await r.text()).split("</head>")[0] ?? "";
+      const meta = (p: string) => new RegExp(`<meta property="og:${p}" content="([^"]*)">`).exec(head)?.[1] ?? "";
+      expect(["image:type", "image:width", "image:height", "image:alt"].map(meta)).toEqual(["image/png", "1200", "630", "A personal site your AI can talk to"]);
+      expect(head).toContain('<meta name="twitter:card" content="summary_large_image">');
+      expect(r.headers.get("content-security-policy")).toContain("img-src 'self';");
+      named.add(meta("image"));
+    }
+    const [address = ""] = named;
+    expect(named.size).toBe(1);
+    expect(address).toMatch(/^https:\/\/staging\.example\.com\/connect\/assets\/preview\.png\?v=[\w-]{12}$/);
+    const picture = await get(address.slice(ORIGIN.length));
+    const css = await get("/connect/assets/tokens.css");
+    expect([picture.status, picture.headers.get("content-type")]).toEqual([200, "image/png"]);
+    const others = (r: Response) => [...r.headers].filter(([name]) => !["content-type", "etag"].includes(name));
+    expect(others(picture)).toEqual(others(css));
+    const file = new DataView(await picture.arrayBuffer());
+    expect([file.getUint32(0), file.getUint32(16), file.getUint32(20)]).toEqual([0x89504e47, 1200, 630]);
   });
 
   it.each(Object.entries(TWINS))("then the twin %s names %s as canonical in its Link header, and so does the page read as Markdown", async (twin, path) => {

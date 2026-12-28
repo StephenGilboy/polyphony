@@ -13,11 +13,23 @@ export interface PageHeadTags {
   /** Null when the page has no paragraph of words: then a search engine picks its own. */
   readonly description: string | null;
   readonly address: string;
+  readonly picture: HeadPicture;
   /** The page's own `rel` links. */
   readonly links: readonly HeadLink[];
   /** The site's name and address as structured data; only the home page has them. */
   readonly website: { readonly name: string; readonly url: string } | null;
 }
+
+/** A picture's full address, and its words for people who can't see it. Every picture has PICTURE's size and type. */
+export interface HeadPicture {
+  readonly address: string;
+  readonly alt: string;
+}
+
+export const PICTURE = { width: 1200, height: 630, type: "image/png" } as const;
+
+/** The one line on the site's picture, which `scripts/preview.ts` draws. No name: the file is in the repository, and every Owner's site serves it (D-104). */
+export const PICTURE_LINE = "A personal site your AI can talk to";
 
 /** The longest description, in characters. */
 export const MAX_DESCRIPTION = 200;
@@ -33,6 +45,7 @@ export function headOf(view: PageView): PageHeadTags | null {
     siteName: view.siteName,
     description: descriptionOf(view),
     address,
+    picture: { address: `${view.origin}${view.assets.picture}`, alt: PICTURE_LINE },
     links: view.links ?? [],
     website: view.layout === "home" ? { name: view.siteName, url: address } : null,
   };
@@ -69,7 +82,7 @@ export function dataBlock(value: unknown): string {
 /** The tags as HTML, one to a line; none for a page without an address. */
 export function headTags(tags: PageHeadTags | null): string {
   if (tags === null) return "";
-  const { title, siteName, description, address, links, website } = tags;
+  const { title, siteName, description, address, picture, links, website } = tags;
   const og = (property: string, content: string) => `<meta property="og:${property}" content="${attr(content)}">`;
   return [
     ...(description === null ? [] : [`<meta name="description" content="${attr(description)}">`]),
@@ -80,7 +93,12 @@ export function headTags(tags: PageHeadTags | null): string {
     og("url", address),
     og("site_name", siteName),
     ...(description === null ? [] : [og("description", description)]),
-    '<meta name="twitter:card" content="summary">',
+    og("image", picture.address),
+    og("image:type", PICTURE.type),
+    og("image:width", String(PICTURE.width)),
+    og("image:height", String(PICTURE.height)),
+    og("image:alt", picture.alt),
+    '<meta name="twitter:card" content="summary_large_image">',
     ...(website === null ? [] : [dataBlock({ "@context": "https://schema.org", "@type": "WebSite", ...website })]),
   ]
     .map((line) => `${line}\n`)

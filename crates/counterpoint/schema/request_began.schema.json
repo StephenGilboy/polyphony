@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RequestBegan",
+  "description": "Which kind of Owner step began a Held owner request: a closed list, asked\nwhen a row is written and when it is read (D-441). It decides whether a\nnew authenticator also replaces the backup codes. JSON: its `snake_case`\nname.",
+  "oneOf": [
+    {
+      "description": "A code from the Owner's authenticator.",
+      "type": "string",
+      "const": "totp"
+    },
+    {
+      "description": "A backup code.",
+      "type": "string",
+      "const": "backup"
+    }
+  ]
+}

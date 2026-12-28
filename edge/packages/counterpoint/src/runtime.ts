@@ -40,6 +40,8 @@ export type Limits = {
   readonly owner_session_idle_secs: number;
   readonly backup_set_size: number;
   readonly backup_code_chars: number;
+  readonly inbox_code_chars: number;
+  readonly max_inbox_tries: number;
   readonly max_probe_timeout_ms: number;
   readonly max_input_required_bytes: number;
   readonly max_retry_bytes: number;
