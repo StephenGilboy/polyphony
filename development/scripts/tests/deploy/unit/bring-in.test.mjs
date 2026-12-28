@@ -160,15 +160,22 @@ test("security: given junk that was planted before the good files, or an index t
 test("given last night's part altered or missing at Backblaze too, or its id on the list, then the one from the night before is brought", async () => {
   const part = partPath(LAST, REPERTOIRE, 0, "d1");
   const spoil = {
-    altered: ({ b2 }) => { const f = b2.files.find((x) => x.fileName === part); f.bytes = flipped(f.bytes); },
-    missing: ({ b2 }) => b2.files.splice(b2.files.findIndex((x) => x.fileName === part), 1),
-    listed: ({ w }) => (w.passOver = { [REPERTOIRE]: [LAST] }),
+    altered: [({ b2 }) => { const f = b2.files.find((x) => x.fileName === part); f.bytes = flipped(f.bytes); }, "d1 was altered"],
+    missing: [({ b2 }) => b2.files.splice(b2.files.findIndex((x) => x.fileName === part), 1), "d1 is missing"],
+    listed: [({ w }) => (w.passOver = { [REPERTOIRE]: [LAST] }), "passed-over.json lists it"],
   };
-  for (const [how, f] of Object.entries(spoil)) {
+  for (const [how, [f, why]] of Object.entries(spoil)) {
+    const brought = `the copy from 2026-12-26 08:41 UTC (20261226T084136Z) was brought from Backblaze into Cloudflare's bucket (newer ones there passed over: 2026-12-27 08:41: ${why})`;
+    // The Owner approves losing a day more, so production's run says it as well, and the next plan, which can't know, says where.
+    const approved = await both();
+    f(approved);
+    await approved.w.approve();
+    assert.ok((await stops(approved.w)).includes(`${brought}, as approved`), how);
+    assert.match((await approved.w.approve()).lines.join("\n"), /Whether Backblaze has a newer one that can't be used stands in the log of the run that brought it/);
     const at = await both();
     f(at);
     const said = await at.w.passes();
-    assert.match(said, /the copy from 2026-12-26 08:41 UTC \(20261226T084136Z\) was brought from Backblaze/, how);
+    assert.ok(said.includes(brought), said);
     if (how === "listed") assert.match(said, /passed-over\.json lists 20261227T084136Z, which is the id of none of its copies in Cloudflare's bucket; not used/);
     assert.equal(lessons(at.w), 1, how);
   }
@@ -338,19 +345,22 @@ test("security: given an unfinished restore whose copy was only to be brought in
 
 test("given the account's bucket gone too, then production goes on to the apply that makes it, and only then brings the copy in", async () => {
   const { w, asked } = await both({ losses: [loseLessons, (v) => (v.files.clear(), v.r2.delete(COPIES))] });
-  await w.approve();
+  const plan = (await w.approve()).lines.join("\n");
+  assert.match(plan, /that bucket is gone too, so the job first applies the infrastructure plan, .* a new, empty store in place of each one that is gone\. .*undelete a database deleted less than 7 days ago before you approve/);
+  assert.doesNotMatch(plan, /was lost \(/);
   assert.deepEqual(w.approved, { [REPERTOIRE]: OUTSIDE });
   w.outside.beforeApply = true;
   const before = await w.losses();
   assert.deepEqual([before.problems, before.restores, asked.opened], [[], [], 0]);
-  assert.match(before.lines.join("\n"), /the bucket for its copies is made first/);
+  assert.match(before.lines.join("\n"), /it lost data, and the bucket for its copies is gone too\. This run applies the infrastructure plan first/);
+  assert.doesNotMatch(before.lines.join("\n"), /no store and no Worker with data was lost/);
   delete w.outside.beforeApply;
   assert.match(await stops(w), /there is no bucket to bring a copy from Backblaze into/);
   w.r2.set(COPIES, { madeAt: NIGHT + DAY, keys: null });
   assert.match(await stops(w), /was brought from Backblaze into Cloudflare's bucket, as approved/);
   // With the bucket there, the copy is brought before the apply, so nothing new is in the way of an undelete.
   const other = await both();
-  await other.w.approve();
+  assert.doesNotMatch((await other.w.approve()).lines.join("\n"), /applies the infrastructure plan/);
   other.w.outside.beforeApply = true;
   assert.match((await other.w.losses()).problems.join(), /was brought from Backblaze/);
 });
