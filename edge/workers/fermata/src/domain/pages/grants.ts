@@ -5,7 +5,7 @@
 // Each form is named: readers list a page's forms as landmarks, and an
 // unnamed one is a stop nobody can tell apart from the next.
 import type { OwnerProof, RequestBegan } from "@polyphony/counterpoint";
-import { BACKUP_NUDGE_BELOW, GRANTS_AUTHENTICATOR_CONFIRM_PATH, GRANTS_AUTHENTICATOR_PATH, GRANTS_BACKUP_PATH, GRANTS_FORGET_PATH, GRANTS_INBOX_CODE_PATH, GRANTS_LIST_MAX, GRANTS_LOCKDOWN_PATH, GRANTS_OWNER_PATH, GRANTS_PATH, OWNER_VIEW_SUBJECTS_MAX, GRANTS_REVOKE_PATH, GRANTS_SIGN_OUT_PATH, type GrantRow, type GrantsStatus, type SubjectGrants } from "../grants_view/grants_view.ts";
+import { BACKUP_NUDGE_BELOW, GRANTS_AUTHENTICATOR_CONFIRM_PATH, GRANTS_AUTHENTICATOR_PATH, GRANTS_BACKUP_PATH, GRANTS_FORGET_PATH, GRANTS_INBOX_AGAIN_PATH, GRANTS_INBOX_CANCEL_PATH, GRANTS_INBOX_CODE_PATH, GRANTS_LIST_MAX, GRANTS_LOCKDOWN_PATH, GRANTS_OWNER_PATH, GRANTS_PATH, OWNER_VIEW_SUBJECTS_MAX, GRANTS_REVOKE_PATH, GRANTS_SIGN_OUT_PATH, type GrantRow, type GrantsStatus, type SubjectGrants } from "../grants_view/grants_view.ts";
 import { grouped, otpauthUri } from "../owner_grant/enrolment.ts";
 import { html, oauthPath } from "./escape.ts";
 import { type Shell, type SignInPage, lifetimeInWords, page, signInForm } from "./pages.ts";
@@ -32,14 +32,14 @@ export type OwnerPagesPanel = { readonly state: "signed_in" | "signed_out" | "lo
  */
 export type AuthenticatorPanel = { readonly source: "deploy" | "stored"; readonly since: number | null; readonly notice?: AuthenticatorNotice; readonly error?: OwnerStepError; readonly typed?: string };
 
-/** expired: the last setup took too long; ended: something else ended it (Lockdown, FER-0019); unavailable: setting up doesn't work now; unmailed: the Inbox code couldn't be sent (FER-0019). */
-export type AuthenticatorNotice = "expired" | "ended" | "unavailable" | "unmailed";
+/** expired: the last setup took too long; ended: something else ended it (Lockdown, FER-0019); unavailable: setting up doesn't work now. */
+export type AuthenticatorNotice = "expired" | "ended" | "unavailable";
 
 /** Why the Inbox code field is shown again: not such a code's shape, which counts no try, or a wrong one with the tries left. */
 export type InboxProblem = { readonly kind: "shape" } | { readonly kind: "wrong"; readonly left: number };
 
-/** What waits for a code from the Owner's inbox in this session (FER-0019, D-441), and a try's answer. */
-export type InboxPanel = { readonly purpose: OwnerProof; readonly beganWith: RequestBegan; readonly problem?: InboxProblem; readonly typed?: string };
+/** What waits for a code from the Owner's inbox in this session (FER-0019, D-441), how many of its mails are used, and a try's answer or that the last mail couldn't be sent. */
+export type InboxPanel = { readonly purpose: OwnerProof; readonly beganWith: RequestBegan; readonly mails: { readonly used: number; readonly most: number }; readonly problem?: InboxProblem; readonly typed?: string; readonly notice?: "unmailed" };
 
 /** The enrol page (FER-0012): the new secret, shown once, and the confirm form; without `secret`, the confirm form alone after a wrong code. */
 export interface AuthenticatorSetupPage extends Shell {
@@ -193,6 +193,7 @@ const FORGET_OWNER = "Forget me doesn't erase the site owner.";
 
 function statusWords(s: GrantsStatus): string {
   if (s.kind === "forget") return s.state === "owner" ? `Nothing was deleted. ${FORGET_OWNER}` : "Nothing was deleted. Tick the box to confirm Forget me.";
+  if (s.kind === "inbox") return "Cancelled. The emailed code no longer works, and nothing was made.";
   if (s.kind === "lockdown") {
     if (s.state === "unchanged") return "Nothing changed: Lockdown was already in that state.";
     return s.state === "on" ? "Lockdown is on. Every connection is stopped and nothing new is granted." : "Lockdown is off. New sign-ins work again; connections from before it stay stopped.";
@@ -341,7 +342,7 @@ function backupSection(b: BackupPanel): string {
 <form method="post" action="${GRANTS_BACKUP_PATH}" novalidate aria-label="Make new backup codes">
 <div class="field">
 <label for="backup-code">Code from your authenticator app or a backup code</label>
-<p class="hint" id="backup-code-hint" data-hint>A new set of ten replaces the old one. The codes are shown once.</p>
+<p class="hint" id="backup-code-hint" data-hint>Making new codes takes a fresh code, and then one we email you. The new set of ten replaces the old one and is shown once.</p>
 ${b.error === undefined ? "" : `<p class="error" id="backup-code-error" data-error>${html(message)}</p>\n`}<input id="backup-code" name="code" type="text" autocomplete="one-time-code" spellcheck="false"${b.typed === undefined ? "" : ` value="${html(b.typed)}"`} aria-describedby="backup-code-hint${b.error === undefined ? "" : " backup-code-error"}"${b.error === undefined ? "" : ' aria-invalid="true"'}>
 </div>
 <button class="button" type="submit">Make new backup codes</button>
@@ -355,7 +356,6 @@ const NOTICES: Readonly<Record<AuthenticatorNotice, string>> = Object.freeze({
   expired: AUTHENTICATOR_EXPIRED,
   ended: "That setup can't be finished any more. Start again with a new code.",
   unavailable: "Setting up a new authenticator isn't available right now. Your authenticator still works.",
-  unmailed: "We couldn't send the email with your code, so nothing has changed: your authenticator and backup codes still work. The code you entered here is used up. Start again with a new one.",
 });
 
 const INBOX_WHAT: Readonly<Record<OwnerProof, string>> = Object.freeze({ authenticator: "a new authenticator", backup_codes: "new backup codes" });
@@ -364,14 +364,25 @@ const INBOX_WHAT: Readonly<Record<OwnerProof, string>> = Object.freeze({ authent
 const inboxProblem = (i: InboxProblem): string =>
   i.kind === "shape" ? "That isn't an emailed code. It has 8 letters and digits, like ABCD-EFGH." : `That isn't the code we emailed you. You can try ${i.left === 1 ? "once more" : `${i.left} more times`}.`;
 
-/** The code from the Owner's inbox (FER-0019): first on the page, with what it is for above the field. Only the session that asked gets it. */
-function inboxSection(i: InboxPanel): string {
+/** One of the waiting request's one-button forms: it names the purpose the page showed. */
+const inboxButton = (path: string, purpose: OwnerProof, label: string): string => `<form method="post" action="${path}" aria-label="${label}">
+<input type="hidden" name="purpose" value="${html(purpose)}">
+<button class="button" type="submit">${label}</button>
+</form>`;
+
+/** The code from the Owner's inbox (FER-0019): first on the page, with what it is for above the field, and what to do if someone else asked. Only the session that asked gets it. */
+function inboxSection(i: InboxPanel, lockdownOn: boolean): string {
   const what = INBOX_WHAT[i.purpose];
   const old = i.purpose === "backup_codes" || i.beganWith === "backup" ? "\n<p>When you finish, your old backup codes stop working and you get new ones.</p>" : "";
+  const more = i.mails.used < i.mails.most;
+  const next = more ? "press Send it again" : "start again below with a new code";
+  const notice = i.notice === undefined ? "" : `<p class="status" role="status" tabindex="-1" autofocus>We couldn't send the email with your code, so there is no code to type yet. Nothing has changed: your authenticator and backup codes still work. To get a code, ${next}.</p>\n`;
+  const used = i.mails.used > 1 ? `\n<p>You have used ${i.mails.used} of ${i.mails.most} emails. Only the code in the newest one works.</p>` : "";
   const problem = i.problem === undefined ? "" : `<p class="error" id="inbox-code-error" data-error>${html(inboxProblem(i.problem))}</p>\n`;
   return `<section class="panel" aria-labelledby="inbox-code-title">
 <h2 id="inbox-code-title">Enter the code we emailed you</h2>
-<p>You asked for ${what}. We sent a code to your email address. It works for 10 minutes, and only here.</p>${old}
+${notice}<p>You asked for ${what}. The code goes to your email address. It works for 10 minutes from when you asked, and only here.</p>${old}${used}
+<p>If you didn't ask for this, don't type the code anywhere. Someone has used one of your codes. ${lockdownOn ? "Lockdown is already on: press Cancel, then run the setup script's authenticator reset." : "Press Lockdown below, which also cancels this, and check your other sign-ins."}</p>
 <form method="post" action="${GRANTS_INBOX_CODE_PATH}" novalidate aria-label="Enter the code we emailed you">
 <input type="hidden" name="purpose" value="${html(i.purpose)}">
 <div class="field">
@@ -381,7 +392,9 @@ ${problem}<input id="inbox-code" name="code" type="text" autocomplete="off" spel
 </div>
 <button class="button" type="submit">Continue</button>
 </form>
-<p>If the email doesn't come, look in your spam folder. Nothing has changed yet, and your authenticator and backup codes still work. To get another email, start again below with a new code.</p>
+<p>If the email doesn't come, look in your spam folder. Nothing has changed yet, and your authenticator and backup codes still work. ${more ? "Send it again emails a new code. The 10 minutes don't start over." : "To get another email, start again below with a new code."}</p>
+${more ? `${inboxButton(GRANTS_INBOX_AGAIN_PATH, i.purpose, "Send it again")}\n` : ""}<p>Cancel ends this request, and the emailed code then does nothing.</p>
+${inboxButton(GRANTS_INBOX_CANCEL_PATH, i.purpose, "Cancel")}
 </section>`;
 }
 
@@ -499,7 +512,7 @@ export function renderGrants(m: GrantsPage): string {
   return page(
     m,
     `${summary === undefined ? "" : "Error: "}${titleOf(m.owner)}`,
-    `${status}${waiting === undefined ? "" : `${inboxSection(waiting)}\n`}<p>Each app you connected, what it can use, and when it was last used. Revoking one stops it on its next call.</p>
+    `${status}${waiting === undefined ? "" : `${inboxSection(waiting, m.owner?.kind === "all" && m.owner.lockdown?.on === true)}\n`}<p>Each app you connected, what it can use, and when it was last used. Revoking one stops it on its next call.</p>
 ${backupPart(m.owner)}${list}${more}${ownerPart(m.owner)}
 ${forgetSection(m.forget ?? "form")}${verifiedPages(m.owner)}
 ${SIGN_OUT}`,

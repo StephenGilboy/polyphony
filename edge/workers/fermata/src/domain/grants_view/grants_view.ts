@@ -21,8 +21,10 @@ export const GRANTS_LOCKDOWN_PATH = "/oauth/grants/lockdown";
 /** Where the verified Owner starts a new authenticator, and confirms it (FER-0012, D-374). */
 export const GRANTS_AUTHENTICATOR_PATH = "/oauth/grants/authenticator";
 export const GRANTS_AUTHENTICATOR_CONFIRM_PATH = "/oauth/grants/authenticator/confirm";
-/** Where the code mailed for a new authenticator is typed (FER-0019, D-441). */
+/** Where the code mailed for a new authenticator or new backup codes is typed, sent again and cancelled (FER-0019, D-441). */
 export const GRANTS_INBOX_CODE_PATH = "/oauth/grants/inbox-code";
+export const GRANTS_INBOX_AGAIN_PATH = "/oauth/grants/inbox-code/again";
+export const GRANTS_INBOX_CANCEL_PATH = "/oauth/grants/inbox-code/cancel";
 /** Forget me (FER-0010): a Visitor ends every Grant and deletes their address. */
 export const GRANTS_FORGET_PATH = "/oauth/grants/forget";
 /** The largest Forget me form read: it holds one ticked box. */
@@ -228,7 +230,8 @@ export type GrantsStatus =
   | { readonly kind: "nothing" }
   | { readonly kind: "failed" }
   | { readonly kind: "lockdown"; readonly state: "on" | "off" | "unchanged" }
-  | { readonly kind: "forget"; readonly state: "unconfirmed" | "owner" };
+  | { readonly kind: "forget"; readonly state: "unconfirmed" | "owner" }
+  | { readonly kind: "inbox"; readonly state: "cancelled" };
 
 /**
  * Whether a Forget me form is confirmed: exactly one `confirm=yes` and no
@@ -265,6 +268,13 @@ export function lockdownStatus(query: URLSearchParams, on: boolean): GrantsStatu
   const v = only(query, "lockdown");
   if (v === "unchanged" || (v === "on" && on) || (v === "off" && !on)) return Object.freeze({ kind: "lockdown" as const, state: v });
   return null;
+}
+
+/** `inbox=cancelled` (FER-0019), only when nothing of this session's waits for a mailed code now. */
+export function inboxStatus(query: URLSearchParams, waiting: boolean): GrantsStatus | null {
+  const keys = [...query.keys()];
+  if (waiting || keys.length !== 1 || only(query, "inbox") !== "cancelled") return null;
+  return Object.freeze({ kind: "inbox" as const, state: "cancelled" as const });
 }
 
 const ended = (r: GrantRow, id: string | null) => r.grantId === id && (r.state === "revoked" || r.state === "revoked_by_owner");
