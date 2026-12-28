@@ -5,6 +5,9 @@ import type { PageAssets } from "../domain/home.ts";
 
 const ref = (name: keyof typeof ASSET_MANIFEST.files) => ({ href: `${ASSET_MANIFEST.path}${name}`, integrity: ASSET_MANIFEST.files[name] });
 
+/** The start of a file's hash, for an address that changes when the file does. */
+const version = (name: keyof typeof ASSET_MANIFEST.files) => ASSET_MANIFEST.files[name].replace("sha384-", "").replaceAll("+", "-").replaceAll("/", "_").slice(0, 12);
+
 export const PAGE_ASSETS: PageAssets = {
   tokens: ref("tokens.css"),
   site: ref("overture.css"),
@@ -12,6 +15,7 @@ export const PAGE_ASSETS: PageAssets = {
   page: ref("page.js"),
   chat: ref("chat.js"),
   icon: `${ASSET_MANIFEST.path}favicon.svg`,
+  picture: `${ASSET_MANIFEST.path}preview.png?v=${version("preview.png")}`,
 };
 
 /** Each asset's content type, by name; never from the assets binding's guess. */
@@ -22,4 +26,5 @@ export const ASSET_TYPES: Readonly<Record<string, string>> = {
   "page.js": "text/javascript; charset=utf-8",
   "chat.js": "text/javascript; charset=utf-8",
   "favicon.svg": "image/svg+xml",
+  "preview.png": "image/png",
 };
