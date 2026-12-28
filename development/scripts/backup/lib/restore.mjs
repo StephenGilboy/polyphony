@@ -7,30 +7,35 @@
 // No declaration names the marker, so while it is there the component's
 // nightly copy fails and no half-restored store is ever copied.
 import { BackupError, SECRETS, decodePart, open, partPath, setTime, sha256 } from "../../../../edge/packages/backup/src/index.ts";
-import { isIdentity, parseRecipients, recipientEntry } from "./recovery-keys.mjs";
+import { parseRecipients, parseRecoveryKeys } from "./recovery-keys.mjs";
 
 /**
  * The recovery keys that open copies for this job: the ids a copy may be
- * sealed to, and the key itself where the job holds it. A job that may not
+ * sealed to, and the keys themselves where the job holds the secret. A job that may not
  * hold it (production-plan) judges by GitHub's public half; one that should
  * and has none, or a damaged one, opens nothing.
  */
 export function openersOf({ recoveryKey, recipients }) {
   if (recoveryKey === undefined) return { ids: (parseRecipients(recipients) ?? []).map((r) => r.id).filter((id) => id.startsWith("github-")) };
-  return isIdentity(recoveryKey) ? { ids: [recipientEntry("github", recoveryKey).id], key: recoveryKey } : { ids: [] };
+  const keys = parseRecoveryKeys(recoveryKey) ?? [];
+  return { ids: keys.map((k) => k.id), keys };
 }
+
+const SEALED_TO_NONE = "it is sealed to no recovery key this job may use";
 
 /** The candidates, each that none of these keys opens refused, with its index kept: what it signs for still counts. */
 export const openable = (candidates, { ids }) =>
-  candidates.map((c) => ("refused" in c || c.index.sealedTo.some((id) => ids.includes(id)) ? c : { ...c, refused: "it is sealed to no recovery key this job may use" }));
+  candidates.map((c) => ("refused" in c || c.index.sealedTo.some((id) => ids.includes(id)) ? c : { ...c, refused: SEALED_TO_NONE }));
 
 /** The generated secrets in a component's copy, by name. Throws a BackupError, which quotes nothing, unless every one its declaration seals is there. */
-export async function openSecrets(declaration, index, key, get) {
+export async function openSecrets(declaration, index, keys, get) {
   const order = index.parts.findIndex((p) => p.store === SECRETS);
   const bytes = order < 0 ? null : await get(partPath(index.set, index.component, order, SECRETS));
   if (bytes === null) throw new BackupError("its keys are missing");
   if ((await sha256(bytes)) !== index.parts[order].sha256) throw new BackupError("its keys were altered");
-  const { values } = decodePart(await open(bytes, key), { store: SECRETS, kind: "secrets" });
+  const key = keys.find((k) => index.sealedTo.includes(k.id));
+  if (key === undefined) throw new BackupError(SEALED_TO_NONE);
+  const { values } = decodePart(await open(bytes, key.identity), { store: SECRETS, kind: "secrets" });
   const lacks = declaration.secrets.filter((n) => typeof values[n] !== "string" || values[n] === "");
   if (lacks.length > 0) throw new BackupError(`it lacks ${lacks.join(", ")}`);
   return Object.fromEntries(declaration.secrets.map((n) => [n, values[n]]));

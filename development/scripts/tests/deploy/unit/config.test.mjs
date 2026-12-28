@@ -6,10 +6,11 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CLAIMS_SEED_STAND_IN, CONDITIONAL_VARS, HELD_BACK, JOBS, PLAN_MIRRORED_VARS, PUBLIC_VARS, checkJob, childEnv, jobWarnings, maskLines, missingFor, optionalSecretNames, requiredNames, rootEnv, runEnvironment, secretNames } from "../../../deploy/lib/config.mjs";
+import { CLAIMS_SEED_STAND_IN, CONDITIONAL_VARS, HELD_BACK, JOBS, PLAN_MIRRORED_VARS, PUBLIC_VARS, checkJob, childEnv, derivedMasks, jobWarnings, maskLines, missingFor, optionalSecretNames, requiredNames, rootEnv, runEnvironment, secretNames } from "../../../deploy/lib/config.mjs";
 import { PRIVATE_CONFIG } from "../../../environments/lib/guard.mjs";
 import { OVERTURE_SITE_PLACEHOLDERS } from "../../../environments/lib/overture.mjs";
 import { ADD_KEY, OUTSIDE_KEY_STAND_IN, READ_KEY } from "../../../backup/lib/outside-key.mjs";
+import { stored } from "./losses-world.mjs";
 import { SIGNING_ROOT_STAND_IN, newIdentity, publicHalves, recipientEntry, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
 
 const SENTINEL = "sentinel-config-91c2";
@@ -374,15 +375,31 @@ test("given a deploying job whose recovery key is missing, damaged or not the on
   const recipients = JSON.stringify([recipientEntry("owner", newIdentity()), recipientEntry("github", github)]);
   for (const job of ["staging", "production"]) {
     const warn = (key) => jobWarnings(job, { POLYPHONY_BACKUP_RECIPIENTS: recipients, POLYPHONY_RECOVERY_KEY: key });
-    assert.deepEqual(warn(github), []);
-    for (const [key, said] of [[undefined, /is not set/], ["", /is not set/], [github.slice(0, -1), /isn't a whole recovery key/], [newIdentity(), /isn't the key that POLYPHONY_BACKUP_RECIPIENTS names/]]) {
+    // As the bootstrap stores it (bootstrap.test.mjs holds it to the same shape), not the bare key.
+    const other = newIdentity();
+    assert.deepEqual(warn(stored(github)), []);
+    assert.deepEqual(warn(stored(github, [other])), []);
+    const damaged = [github, stored(github).slice(0, -1), stored(github).replace(github, github.slice(0, -1)), JSON.stringify({ current: { id: recipientEntry("github", other).id, identity: github }, accepted: [] }), JSON.stringify({ current: JSON.parse(stored(github)).current }), "null"];
+    for (const [key, said] of [[undefined, /is not set/], ["", /is not set/], ...damaged.map((d) => [d, /doesn't hold a whole recovery key/]), [stored(other), /isn't the key that POLYPHONY_BACKUP_RECIPIENTS names/], [stored(other, [github]), /isn't the key that/]]) {
       const [w, ...more] = warn(key);
       assert.match(w, said);
       assert.deepEqual(more, []);
-      if (key) assert.ok(!w.includes(key));
+      for (const v of [key, github, other]) if (v) assert.ok(!w.includes(v));
     }
   }
   for (const job of ["production-plan", "drift", "staging-live"]) assert.deepEqual(jobWarnings(job, {}), []);
+});
+
+test("security: given a deploying job, then each recovery key inside the secret is masked on its own, and no other job says a word", () => {
+  const [now, before] = [newIdentity(), newIdentity()];
+  const env = { POLYPHONY_RECOVERY_KEY: stored(now, [before]) };
+  for (const job of ["staging", "production"]) {
+    const r = spawnSync(process.execPath, [join(ROOT, "development/scripts/deploy/lib/config.mjs"), "masks", job], { encoding: "utf8", env: { PATH: process.env.PATH, ...env } });
+    assert.equal(r.status, 0, r.stderr);
+    for (const k of [now, before]) assert.ok(r.stdout.split("\n").includes(`::add-mask::${k}`), job);
+    assert.deepEqual(derivedMasks(job, { POLYPHONY_RECOVERY_KEY: "damaged" }, () => []), []);
+  }
+  assert.deepEqual(derivedMasks("production-plan", env, () => []), []);
 });
 
 test("security: given a deploying job whose signing root is missing, malformed, the stand-in or another environment's, the check refuses before anything runs, naming the variable only", () => {

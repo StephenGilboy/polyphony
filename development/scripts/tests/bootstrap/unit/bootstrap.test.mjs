@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EMAIL_SETUP_TOKEN, agentFindings, missingPermissionGroups, samePolicies, tokenPolicies, buildEnv, emailSetupTokenSpec, makeDeriver, planSubjectPepper, probeAnswer, realCf, realGh, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
-import { SIGNERS, backupVariableProblems, newIdentity, publicHalves, recipientEntry, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
+import { SIGNERS, backupVariableProblems, newIdentity, publicHalves, recipientEntry, recoveryKeyProblem, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
 import { parsePepper, subjectIdOf } from "../../../deploy/lib/subject.mjs";
 import { PRIVATE_CONFIG } from "../../../environments/lib/guard.mjs";
 import { signV4 } from "../../../bootstrap/lib/s3.mjs";
@@ -1350,6 +1350,9 @@ test("security: given a first run, each environment gets its own recovery key, s
   for (const [i, env] of ["staging", "production"].entries()) {
     assert.equal(w.secrets[env].POLYPHONY_BACKUP_SIGNING_ROOT, signingRootOf(env, keys[i]));
     const github = JSON.parse(w.secrets[env].POLYPHONY_RECOVERY_KEY);
+    // The deploy reads this very text (deploy/unit/losses-world.mjs, stored): Stephen's environments hold it, so its shape can't change.
+    assert.deepEqual(github, { current: { id: recipientEntry("github", github.current.identity).id, identity: github.current.identity }, accepted: [] });
+    assert.equal(recoveryKeyProblem(w.secrets[env].POLYPHONY_RECOVERY_KEY, w.variables[env].POLYPHONY_BACKUP_RECIPIENTS), null);
     assert.deepEqual(JSON.parse(w.variables[env].POLYPHONY_BACKUP_RECIPIENTS), [recipientEntry("owner", keys[i]), recipientEntry("github", github.current.identity)]);
     assert.deepEqual(backupVariableProblems({ env, recipients: w.variables[env].POLYPHONY_BACKUP_RECIPIENTS, verifyingKeys: w.variables[env].POLYPHONY_BACKUP_VERIFYING_KEYS, root: w.secrets[env].POLYPHONY_BACKUP_SIGNING_ROOT }), []);
     assert.equal(w.variables.drift[`${env.toUpperCase()}_POLYPHONY_BACKUP_VERIFYING_KEYS`], w.variables[env].POLYPHONY_BACKUP_VERIFYING_KEYS);

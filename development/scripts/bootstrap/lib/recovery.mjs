@@ -5,7 +5,7 @@
 // as variables, and GitHub's own key, last. The Owner's key is stored nowhere
 // and is never in a log line or an error. An Owner's key in use is never replaced:
 // that would strand the copies it opens (D-437).
-import { RECIPIENTS, RECOVERY_ENVIRONMENTS, RECOVERY_KEY, SIGNERS, SIGNING_ROOT, VERIFYING_KEYS, isIdentity, newIdentity, parseRecipients, parseVerifyingKeys, publicHalves, recipientEntry, signingRootOf } from "../../backup/lib/recovery-keys.mjs";
+import { RECIPIENTS, RECOVERY_ENVIRONMENTS, RECOVERY_KEY, SIGNERS, SIGNING_ROOT, VERIFYING_KEYS, isIdentity, newIdentity, parseRecipients, parseVerifyingKeys, publicHalves, recipientEntry, recoveryKeySecret, signingRootOf } from "../../backup/lib/recovery-keys.mjs";
 
 const NAMES = [RECOVERY_KEY, SIGNING_ROOT, RECIPIENTS, VERIFYING_KEYS];
 const TRIES = 3;
@@ -110,7 +110,7 @@ export async function runRecoveryKeys({ gh, have, show, ask, log, makeIdentity =
     const halves = JSON.stringify({ current: publicHalves(env, root), accepted });
     await setVariable(env, VERIFYING_KEYS, halves);
     await setVariable("drift", driftCopy(env), halves);
-    if (identity) await setSecret(env, RECOVERY_KEY, JSON.stringify({ current: { id: github.id, identity }, accepted: [] }));
+    if (identity) await setSecret(env, RECOVERY_KEY, recoveryKeySecret(identity));
     log(`${env} recovery keys: yours checked, GitHub's stored (never shown); the next ${env} deploy gives each Worker its signing key (D-397)`);
   }
   return changed;

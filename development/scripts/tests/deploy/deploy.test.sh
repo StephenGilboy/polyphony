@@ -65,6 +65,8 @@ node --input-type=module -e '
   for (const env of ["staging", "production"]) {
     const owner = k.newIdentity(), github = k.newIdentity(), root = k.signingRootOf(env, owner);
     writeFileSync(`${process.argv[2]}/${env}.recovery`, github);
+    // The secret as the bootstrap stores it, not the bare key.
+    writeFileSync(`${process.argv[2]}/${env}.secret`, JSON.stringify({ current: { id: k.recipientEntry("github", github).id, identity: github }, accepted: [] }));
     writeFileSync(`${process.argv[2]}/${env}.root`, root);
     writeFileSync(`${process.argv[2]}/${env}.recipients`, JSON.stringify([k.recipientEntry("owner", owner), k.recipientEntry("github", github)]));
     writeFileSync(`${process.argv[2]}/${env}.keys`, JSON.stringify({ current: k.publicHalves(env, root), accepted: [] }));
@@ -78,7 +80,7 @@ backup_env() {
     POLYPHONY_BACKUP_RECIPIENTS="$(<"$BACKUP_KEYS/$env.recipients")"
     POLYPHONY_BACKUP_VERIFYING_KEYS="$(<"$BACKUP_KEYS/$env.keys")"
     export POLYPHONY_BACKUP_RECIPIENTS POLYPHONY_BACKUP_VERIFYING_KEYS
-    [[ "$1" == production-plan ]] || { POLYPHONY_BACKUP_SIGNING_ROOT="$(<"$BACKUP_KEYS/$env.root")"; POLYPHONY_BACKUP_OUTSIDE_KEY="$OUTSIDE_KEY"; POLYPHONY_RECOVERY_KEY="$(<"$BACKUP_KEYS/$env.recovery")"; export POLYPHONY_BACKUP_SIGNING_ROOT POLYPHONY_BACKUP_OUTSIDE_KEY POLYPHONY_RECOVERY_KEY; }
+    [[ "$1" == production-plan ]] || { POLYPHONY_BACKUP_SIGNING_ROOT="$(<"$BACKUP_KEYS/$env.root")"; POLYPHONY_BACKUP_OUTSIDE_KEY="$OUTSIDE_KEY"; POLYPHONY_RECOVERY_KEY="$(<"$BACKUP_KEYS/$env.secret")"; export POLYPHONY_BACKUP_SIGNING_ROOT POLYPHONY_BACKUP_OUTSIDE_KEY POLYPHONY_RECOVERY_KEY; }
 }
 job_env() {
     local job="$1" n
