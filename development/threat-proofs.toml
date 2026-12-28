@@ -1522,7 +1522,7 @@ name = "given_a_featured_response_when_its_public_form_is_built_then_it_holds_th
 [[B23]]
 guard = "an Agent Grant never holds the curate Scope"
 test = "edge/workers/fermata/test/oauth/connect.test.ts"
-name = "when it asks for %s, then a right code and Connect give it exactly the five, at once and at a refresh"
+name = "when it asks for %s, then a right code and Connect give it exactly the set, at once and at a refresh"
 
 [[B23]]
 guard = "an agent's Sketches are capped"
