@@ -145,8 +145,8 @@ mod security {
     use super::common::{FP, OTHER_FP, T, at, held, off, on};
     use counterpoint::{
         HeldRequest, HeldRequestState, InboxTry, LockdownState, OwnerCodeKind, OwnerCodeUse,
-        OwnerProof, display_inbox_code, held_request_state, inbox_try, normalise_inbox_code,
-        owner_code_kind,
+        OwnerProof, RequestBegan, display_inbox_code, held_request_state, inbox_try,
+        normalise_inbox_code, owner_code_kind,
     };
 
     #[test]
@@ -171,6 +171,28 @@ mod security {
         for proof in [OwnerProof::Authenticator, OwnerProof::BackupCodes] {
             let json = serde_json::to_value(proof).unwrap();
             assert_eq!(OwnerProof::try_from(json.as_str().unwrap()), Ok(proof));
+        }
+    }
+
+    #[test]
+    fn given_an_unknown_kind_of_step_that_began_a_request_then_it_is_refused() {
+        for name in [
+            "",
+            "passkey",
+            "Backup",
+            "TOTP",
+            "backup ",
+            "backup_codes",
+            "session",
+        ] {
+            assert!(RequestBegan::try_from(name).is_err(), "{name}");
+        }
+        for (began, name) in [
+            (RequestBegan::Totp, "totp"),
+            (RequestBegan::Backup, "backup"),
+        ] {
+            assert_eq!(serde_json::to_value(began).unwrap(), name);
+            assert_eq!(RequestBegan::try_from(name), Ok(began));
         }
     }
 

@@ -11,6 +11,7 @@ import {
   needsInbox,
   normaliseInboxCode,
   ownerProof,
+  requestBegan,
 } from "@polyphony/counterpoint";
 import { describe, expect, it } from "vitest";
 import { errorOf, value } from "./helpers";
@@ -27,10 +28,12 @@ describe("the mailed code from TypeScript", () => {
     for (const use of ["owner_step", "release_grant", "switch_lockdown", "confirm_authenticator", { confirm: "lessons_review" }] as const) expect(value(needsInbox(use))).toBeNull();
   });
 
-  it("refuses a use, a kind or a purpose the lists don't hold", () => {
+  it("refuses a use, a kind, a purpose or a way it began that the lists don't hold", () => {
     for (const bad of ["new_passkey", "confirm", "", { confirm: "other" }, {}, null, 7]) expect(errorOf(needsInbox(bad as OwnerCodeUse))).toBeDefined();
     expect(value(ownerProof("backup_codes"))).toBe("backup_codes");
     expect(errorOf(ownerProof("passkey"))).toBeDefined();
+    for (const known of ["totp", "backup"]) expect(value(requestBegan(known))).toBe(known);
+    for (const bad of ["passkey", "Backup", "", 7]) expect(errorOf(requestBegan(bad as string))).toBeDefined();
   });
 
   it("keeps a request open for ten minutes, until Lockdown is pressed or the deploy secret changes", () => {

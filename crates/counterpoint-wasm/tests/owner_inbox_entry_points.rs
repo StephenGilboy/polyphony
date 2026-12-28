@@ -5,7 +5,7 @@
 mod owner_inbox_entry_points {
     use counterpoint_wasm::{
         display_inbox_code, held_request_state, inbox_try, needs_inbox, normalise_inbox_code,
-        owner_proof,
+        owner_proof, request_began,
     };
     use proptest::prelude::*;
     use serde_json::{Value, json};
@@ -36,6 +36,7 @@ mod owner_inbox_entry_points {
             for answer in [
                 needs_inbox(&s, k.clone()),
                 owner_proof(&s),
+                request_began(&s),
                 held_request_state(&s, k, n, &s, o, o),
                 inbox_try(n, b),
                 normalise_inbox_code(&s),
