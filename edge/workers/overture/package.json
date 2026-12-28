@@ -10,6 +10,7 @@
     "a11y": "playwright test",
     "manifest": "node scripts/manifest.ts",
     "preview": "node scripts/preview.ts",
+    "glyphs": "node scripts/glyphs.ts",
     "evals": "node --import ./evals/wasm-hooks.ts evals/run.ts"
   },
   "dependencies": {
