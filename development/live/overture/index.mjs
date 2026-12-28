@@ -4,11 +4,13 @@
 // staging before production (CAD-0005's launch found it in production).
 // Read-only; production's own check is production.legal-pages. The chat's
 // staging checks (OVT-0007) are in chat.mjs, the home page's in
-// home.mjs (OVT-0011) and doors.mjs (OVT-0017).
+// home.mjs (OVT-0011) and doors.mjs (OVT-0017), and the tags for search
+// engines and link previews in head.mjs (OVT-0016).
 import ASSETS from "../../../edge/packages/site-shell/asset-manifest.json" with { type: "json" };
 import { fail, guarded, pass } from "../fermata/scenarios.mjs";
 import { chatScenarios } from "./chat.mjs";
 import { checkDoors } from "./doors.mjs";
+import { checkHeads } from "./head.mjs";
 import { checkHome } from "./home.mjs";
 import { checkRobots } from "./robots.mjs";
 
@@ -40,6 +42,15 @@ export const scenarios = [
     needs: ["access"],
     targets: (ctx) => (ctx.components.deployed.includes("overture") ? ["overture"] : []),
     run: guarded((ctx) => checkRobots(ctx, { withAccess: true })),
+  },
+  {
+    id: "overture.page-heads",
+    title: "Given staging, when each fixed page and its Markdown twin is requested through Access, then the page names one address of its own, its Open Graph tags and a description where it has an opening paragraph, and the twin names its page",
+    boundary: "B16",
+    environments: ["staging"],
+    needs: ["access"],
+    targets: (ctx) => (ctx.components.deployed.includes("overture") ? ["overture"] : []),
+    run: guarded((ctx) => checkHeads(ctx, { withAccess: true })),
   },
   {
     id: "overture.home-page",

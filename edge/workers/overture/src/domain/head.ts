@@ -1,0 +1,88 @@
+// What a page tells search engines and link previews (OVT-0016, D-453):
+// made from the finished page, so it can't say more than the page shows.
+// Pure. No page writes tags of its own: `renderPage` prints these. An
+// address is the configured origin and the route's own path, never the
+// request's.
+import { plain } from "./compose/text.ts";
+import { attr } from "./escape.ts";
+import type { Block, HeadLink, PageView } from "./home.ts";
+
+export interface PageHeadTags {
+  readonly title: string;
+  readonly siteName: string;
+  /** Null when the page has no paragraph of words: then a search engine picks its own. */
+  readonly description: string | null;
+  readonly address: string;
+  /** The page's own `rel` links. */
+  readonly links: readonly HeadLink[];
+  /** The site's name and address as structured data; only the home page has them. */
+  readonly website: { readonly name: string; readonly url: string } | null;
+}
+
+/** The longest description, in characters. */
+export const MAX_DESCRIPTION = 200;
+
+/** The page's one address, or null for a page that has none to name: an error, or a page for the Owner alone. */
+export const addressOf = (view: PageView): string | null => (view.path === null ? null : `${view.origin}${view.path}`);
+
+export function headOf(view: PageView): PageHeadTags | null {
+  const address = addressOf(view);
+  if (address === null) return null;
+  return {
+    title: view.title,
+    siteName: view.siteName,
+    description: descriptionOf(view),
+    address,
+    links: view.links ?? [],
+    website: view.layout === "home" ? { name: view.siteName, url: address } : null,
+  };
+}
+
+function descriptionOf(view: PageView): string | null {
+  const intro = view.sections.find((s) => s.level === 1)?.blocks ?? [];
+  const said = view.description === undefined ? intro.map(wordsIn) : [view.description];
+  const first = said.map((t) => t.replace(/\s+/g, " ").trim()).find((t) => t !== "");
+  return first === undefined ? null : shortened(first);
+}
+
+/** A paragraph that says what the page is; "" for buttons, a date, an "as of" line, a note or an aside. */
+const wordsIn = (b: Block): string => (b.kind === "paragraph" && (b.role === undefined || b.role === "lead") && b.look === undefined && b.aside !== true ? plain(b.inline) : "");
+
+/** Text cut after the last whole sentence that fits, or else at a word, with "…". */
+function shortened(text: string): string {
+  const characters = [...text];
+  if (characters.length <= MAX_DESCRIPTION) return text;
+  const fits = characters.slice(0, MAX_DESCRIPTION).join("").length;
+  const sentence = [...text.matchAll(/[.!?]["'”’)\]]*(?= )/g)].map((m) => m.index + m[0].length).findLast((end) => end <= fits);
+  if (sentence !== undefined) return text.slice(0, sentence);
+  const room = characters.slice(0, MAX_DESCRIPTION - 1).join("");
+  const space = text[room.length] === " " ? room.length : room.lastIndexOf(" ");
+  return `${space > 0 ? room.slice(0, space) : room}…`;
+}
+
+/** JSON as a block of data, which never runs. Every character that could end the block, or a line of script, is written as an escape. */
+export function dataBlock(value: unknown): string {
+  const json = JSON.stringify(value).replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  return `<script type="application/ld+json">${json}</script>`;
+}
+
+/** The tags as HTML, one to a line; none for a page without an address. */
+export function headTags(tags: PageHeadTags | null): string {
+  if (tags === null) return "";
+  const { title, siteName, description, address, links, website } = tags;
+  const og = (property: string, content: string) => `<meta property="og:${property}" content="${attr(content)}">`;
+  return [
+    ...(description === null ? [] : [`<meta name="description" content="${attr(description)}">`]),
+    `<link rel="canonical" href="${attr(address)}">`,
+    ...links.map((l) => `<link rel="${attr(l.rel)}" href="${attr(l.href)}"${l.type === undefined ? "" : ` type="${attr(l.type)}"`}>`),
+    og("title", title),
+    og("type", "website"),
+    og("url", address),
+    og("site_name", siteName),
+    ...(description === null ? [] : [og("description", description)]),
+    '<meta name="twitter:card" content="summary">',
+    ...(website === null ? [] : [dataBlock({ "@context": "https://schema.org", "@type": "WebSite", ...website })]),
+  ]
+    .map((line) => `${line}\n`)
+    .join("");
+}

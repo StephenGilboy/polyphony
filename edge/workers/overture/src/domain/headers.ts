@@ -95,6 +95,11 @@ export function draftHeaders(hsts: boolean, retrySecs?: number): Record<string, 
   };
 }
 
+/** A Markdown twin names the HTML page as the one to list (OVT-0016): a file that isn't HTML can say so only in a header. */
+export function canonicalLink(format: Format, address: string | null): Record<string, string> {
+  return format === "markdown" && address !== null ? { link: `<${address}>; rel="canonical"` } : {};
+}
+
 export function assetHeaders(contentType: string, hsts: boolean): Record<string, string> {
   return { ...securityHeaders(hsts), "content-type": contentType, "cache-control": REVALIDATE };
 }

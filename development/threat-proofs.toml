@@ -986,6 +986,11 @@ rust = "crates/fugue-core/tests/readers.rs"
 name = "given_a_featured_response_when_its_public_form_is_built_then_it_holds_the_name_or_a_reader_kind_and_cleaned_text_labelled_as_theirs"
 
 [[B16]]
+guard = "no title, name or paragraph adds a tag to a page's head or ends its structured data"
+test = "edge/workers/overture/test/compose/head.test.ts"
+name = "then the head has the same tags as with plain words, each holds the words as text, and the description is a prefix of the paragraph"
+
+[[B16]]
 guard = "every page and feed escapes a Post's text"
 unproven = "FU-209"
 
@@ -1694,6 +1699,11 @@ name = "then its HTML, twin and page facts are the same, byte for byte, as witho
 guard = "a headline or a door shows no trace of a Panel left out beside it"
 test = "edge/workers/overture/test/compose/absence.test.ts"
 name = "then before, between and after a headline and doors, each leaves the same bytes as none (OVT-0017)"
+
+[[B25]]
+guard = "a page's head shows no trace of a Panel left out"
+test = "edge/workers/overture/test/compose/absence.test.ts"
+name = "then a Panel left out before, inside or after the opening leaves the head as it was, description included (OVT-0016)"
 
 [[B25]]
 guard = "the home page's reads have a count no other address can use up"

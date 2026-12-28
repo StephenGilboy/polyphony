@@ -7,6 +7,7 @@
 // Owner code. On real local D1 and KV.
 import { describe, expect, it } from "vitest";
 import { GRANTS_COOKIE, grantsSessionHashInput } from "../../src/domain/grants_view/grants_view.ts";
+import { OWNER_COOKIE, ownerSessionHashInput } from "../../src/domain/grants_view/owner_session.ts";
 import { base32 } from "../../src/domain/owner_grant/enrolment.ts";
 import { grantsPage } from "../../src/shell/grants_view/page.ts";
 import { backupCodeHash, ownerBackupKeyFrom } from "../../src/shell/owner_grant/backup.ts";
@@ -535,7 +536,7 @@ describe("security: re-enrolment signs out the Owner's other Grants sessions", (
   });
 
   it("and the done page and the email say the other sessions were signed out", async () => {
-    const f = owner();
+    const f = owner({ OWNER_PAGES: "off" });
     const { cookie } = await session(f);
     const { secret } = await started(f, cookie);
     const done = await (await confirmed(f, cookie, secret)).text();
@@ -576,5 +577,68 @@ describe("security: re-enrolment signs out the Owner's other Grants sessions", (
     expect(await enrolments()).toEqual([expect.objectContaining({ confirmed: false })]);
     // And the other verified session still holds the Owner's page, with the old authenticator.
     expect(await page(f, otherVerified.cookie)).toContain(START);
+  });
+});
+
+// FER-0013 PR 2b (D-426): the Owner's own pages are signed out with them, whatever their switch says.
+describe("security: re-enrolment ends the Owner's other Owner sessions", () => {
+  async function ownPages(f: G): Promise<{ cookie: string; hash: string }> {
+    const p = await pagesFor(f.env);
+    if (p === null) throw new Error("pages unconfigured");
+    const id = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const hash = await keyedHash(p.key, ownerSessionHashInput(id));
+    await db.prepare("INSERT INTO owner_sessions (session_hash, subject_id, created_at, lockdown_mark, last_seen) VALUES (?1, ?2, ?3, 0, ?3)").bind(hash, OWNER, f.clock.now).run();
+    return { cookie: `${OWNER_COOKIE}=${id}`, hash };
+  }
+  const left = async () => (await rows("owner_sessions")).map((r) => r["session_hash"]);
+
+  it.each(["on", "off"])("Given Owner sessions in three browsers and the switch %s, when one confirms a new authenticator, then only its own is left", async (OWNER_PAGES) => {
+    const f = owner({ OWNER_PAGES });
+    const [mine, own] = [await session(f), await ownPages(f)];
+    await ownPages(f);
+    await ownPages(f);
+    const cookies = `${mine.cookie}; ${own.cookie}`;
+    const { secret } = await started(f, cookies);
+    expect(await left()).toHaveLength(3);
+    expect((await confirmed(f, cookies, secret)).status).toBe(200);
+    expect(await left()).toEqual([own.hash]);
+  });
+
+  it.each([
+    ["has no Owner session of its own", () => ""],
+    ["sends two of the cookie, which reads as none", (c: string) => `; ${c}; ${c}`],
+  ])("Given a browser that %s, when it confirms, then every Owner session ends", async (_, extra) => {
+    const f = owner();
+    const [mine, own] = [await session(f), await ownPages(f)];
+    const cookies = `${mine.cookie}${extra(own.cookie)}`;
+    const { secret } = await started(f, cookies);
+    expect((await confirmed(f, cookies, secret)).status).toBe(200);
+    expect(await left()).toEqual([]);
+  });
+
+  it.each([
+    ["on", "Every other browser signed in to this page or to your own pages was signed out."],
+    ["off", "Every other browser signed in to this page was signed out."],
+  ])("then with the switch %s the done page says: %s", async (OWNER_PAGES, words) => {
+    const f = owner({ OWNER_PAGES });
+    const { cookie } = await session(f);
+    const { secret } = await started(f, cookie);
+    expect(await (await confirmed(f, cookie, secret)).text()).toContain(words);
+  });
+
+  it("Given a wrong confirm code, or a batch that storage refuses, then no Owner session ends", async () => {
+    const f = owner();
+    const [mine, other] = [await session(f), await ownPages(f)];
+    const { secret } = await started(f, mine.cookie);
+    f.clock.now += 30;
+    const wrong = (await codeNow(f, secret)) === "000000" ? "000001" : "000000";
+    expect((await confirm(f, mine.cookie, wrong)).status).toBe(400);
+    await db.prepare("CREATE TRIGGER fer0013_refuse BEFORE INSERT ON audit_log WHEN NEW.event = 'owner_totp_enrolled' BEGIN SELECT RAISE(ABORT, 'refused for the test'); END").run();
+    try {
+      expect((await confirmed(f, mine.cookie, secret)).status).toBe(503);
+    } finally {
+      await db.prepare("DROP TRIGGER fer0013_refuse").run();
+    }
+    expect(await left()).toEqual([other.hash]);
   });
 });

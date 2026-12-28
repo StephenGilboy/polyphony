@@ -129,6 +129,16 @@ describe("security: given a Fugue Page whose Panels leave no trace of their own 
     }
   });
 
+  it("then a Panel left out before, inside or after the opening leaves the head as it was, description included (OVT-0016)", () => {
+    const items = [textItem(p("What this page is."), h(2, "A section"), p("Its words."))];
+    const headOn = (page: ReturnType<typeof compose>) => ("html" in page ? (page.html ?? "").split("</head>")[0] : null);
+    for (const read of NOTHING) {
+      const wanted = headOn(compose(items, "home", read));
+      expect(wanted).toContain('<meta name="description" content="What this page is.">');
+      for (const gone of GONE) for (let at = 0; at <= items.length; at++) expect(headOn(compose([...items.slice(0, at), gone, ...items.slice(at)], "home", read)), `${JSON.stringify(gone)} at ${at}`).toBe(wanted);
+    }
+  });
+
   it("then the same holds for any Page (seeded)", () => {
     for (let seed = 1; seed <= 300; seed++) {
       const pick = random(seed);

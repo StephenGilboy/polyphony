@@ -6,7 +6,8 @@
 import type { PagesConfig } from "../../domain/compose/config.ts";
 import type { ComposedPage, Copy } from "../../domain/compose/page.ts";
 import { type RestingKeys, type RestingTables, restingTables } from "../../domain/compose/resting.ts";
-import { type HomeSource, composedHeaders } from "../../domain/headers.ts";
+import { addressOf } from "../../domain/head.ts";
+import { type HomeSource, canonicalLink, composedHeaders } from "../../domain/headers.ts";
 import type { Format } from "../../domain/negotiate.ts";
 import { renderPage } from "../../domain/render-html.ts";
 import { renderMarkdownPage } from "../../domain/render-markdown.ts";
@@ -138,7 +139,7 @@ export function openVisit(publicChat: unknown, place: "home" | "path", asked: As
       const outcome = page.page === "paused" ? "page_paused" : page.status === 503 ? "page_unavailable" : page.degraded ? "page_degraded" : "page_ok";
       const reasons = reason === null ? page.reasons.slice(0, MAX_REASONS) : [reason];
       log(outcome, line(reasons.length === 0 ? null : reasons.join(":")));
-      return { status: page.status, body, headers: composedHeaders(format, hsts, page, pages.retrySecs, homeSource) };
+      return { status: page.status, body, headers: { ...composedHeaders(format, hsts, page, pages.retrySecs, homeSource), ...canonicalLink(format, addressOf(page.view)) } };
     },
   };
 }
