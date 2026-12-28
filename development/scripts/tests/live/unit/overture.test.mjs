@@ -7,8 +7,8 @@ import { scenarios } from "../../../../live/overture/index.mjs";
 import { ROBOTS } from "../../../../live/overture/robots.mjs";
 import { ROBOTS_TEXT } from "../../../../../edge/workers/overture/src/domain/robots.ts";
 import { createHttp } from "../../../../live/lib/http.mjs";
-import { PAGES, readHead } from "../../../../live/overture/head.mjs";
-import { headFor, linkFor } from "./page-head.mjs";
+import { PAGES, readHead, readPicture } from "../../../../live/overture/head.mjs";
+import { PICTURE_FILE, PICTURE_PATH, headFor, linkFor, pictureAnswer } from "./page-head.mjs";
 import { checkDoors, doorsOn, ownLinks } from "../../../../live/overture/doors.mjs";
 import { NO_SUCH_DRAFT, checkDraft } from "../../../../live/overture/draft.mjs";
 import { draftAnswerOf } from "./draft-page.mjs";
@@ -280,6 +280,9 @@ test("given what Overture's renderer writes, the head check finds nothing wrong,
     [CONFIG.replaceAll('<p class="lead">', "<p>"), ["1 descriptions, not 0"]],
     [CONFIG.replace(/(<meta property="og:title" content=")[^"]*/, "$1"), ["no single og:title"]],
     [CONFIG.replace(/(<meta property="og:url" content=")/, "$1x"), ["an og:url that isn't its own address"]],
+    [CONFIG.replace(/<meta property="og:image" [^\n]*\n/, ""), ["no single og:image", "no picture on its own host"]],
+    [CONFIG.replace(/(<meta property="og:image" content=")[^"]*/, "$1https://elsewhere.test/x.png"), ["no picture on its own host"]],
+    [CONFIG.replace(/<meta property="og:image:alt"[^\n]*\n/, ""), ["no single og:image:alt"]],
   ]) assert.deepEqual(readHead(body, U("/")), why);
   // A Panel's lead is not the page's.
   assert.deepEqual(readHead(`${headFor(new URL(U("/")).host, "/")}<h1>A</h1><h2>B</h2><p class="lead">C</p>`, U("/")), []);
@@ -293,13 +296,34 @@ test("given a site whose pages have their tags, the check passes, through Access
     const world = (status = 200) => ({ seen, fetch: async (url, init) => {
       const { host, pathname } = new URL(url);
       seen.push({ path: pathname, headers: init.headers });
+      if (pathname === PICTURE_PATH) return pictureAnswer();
       return new Response(headFor(host, pathname), { status, headers: linkFor(host, pathname) });
     } });
-    assert.deepEqual(await s.run(ctxOf(world())), { ok: true, detail: "4 pages name their own address and say what they are; 3 twins name their page" });
-    assert.deepEqual(seen.map((x) => x.path), [...PAGES, "/index.md", "/privacy.md", "/terms.md"]);
+    assert.deepEqual(await s.run(ctxOf(world())), { ok: true, detail: "4 pages name their own address, say what they are and show a picture; 3 twins name their page" });
+    assert.deepEqual(seen.map((x) => x.path), [...PAGES, PICTURE_PATH, "/index.md", "/privacy.md", "/terms.md"]);
     for (const x of seen) assert.equal(Object.keys(x.headers).some((h) => /^cf-access-client/i.test(h)), access, x.path);
     assert.match((await s.run(ctxOf(world(503)))).detail, /^\/ came with status 503; .*\/terms\.md came with status 503$/);
   }
+});
+
+test("given a page's picture, the check wants a PNG of the size the page gives, and asks nothing of another host", async () => {
+  const body = headFor("site.test", "/");
+  const answer = (over = {}) => ({ status: 200, header: () => "image/png", bytes: new Uint8Array(PICTURE_FILE), ...over });
+  const resized = (at) => { const file = Buffer.from(PICTURE_FILE); file.writeUInt32BE(600, at); return new Uint8Array(file); };
+  assert.equal(readPicture(answer(), body), null);
+  for (const [res, page, why] of [
+    [answer({ status: 404 }), body, "status 404"],
+    [answer({ header: () => "text/html" }), body, "another type than image/png"],
+    [answer({ bytes: new TextEncoder().encode("<html>not a picture at all</html>") }), body, "a file that isn't a PNG"],
+    [answer({ bytes: new Uint8Array() }), body, "a file that isn't a PNG"],
+    [answer({ bytes: resized(16) }), body, "a size that isn't 1200 by 630"],
+    [answer({ bytes: resized(20) }), body, "a size that isn't 1200 by 630"],
+    [answer(), body.replace('"630"', '"600"'), "a size that isn't 1200 by 630"],
+  ]) assert.equal(readPicture(res, page), why);
+  const asked = [];
+  const elsewhere = { seen: [], fetch: async (url) => { const { host, pathname } = new URL(url); asked.push(host); return new Response(headFor("elsewhere.test", pathname), { status: 200, headers: linkFor(host, pathname) }); } };
+  assert.match((await heads.run(ctxOf(elsewhere))).detail, /no picture on its own host/);
+  assert.deepEqual([...new Set(asked)], [new URL(U("/")).host]);
 });
 
 test("given a gateway that was asleep, the check asks for / until the home Page fills it", async () => {
