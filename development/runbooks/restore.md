@@ -1,6 +1,6 @@
 # Runbook: restoring data
 
-What can be brought back today, store by store. Staging and production are copied every night. When a store or a Worker was lost, the next deploy puts it back from the newest good copy ([below](#a-deploy-that-finds-lost-data)), except Fermata's database, which waits for OPS-0005's PR 7. A copy is up to a day old, and Cloudflare's undelete of a database loses nothing, so for a database try that first. Later parts of OPS-0005 finish this page.
+What can be brought back today, store by store. Staging and production are copied every night. When a store or a Worker was lost, the next deploy puts it back from the newest good copy ([below](#a-deploy-that-finds-lost-data)), and fetches that copy from Backblaze first when Cloudflare has none ([how](#when-only-backblaze-has-a-copy)), except Fermata's database, which waits for OPS-0005's PR 7. A copy is up to a day old, and Cloudflare's undelete of a database loses nothing, so for a database try that first. Later parts of OPS-0005 finish this page.
 
 Every step that changes data is the Owner's (D-20, D-47). An agent helping finds the time to go back to, and tells the Owner what to run.
 
@@ -41,6 +41,9 @@ Before its first migration, every deploy looks for a store or a Worker that was 
 - `the new one gets its old keys back`: a Worker is gone. It gets the keys its data was written with.
 - `own keys go back to the ones in that copy`: the Worker is still there, and its keys are replaced by the copy's all the same, because the data that comes back was written with those. If one of them was replaced since because it leaked, replace it again afterwards.
 
+- `no copy in Cloudflare can be used, so once approved the production job looks for one at Backblaze`: approving loads nothing yet. [Two approvals](#when-only-backblaze-has-a-copy), below.
+- `that copy was put in the bucket on ..., well after its own night: it came from Backblaze, unless someone else put it there`: it stands under the line that names the copy. It is right after a run that brought one. If no run did, don't approve, and ask an agent who put it there.
+
 **Production loads only the copy these lines name.** `production-plan` never holds the recovery key, so it can't open the copy: it checks that every part is what was signed, and names an older one if it isn't. The production job opens the copy before it changes anything. If it can't use that one, or finds a loss in a component the plan named no copy for, it stops before the first apply and loads nothing older by itself. Two cases go on. When only Fermata's client registrations were lost and the copy can't give them after all, they stay empty: the job's log says so once, later plans don't, and people connect their clients again. And when a component the plan named a copy for lost its Worker too since then, the new one gets its old keys, from that same copy. Staging, where nobody approves, does take the next older copy.
 
 **To go on after such a stop,** run the deploy workflow again. If the new plan names the same copy and the job stops again, the copy itself is no good, and going back further is your choice, since it loses more:
@@ -51,11 +54,31 @@ Before its first migration, every deploy looks for a store or a Worker that was 
 
 This is for a stop before anything was written. A restore that has begun goes on from its own copy only, and one that is listed then stops it (`its restore marker names ...`): ask an agent.
 
-**What a restore does.** It writes a restore marker into the component's own storage, loads the copy, reads it all back and compares it, and only then puts in the one key that makes it visible, migrates, and deploys the Worker. If it stops anywhere, run the deploy again: it goes on from the same copy. Before the data was compared, it empties the new database or KV and starts over; afterwards it never empties anything. Fugue's bucket is never emptied at all, so what its old Worker wrote meanwhile stays.
+### When only Backblaze has a copy
+
+If no copy in Cloudflare's bucket can be used, because the copies went with the store or each is altered or incomplete, the deploy looks at [Backblaze](#the-copy-at-backblaze). It takes the newest copy there that its component signed, that is whole and that opens, and puts it into Cloudflare's bucket. It goes through every version of a file, also hidden ones, so whatever someone added or hid there with a stolen key changes nothing. When Cloudflare has a usable copy, or nothing was lost, Backblaze isn't asked.
+
+**On staging** the same run then loads it.
+
+**In production it takes two approvals,** because the plan holds no key to Backblaze and can't say which copy is there:
+
+1. The first plan says `once approved the production job looks for one at Backblaze`. Approving that lets the job fetch the copy, and nothing else. If the store is a database deleted less than 7 days ago, [undelete it](#a-deleted-database) instead.
+2. The job then stops, red, with `was brought from Backblaze into Cloudflare's bucket, as approved, and nothing was loaded`. That is how it should end. Nothing else was changed, for any component.
+3. Run the deploy workflow again. This plan names the copy, with its time and its id, and says when it was put in the bucket. Read the time, and approve if it is right: that loads it.
+
+If the bucket itself was gone, the first job applies the plan before it fetches the copy, because that makes the bucket again. A restore that stopped, and whose copy is gone from Cloudflare since, fetches that same copy and no other.
+
+A copy that was brought back is locked like any other. If its night is over 30 days ago, the nightly run may log `old-sets-could-not-be-removed` until that lock ends. That needs nothing.
+
+### What a restore does
+
+It writes a restore marker into the component's own storage, loads the copy, reads it all back and compares it, and only then puts in the one key that makes it visible, migrates, and deploys the Worker. If it stops anywhere, run the deploy again: it goes on from the same copy. Before the data was compared, it empties the new database or KV and starts over; afterwards it never empties anything. Fugue's bucket is never emptied at all, so what its old Worker wrote meanwhile stays.
 
 - **The keys come from that copy too,** whatever the Worker has now, so a key that was replaced since comes back as it was, and the line above says so. Only when Fermata's client registrations are all that was lost does its Worker keep the keys it has.
 - **While the marker is there,** that component's nightly copy fails with an undeclared table or key.
 - **Until the next good night, that component's copies name the old store.** If its Worker is lost as well before then, the deploy stops with `another ... store`. Ask an agent.
+
+### What the messages mean
 
 A run that stops on a loss is red with `lost data (OPS-0005)` or, from the dry run, `dry-run: refused:`. Nothing was migrated, no Worker was deployed and no key was made.
 
@@ -63,6 +86,11 @@ A run that stops on a loss is red with `lost data (OPS-0005)` or, from the dry r
 | --- | --- | --- |
 | `fermata's d1 store is lost` | Fermata's database | undelete it within 7 days, [below](#a-deleted-database). No deploy can load its copy until OPS-0005's PR 7, because someone may have used Forget me since |
 | `store is lost` and `No copy of it can be restored` | the store, and every copy is unusable for the reason named | a database: undelete it. Otherwise ask an agent the same day; no copy is kept past 90 days |
+| `Backblaze has no copy that can be used either` | what the line before it names; the reasons are given by copy | a database: undelete it. Otherwise ask an agent the same day |
+| `no copy could be brought from Backblaze` | what the line before it names. Backblaze was down or refused, its key is missing or no good, or Cloudflare's bucket took no file | run the workflow again. If it says the same, the key is the likely cause: make new ones ([below](#the-copy-at-backblaze)), which work at once |
+| `is in Cloudflare's bucket already, so bringing it changes nothing` | what the line before it names, and the newest copy in both places can't give it back | ask an agent |
+| `was brought from Backblaze into Cloudflare's bucket, as approved` | nothing new: this is the first of production's two approvals | run the workflow again and read its plan ([above](#when-only-backblaze-has-a-copy)) |
+| `Backblaze wasn't asked for a copy, since the approved plan didn't say so` | what the line before it names, lost since the plan was made | nothing was changed. Run the whole workflow again for a new plan |
 | `store is lost` and `has nothing in it either` | a store that every copy has empty | ask an agent: nothing says whether it ever held data |
 | `can't be loaded from the copy of ...` | Fugue's bucket or database, whose copy doesn't fit what is left of the other: Fugue would serve nothing from it | **every deploy to that environment waits until OPS-0005's PR 8**, which can put both back to one copy. For a database, undelete it instead. Ask an agent the same day |
 | `store has lost index/current` or `pages/index/current` | the list of Fugue's published Posts or Pages, though something else is in its bucket: often a first Page published after the bucket was lost | **every deploy to that environment waits until OPS-0005's PR 8**, because no deploy may write over a bucket with something in it. Don't empty the bucket to get past it. Ask an agent the same day |
@@ -150,7 +178,7 @@ The bucket in Cloudflare is out of reach of every Worker's mistakes, but not of 
 - **Nobody can delete a file there early**, the account's owner included: 30 days in production, 1 on staging. Backblaze has no way round that lock short of closing the account.
 - **Old copies go together.** When a set is let go in Cloudflare, the Worker hides it at Backblaze, and Backblaze deletes it a day or two later. Whatever happens, a rule there deletes everything within 90 days.
 - **A spending cap bounds what a stolen key can cost.** Backblaze sets none by default. Junk that someone adds with the Worker's key is locked like our own files, so for 30 days in production not even the Owner can delete it, and it is paid for until then. Only the cap and `--rotate` limit the bill. A cap that junk has filled also refuses the good copies: the night logs `outside-store-is-over-its-limit`, and the daily check is red after two days. The copies in Cloudflare carry on.
-- **Three keys for each environment**, each for its one bucket: the Worker's adds and hides files; the daily check's (in `drift`) sees names, sizes and locks; and one that reads, for a restore, which no job uses yet.
+- **Three keys for each environment**, each for its one bucket: the Worker's adds and hides files; the daily check's (in `drift`) sees names, sizes and locks; and one that reads. The `staging` and `production` jobs of the deploy hold that one and use it only for a restore, [above](#when-only-backblaze-has-a-copy). If it is missing or isn't a key, the run's summary has a warning and the deploy goes on.
 
 **Setting it up**, once, by the Owner, on their own machine with `gh` signed in as admin:
 
