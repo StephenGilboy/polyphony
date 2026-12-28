@@ -13,6 +13,8 @@ export interface DraftSite {
   readonly origin: string;
   readonly siteName: string;
   readonly assets: PageAssets;
+  /** Whether the footer has the Posts (FUG-0010). */
+  readonly postsPage: boolean;
   readonly hsts: boolean;
   /** When the request arrived, in milliseconds. */
   readonly startedMs: number;

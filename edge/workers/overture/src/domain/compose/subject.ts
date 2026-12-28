@@ -1,5 +1,5 @@
 // A page about one thing, which one Panel's read gives (FUG-0010, D-438): a
-// Post's own page. Pure. What it is about is the whole page, so without it
+// Post's own page, or the list of Posts. Pure. What it is about is the whole page, so without it
 // the page is a 503, where a composed page would leave a note and stay 200;
 // and Fugue's not-found is the site's 404. Which of the answer and its Copy
 // shows is Counterpoint's to say, as for every Panel.
@@ -25,8 +25,8 @@ export interface Subject {
   readonly read: (value: unknown) => SubjectText | null;
   /** The page's one line when it can't be shown. */
   readonly missing: string;
-  /** The sentence a visitor can copy into their AI app. It holds nothing a Motif wrote. */
-  readonly ask: string;
+  /** The sentence a visitor can copy into their AI app, if the page has one. It holds nothing a Motif wrote. */
+  readonly ask: string | null;
 }
 
 export interface SubjectInput extends Pick<PageInput, "origin" | "path" | "siteName" | "mcpUrl" | "accents" | "assets" | "flags" | "answer" | "copies" | "outcomeOf" | "now" | "tier"> {
@@ -51,14 +51,14 @@ export function composeSubject(input: SubjectInput): ComposedPage {
   const { intro, sections } = cut([{ text: text.items }], { home: false, dress: false });
   const age: Block[] = madeAt === null ? [] : [{ kind: "paragraph", role: "as-of", inline: [{ kind: "text", text: asOf(madeAt, input.now) }] }];
   const first: Section = { id: "intro", level: 1, heading: text.title, byMotif: true, place: "main", blocks: [...age, ...text.intro, ...intro] };
-  const connect = connectSection(input.mcpUrl, flags, false, new Set(), subject.ask);
+  const connect = connectSection(input.mcpUrl, flags, false, new Set(), subject.ask ?? undefined);
   return {
     page: "ok",
     degraded: false,
     status: 200,
     bare: false,
     reasons: [],
-    view: { ...frame(input), title: `${text.title} - ${input.siteName}`, path: input.path, links: text.links, sections: [first, ...sections, ...(connect === null ? [] : [connect]), siteFooter(flags.statusPage)] },
+    view: { ...frame(input), title: `${text.title} - ${input.siteName}`, path: input.path, links: text.links, sections: [first, ...sections, ...(connect === null ? [] : [connect]), siteFooter(flags)] },
   };
 }
 
@@ -76,6 +76,6 @@ function without(input: SubjectInput, line: string, why: string | null): Compose
     status: 503,
     bare: true,
     reasons: why === null ? [] : [why],
-    view: { ...frame(input), title: siteName, path: null, sections: [first, ...(connect === null ? [] : [connect]), siteFooter(flags.statusPage)] },
+    view: { ...frame(input), title: siteName, path: null, sections: [first, ...(connect === null ? [] : [connect]), siteFooter(flags)] },
   };
 }

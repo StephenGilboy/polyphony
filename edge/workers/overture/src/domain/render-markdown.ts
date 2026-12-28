@@ -132,6 +132,9 @@ function block(b: Block, marker: Marker): string {
       return b.items.map((i) => `${bullet} ${inline(i)}`).join("\n");
     case "steps":
       return b.items.map((i, n) => `${n + 1}${marker === "first" ? "." : ")"} ${inline(i)}`).join("\n");
+    case "posts":
+      // The title first: in the twin the heading is what sets one Post apart from the next.
+      return b.items.map((p) => [`## ${inline([{ kind: "page", label: p.title, path: p.path }])}`, p.day, inline([{ kind: "words", text: p.summary }])].join("\n\n")).join("\n\n");
     case "mcp-url":
       return `\`\`\`\n${b.url}\n\`\`\``;
     case "questions":

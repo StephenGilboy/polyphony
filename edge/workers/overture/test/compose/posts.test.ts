@@ -1,5 +1,5 @@
 // The list at /posts served (FUG-0010, D-438, D-402): the plan's status
-// table, row by row, for the page and its twin, over fixtures/reading.ts's
+// table, row by row, for the page and its twin, over reading.ts's
 // Cadence; then the list, its links on the home page and in the footers,
 // through the Worker's handler with the reading pages open, and closed.
 import { describe, expect, it } from "vitest";
@@ -8,7 +8,7 @@ import { servePosts } from "../../src/shell/pages/post.ts";
 import { NOW, pageInput } from "../fixtures/compose.ts";
 import { type LatestItem, NEVER_PUBLISHED, latest, note, paragraph, post } from "../fixtures/fugue.ts";
 import { p, pageAnswer, panelItem, textItem } from "../fixtures/fugue-page.ts";
-import { COPIES, PAGES, TABLE, answering, bytes, deploy, expected, failed, found, keyOf, lastOrigin, refused, shown, visit, world as worldOf } from "../fixtures/reading.ts";
+import { COPIES, PAGES, TABLE, answering, bytes, deploy, expected, failed, found, keyOf, lastOrigin, refused, shown, visit, world as worldOf } from "./reading.ts";
 
 const [CANT, GENERAL, LEAD] = ["The posts can", "Some parts of this page may be missing right now.", "Posts by Example Owner, newest first."];
 const [NEVER, NONE, NEWEST] = ["Nothing has been published yet.", "There are no posts in this list right now.", "These are the newest posts."];

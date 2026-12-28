@@ -191,6 +191,16 @@ main.home .name + h1 { max-width: 20ch; font-size: clamp(2.25rem, 1.5rem + 3vw, 
 blockquote { margin: 1rem 0; padding: 0 1rem; border-left: 4px solid var(--border); }
 .missing { padding: 0.75rem 1rem; border: 1px solid var(--border); }
 
+/* The Posts at /posts (FUG-0010, List A): rows with the day beside the title
+   on a wide screen, above it on a narrow one. The titles go without the
+   heading's mark, since they are links. */
+.log { margin: 1.5rem 0; padding: 0; list-style: none; border-bottom: 1px solid var(--border); }
+.log > li { display: grid; gap: 0.25rem 1.25rem; margin: 0; padding: 1.25rem 0; border-top: 1px solid var(--border); }
+@media (min-width: 40rem) { .log > li { grid-template-columns: 10rem minmax(0, 1fr); } }
+.log h2 { margin: 0 0 0.25rem; font-size: 1.125rem; line-height: 1.35; }
+.log h2::before { content: none; }
+.log p { margin: 0.25rem 0 0; }
+
 /* Forms (D-123), for Fermata's pages: labels above fields, errors in words. */
 .field { margin: 1rem 0; padding: 0; border: 0; }
 .field label, .field legend { display: block; }

@@ -3,7 +3,9 @@
 // note, a page that shows the general line (D-395), and a home page from a
 // Fugue Page, with every presentation rule (OVT-0011), and one with a
 // headline and doors (OVT-0017). Then a Post's own page (FUG-0010): with
-// every kind of Block, from a stale Copy, with no heading, and as a 503.
+// every kind of Block, from a stale Copy, with no heading, and as a 503;
+// and the list of Posts, with rows, from a Copy, without a Post and as a 503.
+// The first page has the links to the Posts.
 // A page's title names its sample, since titles must differ.
 import type { PanelOutcome } from "@polyphony/counterpoint";
 import { linkPlaces } from "../../src/domain/chat/places.ts";
@@ -12,9 +14,9 @@ import { type PageInput, composePage } from "../../src/domain/compose/page.ts";
 import { panelKinds } from "../../src/domain/compose/panels/index.ts";
 import type { PageAssets, PageView } from "../../src/domain/home.ts";
 import { NOW, pageInput, planned } from "./compose.ts";
-import { SAMPLE_ARTICLE, SAMPLE_LATEST, SAMPLE_POST, paragraph, readPost } from "./fugue.ts";
+import { SAMPLE_ARTICLE, SAMPLE_LATEST, SAMPLE_POST, latest, paragraph, post, readPost } from "./fugue.ts";
 import { SAMPLE_HOME, SAMPLE_NEWCOMERS, panelItem, textItem, p } from "./fugue-page.ts";
-import { fromCopy, postView } from "./posts.ts";
+import { OFFERED, fromCopy, postView, postsView } from "./posts.ts";
 import { SAMPLE_LINKS, sampleConfig } from "./site.ts";
 import { SAMPLE_PROFILE } from "./tonic.ts";
 
@@ -73,7 +75,7 @@ function newcomers(assets: PageAssets): PageView {
   });
 }
 
-export const composedSamples = (assets: PageAssets): PageView[] => [sample("A fresh page", assets, { type: "fresh" }), sample("A page from copies", assets, { type: "stale", age_seconds: HOURS_3 }), sample("A page with parts missing", assets, { type: "note" }), sample("A page nobody could plan", assets, { type: "note" }, { answer: { type: "unplanned" } }), home(assets), newcomers(assets)];
+export const composedSamples = (assets: PageAssets): PageView[] => [sample("A fresh page", assets, { type: "fresh" }, { flags: OFFERED, kinds: panelKinds(linkPlaces(sampleConfig()), true) }), sample("A page from copies", assets, { type: "stale", age_seconds: HOURS_3 }), sample("A page with parts missing", assets, { type: "note" }), sample("A page nobody could plan", assets, { type: "note" }, { answer: { type: "unplanned" } }), home(assets), newcomers(assets)];
 
 export function postSamples(assets: PageAssets): PageView[] {
   const over = { assets, accents: ["indigo", "blue", "sky", "violet", "orange"] };
@@ -83,4 +85,15 @@ export function postSamples(assets: PageAssets): PageView[] {
     postView(readPost([{ kind: "text", text: { nodes: [paragraph("Only words, and nothing to cut them at.")] } }], { title: "A post with no heading and a rather long title that has to wrap at phone width" }), over),
     postView(null, over),
   ];
+}
+
+/** Their site names differ, since titles must. */
+export function listSamples(assets: PageAssets): PageView[] {
+  const on = (siteName: string) => ({ assets, siteName, accents: ["indigo", "blue", "sky", "violet", "orange"] });
+  const rows = latest(
+    post({ slug: "waiting", title: "A page that never waits for its slowest part", summary: "What a home page should do when one of the things it shows is asleep, and why the answer is a deadline.", feed_at: "2026-12-18T09:30:00Z" }),
+    post({ slug: "one-long-word", title: `A title with one word that a phone can't fit: ${"word".repeat(20)}`, summary: `And a summary with another: ${"word".repeat(20)}` }),
+    post(),
+  );
+  return [postsView(rows, on("Example Site")), postsView(null, { ...on("A Site From A Copy"), ...fromCopy(latest(post()), HOURS_3, "fugue.latest") }), postsView(latest(), on("A Site With No Posts Listed")), postsView(null, on("A Site Whose Posts Can't Load"))];
 }

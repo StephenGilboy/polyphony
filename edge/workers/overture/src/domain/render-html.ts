@@ -68,6 +68,8 @@ function block(b: Block): string {
       return `<ul>\n${b.items.map((i) => `<li>${inline(i)}</li>`).join("\n")}\n</ul>`;
     case "steps":
       return `<ol class="${b.look === "grid" ? "numbered" : "steps"}">\n${b.items.map((i) => `<li>${inline(i)}</li>`).join("\n")}\n</ol>`;
+    case "posts":
+      return `<ol class="log">\n${b.items.map((p) => `<li>\n<p class="date">${html(p.day)}</p>\n<div>\n<h2><a href="${attr(p.path)}">${html(p.title)}</a></h2>\n<p>${html(p.summary)}</p>\n</div>\n</li>`).join("\n")}\n</ol>`;
     case "mcp-url":
       return [
         '<div class="url-row">',

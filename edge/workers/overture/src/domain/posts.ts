@@ -2,6 +2,16 @@
 // Every page, link, header and line that names one asks here.
 import type { SiteConfig } from "./config.ts";
 
+/** The list of Posts. */
+export const POSTS_PATH = "/posts";
+
+/** What a Post's own address starts with, before its slug. */
+export const POSTS_PREFIX = "/posts/";
+
+/** The feeds, which open together with the list. */
+export const ATOM_PATH = "/feed.xml";
+export const JSON_FEED_PATH = "/feed.json";
+
 /**
  * Whether the reading pages' routes are open: off until FUG-0010's PR 4,
  * which adds their rows to the route table and removes this. While it is off

@@ -45,11 +45,12 @@ export interface HomePage {
   readonly showcase: Showcase | null;
   readonly connectPage: boolean;
   readonly statusPage: boolean;
+  readonly postsPage: boolean;
   readonly accents: readonly string[];
   readonly assets: PageAssets;
 }
 
-export function homePage(config: SiteConfig, assets: PageAssets, flags: SpineFlags = { connectPage: CONNECT_PAGE, statusPage: STATUS_PAGE }): HomePage {
+export function homePage(config: SiteConfig, assets: PageAssets, flags: SpineFlags = { connectPage: CONNECT_PAGE, statusPage: STATUS_PAGE, postsPage: false }): HomePage {
   return {
     title: config.siteName,
     origin: config.origin,
@@ -62,6 +63,7 @@ export function homePage(config: SiteConfig, assets: PageAssets, flags: SpineFla
     showcase: config.showcase,
     connectPage: flags.connectPage,
     statusPage: flags.statusPage,
+    postsPage: flags.postsPage,
     accents: ACCENTS,
     assets,
   };
@@ -93,6 +95,8 @@ export type Block =
   | { readonly kind: "list"; readonly items: readonly (readonly Inline[])[]; readonly cardsFrom?: number }
   /** As a grid, each item under a large number (OVT-0011). */
   | { readonly kind: "steps"; readonly items: readonly (readonly Inline[])[]; readonly look?: "grid" }
+  /** Posts as dated rows, each title a link to its Post (FUG-0010). Their titles are h2s, under the page's own h1. */
+  | { readonly kind: "posts"; readonly items: readonly { readonly path: string; readonly title: string; readonly summary: string; readonly day: string }[] }
   | { readonly kind: "mcp-url"; readonly url: string }
   /** Example questions a visitor can copy into their agent, one by one. */
   | { readonly kind: "questions"; readonly items: readonly string[] }
@@ -167,7 +171,7 @@ export function homeInput(model: HomePage): Omit<PageInput, "answer" | "kinds" |
     mcpUrl: model.mcpUrl,
     accents: model.accents,
     assets: model.assets,
-    flags: { connectPage: model.connectPage, statusPage: model.statusPage },
+    flags: { connectPage: model.connectPage, statusPage: model.statusPage, postsPage: model.postsPage },
     head: { origin: "config", title: model.title, heading: model.siteName, blocks: [{ kind: "paragraph", role: "lead", inline: [t(model.description)] }] },
     links: model.links,
     numbers: [],

@@ -10,7 +10,7 @@ import { LIVE_CHAT_DEPS, handle } from "../../src/shell/handler.ts";
 import { copyStore } from "../../src/shell/pages/copies.ts";
 import type { Asked, PageDeps, PageLog, ServedPage } from "../../src/shell/pages/visit.ts";
 import { captured, envWith } from "../helpers.ts";
-import { NOW } from "./compose.ts";
+import { NOW } from "../fixtures/compose.ts";
 
 export const PAGES: PagesConfig = { pageDeadlineMs: 2_000, readDeadlineMs: 1_600, sourceDeadlineMs: 600, refreshDeadlineMs: 5_000, copyFreshSecs: 60, copyStaleSecs: 3_600, retrySecs: 45 };
 const ONLINE: MotifHealth = { state: "Online", reason: "ProbeRecovered", failures: 0, successes: 0, last_change_at: 1, last_probe_at: 1, probe_due: false, digest: "0".repeat(64) };

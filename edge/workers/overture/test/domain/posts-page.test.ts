@@ -133,7 +133,7 @@ describe("given an answer that isn't a list of items", () => {
   });
 });
 
-describe("security: given markup, Markdown or hidden characters in a Post's title, its summary or the Owner's name", () => {
+describe("security: given markup, Markdown or hidden characters in a Post's title or summary", () => {
   const filled = (s: string) => postsPage(latest(post({ title: `t${s}`, summary: `s${s}` }), post({ slug: "b", title: `u${s}` })));
   const STRINGS = [...hostileStrings(300), "](https://evil.example)", "](/posts/other)", "https://evil.example www.evil.example", "\n# out\n", '" onload="x', "\ud800", "\u202e"];
   const benign = filled("x");
@@ -145,7 +145,7 @@ describe("security: given markup, Markdown or hidden characters in a Post's titl
       expect(page(p.page), JSON.stringify(s)).toBe(page(benign.page));
       expect(marks(p.twin), JSON.stringify(s)).toBe(marks(benign.twin));
       expect(titles(p.main)).toEqual(["a-first-post", "b"]);
-      expect([...p.twin.matchAll(/(?<!\\)\]\((\/posts[^)]*)\)/g)].map((m) => m[1]).slice(0, 2)).toEqual(["/posts/a-first-post", "/posts/b"]);
+      expect([...p.twin.replace(/\\[^]/g, "").matchAll(/\]\((\/posts[^)]*)\)/g)].map((m) => m[1])).toEqual(["/posts/a-first-post", "/posts/b", "/posts"]);
     }
   });
 });

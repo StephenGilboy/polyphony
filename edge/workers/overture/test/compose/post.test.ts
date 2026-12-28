@@ -1,12 +1,12 @@
 // A Post's page served (FUG-0010, D-438, D-402): the plan's status table, row
-// by row, for the page and its twin, over fixtures/reading.ts's Cadence; and
+// by row, for the page and its twin, over reading.ts's Cadence; and
 // the page through the Worker's handler with its routes open, and closed.
 import { describe, expect, it } from "vitest";
 import { copyStore } from "../../src/shell/pages/copies.ts";
 import { servePost } from "../../src/shell/pages/post.ts";
 import { NOW, pageInput } from "../fixtures/compose.ts";
 import { SAMPLE_POST, latest, paragraph, post, readPost } from "../fixtures/fugue.ts";
-import { COPIES, type Got, PAGES, type Reading, TABLE, answering, deploy, expected, failed, found, keyOf as keyAt, lastOrigin, refused, shown, visit, world as worldOf } from "../fixtures/reading.ts";
+import { COPIES, type Got, PAGES, type Reading, TABLE, answering, deploy, expected, failed, found, keyOf as keyAt, lastOrigin, refused, shown, visit, world as worldOf } from "./reading.ts";
 
 const [CANT, GENERAL, SUMMARY] = ["This post can", "Some parts of this page may be missing right now.", "What this place is for."];
 const SLUG = "a-first-post";
