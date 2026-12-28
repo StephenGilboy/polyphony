@@ -48,6 +48,12 @@
     "counts_from": "created"
   },
   {
+    "record": "owner_confirmation",
+    "holds": "one thing the Owner was about to confirm on their own pages, which no Visitor has: a keyed hash of its reference and of the session's id, what kind it is, a hash of exactly what, how many of each, and when it was opened, confirmed and used",
+    "keep_hours": 24,
+    "counts_from": "created"
+  },
+  {
     "record": "retired_refresh_token",
     "holds": "a hash of each refresh token that was replaced, with its Grant's id and when it was replaced, so an old token used again is noticed and ends the Grant",
     "keep_hours": 24,

@@ -9,8 +9,10 @@ import type { AddressInfo } from "node:net";
 import { expect, test } from "@playwright/test";
 import { pageHeaders } from "../../src/domain/pages/headers.ts";
 import { renderGrants, renderGrantsSignIn, renderOpenGrants } from "../../src/domain/pages/grants.ts";
+import { renderConfirm } from "../../src/domain/pages/confirm.ts";
 import { renderOwnerCode } from "../../src/domain/pages/owner_code.ts";
 import { renderConsent, renderSignIn } from "../../src/domain/pages/pages.ts";
+import { sameOrigin } from "../../src/domain/sign_in/links.ts";
 import { consentQuestion, fermataSite } from "../fixtures/a11y-site.ts";
 
 const TOKEN = "t".repeat(43);
@@ -24,8 +26,8 @@ interface Got {
   body: string;
 }
 
-/** A loopback server answering each path's HTML with Fermata's page headers; anything else is an empty 404. */
-async function serve(pages: (path: string) => string | undefined): Promise<{ readonly origin: string; readonly got: Got[]; readonly server: Server }> {
+/** A loopback server answering each path's HTML with Fermata's page headers, or the ones given; anything else is an empty 404. */
+async function serve(pages: (path: string) => string | undefined, headers = pageHeaders(false)): Promise<{ readonly origin: string; readonly got: Got[]; readonly server: Server }> {
   const got: Got[] = [];
   const server = createServer((req, res) => {
     const path = req.url ?? "";
@@ -37,7 +39,7 @@ async function serve(pages: (path: string) => string | undefined): Promise<{ rea
     // Recorded once the body is in, so a poll on the count sees whole bodies.
     req.on("end", () => got.push(g));
     const html = pages(path);
-    res.writeHead(html === undefined ? 404 : 200, pageHeaders(false));
+    res.writeHead(html === undefined ? 404 : 200, headers);
     res.end(html ?? "");
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
@@ -142,6 +144,36 @@ test("given the Owner's verified Grants page, when the Owner types a code into M
     site.server.close();
   }
 });
+
+// FER-0013 (D-426): the confirm page's code. The same form on a page under no-referrer, as Overture's are, is the one the route must refuse.
+const REFERRER_META = '<meta name="referrer" content="strict-origin">';
+for (const { policy, headers, drop, passes } of [
+  { policy: "Fermata's own headers", headers: pageHeaders(false), drop: "", passes: true },
+  { policy: "referrer-policy: no-referrer", headers: { ...pageHeaders(false), "referrer-policy": "no-referrer" }, drop: REFERRER_META, passes: false },
+]) {
+  test(`security: given the confirm page's form under ${policy}, when the Owner types a code and presses Enter, then the same-origin check ${passes ? "takes" : "refuses"} the POST`, async ({ page }) => {
+    const [confirm] = fermataSite.samples["/oauth/confirm"];
+    if (confirm === undefined) throw new Error("the a11y samples hold no confirm page");
+    const html = renderConfirm(confirm);
+    // The page's own meta tag would win over the header, so the other page has to be without it.
+    expect(html).toContain(drop);
+    const site = await serve((path) => (path === "/oauth/confirm" ? html.replace(drop, "") : undefined), headers);
+    try {
+      await page.goto(`${site.origin}/oauth/confirm`);
+      const field = page.getByLabel("Code from your authenticator app or a backup code");
+      await field.fill("123456");
+      await field.press("Enter");
+      await expect.poll(() => site.got.filter((g) => g.method === "POST").length).toBe(1);
+      const post = site.got.find((g) => g.method === "POST");
+      expect(post?.path).toBe("/oauth/confirm");
+      expect(post?.body).toBe(`c=${confirm.reference}&code=123456`);
+      const fetchSite = post?.headers["sec-fetch-site"];
+      expect(sameOrigin(site.origin, post?.headers.origin ?? null, typeof fetchSite === "string" ? fetchSite : null)).toBe(passes);
+    } finally {
+      site.server.close();
+    }
+  });
+}
 
 // FER-0005 PR 3b: revoke needs its confirmation ticked, then POSTs with this origin and exactly the Grant and the confirmation.
 test("given the Grants page, when a person ticks a Grant's confirmation and presses Revoke, then the POST names this origin and carries only that Grant", async ({ page }) => {

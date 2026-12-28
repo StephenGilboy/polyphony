@@ -106,13 +106,73 @@ test("given an R2 list that says it is complete, then a cursor beside it isn't f
   assert.deepEqual(await pagesOf([{ result: [], result_info: { cursor: "1", is_truncated: true } }, { result: [{ key: "a" }] }]).r2Keys("store", ""), ["a"]);
 });
 
-test("given a Worker, then workerBindings names what it is bound to, null when there is none, and an error for anything else", async () => {
-  const bindings = [{ type: "d1", name: "DB", id: "d" }, { type: "kv_namespace", name: "KV", namespace_id: "k" }, { type: "r2_bucket", name: "R2", bucket_name: "r" }, { type: "secret_text", name: "S" }];
-  const seen = [];
-  assert.deepEqual(await pagesOf([{ result: { bindings } }], seen).workerBindings("w"), [{ type: "d1", name: "DB", resource: "d" }, { type: "kv_namespace", name: "KV", resource: "k" }, { type: "r2_bucket", name: "R2", resource: "r" }, { type: "secret_text", name: "S", resource: undefined }]);
-  assert.ok(seen[0].url.pathname.endsWith("/workers/scripts/w/settings"));
-  assert.equal(await pagesOf([404]).workerBindings("w"), null);
-  for (const page of [403, 500, { result: {} }]) await assert.rejects(pagesOf([page]).workerBindings("w"), /Cloudflare API GET/);
+/** Answers each request with what `routes` has for "METHOD /path/after/the/account"; one that isn't there is a 404. */
+const routed = (routes, calls = [], over = {}) => cfApi({ token: TOKEN, accountId: ACCOUNT, ...over, fetchImpl: async (url, init = {}) => {
+  const { pathname } = new URL(url);
+  const at = `${init.method ?? "GET"} ${pathname.slice(pathname.indexOf(ACCOUNT) + ACCOUNT.length)}`;
+  calls.push({ at, body: init.body, headers: init.headers });
+  const found = routes[at];
+  return typeof found === "number" ? answer(found, {}) : found === undefined ? answer(404, {}) : answer(200, found);
+} });
+
+test("given a Worker, then workerBindings names what its live version is bound to, null when there is no Worker, and an error for anything else", async () => {
+  const bindings = [{ type: "d1", name: "DB", id: "old-name-for-it", database_id: "d" }, { type: "kv_namespace", name: "KV", namespace_id: "k" }, { type: "r2_bucket", name: "R2", bucket_name: "r" }, { type: "secret_text", name: "S" }];
+  const live = { "GET /workers/scripts/w/deployments": { result: { deployments: [{ versions: [{ version_id: "v2" }] }, { versions: [{ version_id: "v1" }] }] } } };
+  const calls = [];
+  assert.deepEqual(await routed({ ...live, "GET /workers/scripts/w/versions/v2": { result: { resources: { bindings } } } }, calls).workerBindings("w"), [{ type: "d1", name: "DB", resource: "d" }, { type: "kv_namespace", name: "KV", resource: "k" }, { type: "r2_bucket", name: "R2", resource: "r" }, { type: "secret_text", name: "S", resource: undefined }]);
+  assert.equal(calls.length, 2, "and nothing asks for the Worker's settings, which Cloudflare calls deprecated");
+  assert.deepEqual(await routed({ ...live, "GET /workers/scripts/w/versions/v2": { result: { resources: {} } } }).workerBindings("w"), [], "one with no bindings");
+  assert.equal(await routed({}).workerBindings("w"), null);
+  for (const routes of [{ "GET /workers/scripts/w/deployments": 403 }, { "GET /workers/scripts/w/deployments": { result: {} } }, live, { ...live, "GET /workers/scripts/w/versions/v2": 500 }, { ...live, "GET /workers/scripts/w/versions/v2": { result: {} } }]) {
+    await assert.rejects(routed(routes).workerBindings("w"), /Cloudflare API GET/);
+  }
+});
+
+test("given many KV keys, then they are listed over every page, read, written and deleted at once, and one that Cloudflare leaves out is an error that names no key", async () => {
+  const store = "/storage/kv/namespaces/store";
+  assert.deepEqual(await pagesOf([{ result: [{ name: "a", expiration: 5 }], result_info: { cursor: "1" } }, { result: [{ name: "b" }], result_info: { cursor: "" } }]).kvList("store"), [{ name: "a", expiration: 5 }, { name: "b" }]);
+  const calls = [];
+  const api = routed({ [`POST ${store}/bulk/get`]: { success: true, result: { values: { a: "1", b: null } } }, [`PUT ${store}/bulk`]: { success: true, result: { unsuccessful_keys: [] } }, [`POST ${store}/bulk/delete`]: { success: true, result: null } }, calls);
+  assert.deepEqual([...(await api.kvGetMany("store", ["a", "b", "toString"]))], [["a", "1"], ["b", null], ["toString", null]]);
+  const entries = Array.from({ length: 10_001 }, (_, i) => ({ key: `k${i}`, value: "v", metadata: { i } }));
+  await api.kvPutMany("store", entries);
+  await api.kvDeleteMany("store", ["a", "b"]);
+  await api.kvPutMany("store", []);
+  assert.deepEqual(calls.slice(1).map((c) => JSON.parse(c.body)), [entries.slice(0, 10_000), entries.slice(10_000), ["a", "b"]]);
+  const left = routed({ [`PUT ${store}/bulk`]: { success: true, result: { unsuccessful_keys: ["PRIVATE"] } }, [`POST ${store}/bulk/delete`]: { success: false, errors: [{ message: "PRIVATE" }] } });
+  for (const f of [(a) => a.kvPutMany("store", [{ key: "PRIVATE", value: "PRIVATE" }]), (a) => a.kvDeleteMany("store", ["PRIVATE"])]) {
+    await assert.rejects(f(left), (e) => /Cloudflare API (PUT|POST)/.test(e.message) && !/PRIVATE/.test(e.message));
+  }
+});
+
+test("given an R2 object, then it is put under its own path with its type, and listed with its size and MD5", async () => {
+  const calls = [];
+  const bytes = new TextEncoder().encode("PRIVATE");
+  const api = routed({ "PUT /r2/buckets/store/objects/posts/a%20b": { success: true } }, calls);
+  await api.r2Put("store", "posts/a b", bytes, "text/markdown");
+  await api.r2Put("store", "posts/a b", bytes);
+  assert.deepEqual(calls.map((c) => [c.body, c.headers["Content-Type"]]), [[bytes, "text/markdown"], [bytes, undefined]]);
+  await assert.rejects(api.r2Put("store", "other", bytes), (e) => /Cloudflare API PUT .* answered 404/.test(e.message) && !/PRIVATE/.test(e.message));
+  assert.deepEqual([...(await pagesOf([{ result: [{ key: "a", size: 3, etag: "m" }] }]).r2Objects("store", ""))], [["a", { size: 3, md5: "m" }]]);
+});
+
+test("given several SELECTs, then d1Reads answers each one's rows, and one that failed is an error", async () => {
+  const path = "POST /d1/database/db/query";
+  assert.deepEqual(await routed({ [path]: { success: true, result: [{ success: true, results: [{ a: 1 }] }, { success: true, results: [] }] } }).d1Reads("db", ["SELECT 1", "SELECT 2"]), [[{ a: 1 }], []]);
+  await assert.rejects(routed({ [path]: { success: true, result: [{ success: true, results: [] }] } }).d1Reads("db", ["SELECT 1", "SELECT 2"]), /did not run every statement/);
+});
+
+test("given Cloudflare says there were too many requests, then the same request waits as long as it is told, a minute when it isn't, and gives up after four", async () => {
+  for (const [header, waited] of [["7", 7000], ["9999", 330_000], [null, 60_000]]) {
+    const waits = [];
+    let asked = 0;
+    const api = (busy) => cfApi({ token: TOKEN, accountId: ACCOUNT, wait: async (ms) => waits.push(ms), fetchImpl: async () => ((asked += 1) <= busy ? new Response("", { status: 429, headers: header === null ? {} : { "retry-after": header } }) : new Response("text")) });
+    assert.equal(await api(2).kvGet("store", "a"), "text");
+    assert.deepEqual(waits, [waited, waited]);
+    asked = 0;
+    await assert.rejects(api(Infinity).kvGet("store", "a"), /answered 429/);
+    assert.equal(asked, 4);
+  }
 });
 
 test("given one KV key, then it is read as text, null when it isn't there, put and deleted, and a refusal is an error without its value", async () => {

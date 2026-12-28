@@ -26,6 +26,8 @@
 //                   Page must fill /, and it says how many doors it saw
 //   robots          /robots.txt answers 200 with exactly Overture's text
 //                   (FU-909): a crawler reads a 5xx there as "stay away"
+//   draft-link      a draft link that nobody made answers the draft page's own
+//                   404 (FUG-0019), which nothing keeps, indexes or frames
 //   page-heads      /, /chat and the legal pages each name one address of their
 //                   own, their Open Graph tags and a picture that
 //                   answers, and the .md twins name their page (OVT-0016)
@@ -39,6 +41,7 @@
 import ASSETS from "../../../edge/packages/site-shell/asset-manifest.json" with { type: "json" };
 import { workerReason } from "../lib/http.mjs";
 import { checkDoors } from "../overture/doors.mjs";
+import { checkDraft } from "../overture/draft.mjs";
 import { checkHeads } from "../overture/head.mjs";
 import { checkRobots } from "../overture/robots.mjs";
 import { TURNSTILE_DUMMY_TOKEN, fail, guarded, jsonOf, livePublicScopes, pass, sameScopes } from "../fermata/scenarios.mjs";
@@ -127,6 +130,7 @@ export const scenarios = [
   }),
   scenario("home-doors", "Given production's home Page, when each link on / to the site itself is requested, then it answers 200 and a fragment names an id on its page; while the site is paused, the result says so", "B25", deployed("overture"), (ctx) => checkDoors(ctx, { withAccess: false, pageRequired: true })),
   scenario("robots", "Given production, when a crawler requests /robots.txt, then it answers 200 with exactly Overture's text, and nothing put in front of it", "B19", deployed("overture"), (ctx) => checkRobots(ctx)),
+  scenario("draft-link", "Given production, when a draft link that nobody made is opened, then the draft page's own 404 answers, which nothing keeps, indexes or frames, and no script runs on it", "B16", deployed("overture"), (ctx) => checkDraft(ctx)),
   scenario("page-heads", "Given production, when each fixed page and its Markdown twin is requested, then the page names one address of its own, its Open Graph tags, a picture that answers and a description where it has an opening paragraph, and the twin names its page", "B16", deployed("overture"), (ctx) => checkHeads(ctx)),
   scenario("chat", "Given production, when /chat is requested, a turn is posted with no session and the dummy Turnstile token is posted for a session, then the page is the configured chat with a real sitekey, and both posts are refused before any model call", "B17", deployed("overture"), async (ctx) => {
     const bad = [];

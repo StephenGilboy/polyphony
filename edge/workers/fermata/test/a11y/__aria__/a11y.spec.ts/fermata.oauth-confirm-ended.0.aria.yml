@@ -1,0 +1,12 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Example Site
+- main:
+  - heading "There is nothing to confirm here" [level=1]
+  - paragraph: It was already used, a newer one took its place, or it waited longer than ten minutes. No code was checked.
+  - paragraph: Go back to the page you came from and start again.
+  - form "Sign out":
+    - button "Sign out"
+- contentinfo:
+  - paragraph: "One code confirms one thing, once: what this page says."

@@ -1,5 +1,6 @@
-// OPS-0005 PR 6a: a deploy never starts again empty after a loss. Each case
-// goes through deployWorkers, with real declarations, migrations, keys and
+// OPS-0005: a deploy never starts again empty after a loss. What a copy can
+// bring back is loaded (load.test.mjs), and the rest stops it. Each case goes
+// through deployWorkers, with real declarations, migrations, keys and
 // signed copies, and a stand-in for what Cloudflare holds.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -7,7 +8,7 @@ import { deployWorkers } from "../../../deploy/lib/workers.mjs";
 import { readManifest } from "../../../deploy/lib/generated.mjs";
 import { KV_SETTLES_MS } from "../../../backup/lib/losses.mjs";
 import { indexPath, partPath, setIdAt } from "../../../../../edge/packages/backup/src/index.ts";
-import { COMPONENTS, DAY, ENV, FERMATA, FULL, FUGUE, NIGHT, REPERTOIRE, TONIC, configs, emptied, remade, world } from "./losses-world.mjs";
+import { COMPONENTS, DAY, ENV, FERMATA, FULL, FUGUE, NIGHT, REPERTOIRE, TONIC, configs, emptied, pageIndex, postIndex, remade, world } from "./losses-world.mjs";
 
 test("given nothing was lost, then the deploy goes on without reading a copy or waiting, so a broken backup never holds up a release", async () => {
   const w = world();
@@ -15,13 +16,11 @@ test("given nothing was lost, then the deploy goes on without reading a copy or 
   assert.deepEqual([w.seen.copies, w.seen.waits], [0, []]);
 });
 
-test("given a database that was lost and made again empty, then the deploy stops, names Cloudflare's undelete first, and the copy that has the data", async () => {
-  for (const [component, id] of [["fermata", "fermata-2"], ["motif-fugue", "fugue-2"], ["motif-repertoire", "repertoire-2"]]) {
-    const w = world();
-    await w.nights(1, 0);
-    w.database(component, id, null);
-    assert.ok((await w.stops()).includes(`${component}'s d1 store is lost: a new, empty one is in its place. First try Cloudflare's undelete, which loses nothing and works for 7 days after the deletion. The copy from 2026-12-27 08:41 UTC has it.`));
-  }
+test("given Fermata's database lost and made again empty, then the deploy stops, names Cloudflare's undelete first, and what has to be built before a copy can go in", async () => {
+  const w = world();
+  await w.nights(1, 0);
+  w.database("fermata", "fermata-2", null);
+  assert.ok((await w.stops()).includes("fermata's d1 store is lost: a new, empty one is in its place. First try Cloudflare's undelete, which loses nothing and works for 7 days after the deletion. No deploy can load it before OPS-0005's PR 7."));
 });
 
 test("given a store that Cloudflare no longer has, as the production plan finds it before the apply, then it is lost", async () => {
@@ -30,21 +29,24 @@ test("given a store that Cloudflare no longer has, as the production plan finds 
   w.d1.delete("repertoire-1");
   w.kv.delete("tonic-1");
   w.r2.delete(FUGUE);
-  const { problems } = await w.losses();
-  assert.deepEqual(problems.map((p) => p.replace(/\..*/, "")), ["motif-fugue's posts store is lost: it is gone", "motif-repertoire's d1 store is lost: it is gone", "motif-tonic's profile store is lost: it is gone"]);
+  const { lines, problems } = await w.losses();
+  assert.deepEqual(problems, []);
+  assert.deepEqual(lines.map((l) => l.replace(/ UTC.*/, "")), ["motif-fugue: its posts store is lost: it is gone; 3 objects come back from the copy of 2026-12-27 08:41", "motif-fugue: its Worker's own keys go back to the ones in that copy, so one that was replaced since is undone: FUGUE_INDEX_SIGNING_KEY", "motif-repertoire: its d1 store is lost: it is gone; 30 rows come back from the copy of 2026-12-27 08:41", "motif-tonic: its profile store is lost: it is gone; 3 keys come back from the copy of 2026-12-27 08:41", "motif-tonic: its Worker's own keys go back to the ones in that copy, so one that was replaced since is undone: TONIC_SIGNING_KEY"]);
   assert.deepEqual(w.seen.waits, [], "a namespace that isn't there needs no second look");
 });
 
-test("given a lost KV or bucket, then the deploy stops, and only a database is said to have an undelete", async () => {
+test("given a lost KV, bucket and database, then the log names each, and only a database is said to have an undelete", async () => {
   const w = world();
   await w.nights(1, 0);
-  w.kv.set("tonic-2", new Set());
-  w.ids["motif-tonic"] = "tonic-2";
+  w.newKv("motif-tonic", "tonic-2");
   remade(w);
-  const said = await w.stops();
-  assert.match(said, /motif-fugue's posts store is lost: a new, empty one is in its place\. The copy from/);
-  assert.match(said, /motif-tonic's profile store is lost: a new, empty one is in its place\. The copy from/);
-  assert.doesNotMatch(said, /undelete/);
+  w.database("motif-repertoire", "repertoire-2", null);
+  const lines = (await w.passes()).split("\n").filter((l) => l.includes(" is lost: "));
+  assert.deepEqual(lines.map((l) => [l.replace(/;.*/, ""), l.includes("What was written since is lost; Cloudflare's undelete")]), [
+    ["motif-fugue: its posts store is lost: a new, empty one is in its place", false],
+    ["motif-repertoire: its d1 store is lost: a new, empty one is in its place", true],
+    ["motif-tonic: its profile store is lost: a new, empty one is in its place", false],
+  ]);
 });
 
 test("given a store lost and then copied each night while it was new and empty, then it is still lost, and the copy named is the one from before", async () => {
@@ -53,13 +55,13 @@ test("given a store lost and then copied each night while it was new and empty, 
   w.database("motif-repertoire", "repertoire-2", null);
   await w.copy("motif-repertoire", 1, { d1: 0 });
   await w.copy("motif-repertoire", 0, { d1: 0 });
-  assert.match(await w.stops(), /motif-repertoire's d1 store is lost: .* The copy from 2026-12-25 08:41 UTC has it\./);
+  assert.match(await w.passes(), /motif-repertoire: its d1 store is lost: .* come back from the copy of 2026-12-25 08:41 UTC \(20261225T084136Z\)/);
 });
 
 test("given a KV that answers empty from an old list, then it is asked again after 65 seconds, and the deploy goes on", async () => {
   const w = world();
   w.kv.get("tonic-1").clear();
-  w.settle = () => w.kv.get("tonic-1").add("profile/current");
+  w.settle = () => w.kv.get("tonic-1").set("profile/current", "{}");
   await w.passes();
   assert.deepEqual([w.seen.waits, KV_SETTLES_MS, w.seen.copies], [[65_000], 65_000, 0]);
 });
@@ -89,7 +91,7 @@ test("given a lost store, when the newest copies lack a part, then it is still l
   await w.nights(2, 1, 0);
   w.database("motif-fugue", "fugue-2", null);
   for (const n of [0, 1]) w.files.delete(partPath(setIdAt(NIGHT - n * DAY), "motif-fugue", 0, "d1"));
-  assert.match(await w.stops(), /motif-fugue's d1 store is lost: .* The copy from 2026-12-25 08:41 UTC has it/);
+  assert.match((await w.losses()).lines.join("\n"), /motif-fugue: its d1 store is lost: .* come back from the copy of 2026-12-25 08:41 UTC \(20261225T084136Z\) \(newer ones passed over: 2026-12-27 08:41: d1 is missing; /);
   w.files.delete(partPath(setIdAt(NIGHT - 2 * DAY), "motif-fugue", 0, "d1"));
   assert.match(await w.stops(), /motif-fugue's d1 store is lost: .* No copy of it can be restored: 2026-12-27 08:41: d1 is missing; /);
 });
@@ -112,7 +114,7 @@ test("given a lost store that the Owner had started empty, then it doesn't stop 
   assert.match(await w.passes(), /motif-repertoire: its d1 store is empty and was started empty; left alone/);
   w.seen.calls.length = 0;
   await w.copy("motif-repertoire", 0, { d1: 1 }, { resources: { d1: "repertoire-1" } });
-  assert.match(await w.stops(), /motif-repertoire's d1 store is lost/);
+  assert.match(await w.passes(), /motif-repertoire: its d1 store is lost: .* from the copy of 2026-12-27 08:41 UTC \(20261227T084136Z\)/);
 });
 
 test("given a store that a release adds to a component with copies, then it is new, not lost", async () => {
@@ -126,7 +128,7 @@ test("given a store that a release adds to a component with copies, then it is n
 test("given Fermata's client registrations and safety log lost, then they never stop a deploy", async () => {
   const w = world();
   await w.nights(1, 0);
-  w.r2.set(FERMATA, { madeAt: NIGHT + DAY / 2, keys: new Set() });
+  w.r2.set(FERMATA, { madeAt: NIGHT + DAY / 2, keys: new Map() });
   await w.passes();
   assert.equal(w.seen.copies, 0);
 });
@@ -193,13 +195,13 @@ test("security: given a planted copy that names the new, empty store, then a los
   const path = indexPath(setIdAt(NIGHT), "motif-repertoire");
   const own = await w.copy("motif-tonic", 0, FULL["motif-tonic"]);
   w.files.set(path, w.files.get(indexPath(own, "motif-tonic")));
-  assert.match(await w.stops(), /motif-repertoire's d1 store is lost/);
+  assert.match(await w.passes(), /motif-repertoire: its d1 store is lost: .* from the copy of 2026-12-26 08:41 UTC \(20261226T084136Z\)/);
 });
 
 test("given a bucket with only a first Page in it and a Post floor above 0, then the Posts' index is lost, whatever a copy says, and the deploy stops", async () => {
   const w = world();
   await w.nights(0);
-  remade(w, ["pages/index/current", "pages/a"]);
+  remade(w, { "pages/index/current": pageIndex(1, "a"), "pages/a": "A Page." });
   w.d1.get("fugue-1").exec("UPDATE page_index_state SET generation = 1");
   const said = await w.stops();
   assert.match(said, /motif-fugue's posts store has lost index\/current, though something else is in it\. No deploy may write over it, so every deploy to production waits until it is put right\./);
@@ -231,9 +233,9 @@ test("given Fugue's database lost with Posts in its bucket, then only the databa
   const w = world();
   await w.nights(0);
   w.d1.delete("fugue-1");
-  const { problems } = await w.losses();
-  assert.equal(problems.length, 1);
-  assert.match(problems[0], /^motif-fugue's d1 store is lost: it is gone/);
+  const { lines, problems } = await w.losses();
+  assert.deepEqual(problems, []);
+  assert.match(lines.join("\n"), /^motif-fugue: its d1 store is lost: it is gone; [^\n]*\nmotif-fugue: its Worker's own keys go back [^\n]*$/);
 });
 
 test("security: given Cloudflare can't be read, then the deploy stops instead of taking that for an empty or a healthy store", async () => {
@@ -273,8 +275,7 @@ test("security: given losses, then what the public log gets names components, st
   const w = world();
   await w.nights(1, 0);
   w.database("fermata", "fermata-2", null);
-  w.kv.set("tonic-2", new Set());
-  w.ids["motif-tonic"] = "tonic-2";
+  w.newKv("motif-tonic", "tonic-2");
   emptied(w);
   const { lines, problems } = await w.losses();
   assert.doesNotMatch([...lines, ...problems].join("\n"), /fermata-[12]|tonic-[12]|polyphony-fugue|backup-|owner-1/);
@@ -283,7 +284,7 @@ test("security: given losses, then what the public log gets names components, st
 test("given a bucket whose Post index lists nothing, since the only Post was taken down, then nothing was lost", async () => {
   const w = world();
   await w.nights(1, 0);
-  w.r2.get(FUGUE).keys = new Set(["index/current"]);
+  w.r2.get(FUGUE).keys = new Map([["index/current", postIndex(5)]]);
   await w.passes();
   assert.equal(w.seen.copies, 0);
 });

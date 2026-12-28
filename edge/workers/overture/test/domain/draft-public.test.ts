@@ -105,6 +105,8 @@ function options(root: Schema, s: Schema, name: string): (readonly [Schema, stri
     return options(root, (root["$defs"] as Record<string, Schema>)[to] ?? {}, to);
   }
   const many = (s["oneOf"] ?? s["anyOf"] ?? s["allOf"]) as Schema[] | undefined;
+  // Members beside the choices would be read by nobody here.
+  if (many !== undefined && s["properties"] !== undefined) throw new Error(`${name} has members beside its choices: teach this test to read them`);
   return many === undefined ? [[s, name]] : many.flatMap((o) => options(root, o, name));
 }
 
@@ -122,6 +124,8 @@ function values(root: Schema, s: Schema, name: string, at: string, seen = new Se
       seen.add(field(o, type, ""));
       for (const [k, m] of members) if (m["const"] === undefined) for (const v of values(root, m, type, field(o, type, k), seen)) out.add(v);
     } else if (typeof o["items"] === "object") for (const v of values(root, o["items"] as Schema, type, at, seen)) out.add(v);
+    // A map: its names, and what stands under each.
+    else if (typeof o["additionalProperties"] === "object") for (const v of [at, ...values(root, o["additionalProperties"] as Schema, type, at, seen)]) out.add(v);
     else if (o["type"] !== "null") out.add(at);
   }
   return out;

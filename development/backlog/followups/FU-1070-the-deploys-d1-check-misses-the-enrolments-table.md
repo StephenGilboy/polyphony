@@ -1,7 +1,7 @@
 ---
 id: FU-1070
 picked_up_by: "The next change to `development/scripts/deploy/checks/fermata-d1.mjs` (Stephen merges that folder; FER-0013's PR 3 is the next one planned)"
-status: "open"
+status: "done: FER-0013's PR 3"
 ---
 
 The deploy's check of Fermata's real database (`fermata-d1.mjs`) names every trigger and index it expects, and doesn't name the ones migration 0013 made for the Owner's authenticator setups. If one were missing on staging or production, no deploy would say so. Fermata's own tests list the triggers, on a local database only.

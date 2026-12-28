@@ -1,7 +1,8 @@
-// /draft/<secret> through the Worker (FUG-0019, D-463): closed unless
-// DRAFT_LINKS is open, then one read through Cadence and its answer.
+// /draft/<secret> through the Worker (FUG-0019, D-463): one read through
+// Cadence, and its answer.
 import { describe, expect, it } from "vitest";
 import { PAGE, POST, shown } from "./fixtures/draft.ts";
+import { STAGING_MCP_URL } from "./fixtures/site.ts";
 import { captured, envWith, get } from "./helpers.ts";
 
 const SECRET = "Zm9vYmFyYmF6cXV4Zm9vYmFyYmF6cXV4Zm9vYmFyYmE";
@@ -16,23 +17,23 @@ function world(answer: unknown, over: Record<string, unknown> = {}) {
       return bytes(answer);
     },
   };
-  return { asked, env: envWith({ DRAFT_LINKS: "open", PUBLIC_CHAT, ...over }) };
+  return { asked, env: envWith({ PUBLIC_CHAT, ...over }) };
 }
 
-describe("security: given draft links that aren't open", () => {
-  it.each([[undefined], ["closed"], ["on"], ["OPEN"]])("with DRAFT_LINKS as %j, then a real link is an ordinary 404 and nothing is asked", async (off) => {
-    const { env, asked } = world(shown("post", POST), { DRAFT_LINKS: off });
+describe("security: given a path beside /draft/", () => {
+  it("then it is an ordinary 404, and nothing is asked", async () => {
+    const { env, asked } = world(shown("post", POST));
     const unknown = await get("/no-such-page", { env });
-    for (const init of [{}, { method: "HEAD" }, { method: "POST" }, { base: "http://crafted-host.example" }]) {
-      const r = await get(`/draft/${SECRET}`, { env, ...init });
-      expect(r.status).toBe(404);
-      expect([...r.headers]).toEqual([...unknown.headers]);
+    for (const path of ["/draft", "/drafts", `/Draft/${SECRET}`, `/draftx/${SECRET}`, `/x/draft/${SECRET}`]) {
+      const r = await get(path, { env });
+      expect(r.status, path).toBe(404);
+      expect([...r.headers], path).toEqual([...unknown.headers]);
     }
     expect(asked).toEqual([]);
   });
 });
 
-describe("security: given draft links that are open", () => {
+describe("security: given a path under /draft/", () => {
   it.each([
     [shown("post", POST), 200, "shown"],
     [{ lockdown: "off", draft: "changed" }, 410, "changed"],
@@ -94,5 +95,12 @@ describe("security: given draft links that are open", () => {
     const head = await get(`/draft/${SECRET}`, { env, method: "HEAD" });
     expect([head.status, await head.text(), head.headers.get("cache-control")]).toEqual([200, "", "no-store, no-transform"]);
     expect((await get(`/draft/${SECRET}`, { env, method: "POST" })).status).toBe(405);
+  });
+
+  it("then plain HTTP is sent to the configured site's HTTPS, never the request's host, and nothing is asked", async () => {
+    const { env, asked } = world(shown("post", POST));
+    const r = await get(`/draft/${SECRET}`, { env, base: "http://crafted-host.example" });
+    expect([r.status, r.headers.get("location"), r.headers.get("cache-control")]).toEqual([301, `${new URL(STAGING_MCP_URL).origin}/draft/${SECRET}`, "no-store"]);
+    expect(asked).toEqual([]);
   });
 });

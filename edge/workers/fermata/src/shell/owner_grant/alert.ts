@@ -29,8 +29,12 @@ export interface OwnerAlert {
   /** The Owner's SubjectId: only to count this hour's lockouts and the backup codes left, never in a mail. */
   readonly owner: string;
   readonly now: number;
-  /** The Pending owner grant the code was for, or null for the Grants page's Owner step (FER-0005 PR 4a, D-326). */
+  /** The Pending owner grant the code was for, or null for the Grants page's Owner step (FER-0005 PR 4a, D-326) and the confirm page. */
   readonly pending: { readonly clientName: string; readonly redirectHost: string; readonly scopes: string } | null;
+  /** With no Pending owner grant: which page. The Grants page when absent. */
+  readonly place?: "grants" | "confirm";
+  /** totp_enrolled only: the Owner's own pages are open here (FER-0013). */
+  readonly ownPages?: boolean;
   /** totp_enrolled only: the backup set was replaced in the same commit. */
   readonly backupReplaced?: boolean;
   /** The Grants page only: the session had already passed the Owner's code step, so it could see everyone's Grants. */
@@ -100,8 +104,9 @@ async function run(a: OwnerAlert): Promise<void> {
     scopes: a.pending?.scopes ?? "",
     country: countryOf((a.request as { cf?: unknown }).cf),
     browser: browserFamily(a.request.headers.get("user-agent")),
-    ...(a.pending === null ? { place: "grants" as const } : {}),
+    ...(a.pending === null ? { place: a.place ?? ("grants" as const) } : {}),
     ...(a.backupReplaced === true ? { backupReplaced: true } : {}),
+    ...(a.ownPages === true ? { ownPages: true } : {}),
     ...(a.pastCodeStep === true ? { pastCodeStep: true } : {}),
   };
   if (a.kind === "locked") return addLine(a.db, a.f.log, facts, since);

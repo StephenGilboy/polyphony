@@ -1,0 +1,19 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Example Site
+- main:
+  - heading "Confirm with a code" [level=1]
+  - region "Publish 7 Lessons, 6 of them for everyone. Turn down 2.":
+    - heading "Publish 7 Lessons, 6 of them for everyone. Turn down 2." [level=2]
+    - paragraph: Nothing happens without a code. This waits 10 minutes from when you opened it.
+    - form "Confirm with a code":
+      - text: Code from your authenticator app or a backup code
+      - paragraph: The 6-digit code from your authenticator app, or one of your backup codes.
+      - textbox "Code from your authenticator app or a backup code"
+      - button "Confirm"
+    - paragraph: Not what you expected? Close this page.
+  - form "Sign out":
+    - button "Sign out"
+- contentinfo:
+  - paragraph: "One code confirms one thing, once: what this page says."

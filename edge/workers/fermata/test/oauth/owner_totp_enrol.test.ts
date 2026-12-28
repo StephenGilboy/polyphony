@@ -617,13 +617,14 @@ describe("security: re-enrolment ends the Owner's other Owner sessions", () => {
   });
 
   it.each([
-    ["on", "Every other browser signed in to this page or to your own pages was signed out."],
-    ["off", "Every other browser signed in to this page was signed out."],
-  ])("then with the switch %s the done page says: %s", async (OWNER_PAGES, words) => {
+    ["on", "Every other browser signed in to this page or to your own pages was signed out.", "Every other browser signed in to your connections page or to your own pages was signed out."],
+    ["off", "Every other browser signed in to this page was signed out.", "Every other browser signed in to your connections page was signed out."],
+  ])("then with the switch %s the done page says: %s And the email: %s", async (OWNER_PAGES, words, mailed) => {
     const f = owner({ OWNER_PAGES });
     const { cookie } = await session(f);
     const { secret } = await started(f, cookie);
     expect(await (await confirmed(f, cookie, secret)).text()).toContain(words);
+    expect(f.mail.sent.find((m) => m.subject.startsWith("A new authenticator was set up"))?.text).toContain(mailed);
   });
 
   it("Given a wrong confirm code, or a batch that storage refuses, then no Owner session ends", async () => {

@@ -20,6 +20,7 @@ export const backup: Declaration = {
         grants_link_requests: LINK,
         grants_sessions: "short-lived: a session on the Grants page",
         owner_sessions: "short-lived: the Owner's session on their own pages, and a signed-out one must not come back",
+        owner_confirmations: "short-lived: what the Owner is about to confirm, and it ends with its session",
         pending_owner_grants: OWNER_CODE,
         pending_owner_grant_marks: OWNER_CODE,
         owner_code_failures: OWNER_CODE,
@@ -54,7 +55,9 @@ export const backup: Declaration = {
       prefixes: [SAFETY_LOG_PREFIX],
       // Nothing it records may ever have happened, and entries go after SAFETY_LOG_DAYS.
       mayBeEmpty: true,
-      // A restore never replays a log that came from a copy, so a flood of entries must not cost the rest of the copy.
+      // It can't say what happened after the copy was made, which is what it is for.
+      neverRestored: true,
+      // So a flood of entries must not cost the rest of the copy.
       spareWhenTooLarge: true,
       leftOut: {},
     },

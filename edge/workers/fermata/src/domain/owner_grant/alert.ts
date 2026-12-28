@@ -32,7 +32,7 @@ export interface AlertFacts {
   /** A two-letter country from the request's cf object, or null. */
   readonly country: string | null;
   readonly browser: string;
-  /** Where the code was entered: a Pending owner grant's page (the default) or the Grants page's Owner step (D-326), which has no client. */
+  /** Where the code was entered: a Pending owner grant's page (the default), or the Grants page's Owner step (D-326) or the confirm page (FER-0013), which have no client. */
   readonly place?: AlertPlace;
   /** backup_used only: unspent codes left in the live set, or null when they couldn't be counted. */
   readonly left?: number | null;
@@ -40,9 +40,14 @@ export interface AlertFacts {
   readonly backupReplaced?: boolean;
   /** denied on the Grants page only, for the mail sent at once: the session had already passed the Owner's code step. */
   readonly pastCodeStep?: boolean;
+  /** totp_enrolled only, for the mail sent at once: the Owner's own pages are open here, so other browsers were signed out of those too (FER-0013). */
+  readonly ownPages?: boolean;
 }
 
-export type AlertPlace = "hold" | "grants";
+export type AlertPlace = "hold" | "grants" | "confirm";
+
+/** Whether a client waits on the code: only at a Pending owner grant. */
+const hasApp = (f: Pick<AlertFacts, "place">): boolean => f.place === undefined || f.place === "hold";
 
 /** The most lines one window's digest keeps; the rest are counted in one more entry. */
 export const DIGEST_MAX_LINES = 50;
@@ -55,7 +60,7 @@ export function digestLine(f: AlertFacts): string {
     client: f.client,
     host: f.host,
     scopes: f.scopes,
-    ...(f.place === "grants" ? { place: "grants" } : {}),
+    ...(hasApp(f) ? {} : { place: f.place }),
     ...(f.kind === "backup_used" && typeof f.left === "number" ? { left: f.left } : {}),
     ...(f.kind === "totp_enrolled" && f.backupReplaced === true ? { backupReplaced: true } : {}),
   });
@@ -166,14 +171,15 @@ export function ownerAlertMail(m: { readonly to: string; readonly from: string; 
   const kind = m.facts.kind;
   if (kind === "locked") return null;
   if (!address(m.to) || !address(m.from) || [m.siteName, m.facts.client, m.facts.host, m.facts.scopes, m.facts.browser].some(hasControl)) return null;
-  if (kind === "held" && m.facts.place !== "grants") return heldMail(m.to, m.from, m.siteName, m.environment, m.facts);
+  if (kind === "held" && hasApp(m.facts)) return heldMail(m.to, m.from, m.siteName, m.environment, m.facts);
   const site = siteIn(m.siteName, m.environment);
   if (kind === "backup_used" || kind === "backup_spent_reuse") return backupMail(m.to, m.from, m.siteName, m.environment, m.facts, kind);
   if (kind === "backup_set_made") return setMadeMail(m.to, m.from, site, m.facts);
   if (kind === "totp_enrolled") return enrolledMail(m.to, m.from, site, m.facts);
-  if (m.facts.place === "grants") {
-    // Only a lockout entry comes from the Grants page: it holds nothing for an app.
+  if (!hasApp(m.facts)) {
+    // Only a lockout entry comes from these pages: they hold nothing for an app.
     if (kind !== "denied") return null;
+    if (m.facts.place === "confirm") return confirmDeniedMail(m.to, m.from, site, m.facts);
     const past = m.facts.pastCodeStep === true;
     const text = [
       `Too many wrong codes were entered on your connections page on ${site}, ${past ? "by a sign-in that had already passed its code step" : "to see everyone's connections"}, so every Owner code is locked for the next hour.`,
@@ -200,6 +206,20 @@ export function ownerAlertMail(m: { readonly to: string; readonly from: string; 
   return Object.freeze({ to: m.to, from: m.from, subject: `An Owner sign-in on ${site} was denied after wrong codes`, text });
 }
 
+/** Wrong codes on the confirm page entered the lockout (FER-0013): that browser held a live Owner session. */
+function confirmDeniedMail(to: string, from: string, site: string, f: AlertFacts): SignInMail {
+  const text = [
+    `Too many wrong codes were entered to confirm something on your own pages on ${site}, so it was cancelled and every Owner code is locked for the next hour.`,
+    "",
+    `When: ${isoUtc(f.at)}`,
+    `From: ${f.browser}, country ${f.country ?? "unknown"}`,
+    "",
+    CONFIRM_CLOSING,
+    "",
+  ].join("\n");
+  return Object.freeze({ to, from, subject: `Wrong codes on your own pages on ${site}`, text });
+}
+
 /** How many codes the live set has left, in words. */
 function leftLine(left: number | null | undefined): string {
   if (typeof left !== "number" || !Number.isSafeInteger(left) || left < 0) return "Fermata couldn't count how many backup codes are left.";
@@ -222,9 +242,9 @@ function newSetWhere(siteName: string, environment: Served): string {
 /** A backup code used or reused (FER-0008, D-36): always mailed at once, never naming the code. */
 function backupMail(to: string, from: string, siteName: string, environment: Served, f: AlertFacts, kind: "backup_used" | "backup_spent_reuse"): SignInMail {
   const site = siteIn(siteName, environment);
-  const where = f.place === "grants" ? `on your connections page on ${site}` : `for an Owner sign-in on ${site}`;
+  const where = f.place === "confirm" ? `to confirm something on your own pages on ${site}` : f.place === "grants" ? `on your connections page on ${site}` : `for an Owner sign-in on ${site}`;
   const opening = kind === "backup_used" ? `One of your backup codes was just used ${where}.` : `A backup code that was already used was entered again ${where}.`;
-  const app = f.place === "grants" ? [] : appSentences(f, kind === "backup_used" ? "It gets" : "It was waiting to get");
+  const app = !hasApp(f) ? [] : appSentences(f, kind === "backup_used" ? "It gets" : "It was waiting to get");
   const text = [
     opening,
     ...(kind === "backup_used" ? [leftLine(f.left)] : []),
@@ -233,7 +253,7 @@ function backupMail(to: string, from: string, siteName: string, environment: Ser
     `When: ${isoUtc(f.at)}`,
     `From: ${f.browser}, country ${f.country ?? "unknown"}`,
     "",
-    ...(f.place === "grants" ? [] : bracketNote([f])),
+    ...(hasApp(f) ? bracketNote([f]) : []),
     BACKUP_CLOSINGS[kind],
     ...(kind === "backup_used" ? ["", newSetWhere(siteName, environment)] : []),
     "",
@@ -262,7 +282,7 @@ const REPLACED_ADVICE = "Then make a new set of backup codes there at once, beca
 /** A new authenticator was set up (FER-0012, D-374): always mailed at once, with no secret or code. */
 function enrolledMail(to: string, from: string, site: string, f: AlertFacts): SignInMail {
   const text = [
-    `A new authenticator was just set up on your connections page on ${site}. Codes from the old one no longer work. Every other browser signed in to your connections page was signed out.`,
+    `A new authenticator was just set up on your connections page on ${site}. Codes from the old one no longer work. Every other browser signed in to your connections page${f.ownPages === true ? " or to your own pages" : ""} was signed out.`,
     ...(f.backupReplaced === true ? ["It was started with a backup code, so a new set of backup codes was made too. The old backup codes no longer work."] : []),
     "",
     `When: ${isoUtc(f.at)}`,
@@ -281,6 +301,16 @@ const CODE_STEP_CLOSING = `If this wasn't you, someone can read your email and i
 
 /** A lockout past the code step: that session had everyone's Grants, and the page's Lockdown refuses codes until the lockout ends. */
 const PAST_CODE_STEP_CLOSING = `If this wasn't you, someone is using a sign-in where a right code was already entered. They could see everyone's connections and end them. Turn Lockdown on from the terminal (lockdown.sh), because the page takes no codes during the lock. Then change your email password and sign out its other devices. ${WRONG_CODES_END}`;
+
+/** A lockout on the confirm page: that browser was signed in to the Owner's own pages, so a right code was entered in it before, and it may have reached the connections page too. */
+const CONFIRM_CLOSING = `If this wasn't you, someone is using a sign-in where a right code was already entered. They could read your own pages, and may have seen everyone's connections and ended them. Turn Lockdown on from the terminal (lockdown.sh), because the page takes no codes during the lock. Then change your email password and sign out its other devices. ${WRONG_CODES_END}`;
+
+const CONFIRM_KINDS: Partial<Record<AlertKind, string>> = {
+  denied: "Wrong codes to confirm something on your own pages entered the lockout",
+  locked: "A code to confirm something on your own pages was posted during the lockout",
+  backup_used: "A backup code was used to confirm something on your own pages",
+  backup_spent_reuse: "A used backup code was entered again to confirm something on your own pages",
+};
 
 const GRANTS_KINDS: Record<AlertKind, string> = {
   held: "A code was entered on your connections page",
@@ -306,7 +336,7 @@ type DigestLine = Omit<AlertFacts, "country" | "browser">;
 
 /** A digest entry's first line: what happened, with codes left for a backup use. */
 function headOf(l: DigestLine): string {
-  const what = (l.place === "grants" ? GRANTS_KINDS : KINDS)[l.kind];
+  const what = (l.place === "confirm" ? CONFIRM_KINDS[l.kind] : l.place === "grants" ? GRANTS_KINDS[l.kind] : undefined) ?? KINDS[l.kind];
   const left = l.kind === "backup_used" && typeof l.left === "number" ? ` (${l.left} left)` : l.backupReplaced === true ? " (new backup codes too)" : "";
   return `${what}${left}`;
 }
@@ -325,7 +355,7 @@ function agoInWords(at: number, now: number): string {
 
 /** One digest entry: what happened, when, and the app when there was one. */
 function entryOf(l: DigestLine, now: number): string {
-  const app = l.place === "grants" ? [] : appLines({ client: spaced(l.client), host: spaced(l.host), scopes: spaced(l.scopes) }, "What it was waiting to get");
+  const app = !hasApp(l) ? [] : appLines({ client: spaced(l.client), host: spaced(l.host), scopes: spaced(l.scopes) }, "What it was waiting to get");
   return [headOf(l), `  When: ${dateInWords(l.at)}${agoInWords(l.at, now)}`, ...app].join("\n");
 }
 
@@ -354,7 +384,7 @@ function digestEnding(entries: readonly DigestLine[], hidden: boolean, environme
   const page = `your connections page on ${environment} (/oauth/grants) for apps you don't recognise.`;
   const check = `Then check ${page}`;
   if (entries.length === 0) return [`This summary can't show what happened. Check ${page}`];
-  if (!hidden && entries.every((l) => l.kind === "held" && l.place !== "grants")) {
+  if (!hidden && entries.every((l) => l.kind === "held" && hasApp(l))) {
     const one = entries.length === 1;
     return [
       `If you were connecting ${one ? "an app around then" : "apps at those times"}, this was you. There is nothing to do.`,
@@ -399,7 +429,7 @@ function lineOf(v: unknown): DigestLine | null {
   if (typeof kind !== "string" || !Object.hasOwn(KINDS, kind)) return null;
   if (typeof l.at !== "number" || !Number.isSafeInteger(l.at) || l.at < 0) return null;
   if (typeof l.client !== "string" || typeof l.host !== "string" || typeof l.scopes !== "string") return null;
-  if (l.place !== undefined && l.place !== "grants") return null;
+  if (l.place !== undefined && l.place !== "grants" && l.place !== "confirm") return null;
   if (l.left !== undefined && (kind !== "backup_used" || typeof l.left !== "number" || !Number.isSafeInteger(l.left) || l.left < 0)) return null;
   if (l.backupReplaced !== undefined && (kind !== "totp_enrolled" || l.backupReplaced !== true)) return null;
   return {
@@ -408,7 +438,7 @@ function lineOf(v: unknown): DigestLine | null {
     client: l.client,
     host: l.host,
     scopes: l.scopes,
-    ...(l.place === "grants" ? { place: "grants" as const } : {}),
+    ...(l.place === undefined ? {} : { place: l.place }),
     ...(typeof l.left === "number" ? { left: l.left } : {}),
     ...(l.backupReplaced === true ? { backupReplaced: true } : {}),
   };
@@ -435,7 +465,7 @@ export function ownerDigestMail(m: { readonly to: string; readonly from: string;
     ...entries.flatMap((l) => [entryOf(l, m.now), ""]),
     ...(more > 0 ? [`${more} more after these were counted but not listed.`, ""] : []),
     ...(unread > 0 ? [`${unread} more could not be read.`, ""] : []),
-    ...bracketNote(entries.filter((l) => l.place !== "grants")),
+    ...bracketNote(entries.filter(hasApp)),
     ...digestEnding(entries, more > 0 || unread > 0, m.environment),
     "",
   ].join("\n");

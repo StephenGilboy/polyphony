@@ -994,6 +994,26 @@ name = "then the head has the same tags as with plain words, each holds the word
 guard = "every page and feed escapes a Post's text"
 unproven = "FU-209"
 
+[[B16]]
+guard = "a draft's page shows everything that a publish makes public"
+test = "edge/workers/overture/test/domain/draft-public.test.ts"
+name = "given every field of every public answer, then it comes from a field of the draft, or is left out for a reason"
+
+[[B16]]
+guard = "no browser, cache or search engine keeps a draft's page, and the log names neither the link nor a word of the draft"
+test = "edge/workers/overture/test/draft.test.ts"
+name = "then every answer is kept by nobody and says noindex, and the log holds neither the secret nor a word of the draft (%#)"
+
+[[B16]]
+guard = "a draft's page runs no script and holds no form or frame"
+test = "edge/workers/overture/test/domain/draft-page.test.ts"
+name = "then it has no script, form, button or frame, and its title and address tell nothing of the draft"
+
+[[B16]]
+guard = "on production, a draft link that nobody made gets a 404 that nothing keeps, indexes or frames"
+live = "development/live/production/index.mjs"
+id = "production.draft-link"
+
 # ---- B17 Internet → Overture's public chat
 
 [[B17]]
@@ -1803,6 +1823,21 @@ name = "an_allowed_call_always_gives_claims_that_name_it_with_the_one_scope_the_
 # ---- B26 Data Workers, the backup bucket and the recovery keys (OPS-0005, D-396 to D-399)
 
 [[B26]]
+guard = "production loads no copy but the one its approved plan named, when that one opens and can't be loaded"
+test = "development/scripts/tests/deploy/unit/approved.test.mjs"
+name = "security: given a copy that opens and can't be loaded, then production stops before it writes anything; once that copy is on the list, the next plan names the older one"
+
+[[B26]]
+guard = "a part altered at the same size after the approval stops production"
+test = "development/scripts/tests/deploy/unit/approved.test.mjs"
+name = "security: given a copy that is altered after the approval, then production stops before it writes anything, and doesn't take the older one"
+
+[[B26]]
+guard = "production stops when something was lost after the approval"
+test = "development/scripts/tests/deploy/unit/approved.test.mjs"
+name = "security: given a loss, or a newer copy, that came after the approval, then production stops"
+
+[[B26]]
 guard = "every part of a copy is sealed"
 test = "edge/packages/backup/test/copy.test.ts"
 name = "then every part is age ciphertext, and nothing they see holds a value, a stored key or a secret"
@@ -2020,17 +2055,53 @@ test = "development/scripts/tests/environments/unit/safety-log.test.mjs"
 name = "security: given any Worker but Fermata binding the safety log's bucket, in any environment, then the check refuses it and says where"
 
 [[B26]]
-guard = "a restore refuses an altered, swapped or older copy"
-unproven = "FU-977"
+guard = "a restore passes over an altered copy, and stops before it writes when there is no other"
+test = "development/scripts/tests/deploy/unit/load.test.mjs"
+name = "security: given the newest copy's part was altered, then an older copy is loaded, and with none left the deploy stops before it writes anything"
+
+[[B26]]
+guard = "a planted copy that isn't signed by its component is never restored"
+test = "development/scripts/tests/deploy/unit/losses.test.mjs"
+name = "security: given a planted copy that names the new, empty store, then a loss is still a loss"
+
+[[B26]]
+guard = "a Fugue index older than its database has seen isn't restored"
+test = "development/scripts/tests/deploy/unit/load.test.mjs"
+name = "given Fugue's bucket lost, when its database has seen a newer index than the copy's, then the deploy stops, since Fugue would serve nothing from it"
+
+[[B26]]
+guard = "a restore that stopped is finished from the same copy, and no key is made in place of an old one"
+test = "development/scripts/tests/deploy/unit/load.test.mjs"
+name = "given a restore that stops before any one of its changes, when the deploy runs again, then it ends the same, and no key is made in place of an old one"
+
+[[B26]]
+guard = "nothing is emptied once its data was compared"
+test = "development/scripts/tests/deploy/unit/load.test.mjs"
+name = "given Tonic's KV that its Worker is bound to, when its marker still reads loading, then nothing in it is emptied, put back or waited for"
+
+[[B26]]
+guard = "a job without the recovery key writes nothing for a loss"
+test = "development/scripts/tests/deploy/unit/load.test.mjs"
+name = "security: given a job that may not hold the recovery key, when stores are lost, then it names what would come back, opens nothing and writes nothing"
+
+[[B26]]
+guard = "the restored pair takes the place of another private key"
+test = "development/scripts/tests/deploy/unit/load.test.mjs"
+name = "security: given a restore of a component whose Worker already has another private key, then the copy's pair takes its place, so the data can be used"
+
+[[B26]]
+guard = "git gets none of the deploy's secrets"
+test = "development/scripts/tests/environments/unit/overture-counts.test.mjs"
+name = "security: given a deploy job's secrets in the environment, then git is started without them"
 
 [[B26]]
 guard = "a restore treats a missing safety log as the worst case"
 unproven = "FU-977"
 
 [[B26]]
-guard = "a deploy stops when a store was lost and made again empty"
+guard = "a deploy stops when a store that it can't load was lost and made again empty"
 test = "development/scripts/tests/deploy/unit/losses.test.mjs"
-name = "given a database that was lost and made again empty, then the deploy stops, names Cloudflare's undelete first, and the copy that has the data"
+name = "given Fermata's database lost and made again empty, then the deploy stops, names Cloudflare's undelete first, and what has to be built before a copy can go in"
 
 [[B26]]
 guard = "copies of the new, empty store can't make a loss look healthy"

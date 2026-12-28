@@ -3,7 +3,8 @@
 // reported, not asserted; an unreadable fact fails, naming the permission.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assertZone, provenSafe, pageRuleTouches, permissionsFromTofuError } from "../../../infra/lib/zone-assert.mjs";
+import { ROUTE_EXACT, ROUTE_PREFIXES, assertZone, provenSafe, pageRuleTouches, permissionsFromTofuError } from "../../../infra/lib/zone-assert.mjs";
+import { ROUTE_TABLE } from "../../../../../edge/packages/testkit/src/environments.ts";
 import { readPageRules, factsFromPlan } from "../../../infra/lib/zone-facts.mjs";
 
 const HOST = "staging.example.test";
@@ -23,6 +24,13 @@ test("security: given a transform rule on our host that touches /mcp, the check 
   const { findings } = assertZone(facts([rule(`http.host eq "${HOST}" and starts_with(http.request.uri.path, "/mcp")`)]));
   assert.equal(findings.length, 1);
   assert.match(findings[0], /ruleset rs1 \(http_request_transform\) rule r1/);
+});
+
+test("security: given every path the route table names on production, the check names it too, so it stays covered if the rest of the host ever goes to something else", () => {
+  const rows = Object.values(ROUTE_TABLE).flat().filter((r) => r.environments === undefined || r.environments.includes("production"));
+  assert.ok(rows.some((r) => r.path === "/draft"), "a draft's page (FUG-0019)");
+  const named = ROUTE_PREFIXES.filter((p) => p !== "/");
+  for (const { path, match } of rows.filter((r) => r.path !== "/")) assert.ok(named.some((p) => path.startsWith(p)) || (match === "exact" && ROUTE_EXACT.includes(path)), path);
 });
 
 test("security: given a rule with an expression the check can't prove safe, it fails", () => {

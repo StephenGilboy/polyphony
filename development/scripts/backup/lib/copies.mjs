@@ -37,6 +37,14 @@ const SHRUNK_SECONDS = 3 * 24 * 60 * 60;
  */
 export const { nightly: STARTED, backblaze: STARTED_OUTSIDE } = JSON.parse(readFileSync(new URL("../started.json", import.meta.url), "utf8"));
 
+/**
+ * Copies a deploy passes over, by environment and component: what a person
+ * lists when the production job can't use the copy that its plan named, which
+ * only a job with the recovery key finds out (restore.md). The next plan then
+ * names an older one, and the Owner approves that.
+ */
+export const PASSED_OVER = JSON.parse(readFileSync(new URL("../passed-over.json", import.meta.url), "utf8"));
+
 export const NO_INDEX = "it has no index";
 /** A set's time as people read it, in UTC. */
 export const day = (set) => new Date(setTime(set) * 1000).toISOString().slice(0, 16).replace("T", " ");

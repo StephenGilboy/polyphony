@@ -10,6 +10,8 @@ import { createHttp } from "../../../../live/lib/http.mjs";
 import { PAGES, readHead, readPicture } from "../../../../live/overture/head.mjs";
 import { PICTURE_FILE, PICTURE_PATH, headFor, linkFor, pictureAnswer } from "./page-head.mjs";
 import { checkDoors, doorsOn, ownLinks } from "../../../../live/overture/doors.mjs";
+import { NO_SUCH_DRAFT, checkDraft } from "../../../../live/overture/draft.mjs";
+import { draftAnswerOf } from "./draft-page.mjs";
 import { ASK_FOR_MS, NO_SUCH_PAGE, checkHome, readHome } from "../../../../live/overture/home.mjs";
 import { composedSamples } from "../../../../../edge/workers/overture/test/fixtures/composed-samples.ts";
 import { PAGE_TIMES } from "../../../../../edge/workers/overture/src/domain/compose/config.ts";
@@ -494,4 +496,65 @@ test("given Overture not deployed, the chat checks target nothing", () => {
 
 test("given the SSE body, eventKinds reads its events in order", () => {
   assert.deepEqual(eventKinds("event: tool\ndata: {}\n\nevent: text\ndata: {}\n\nevent: done\ndata: {}\n\n"), ["tool", "text", "done"]);
+});
+
+// FUG-0019: a draft's page, asked for with a link that nobody made. The answers are Overture's own page and headers.
+const draftLink = scenarios.find((s) => s.id === "overture.draft-link");
+const productionDraftLink = productionScenarios.find((s) => s.id === "production.draft-link");
+const NO_LINK = { lockdown: "off", draft: "not_found" };
+/** A site that answers with each of `answers` in turn and then the last one. */
+function draftWorld(...answers) {
+  const seen = [];
+  return { seen, fetch: async (url, init) => { seen.push({ path: new URL(url).pathname, headers: init.headers }); return answers[Math.min(seen.length, answers.length) - 1](); } };
+}
+
+test("given a draft link that nobody made, the check asks for it once, in a real one's form, through Access on staging and with no credential on production, and passes on the draft page's own 404", async () => {
+  // The form Fugue's isLinkSecret takes; another one never gets past Cadence.
+  assert.match(NO_SUCH_DRAFT, /^\/draft\/[A-Za-z0-9_-]{43}$/);
+  assert.deepEqual([draftLink.environments, draftLink.needs, productionDraftLink.needs], [["staging"], ["access"], []]);
+  assert.deepEqual(draftLink.targets(ctxOf(staging(), ["cadence"])), []);
+  for (const [s, access] of [[draftLink, true], [productionDraftLink, false]]) {
+    const w = draftWorld(() => draftAnswerOf(NO_LINK, { "cf-cache-status": "DYNAMIC" }));
+    assert.deepEqual(await s.run(ctxOf(w)), { ok: true, detail: "a draft link that nobody made got the draft page's own 404, which nothing keeps" });
+    assert.deepEqual(w.seen.map((x) => x.path), [NO_SUCH_DRAFT]);
+    assert.equal(Object.keys(w.seen[0].headers).some((h) => /^(cf-access-client|authorization)/i.test(h)), access, s.id);
+  }
+});
+
+test("security: given a draft page that is kept, indexed, framed, scripted or not there, the check fails at once and says which", async () => {
+  const csp = draftAnswerOf(NO_LINK).headers.get("content-security-policy");
+  for (const [headers, why] of [
+    [{ "cache-control": "no-store" }, /kept or changed/],
+    [{ "cache-control": "no-transform" }, /kept or changed/],
+    [{ "x-robots-tag": "all" }, /search engines/],
+    [{ "content-security-policy": csp.replace("script-src 'none'", "script-src 'self'") }, /run a script/],
+    [{ "content-security-policy": csp.replace("frame-ancestors 'none'", "") }, /be framed/],
+    [{ "referrer-policy": "origin" }, /Referrer-Policy/],
+    [{ "cf-cache-status": "HIT" }, /through a cache/],
+    [{ "cf-cache-status": "MISS" }, /through a cache/],
+    [{ age: "3" }, /through a cache/],
+  ]) {
+    const c = clock();
+    const r = await checkDraft(ctxOf(draftWorld(() => draftAnswerOf(NO_LINK, headers))), {}, c);
+    assert.deepEqual([r.ok, c.now()], [false, 0], JSON.stringify(headers));
+    assert.match(r.detail, why);
+  }
+  // Closed, as before FUG-0019's last pull request: an unknown path's 404.
+  const closed = await checkDraft(ctxOf(draftWorld(() => new Response("Not found.\n", { status: 404 }))), {}, clock());
+  assert.deepEqual(closed, { ok: false, detail: "a draft link that nobody made answered 404, but not with the draft page's own words" });
+  for (const status of [200, 302, 410, 522]) assert.match((await checkDraft(ctxOf(draftWorld(() => new Response(null, { status }))), {}, clock())).detail, new RegExp(`answered ${status}$`));
+});
+
+test("given a Fugue that was asleep, the check asks again until its time is up; while the site is paused it passes at once and says so", async () => {
+  const late = () => draftAnswerOf({ lockdown: "off", problem: "unavailable" });
+  const c = clock();
+  const w = draftWorld(late, late, () => draftAnswerOf(NO_LINK));
+  assert.equal((await checkDraft(ctxOf(w), {}, c)).ok, true);
+  assert.deepEqual([w.seen.length, c.now()], [3, 10_000]);
+  const never = clock();
+  assert.deepEqual(await checkDraft(ctxOf(draftWorld(late)), {}, never), { ok: false, detail: "a draft link that nobody made answered 503" });
+  assert.equal(never.now(), ASK_FOR_MS);
+  const paused = clock();
+  assert.deepEqual(await checkDraft(ctxOf(draftWorld(() => draftAnswerOf({ lockdown: "on" }))), {}, paused), { ok: true, detail: "the site is paused, so no draft link was checked" });
+  assert.equal(paused.now(), 0);
 });
