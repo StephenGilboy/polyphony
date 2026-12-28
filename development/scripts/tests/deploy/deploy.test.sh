@@ -482,6 +482,8 @@ production_routes() {
     out+=",{\"method\":\"POST\",\"url\":\"^$h/mcp$\",\"status\":401,\"body\":{\"error\":\"no_token\"},\"headers\":{\"content-type\":\"application/json\",\"www-authenticate\":\"Bearer resource_metadata=\\\"https://example.net/.well-known/oauth-protected-resource/mcp\\\"\"}}"
     out+=",{\"url\":\"^$h/mcp$\",\"status\":405,\"body\":{\"error\":\"method_not_allowed\"},\"headers\":{\"content-type\":\"application/json\"}}"
     out+=",{\"url\":\"^$h/(mcpx|oauthx|oauth|\\\\.well-known/(oauth-authorization-server|openid-configuration))$\",\"status\":404,\"body\":{\"error\":\"not_found\"},\"headers\":{\"content-type\":\"application/json\"}}"
+    out+=",{\"url\":\"^$h/oauth/(confirm|no-such-page)$\",\"status\":404,\"body\":{\"error\":\"not_found\"},\"headers\":{\"content-type\":\"application/json\"}}"
+    out+=",{\"method\":\"POST\",\"url\":\"^$h/oauth/(confirm|no-such-page)$\",\"status\":404,\"body\":{\"error\":\"not_found\"},\"headers\":{\"content-type\":\"application/json\"}}"
     # Overture's pages and twins with their tags (OVT-0016), / from a home Page, and the chat with a real sitekey.
     out+=",$(node "$ROOT/development/scripts/tests/deploy/page-routes.mjs")"
     out+=",{\"url\":\"^$h/connect/assets/[a-z]+\\\\.(css|js)$\",\"body\":\"asset\",\"headers\":{\"content-type\":\"text/css\",\"x-content-type-options\":\"nosniff\"}}"
