@@ -2016,13 +2016,28 @@ test = "development/scripts/tests/deploy/unit/outside-store.test.mjs"
 name = "security: given a bucket someone loosened, then its lock, privacy and limit are put back before a key is made for it"
 
 [[B26]]
-guard = "no job of the deploy reads the Backblaze key that opens copies"
+guard = "in the deploy, only the staging and production jobs hold the Backblaze key that reads copies"
 test = "development/scripts/tests/deploy/unit/config.test.mjs"
-name = "security: given each job, only staging and production hold the key that adds files at Backblaze, and none reads the one that opens them"
+name = "security: given each job, only staging and production hold the keys that add and read files at Backblaze, and no job waits for the reading one"
 
 [[B26]]
 guard = "no other workflow's job reads the Backblaze key that opens copies"
 unproven = "FU-977"
+
+[[B26]]
+guard = "production loads a copy from Backblaze only after a second plan names it"
+test = "development/scripts/tests/deploy/unit/bring-in.test.mjs"
+name = "security: given production, then the plan says that the copy would come from Backblaze and names none, the approved run only brings it in, and the next plan names it before anything is loaded"
+
+[[B26]]
+guard = "the production job asks Backblaze only when the approved plan said so"
+test = "development/scripts/tests/deploy/unit/bring-in.test.mjs"
+name = "security: given an approved plan that named a copy or nothing, then the production job doesn't ask Backblaze, whatever became of the copies since"
+
+[[B26]]
+guard = "a file added or hidden at Backblaze with a stolen key changes nothing that a restore brings back"
+test = "development/scripts/tests/deploy/unit/bring-in.test.mjs"
+name = "security: given a stolen key that hid every file and planted newer versions, junk indexes, a made-up night and an index from another night, then the copy that was signed comes back"
 
 [[B26]]
 guard = "the deploy refuses the account's master key as the Worker's"

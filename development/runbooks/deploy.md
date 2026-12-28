@@ -431,6 +431,8 @@ The staging and production jobs also hold `POLYPHONY_RECOVERY_KEY`, which opens 
 
 The deploy also writes each data Worker's `BACKUP_SETTINGS` (the commit, the recovery keys' public halves and its stores' ids) and the `backup` Worker's `BACKUP_VERIFYING_KEYS`. Both are plain vars and hold nothing secret. The `backup` Worker goes to staging and production, after the data Workers it asks for copies. What it says when something is wrong, and the daily check of the copies in `drift.yml`, are in [restore.md](restore.md).
 
+The staging and production jobs also hold `POLYPHONY_BACKUP_OUTSIDE_READ_KEY`, which reads the copies at Backblaze, for a store that was lost when Cloudflare has no copy to use ([restore.md](restore.md#when-only-backblaze-has-a-copy)). `production-plan` never has it. Without it, the run's summary has a warning and the deploy goes on. Production's dry run changes nothing, with one exception: after an approval that says so, it puts that copy into the backup bucket, and stops.
+
 The `backup` Worker's one secret is `OUTSIDE_KEY`, from the environment's `POLYPHONY_BACKUP_OUTSIDE_KEY` (D-399). The staging and production jobs refuse to start without it, naming `outside-store.sh`, which makes it: [restore.md](restore.md#the-copy-at-backblaze).
 
 ## Building the Workers' WASM

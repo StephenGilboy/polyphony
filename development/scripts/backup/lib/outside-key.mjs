@@ -5,6 +5,9 @@ export const ADD_KEY = "POLYPHONY_BACKUP_OUTSIDE_KEY";
 export const READ_KEY = "POLYPHONY_BACKUP_OUTSIDE_READ_KEY";
 export const LIST_KEY = "POLYPHONY_BACKUP_OUTSIDE_LIST_KEY";
 
+/** What production-plan names for a component instead of a copy's id, when the run may only look for one at Backblaze and bring it in (losses.mjs). */
+export const OUTSIDE = "backblaze";
+
 export const isKey = (text) => typeof text === "string" && /^[0-9a-f]+:[\x21-\x7e]+$/.test(text);
 
 /** Whether it is a limited key. The account's master key can do anything, and its id is the account's own 12 digits. */
