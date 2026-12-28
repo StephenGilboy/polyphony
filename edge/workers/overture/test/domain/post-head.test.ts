@@ -2,7 +2,8 @@
 // beyond every other page. Pure; through the Worker in
 // test/compose/post.test.ts, and any words at all in test/compose/head.test.ts.
 import { describe, expect, it } from "vitest";
-import { MAX_DESCRIPTION } from "../../src/domain/head.ts";
+import { MAX_DESCRIPTION, withPicture } from "../../src/domain/head.ts";
+import { renderPage } from "../../src/domain/render-html.ts";
 import { postSubject } from "../../src/domain/compose/post.ts";
 import { SAMPLE_LATEST, SAMPLE_POST, paragraph, readPost } from "../fixtures/fugue.ts";
 import { POST_PATH, SLUG, composePost, fromCopy, postPage, postsPage } from "../fixtures/posts.ts";
@@ -21,7 +22,7 @@ describe("given a published Post", () => {
     expect(metas(head, "article:modified_time")).toEqual(["2026-12-14T10:00:00Z"]);
   });
 
-  it("then one block of structured data names its title without the site's name, its dates, its author and its address, and no picture, because the picture isn't the Post's own", () => {
+  it("then one block of structured data names its title without the site's name, its dates, its author and its address, and no picture while the page names the site's", () => {
     expect(data(head)).toEqual([
       {
         "@context": "https://schema.org",
@@ -34,6 +35,15 @@ describe("given a published Post", () => {
       },
     ]);
     expect(metas(head, "og:image")).toHaveLength(1);
+  });
+
+  it("then with a picture of its own the page and the data name that one, and it says the title and who wrote it", () => {
+    const { view } = postPage(SAMPLE_POST);
+    expect(view.pictured).toEqual({ title: "A first post", small: "Post by Example Owner" });
+    const own = renderPage(withPicture(view, { version: "abc", alt: "A first post" }));
+    expect(metas(own, "og:image")).toEqual([`${ADDRESS}.png?v=abc`]);
+    expect(metas(own, "og:image:alt")).toEqual(["A first post"]);
+    expect(data(own)[0]).toMatchObject({ "@type": "BlogPosting", image: `${ADDRESS}.png?v=abc` });
   });
 
   it("then the title for previews is still the page's, and the twin's text says none of this", () => {
@@ -60,7 +70,8 @@ describe("given a published Post", () => {
 
 describe("given a page that isn't one Post's", () => {
   it("then the list of Posts is a website, described by its lead, with no article's data", () => {
-    const { head } = postsPage(SAMPLE_LATEST);
+    const { head, view } = postsPage(SAMPLE_LATEST);
+    expect(view.pictured).toBeUndefined();
     expect(metas(head, "og:type")).toEqual(["website"]);
     expect(metas(head, "description")).toEqual(["Posts by Example Owner, newest first."]);
     expect(head).not.toMatch(/article:|ld\+json/);

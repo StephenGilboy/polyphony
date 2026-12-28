@@ -6,7 +6,7 @@ import { chatPage, chatView } from "../../src/domain/chat-page.ts";
 import { readPageText } from "../../src/domain/compose/own.ts";
 import { type PageInput, composePage } from "../../src/domain/compose/page.ts";
 import { framed } from "../../src/domain/compose/source.ts";
-import { MAX_DESCRIPTION, addressOf, dataBlock, headOf } from "../../src/domain/head.ts";
+import { MAX_DESCRIPTION, addressOf, dataBlock, headOf, withPicture } from "../../src/domain/head.ts";
 import { type Block, type PageView, homePage, homeView } from "../../src/domain/home.ts";
 import { privacyPage, privacyView } from "../../src/domain/legal/privacy.ts";
 import { termsPage, termsView } from "../../src/domain/legal/terms.ts";
@@ -156,6 +156,28 @@ describe("given a Page of Fugue's", () => {
 
   it("then a saved copy is described by its words, never by its date", () => {
     expect(descriptionOf(fuguePage("path", [textItem(p("I build software."))], { slot: null }, NOW - 7_200))).toBe("I build software.");
+  });
+});
+
+describe("given what a page's own picture says (OVT-0016)", () => {
+  const PICTURE = { version: "abc", alt: "Words on it" };
+
+  it("then a Page's is its title and the Owner's name, and the page names it at its own address with .png", () => {
+    const view = fuguePage("path", [textItem(p("Words."))], { slot: null, title: "About me" });
+    expect(view.pictured).toEqual({ title: "About me", small: "Example Owner" });
+    expect(headOf(withPicture(view, PICTURE))?.picture).toEqual({ address: "https://example.com/pages/about.png?v=abc", alt: "Words on it", own: true });
+    expect(headOf(withPicture(view, null))?.picture).toEqual(headOf(HOME)?.picture);
+  });
+
+  it("then the home Page read at its slug keeps the site's picture, as its address is /", () => {
+    const view = fuguePage("path", [textItem(p("Words."))], { slot: "home", title: "Home" });
+    expect(view.pictured?.title).toBe("Home");
+    expect(headOf(withPicture(view, PICTURE))?.picture).toEqual(headOf(HOME)?.picture);
+  });
+
+  it("then /, a page that can't be shown and the site's other pages have none", () => {
+    const gone = (type: "paused" | "unknown") => viewOf({ place: "path", path: "/pages/about", own: [own("motif", "x")], head: { origin: "motif", title: "Secret title", heading: "Secret", blocks: [] }, answer: { type } });
+    for (const view of [HOME, fuguePage("home", [textItem(p("Words."))], { title: "Home" }), gone("paused"), gone("unknown"), privacyView(privacyPage(CONFIG, FAKE_ASSETS, RETENTION))]) expect(view.pictured).toBeUndefined();
   });
 });
 

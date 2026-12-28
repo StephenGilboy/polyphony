@@ -42,7 +42,7 @@ async function parsed(html: string) {
   return { tags, metas, data };
 }
 
-const NASTY = [...HOSTILE, "</script><script>alert(1)</script>", "</title><base href=//evil.example>", '" http-equiv="refresh', "a\u2028b\u2029c", "x".repeat(500), "One. ".repeat(90)];
+const NASTY = [...HOSTILE, "</script><script>alert(1)</script>", "</script x", "</title><base href=//evil.example>", '" http-equiv="refresh', "a\u2028b\u2029c", "x".repeat(500), "One. ".repeat(90)];
 
 describe("security: given any words as a page's title, site name and first paragraph", () => {
   it("then the head has the same tags as with plain words, each holds the words as text, and the description is a prefix of the paragraph", async () => {

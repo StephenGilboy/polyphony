@@ -174,7 +174,14 @@ describe("given a Page's address (OVT-0011, D-383)", () => {
     expect(at("/pages/a", "GET", "http:")).toEqual({ kind: "redirect", location: "https://example.com/pages/a" });
   });
 
-  it.each(["/pages", "/pages/", "/pages/.md", "/pages/A", "/pages/a.html", "/pages/a.md.md", "/pages/a.MD", "/pages/a/b", "/pages/a%2Fb", "/pages/%61", "/pages/a/", "/Pages/a", "/pages//a", "/pages/a_b", "/pagesa"])("security: then %s names none, whatever the method", (path) => {
+  it("then /pages/<slug>.png is its picture (OVT-0016)", () => {
+    expect(at("/pages/how-it-works.png?v=1")).toEqual({ kind: "page-picture", slug: "how-it-works" });
+    expect(at("/pages/png", "HEAD")).toEqual({ kind: "page", slug: "png" });
+    expect(at("/pages/a.png", "POST")).toEqual({ kind: "method-not-allowed" });
+    expect(at("/pages/a.png", "GET", "http:")).toEqual({ kind: "redirect", location: "https://example.com/pages/a.png" });
+  });
+
+  it.each(["/pages", "/pages/", "/pages/.md", "/pages/.png", "/pages/a.PNG", "/pages/a.png.png", "/pages/a.png.md", "/pages/a.md.png", "/pages/a.jpg", "/pages/A", "/pages/a.html", "/pages/a.md.md", "/pages/a.MD", "/pages/a/b", "/pages/a%2Fb", "/pages/%61", "/pages/a/", "/Pages/a", "/pages//a", "/pages/a_b", "/pagesa"])("security: then %s names none, whatever the method", (path) => {
     for (const m of ["GET", "POST"]) expect(at(path, m), m).toEqual({ kind: "not-found" });
     expect(at(path, "GET", "http:")).toEqual({ kind: "not-found" });
   });
@@ -204,6 +211,12 @@ describe("given the reading pages' addresses", () => {
     expect(open("/posts/a", "POST")).toEqual({ kind: "method-not-allowed" });
     expect(open("/posts/a", "GET", "http:")).toEqual({ kind: "redirect", location: "https://example.com/posts/a" });
     expect(open("/pages/a")).toEqual({ kind: "page", slug: "a" });
+  });
+
+  it("then /posts/<slug>.png is its picture, and while they are closed there is none (OVT-0016)", () => {
+    expect(open("/posts/a.png?v=1", "HEAD")).toEqual({ kind: "post-picture", slug: "a" });
+    expect(open("/posts.png")).toEqual({ kind: "not-found" });
+    expect(route("GET", url("/posts/a.png"), ORIGIN, false)).toEqual({ kind: "not-found" });
   });
 
   it("then /posts is the list and /posts.md its twin", () => {
