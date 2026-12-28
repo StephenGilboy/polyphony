@@ -223,6 +223,18 @@ describe("security: a link opens one draft and nothing else", () => {
 
 // ------------------------------------------------------------ acceptance
 
+describe("given a link made before secrets had to fit Cloudflare's rule (FU-1072)", () => {
+  it.each(["A".repeat(43), `Ab1${"-Cd_".repeat(10)}`])("when its secret is %s, then it still opens its draft", async (secret) => {
+    const m = fugue();
+    const made = await draft(m, "Some words.");
+    const live = await open(m, secretOf(made));
+    expect(await opened(m, secret)).toEqual(NOT_FOUND);
+    await DB.prepare("UPDATE draft_links SET secret_sha256 = ?1").bind(await sha256(secret)).run();
+    expect(await open(m, secret)).toEqual(live);
+    expect(body(live)).not.toEqual(NOT_FOUND);
+  });
+});
+
 describe("given the link to a stored draft", () => {
   it.each(KINDS)("when a %s link is opened, then the whole document comes back, its text as the tree a page draws, with its code, and it changes nothing", async (w) => {
     const m = fugue();
