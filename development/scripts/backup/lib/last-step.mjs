@@ -1,8 +1,8 @@
 // Fermata's last step (OPS-0005, D-398): after its database was loaded from a
 // copy and before its Worker is deployed, what the copy is too old to know is
 // done again: people who used Forget me go, the Owner's authenticator and
-// backup codes that were replaced or spent stop working, and Lockdown ends
-// every Grant from before. The
+// backup codes that were replaced or spent stop working, and Lockdown, which
+// stays on until the Owner turns it off, ends every Grant from before. The
 // safety log, which Fermata keeps outside its database, says what happened
 // since. If the log can't say it, the worst is taken as true.
 //
@@ -40,7 +40,7 @@ export const alsoOpened = (d, stores, index) =>
   hasLastStep(d.component, stores.map((s) => s.store)) ? [...stores, ...d.stores.filter((s) => s.store === SAFETY_LOG && index.parts.some((p) => p.store === SAFETY_LOG))] : stores;
 
 /** What a plan says of it, before anyone approves. */
-export const LAST_STEP_PLAN = `${COMPONENT}: after that and before its Worker is deployed, what its safety log says happened since the copy is done again: whoever used Forget me is removed, and an authenticator or backup codes that were changed or used stop working. Lockdown is turned on, which ends every connection made before, and turned off again only if it was off both in the copy and in the log. If the log can't tell, the authenticator and every backup code stop working and Lockdown stays on`;
+export const LAST_STEP_PLAN = `${COMPONENT}: after that and before its Worker is deployed, what its safety log says happened since the copy is done again: whoever used Forget me is removed, and an authenticator or backup codes that were changed or used stop working. Lockdown is turned on, which ends every connection made before, and stays on until you turn it off. If the log can't tell, the authenticator and every backup code stop working`;
 
 /** Why the log can't tell, by the name that the marker keeps. */
 const GONE = {
@@ -76,13 +76,13 @@ function parseEntry(key, text) {
 
 /**
  * What the log says of the time since the copy. `copied` is the log's own
- * part of the copy, undefined when it has none. -> { facts, lockdown, gone }:
- * the entries that got there since, and so can be about something the copy
- * lacks, the newest Lockdown state the log holds (undefined for none), and why the log can't be relied on (a name in GONE), or null.
+ * part of the copy, undefined when it has none. -> { facts, gone }: the
+ * entries that got there since, and so can be about something the copy lacks,
+ * and why the log can't be relied on (a name in GONE), or null.
  */
 async function readLog({ api, bucket, copied, index, since, now }) {
   const madeAt = await api.r2MadeAt(bucket);
-  if (madeAt === null) return { facts: [], lockdown: undefined, gone: "missing" };
+  if (madeAt === null) return { facts: [], gone: "missing" };
   const there = await api.r2Objects(bucket, SAFETY_LOG_PREFIX);
   const facts = [];
   let gone = null;
@@ -105,16 +105,7 @@ async function readLog({ api, bucket, copied, index, since, now }) {
     if (found === undefined) gone ??= "shorter";
     else if (!(found.at <= index.madeAt + MARGIN_SECONDS)) gone ??= "replaced";
   }
-  return { facts, lockdown: newestLockdown([...there.keys()]), gone };
-}
-
-/** The state in the newest of the log's Lockdown entries, whose keys say it: a new database counts its rows from one again, so the time goes first. */
-function newestLockdown(keys) {
-  const presses = keys.flatMap((k) => {
-    const m = /^log\/lockdown\/(\d+)-(\d+)-(on|off)\.json$/.exec(k);
-    return m === null ? [] : [{ at: Number(m[1]), id: Number(m[2]), state: m[3] }];
-  });
-  return presses.toSorted((a, b) => a.at - b.at || a.id - b.id).at(-1)?.state;
+  return { facts, gone };
 }
 
 /** A table of the copy's database as objects, numbers as numbers. */
@@ -124,28 +115,31 @@ function rowsOf(part, table) {
 }
 
 /** What the step has to do, from the copy's database and the log alone. */
-function whatChanged(copy, { facts, lockdown, gone }, startingSecret) {
+function whatChanged(copy, { facts, gone }, startingSecret) {
   const known = {
     authenticator: new Set(rowsOf(copy, "owner_totp_enrolments").filter((e) => e.confirmed_at !== null).map((e) => e.enrolment_id)),
     "backup-set": new Set(rowsOf(copy, "owner_backup_sets").map((s) => s.set_id)),
     "backup-spent": new Set(rowsOf(copy, "owner_backup_codes").map((c) => c.spent_by)),
   };
   const since = (kind) => facts.filter((f) => f.kind === kind && !known[kind].has(f.id));
-  const inCopy = rowsOf(copy, "lockdown_events").toSorted((a, b) => a.id - b.id).at(-1)?.state;
   return {
     forgotten: facts.filter((f) => f.kind === "forgotten"),
     // One enrolled over an older starting secret counts for nothing: the present one outranks it (D-374 rule 4).
     authenticator: gone !== null || since("authenticator").some((f) => f.replacesFp === startingSecret),
     backupCodes: gone !== null || since("backup-set").length > 0 || since("backup-spent").length > 0,
-    lockdownOff: gone === null && inCopy !== "on" && lockdown !== "on",
   };
 }
 
-const NEWEST = "coalesce((SELECT state FROM lockdown_events ORDER BY id DESC LIMIT 1), 'off')";
-/** A Lockdown press as lockdown.sh makes it, unless that is its state already. */
-const press = (state, owner) => [
-  [`INSERT INTO audit_log (event, subject_id) SELECT 'lockdown_${state}', ? WHERE ${NEWEST} <> '${state}'`, [owner]],
-  [`INSERT INTO lockdown_events (state, via) SELECT '${state}', 'cli' WHERE ${NEWEST} <> '${state}'`, []],
+const UNLESS_ON = "WHERE coalesce((SELECT state FROM lockdown_events ORDER BY id DESC LIMIT 1), 'off') <> 'on'";
+/**
+ * Lockdown turned on as lockdown.sh does it. It stays on whatever the copy and
+ * the log say, because a press reaches the log only after the database, and one
+ * from the terminal up to an hour later: the log can lack the very press that
+ * came before the loss, and then nothing would say so (D-398 rule 4).
+ */
+const lockDown = (owner) => [
+  [`INSERT INTO audit_log (event, subject_id) SELECT 'lockdown_on', ? ${UNLESS_ON}`, [owner]],
+  [`INSERT INTO lockdown_events (state, via) SELECT 'on', 'cli' ${UNLESS_ON}`, []],
 ];
 
 /** The Owner's enrolment that no code fits: nothing opens its secret, so Fermata refuses instead of going back to the starting secret (D-374 rule 4). */
@@ -186,21 +180,20 @@ export async function lastStep({ api, resource, bucket, index, parts, owner, tot
   const startingSecret = startingSecretFingerprint(totpSecret);
   const todo = whatChanged(parts.get(DATABASE), log, startingSecret);
   // Lockdown first: whatever stops this, no connection from before comes back.
-  await api.d1Batch(resource, press("on", owner));
+  await api.d1Batch(resource, lockDown(owner));
   const rest = [
     ...todo.forgotten.flatMap(forget),
     ...(todo.authenticator ? closedEnrolment(index.set, owner, startingSecret) : []),
     ...(todo.backupCodes ? [["UPDATE owner_backup_sets SET replaced_at = max(created_at, unixepoch()) WHERE replaced_at IS NULL", []]] : []),
   ];
   for (let i = 0; i < rest.length; i += BATCH) await api.d1Batch(resource, rest.slice(i, i + BATCH));
-  if (todo.lockdownOff) await api.d1Batch(resource, press("off", owner));
-  return { gone: log.gone, authenticator: todo.authenticator, backupCodes: todo.backupCodes, lockdownOff: todo.lockdownOff };
+  return { gone: log.gone, authenticator: todo.authenticator, backupCodes: todo.backupCodes };
 }
 
 /** The lines that say what the step did and what is left for the Owner. `found` is lastStep's answer, or the marker's, which only picks among these words. */
 export function whatIsLeft(found) {
   const gone = Object.hasOwn(GONE, found?.gone ?? "") ? GONE[found.gone] : null;
-  const lines = [`whoever its safety log says used Forget me since the copy was removed again, and every connection made before that has ended${found?.lockdownOff === true ? "" : ". Lockdown was turned on, and stays on until the Owner turns it off"}`];
+  const lines = ["whoever its safety log says used Forget me since the copy was removed again, and every connection made before that has ended. Lockdown was turned on, and stays on until the Owner turns it off"];
   if (gone !== null) lines.push(`its safety log can't tell what else changed since the copy: ${gone}. So the authenticator and every backup code stopped working, and someone who used Forget me since may be back. ${RESET}, and only then turn Lockdown off`);
   else if (found?.authenticator === true) lines.push(`the authenticator was changed since the copy, so the one in the copy doesn't work${found.backupCodes ? ", and neither does any backup code" : ""}. ${found.backupCodes ? RESET : "Set up the authenticator again with the bootstrap's reset"}`);
   else if (found?.backupCodes === true) lines.push("backup codes were made or used since the copy, so none of the copy's work. Make new ones");

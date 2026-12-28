@@ -2130,9 +2130,9 @@ test = "development/scripts/tests/deploy/unit/last-step.test.mjs"
 name = "security: given backup codes made or spent since the copy, then none of the copy's works; ones the copy knows as spent change nothing"
 
 [[B26]]
-guard = "Lockdown pressed in or since the copy is on after a restore"
+guard = "Lockdown is on after a restore, also when the log lacks the last press"
 test = "development/scripts/tests/deploy/unit/last-step.test.mjs"
-name = "security: given Lockdown on in the copy, or pressed since, then it is on afterwards; cleared in both, it is off"
+name = "security: given a restored database, then Lockdown is on until the Owner turns it off, whatever the copy and the log say of it, since the log can lack the last press"
 
 [[B26]]
 guard = "no Worker serves a restored database before the last step is done, wherever a run stops"

@@ -86,15 +86,15 @@ A copy of the sign-in database is too old to know what was ended since. So befor
 - whoever used Forget me since the copy is removed again;
 - an authenticator that was changed since stops working, and so does the starting secret, so nobody can use a stolen one again;
 - if backup codes were made or used since, none of the copy's work;
-- Lockdown is turned on, which ends every connection made before. It is turned off again if it was off both in the copy and in the log.
+- Lockdown is turned on, which ends every connection made before. It stays on until you turn it off, because the log may not have had time to record a press just before the loss.
 
-If the log was lost too, or can't tell, the run takes the worst as true: the authenticator and every backup code stop working, and Lockdown stays on.
+If the log was lost too, or can't tell, the run takes the worst as true: the authenticator and every backup code stop working.
 
-**The end of the job's log says what is left for you.** Do what it names from this table, and turn Lockdown off last. Everyone else only has to connect again.
+**The end of the job's log says what is left for you.** Do what it names from this table, and turn Lockdown off last. Everyone else only has to connect again once it is off.
 
 | The log says | Do this |
 | --- | --- |
-| `Lockdown was turned on, and stays on until the Owner turns it off` | [turn it off](#turning-lockdown-off-after-a-restore) once the rest is done, unless you had pressed it yourself and still need it |
+| `Lockdown was turned on, and stays on until the Owner turns it off`, and no more | [turn it off](#turning-lockdown-off-after-a-restore), unless you had pressed it yourself and still need it |
 | `the authenticator was changed since the copy` | wait until the deploy is done, run the bootstrap with `--rotate owner-totp` (staging: `owner-totp-staging`), and deploy that environment again ([bootstrap](bootstrap.md#the-owners-authenticator-re-enrol-first-reset-last-fer-0012-d-374)). Until then no code works, a backup code neither. If the line says that the backup codes stopped too, make a new set afterwards |
 | `backup codes were made or used since the copy` | sign in to the Grants page with your authenticator and make a new set |
 | `its safety log can't tell what else changed since the copy` | in this order: the reset, as above; new backup codes; then turn Lockdown off |

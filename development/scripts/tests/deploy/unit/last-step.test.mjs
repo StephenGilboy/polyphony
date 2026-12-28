@@ -62,7 +62,7 @@ const state = (w) => {
   };
 };
 const EVERYONE = [OWNER_SUBJECT, LEAVER, STAYER].toSorted();
-const UNCHANGED = { people: EVERYONE, authenticator: "the copy's", codes: true, lockdown: "on off" };
+const UNCHANGED = { people: EVERYONE, authenticator: "the copy's", codes: true, lockdown: "on" };
 const WORST = { people: EVERYONE, authenticator: "closed", codes: false, lockdown: "on" };
 const restored = async (over) => {
   const w = await lost(over);
@@ -84,7 +84,7 @@ test("given Fermata's database lost and nothing changed since the copy, then eve
   for (const [k, v] of Object.entries(OLD.fermata)) assert.equal(w.held.get("fermata")[k], v);
   // Fermata refuses a Grant made at or before the newest `on` row (D-360).
   assert.deepEqual(all(w, "SELECT 1 AS ended FROM audit_log WHERE event = 'granted' AND at <= (SELECT max(at) FROM lockdown_events WHERE state = 'on')"), [{ ended: 1 }]);
-  assert.deepEqual(all(w, "SELECT event, subject_id FROM audit_log WHERE event LIKE 'lockdown%' ORDER BY id"), [{ event: "lockdown_on", subject_id: OWNER_SUBJECT }, { event: "lockdown_off", subject_id: OWNER_SUBJECT }]);
+  assert.deepEqual(all(w, "SELECT event, subject_id FROM audit_log WHERE event LIKE 'lockdown%' ORDER BY id"), [{ event: "lockdown_on", subject_id: OWNER_SUBJECT }]);
   assert.match(await w.passes(), /no store and no Worker with data was lost/);
 });
 
@@ -139,18 +139,20 @@ test("security: given backup codes made or spent since the copy, then none of th
   assert.match(both.lines, /and neither does any backup code\. Set up the authenticator again with the bootstrap's reset, make new backup codes\. See/);
 });
 
-test("security: given Lockdown on in the copy, or pressed since, then it is on afterwards; cleared in both, it is off", async () => {
+test("security: given a restored database, then Lockdown is on until the Owner turns it off, whatever the copy and the log say of it, since the log can lack the last press", async () => {
   const [on, off] = [was.lockdown("on", NIGHT - HOUR), was.lockdown("off", NIGHT - HOUR + 5, 2)];
   const cases = [
+    ["never pressed, as far as anything says", {}, "on"],
     ["on in the copy", { rows: [pressed("on")], before: [on] }, "on"],
     ["on in the copy, cleared since", { rows: [pressed("on")], before: [on], since: logged(was.lockdown("off", NIGHT + HOUR, 2)) }, "on"],
     ["pressed since", { since: logged(was.lockdown("on", NIGHT + HOUR)) }, "on"],
-    ["pressed and cleared since", { since: logged(was.lockdown("on", NIGHT + HOUR), was.lockdown("off", NIGHT + 2 * HOUR, 2)) }, "on off"],
-    ["pressed in the copy and again since, in the same second as a clear", { rows: [pressed("on", "off")], before: [on, off], since: logged(was.lockdown("on", NIGHT + HOUR, 10), was.lockdown("off", NIGHT + HOUR, 9)) }, "on off on"],
-    ["pressed since, in a database whose rows count from one again", { before: [was.lockdown("off", NIGHT - DAY, 8)], since: logged(was.lockdown("on", NIGHT + HOUR, 1)) }, "on"],
-    ["off in both", { rows: [pressed("on", "off")], before: [on, off] }, "on off on off"],
+    ["off in both", { rows: [pressed("on", "off")], before: [on, off] }, "on off on"],
   ];
-  for (const [what, over, lockdown] of cases) assert.deepEqual((await restored(over)).state, { ...UNCHANGED, lockdown }, what);
+  for (const [what, over, lockdown] of cases) {
+    const { lines, state: now } = await restored(over);
+    assert.deepEqual(now, { ...UNCHANGED, lockdown }, what);
+    assert.match(lines, /^fermata: .* Lockdown was turned on, and stays on until the Owner turns it off$/m);
+  }
 });
 
 test("security: given a safety log that can't say what happened since the copy, then the authenticator and every backup code stop working, Lockdown stays on, and the run says what the Owner has to do", async () => {
@@ -237,7 +239,7 @@ test("security: given statements of the last step that Cloudflare took only in p
     await assert.rejects(w.deploy(), /the connection broke/);
     w.api.d1Batch = real;
     await w.deploy();
-    assert.deepEqual(state(w), { people: [OWNER_SUBJECT, STAYER].toSorted(), authenticator: "closed", codes: false, lockdown: "on off" }, `after ${part}`);
+    assert.deepEqual(state(w), { people: [OWNER_SUBJECT, STAYER].toSorted(), authenticator: "closed", codes: false, lockdown: "on" }, `after ${part}`);
   }
 });
 
