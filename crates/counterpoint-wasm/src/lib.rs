@@ -29,6 +29,7 @@ mod lockdown;
 mod manifest;
 mod own_tools;
 mod owner_backup;
+mod owner_page;
 mod owner_session;
 mod owner_totp;
 mod panels;
@@ -39,8 +40,8 @@ mod view;
 
 pub use access::{access_key_for, check_access_assertion, split_access_assertion};
 pub use calls::{
-    Bound, CallContextWire, ChatCallContextWire, PageCallContextWire, last_used_due,
-    last_used_interval_secs, motif_for_binding,
+    Bound, CallContextWire, ChatCallContextWire, OwnerPageContextWire, PageCallContextWire,
+    last_used_due, last_used_interval_secs, motif_for_binding,
 };
 pub use claims::{Keys, assemble, call_digest, claims_for, signing_input, split};
 pub use elicitation::{
@@ -60,6 +61,7 @@ pub use lockdown::{
 pub use manifest::{Manifest, visible_tools};
 pub use own_tools::{own_tools, own_tools_check_call, own_tools_visible};
 pub use owner_backup::{accept_backup, display_backup_code, owner_code_kind};
+pub use owner_page::{carry_out_call, confirmation_wanted, owner_page_call};
 pub use owner_session::{
     check_confirmation, confirm_step, last_seen_due, owner_session_alive, owner_session_ends_at,
     use_step,
