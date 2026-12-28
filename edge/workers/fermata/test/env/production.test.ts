@@ -3,10 +3,14 @@
 // config handover (FU-440), not by a refusal here.
 import { describe, expect, it } from "vitest";
 import { startup } from "../../src/shell/startup.ts";
+import { GRANTS_COOKIE, grantsSessionHashInput } from "../../src/domain/grants_view/grants_view.ts";
+import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_grant/totp.ts";
+import { keyedHash, pagesFor } from "../../src/shell/pages.ts";
+import { insertGrantsSession } from "../../src/shell/storage/index.ts";
 import { TURNSTILE_GRANTS_ACTION } from "../../src/domain/sign_in/turnstile.ts";
 import { grantsPage } from "../../src/shell/grants_view/page.ts";
 import { identityOf, oauthOf } from "../fixtures/config.ts";
-import { fermataFor } from "../oauth/harness.ts";
+import { db, fermataFor, rows } from "../oauth/harness.ts";
 import { envWith } from "../helpers.ts";
 
 describe("security: given two environments", () => {
@@ -51,5 +55,34 @@ describe("given production, which has no Access in front (FER-0014)", () => {
     const r = await f.send(new Request(`${f.origin}/.well-known/oauth-authorization-server/oauth`));
     expect(r.status).toBe(200);
     expect(fetched).toBe(0);
+  });
+});
+
+// Production's own config holds the switch off (FER-0013, D-426). The PR that turns it on for the first page that needs it changes this test.
+describe("given production, where the switch for the Owner's own pages is off (FER-0013)", () => {
+  it("when the Owner passes the code step, then everything is as before: one cookie, no Owner session and nothing about one on the page", async () => {
+    const secret = ["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join("");
+    const f = fermataFor({ env: "production", over: { OWNER_TOTP_SECRET: secret } });
+    expect(f.env["OWNER_PAGES"]).toBe("off");
+    const [p, bytes] = [await pagesFor(f.env), decodeOwnerTotpSecret(secret)];
+    if (p === null || bytes === null) throw new Error("not configured");
+    const id = `${"A".repeat(42)}A`;
+    const now = Math.floor(Date.now() / 1000);
+    expect((await insertGrantsSession(db, { sessionHash: await keyedHash(p.key, grantsSessionHashInput(id)), subjectId: identityOf("production").ownerSubjectId, createdAt: now })).ok).toBe(true);
+    const headers = { cookie: `${GRANTS_COOKIE}=${id}`, origin: f.origin, "content-type": "application/x-www-form-urlencoded" };
+    const before = await (await f.send(new Request(`${f.origin}/oauth/grants`, { headers }))).text();
+    expect(before).toContain(`<h2 id="owner-step">Everyone's connections</h2>
+<p>As the site owner you can see every connection, after a code from your authenticator app.</p>
+<form method="post"`);
+    const code = await codeAt(await totpKey(bytes), Math.floor(Date.now() / 30_000));
+    const r = await f.send(new Request(`${f.origin}/oauth/grants/owner`, { method: "POST", redirect: "manual", headers, body: new URLSearchParams({ code }).toString() }));
+    expect(r.status).toBe(303);
+    const cookies = r.headers.getSetCookie();
+    expect(cookies).toHaveLength(1);
+    expect(cookies[0]).toMatch(new RegExp(`^${GRANTS_COOKIE}=`));
+    expect(await rows("owner_sessions")).toEqual([]);
+    const after = await (await f.send(new Request(`${f.origin}/oauth/grants`, { headers: { cookie: cookies[0]?.split(";")[0] ?? "" } }))).text();
+    expect(after).toContain("Everyone else's connections");
+    for (const page of [before, after]) expect(page).not.toContain("your own pages");
   });
 });

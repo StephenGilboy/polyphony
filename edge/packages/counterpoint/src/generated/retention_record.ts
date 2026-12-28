@@ -12,4 +12,5 @@ export type RetentionRecord =
   | "audit_log"
   | "pending_owner_grant"
   | "grants_session"
+  | "owner_session"
   | "retired_refresh_token";

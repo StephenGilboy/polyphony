@@ -43,6 +43,8 @@ function respond(_path: string, body: URLSearchParams): string {
   return renderSignIn({ ...shell, form: { ...form, email, error } });
 }
 
+/** A sample life for the Owner's own pages, in seconds. */
+const OWNER_PAGES_LIFE = 12 * 60 * 60;
 const grantsForm: SignInForm = { ...form, action: "/oauth/grants", purpose: "grants" };
 
 /** The Grants page's email form, checked the same way (FER-0005). */
@@ -115,14 +117,18 @@ export const fermataSite = {
     "/oauth/link/expired": [{ ...shell, form: { ...form, email: "someone@example.test" } }],
     "/oauth/link/other-browser": [shell],
     "/oauth/link/start-again": [shell],
-    "/oauth/grants": [{ ...shell, form: grantsForm }],
+    "/oauth/grants": [
+      { ...shell, form: grantsForm },
+      // The Grants session is over and the Owner's own isn't (FER-0013): the page also offers to sign out.
+      { ...longShell, form: grantsForm, ownerSession: true as const },
+    ],
     "/oauth/grants/sent": [{ ...shell, linkLifetime: 900 }],
     // No status: a status takes focus on load, like the error summary.
     "/oauth/grants/list": [
       { ...shell, rows, status: null, more: false },
       { ...longShell, rows: [], status: null, more: true },
     ],
-    "/oauth/grants/owner": [{ ...shell, rows: [], status: null, more: false, owner: { kind: "step" as const } }],
+    "/oauth/grants/owner": [{ ...shell, rows: [], status: null, more: false, owner: { kind: "step" as const } }, { ...longShell, rows: [], status: null, more: false, owner: { kind: "step" as const, pages: { state: "signed_out" as const, life: OWNER_PAGES_LIFE } } }],
     "/oauth/grants/backup-codes": [
       { ...shell, rows: [], status: null, more: false, owner: { kind: "all" as const, others: [], more: false, backup: { live: false, unspent: 0 }, authenticator: { source: "deploy" as const, since: null } } },
       // The verified view always carries the backup section, so the all-Grants sample lives here.
@@ -136,6 +142,7 @@ export const fermataSite = {
           others: [{ email: "someone@example.test", rows, more: false }, { email: "a-rather-long-address-for-wrapping@a-long-subdomain.example.test", rows: [], more: true }],
           more: true,
           backup: { live: true, unspent: 2 },
+          pages: { state: "signed_in" as const, life: OWNER_PAGES_LIFE },
         },
       },
     ],

@@ -135,6 +135,16 @@ describe("given the page registry (D-121)", () => {
 describe("given the Owner's Grants page (FER-0005 PR 4a, D-326)", () => {
   const owner = (o: NonNullable<Parameters<typeof renderGrants>[0]["owner"]>) => renderGrants({ ...shell, rows: [active], status: null, more: false, owner: o });
 
+  it("then it says what a code does for the Owner's own pages, only where they are open (FER-0013)", () => {
+    const step = (state: "signed_in" | "signed_out" | "lockdown") => owner({ kind: "step", pages: { state, life: 43_200 } });
+    expect(step("signed_out")).toContain("The code also signs you in to your own pages in this browser, for 12 hours at most.");
+    expect(step("lockdown")).toContain("Lockdown is on, so the code doesn't open your own pages.");
+    const all = (state: "signed_in" | "signed_out" | "lockdown") => owner({ kind: "all", others: [], more: false, pages: { state, life: 43_200 } });
+    expect(all("signed_in")).toContain("for 12 hours at most, or until you haven't used them for an hour.");
+    expect(all("lockdown")).toContain("Lockdown is on, so your own pages stay closed.");
+    for (const html of [all("signed_out"), owner({ kind: "all", others: [], more: false }), owner({ kind: "step" })]) expect(html).not.toContain("own pages");
+  });
+
   it("before the code step, then a named form posts one labelled code field to /oauth/grants/owner, with no digit-only keypad", () => {
     const html = owner({ kind: "step" });
     expect(html).toContain('<form method="post" action="/oauth/grants/owner" novalidate aria-label="Confirm with your authenticator">');

@@ -21,6 +21,7 @@ export const AUDIT_EVENTS = Object.freeze([
   "owner_totp_failed",
   "owner_backup_code_used",
   "grants_session_started",
+  "owner_session_started",
   "revoked_by_owner",
   "owner_view_verified",
   "owner_view_denied",
@@ -49,6 +50,8 @@ const NEEDS: Readonly<Record<AuditEvent, { readonly grant: boolean; readonly cli
   owner_backup_code_used: { grant: false, client: false },
   // A Grants session is the Subject's own; it names no Grant or client.
   grants_session_started: { grant: false, client: false },
+  // The Owner's session on their own pages, started by the code step (FER-0013, D-426).
+  owner_session_started: { grant: false, client: false },
   revoked_by_owner: { grant: true, client: true },
   // The Owner's code step on the Grants page (D-326): its success, and the code that entered the lockout there.
   owner_view_verified: { grant: false, client: false },
