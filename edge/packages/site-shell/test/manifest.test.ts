@@ -8,7 +8,7 @@ import { ASSET_MANIFEST, ASSET_NAMES, SHELL_CLASSES } from "../src/index.ts";
 describe("given the asset manifest", () => {
   it("then it names the page shell's stable path and exactly the known assets", () => {
     expect(ASSET_MANIFEST.path).toBe("/connect/assets/");
-    expect(ASSET_NAMES).toEqual(["tokens.css", "overture.css", "accent.js", "page.js", "chat.js", "favicon.svg"]);
+    expect(ASSET_NAMES).toEqual(["tokens.css", "overture.css", "accent.js", "page.js", "chat.js", "favicon.svg", "preview.png"]);
     expect(Object.keys(ASSET_MANIFEST.files).sort()).toEqual([...ASSET_NAMES].sort());
     expect(Object.keys(ASSET_MANIFEST).sort()).toEqual(["files", "path"]);
   });

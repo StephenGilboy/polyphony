@@ -44,7 +44,7 @@ describe("given a Subject", () => {
 });
 
 describe("given the Audit log's event names", () => {
-  it("the closed list is D-26's Grant events, D-34's Owner grant events, D-36's backup code events, D-325/D-326's Grants page events, D-426's Owner session and confirmation, and D-37's Lockdown switches", () => {
+  it("the closed list is D-26's Grant events, D-34's Owner grant events, D-36's backup code events, D-325/D-326's Grants page events, D-426's Owner session and confirmation, D-441's inbox code and D-37's Lockdown switches", () => {
     expect([...AUDIT_EVENTS].sort()).toEqual(
       [
         "granted",
@@ -60,6 +60,7 @@ describe("given the Audit log's event names", () => {
         "grants_session_started",
         "owner_session_started",
         "owner_confirmed",
+        "owner_inbox_code_used",
         "revoked_by_owner",
         "owner_view_verified",
         "owner_view_denied",

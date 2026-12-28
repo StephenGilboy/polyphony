@@ -399,6 +399,8 @@ From FUG-0018 on, Fugue asks in the connected app before a Post or a Page is pub
 
 **And Fermata's table `owner_confirmations`** (FER-0013 PR 3, migration 0016), also on production with the switch off. Don't drop it. Fermata's code from before PR 3, PRs 2a and 2b included, stops Fermata's nightly copy with `undeclared table owner_confirmations` until newer code runs again; a rollback that lasts adds the table to what that code leaves out, in the same place. Older code opens, confirms and uses none. One opened before the rollback ends by itself within ten minutes, and its row goes with its session, because the database does that and not the code.
 
+**And Fermata's table `owner_held_requests`** (FER-0019 PR 1, migration 0017), also on production. Don't drop it. Fermata's code from before PR 1 stops Fermata's nightly copy with `undeclared table owner_held_requests` until newer code runs again; a rollback that lasts adds the table to what that code leaves out, in the same place. Older code makes and finishes none. One made before the rollback ends by itself within ten minutes; its row stays until newer code's retention run deletes it.
+
 **Fermata's entrypoint `OwnerPages`** (FER-0013 PR 4) stores nothing of its own. Once Cadence binds it (CAD-0014), a Fermata from before PR 4 no longer has it, so every call fails and the Owner's own pages show their signed-out form; `/mcp` and signing in don't use it. Roll Cadence back first, or together with Fermata.
 
 ## The Owner check and the Subject pepper

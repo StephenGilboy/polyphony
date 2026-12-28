@@ -76,6 +76,13 @@ test("given a response, the request answers its status, header lookup and body t
 
 const r = (status, headers = {}, body = "") => ({ status, header: (n) => headers[n.toLowerCase()] ?? null, body });
 
+test("given a file that isn't text, a request that asks for bytes gets them as they were sent", async () => {
+  const file = new Uint8Array([0x89, 0x50, 0, 0xb0, 0xff]);
+  const http = createHttp({ fetch: async () => new Response(file) });
+  assert.deepEqual((await http.request("https://example.test/x", { bytes: true })).bytes, file);
+  assert.equal((await http.request("https://example.test/x")).bytes, null);
+});
+
 test("given 401, 403 or a redirect to the Access team domain without a Worker's body, Access refused (FU-381); a Worker's JSON reason is the Worker's", () => {
   assert.equal(refusedBy(r(401, {}, "<html>")), "access");
   assert.equal(refusedBy(r(403, { "content-type": "text/html" }, "<html>Forbidden</html>")), "access");

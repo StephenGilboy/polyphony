@@ -4,11 +4,13 @@
 //! numbers no larger than 2^53 - 1; anything else is refused, never rounded.
 
 use counterpoint::{
-    CodeDecision, CounterpointError, OwnerAttempt, OwnerTotpSource, TotpStep, UnixSeconds,
+    CodeDecision, CounterpointError, HeldRequest, HeldRequestState, InboxTry, OwnerAttempt,
+    OwnerCodeUse, OwnerProof, OwnerTotpSource, RequestBegan, TotpStep, UnixSeconds,
 };
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::envelope::{answer, unix_seconds};
+use crate::lockdown::state as lockdown;
 
 /// A step number, checked as a whole number in JavaScript's safe range.
 fn step(n: f64) -> Result<TotpStep, CounterpointError> {
@@ -82,4 +84,69 @@ pub fn owner_totp_source(
         deploy_fingerprint.as_deref(),
         live_replaces.as_deref(),
     )))
+}
+
+/// The Owner proof this use of an Owner code would make, which takes an inbox
+/// code first, or null (FER-0019, D-441). `kind` is the Confirmation's kind
+/// for `confirm` and absent for every other use.
+#[wasm_bindgen]
+pub fn needs_inbox(use_name: &str, kind: Option<String>) -> String {
+    answer::<Option<OwnerProof>>(
+        OwnerCodeUse::from_names(use_name, kind.as_deref()).map(counterpoint::needs_inbox),
+    )
+}
+
+/// The Owner proof a stored purpose names, or why it is none.
+#[wasm_bindgen]
+pub fn owner_proof(purpose: &str) -> String {
+    answer::<OwnerProof>(OwnerProof::try_from(purpose))
+}
+
+/// The kind of Owner step a stored `began_with` names, or why it is none.
+#[wasm_bindgen]
+pub fn request_began(name: &str) -> String {
+    answer::<RequestBegan>(RequestBegan::try_from(name))
+}
+
+/// Where a Held owner request stands at `now`: the row as a JSON object, the
+/// fingerprint of the deploy secret in force (absent for none), and
+/// Lockdown's rows as `lockdown_state` takes them. A broken row or time is
+/// one that is over.
+#[wasm_bindgen]
+pub fn held_request_state(
+    request_json: &str,
+    deploy_fingerprint: Option<String>,
+    now: f64,
+    newest: &str,
+    lockdown_since: Option<f64>,
+    lockdown_mark: Option<f64>,
+) -> String {
+    let read = || -> Option<HeldRequestState> {
+        let request: HeldRequest = serde_json::from_str(request_json).ok()?;
+        Some(counterpoint::held_request_state(
+            &request,
+            deploy_fingerprint.as_deref(),
+            &lockdown(newest, lockdown_since, lockdown_mark),
+            unix_seconds(now).ok()?,
+        ))
+    };
+    answer::<HeldRequestState>(Ok(read().unwrap_or(HeldRequestState::Used)))
+}
+
+/// What a typed inbox code does once its try is counted; `tries` includes it.
+#[wasm_bindgen]
+pub fn inbox_try(tries: f64, matched: bool) -> String {
+    answer::<InboxTry>(count(tries).map(|n| counterpoint::inbox_try(n, matched)))
+}
+
+/// A typed inbox code in its normal form, or null when it isn't one.
+#[wasm_bindgen]
+pub fn normalise_inbox_code(typed: &str) -> String {
+    answer::<Option<String>>(Ok(counterpoint::normalise_inbox_code(typed)))
+}
+
+/// An inbox code as the mail shows it, or null when it isn't one.
+#[wasm_bindgen]
+pub fn display_inbox_code(code: &str) -> String {
+    answer::<Option<String>>(Ok(counterpoint::display_inbox_code(code)))
 }
