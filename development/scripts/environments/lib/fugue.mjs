@@ -151,9 +151,8 @@ export const SITE_ORIGIN_PLACEHOLDER = "{{site-origin}}";
 /**
  * What Fugue's SITE_ORIGIN is filled with, from the environment's own host:
  * { ok, value } or { ok: false, reason }. An address that a question can't
- * name would stop all of Fugue, the public blog with it, once draft links
- * are open, so Fugue's own rule judges it here, before a deploy. Never
- * echoes the value.
+ * name would stop all of Fugue, the public blog with it, so Fugue's own rule
+ * judges it here, before a deploy. Never echoes the value.
  */
 export function siteOrigin(env, hosts) {
   const origin = originFor(env, hosts);

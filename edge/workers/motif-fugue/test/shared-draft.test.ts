@@ -29,7 +29,7 @@ const TOOL = "fugue.shared_draft";
 type Motif = ReturnType<typeof fugueWith>;
 type Stored = { readonly version: string; readonly link: { readonly url: string } };
 
-const fugue = (over: Record<string, unknown> = {}): Motif => fugueWith({ FUGUE_INDEX_SIGNING_KEY: SIGNING_KEY, DRAFT_LINKS: "open", SITE_ORIGIN: "https://example.com", ...over });
+const fugue = (over: Record<string, unknown> = {}): Motif => fugueWith({ FUGUE_INDEX_SIGNING_KEY: SIGNING_KEY, SITE_ORIGIN: "https://example.com", ...over });
 const owner = (): TestClaims => fugueClaims({ subject: OWNER_SUBJECT, scopes: ["fugue:read", "fugue:read_private", "fugue:write"] });
 /** The one shape of a page's call. */
 const page = (): TestClaims => fugueClaims({ subject: "chat", grant: "page", scopes: ["fugue:preview"] });
@@ -198,29 +198,15 @@ describe("security: a link opens one draft and nothing else", () => {
     expect(JSON.stringify(answer)).not.toContain("Planted");
   });
 
-  it("given a site where drafts can't be read, then an earlier link opens nothing", async () => {
-    const secret = secretOf(await draft(fugue(), "Some words."));
-    expect(await opened(fugue({ SITE_ORIGIN: undefined }), secret)).toEqual(NOT_FOUND);
-  });
-
-  // PR 3's switch: only the exact word opens it.
-  it.each([[undefined], [""], ["closed"], ["on"], ["Open"], ["open "], [true]])("given DRAFT_LINKS as %j and a site address, then no draft gets a link, no question names a page or a code, and an earlier link opens nothing", async (off) => {
+  it("given a site where drafts can't be read, then an earlier link opens nothing, no draft gets one, and no question names a page or a code", async () => {
     const earlier = secretOf(await draft(fugue(), "Some words."));
-    const m = fugue({ DRAFT_LINKS: off });
+    const m = fugue({ SITE_ORIGIN: undefined });
+    expect(await opened(m, earlier)).toEqual(NOT_FOUND);
     for (const w of KINDS) {
       const stored = await draft(m, "New words.", w);
       expect(stored).not.toHaveProperty("link");
-      const message = await question(m, w === "post" ? "fugue.publish_post" : "fugue.publish_page", { slug: "first-post", version: stored.version, replaces: 0 });
-      expect(message).toMatch(/[?] Submit or Accept /);
-      expect(message).not.toMatch(/draft\/|the code/);
+      expect(await question(m, w === "post" ? "fugue.publish_post" : "fugue.publish_page", { slug: "first-post", version: stored.version, replaces: 0 })).not.toMatch(/draft\/|the code/);
     }
-    expect(await opened(m, earlier)).toEqual(NOT_FOUND);
-    expect(await count("draft_links")).toBe(1);
-  });
-
-  it("given the links closed, then an address that a question can't name doesn't stop the blog", async () => {
-    const m = fugue({ DRAFT_LINKS: "closed", SITE_ORIGIN: "https://a b.example" });
-    expect(await draft(m, "Some words.")).toMatchObject({ stored: true });
   });
 
   // From PR 2b's review: older code can bring the link's text back with a code that isn't marked as that text's.

@@ -12,7 +12,7 @@ import { parseCursorKeys, parseDuplicateKeySecret, parseFugueConfig, responsesOp
 import { MOTIF, PAGE_CALL_TOOLS, RESPOND_TOOLS, fugueManifest } from "../domain/manifest.ts";
 import { ARG_BYTES, isOwnerTool, ownCredentialOf, ownerRefusal } from "../domain/owner.ts";
 import { closedRefusal, senderRefusal } from "../domain/respond.ts";
-import { draftLinksOpen, pageCallRefusal } from "../domain/shared-draft.ts";
+import { pageCallRefusal } from "../domain/shared-draft.ts";
 import { NO_COUNTS } from "../domain/tools.ts";
 import type { ToolContext } from "./reading.ts";
 import { type D1Database, FugueStore, type Queue, type R2Bucket } from "./storage.ts";
@@ -30,10 +30,8 @@ export interface Env extends MotifEnv {
   readonly FUGUE_CURSOR_KEYS?: string;
   /** The index signing key, a private JWK (FUG-0004). Drafts read only its text; publishing imports it. */
   readonly FUGUE_INDEX_SIGNING_KEY?: string;
-  /** The site's origin, such as `https://example.com`, from the deploy's own host (FUG-0019). */
+  /** The site's origin, such as `https://example.com`, where drafts can be read (FUG-0019). The deploy fills it from its own host, and refuses to run without it; local has none, so no answer there has a link. */
   readonly SITE_ORIGIN?: string;
-  /** Whether drafts can be read there: only when exactly `open`. No deploy sets it yet, so no answer has a link and no question names a page. */
-  readonly DRAFT_LINKS?: string;
   readonly DB: D1Database;
   readonly POSTS: R2Bucket;
   /** The moderation Queue's producer (FUG-0005): each stored Response's reference, nothing else. */
@@ -45,7 +43,7 @@ type State = {
   readonly fugueKeys: FugueKeys;
   readonly indexKeys: IndexVerifyingKeys;
   readonly store: FugueStore;
-  /** Undefined while DRAFT_LINKS is closed. */
+  /** Undefined where drafts can't be read: only in local. */
   readonly siteOrigin: string | undefined;
 };
 
@@ -72,8 +70,8 @@ export const definition: MotifDefinition<Args, Env, State, never, never, ToolCon
     const config = loadConfig(owned.value);
     if (!config.ok) return refusedBy("fugue-config", config.error);
     // One that can't be named in a question stops Fugue: without it a question would lose its line in silence.
-    // While the links are closed it is used nowhere, so it can't take the blog down. The deploy's own check refuses such a value first (environments/lib/fugue.mjs).
-    const siteOrigin = draftLinksOpen(env.DRAFT_LINKS) ? env.SITE_ORIGIN : undefined;
+    // The deploy's own checks refuse such a value, or none, first (environments/lib/fugue.mjs and rules.mjs).
+    const siteOrigin = env.SITE_ORIGIN;
     if (siteOrigin !== undefined && !draftPageHost(siteOrigin).ok) return lasting("malformed-site-origin");
     const entries = parseKeyConfig(env.FUGUE_INDEX_VERIFYING_KEYS);
     if (!entries.ok) return lasting(`index-keys:${entries.problem}`);

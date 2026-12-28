@@ -20,9 +20,6 @@ const routesIn = (r: RoutePath, env: DeployedEnvironment) => r.environments === 
 export const namedIn = (env: DeployedEnvironment, path: string): boolean =>
   (ROUTE_TABLE["overture"] ?? []).some((r) => !isCatchAll(r) && routesIn(r, env) && (r.match === "exact" ? r.path === path : path.startsWith(r.path)));
 
-/** Whether `path` has a row that no environment routes: a page closed everywhere, which every deploy's config must answer with a 404. */
-export const closedEverywhere = (path: string): boolean => (ROUTE_TABLE["overture"] ?? []).some((r) => r.environments?.length === 0 && (r.match === "exact" ? r.path === path : path.startsWith(r.path)));
-
 /** The path of every row, any Worker's, that `env` doesn't route. */
 export const unroutedRows = (env: DeployedEnvironment): readonly string[] =>
   Object.values(ROUTE_TABLE).flat().filter((r) => !routesIn(r, env)).map((r) => r.path);

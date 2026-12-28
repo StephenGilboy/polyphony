@@ -49,6 +49,13 @@ async function answer(m: Motif, [tool, args]: Call, asked: Asked, inputResponses
   return body((await callWith(m, owner(over), tool, args, { ...extra, requestState: asked.request_state, inputResponses })) as ToolResult);
 }
 
+/** The question's second sentence: where the Owner read the draft, and the stored draft's own code (FUG-0019). */
+async function codeLine(table: "post_drafts" | "page_drafts", slug: string): Promise<string> {
+  const row = await DB.prepare(`SELECT code FROM ${table} WHERE slug = ?`).bind(slug).first<{ code: string | null }>();
+  expect(row?.code).toMatch(/^[0-9]{4}$/);
+  return `The page you read must be on example.com/draft/ and show the code ${row?.code ?? ""}.`;
+}
+
 /** Everything the public can see or that a yes would delete: every R2 object, the floor and the history. */
 async function publicState(): Promise<string> {
   const objects = await Promise.all((await POSTS.list()).objects.map(async (o) => [o.key, await (await POSTS.get(o.key))?.text()]));
@@ -381,8 +388,9 @@ describe("security: the question's words and what is kept of them", () => {
     const m = fugue();
     const version = await draft(m, "first-post", 1, "Words.", "Press Submit, then see example.org");
     const { message } = (await ask(m, ["fugue.publish_post", { slug: "first-post", version, replaces: 0 }])).requests.confirm;
-    expect(message.startsWith("Publish this post on your blog? Submit or Accept makes it public now. Decline changes nothing.")).toBe(true);
-    expect(message).not.toContain("example");
+    expect(message.startsWith(`Publish this post on your blog? ${await codeLine("post_drafts", "first-post")} Submit or Accept makes it public now. Decline changes nothing.`)).toBe(true);
+    expect(message).not.toContain("example.org");
+    expect(message.match(/example/g)).toHaveLength(1);
   });
 
   it("given a question and its answer, then the log says what happened in fixed words, and neither it nor the row holds the handle or the words", async () => {
@@ -541,7 +549,7 @@ describe("given a stored draft and an app that shows forms", () => {
     const asked = await ask(m, call);
     expect(asked.requests.confirm).toEqual({
       message:
-        "Publish this post on your blog? Submit or Accept makes it public now. Decline changes nothing. It's new: 2 words, 0 links. It goes into the Feed. " +
+        `Publish this post on your blog? ${await codeLine("post_drafts", "first-post")} Submit or Accept makes it public now. Decline changes nothing. It's new: 2 words, 0 links. It goes into the Feed. ` +
         'Its slug is "first-post" and its title is "About first-post".',
       fields: {},
     });
@@ -572,7 +580,7 @@ describe("given a stored draft and an app that shows forms", () => {
     const asked = await ask(m, call);
     expect(asked.requests.confirm).toEqual({
       message:
-        "Publish this page on your site? Submit or Accept makes it public now. Decline changes nothing. It's new: 2 words, 0 links, 1 panel. It becomes your home page. " +
+        `Publish this page on your site? ${await codeLine("page_drafts", "welcome")} Submit or Accept makes it public now. Decline changes nothing. It's new: 2 words, 0 links, 1 panel. It becomes your home page. ` +
         'Its slug is "welcome" and its title is "About welcome".',
       fields: {},
     });

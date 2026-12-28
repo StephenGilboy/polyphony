@@ -1,11 +1,8 @@
 // What Cadence's readDraft answered (FUG-0019, D-463), as the draft's page
-// takes it, and the switch that opens the page. Pure. Cadence has checked the
-// answer's form; what crosses a binding is only claimed to have its type, so
-// it is checked again here. Anything unexpected is `unavailable`.
+// takes it. Pure. Cadence has checked the answer's form; what crosses a binding
+// is only claimed to have its type, so it is checked again here. Anything
+// unexpected is `unavailable`.
 import { codeOf, fields, parsed } from "./compose/answer.ts";
-
-/** Whether drafts can be read here (DRAFT_LINKS): exactly `open`, as Fugue reads it, or every path under /draft/ is an unknown one. */
-export const draftLinksOpen = (v: unknown): boolean => v === "open";
 
 export type Change = "new" | "revision" | "same" | null;
 

@@ -5,6 +5,8 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { scenarios } from "../../../../live/production/index.mjs";
 import { ROBOTS } from "../../../../live/overture/robots.mjs";
+import { NO_SUCH_DRAFT } from "../../../../live/overture/draft.mjs";
+import { noSuchDraft } from "./draft-page.mjs";
 import { headFor, linkFor } from "./page-head.mjs";
 import { scenarios as routes } from "../../../../live/routes/index.mjs";
 import { createHttp } from "../../../../live/lib/http.mjs";
@@ -50,6 +52,8 @@ function production(wrong = null, { fugue = false, repertoire = false } = {}) {
     if (p === "/connect" && wrong === "connect-served") return text(200);
     // The Pages (OVT-0011): Overture answers its own 404 for the bare path.
     if (p.startsWith("/pages")) return new Response("Not found.\n", { status: 404, headers: { "content-type": "text/plain", "x-content-type-options": "nosniff" } });
+    // A draft's page (FUG-0019), as Overture's own code writes it.
+    if (p === NO_SUCH_DRAFT) return wrong === "no-draft-page" ? text(404, "text/plain; charset=utf-8") : noSuchDraft(wrong === "draft-kept" ? { "cache-control": "public, max-age=60" } : {});
     // The chat (OVT-0007 PR 4): the configured page with production's widget; no session, no turn; the dummy token refused.
     const nosniff = { "x-content-type-options": "nosniff" };
     if (p === "/chat") {
@@ -110,6 +114,8 @@ test("given each wrong production, exactly the check for it fails", async () => 
     ["managed-robots", "production.robots", /^\/robots\.txt answered 200, but not with Overture's own text/],
     ["robots-disallow", "production.robots", /not with Overture's own text/],
     ["robots-html", "production.robots", /not as text\/plain/],
+    ["no-draft-page", "production.draft-link", /answered 404, but not with the draft page's own words$/],
+    ["draft-kept", "production.draft-link", /answered 404, but it may be kept or changed on its way/],
     ["no-head", "production.page-heads", /\/privacy came with 0 canonical addresses, no single og:title/],
     ["other-canonical", "production.page-heads", /\/privacy came with a canonical address that isn't its own, an og:url that isn't its own address/],
     ["no-twin-link", "production.page-heads", /\/privacy\.md doesn't name its page as canonical/],
