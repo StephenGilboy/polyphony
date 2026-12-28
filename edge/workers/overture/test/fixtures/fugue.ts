@@ -57,3 +57,17 @@ export const SAMPLE_POST = readPost([
   { kind: "prompt", id: "next", question: "What should come next?" },
   { kind: "poll", id: "best", question: "Which part was best?", choices: [{ id: "a", label: "The start" }, { id: "b", label: "The end" }] },
 ]);
+
+/** A Post's text as Fugue holds it, for a page of its own (FUG-0010): headings that cut it into sections, and lists and links that stay as they are. */
+export const SAMPLE_ARTICLE = readPost(
+  [
+    { kind: "text", text: { nodes: [paragraph("Words before any heading, with ", { kind: "link", content: [text("a link elsewhere")], url: "https://elsewhere.example/page" }, ".")] } },
+    { kind: "text", text: { nodes: [{ kind: "heading", level: 2, content: [text("Why")] }, paragraph("Because."), { kind: "heading", level: 3, content: [text("In detail")] }, { kind: "list", ordered: false, items: [[{ kind: "code", text: "first" }], [{ kind: "code", text: "second" }]] }] } },
+    { kind: "code", language: "rust", text: 'fn main() {\n\tprintln!("a line long enough that a phone has to scroll it sideways to read the whole of it");\n}' },
+    { kind: "text", text: { nodes: [{ kind: "heading", level: 2, content: [text("How")] }, paragraph({ kind: "link", content: [text("One")], url: "https://one.example/" }, " ", { kind: "link", content: [text("Two")], url: "https://two.example/" })] } },
+    { kind: "quote", attribution: "A Writer, 1843", text: { nodes: [{ kind: "heading", level: 2, content: [text("Theirs")] }, paragraph("Quoted words.")] } },
+    { kind: "prompt", id: "next", question: "What should come next?" },
+    { kind: "poll", id: "best", question: "Which part was best?", choices: [{ id: "a", label: "The start" }, { id: "b", label: "The end" }] },
+  ],
+  { tags: ["notes", "making things"] },
+);

@@ -140,7 +140,7 @@ export function composePage(input: PageInput): ComposedPage {
   const head: PageHead = shown(input.head.origin) ? input.head : { origin: "config", title: input.siteName, heading: input.siteName, blocks: [] };
 
   // The last step, over what shows: a Panel left out has no part here to leave a trace of.
-  const { headline, intro, sections } = cut(numbered(parts, input, placed), input.place === "home");
+  const { headline, intro, sections } = cut(numbered(parts, input, placed), { home: input.place === "home", dress: true });
   const first: Section = {
     id: "intro",
     level: 1,
@@ -174,10 +174,10 @@ export function composePage(input: PageInput): ComposedPage {
   };
 }
 
-const GENERAL_LINE = "Some parts of this page may be missing right now.";
+export const GENERAL_LINE = "Some parts of this page may be missing right now.";
 
 /** One line where something is missing, with the way to the status page once there is one. */
-const missing = (text: string, flags: SpineFlags): Block => ({
+export const missing = (text: string, flags: SpineFlags): Block => ({
   kind: "paragraph",
   role: "missing",
   inline: flags.statusPage ? [{ kind: "text", text: `${text} ` }, { kind: "page", label: "See status.", path: "/status" }] : [{ kind: "text", text }],
@@ -211,22 +211,29 @@ function planned(input: PageInput, answer: Planned): Part[] {
   });
 }
 
-/** A kept Panel's part, or null when it shows nothing. */
-function panel(input: PageInput, answer: Planned, item: Extract<PlanItem, { type: "panel" }>, kind: PanelKind): Part | null {
-  const show = (blocks: readonly Block[], noted: string | null = null): Part => ({ part: "panel", heading: kind.heading, noted, blocks });
-  const note = (why: string) => show([missing(kind.missing, input.flags)], why);
-  const nothing = () => (input.on === "own" ? show([{ kind: "paragraph", inline: [{ kind: "text", text: kind.empty }] }]) : null);
+type PlannedPanel = Extract<PlanItem, { type: "panel" }>;
 
+/** What of a Panel's read this visit may see. */
+export type PanelSeen<T> =
+  /** `madeAt` is when a stale Copy was made; null when the value is fresh. */
+  | { readonly shows: "value"; readonly value: T; readonly madeAt: number | null }
+  /** It can't be shown now: why, in a fixed word for the log. */
+  | { readonly shows: "note"; readonly why: string }
+  /** Nothing to show: `empty` is an answer without items; `code` is how its read ended. */
+  | { readonly shows: "nothing"; readonly empty: boolean; readonly code: string | undefined };
+
+/** A kept Panel's answer or its Copy, through `readValue`, which gives null for the wrong shape. */
+export function panelSeen<T>(input: Pick<PageInput, "copies" | "outcomeOf" | "now" | "tier" | "on">, answer: Planned, item: PlannedPanel, readValue: (value: unknown) => T | null): PanelSeen<T> {
   const state = item.read ? answer.motifs[item.read.tool.slice(0, item.read.tool.indexOf("."))] : undefined;
   const result = answer.panels.find((p) => p.section === item.section);
   // A Motif whose state Cadence didn't give is never taken for one that is on.
-  if (state === undefined || result === undefined) return note("no_result");
+  if (state === undefined || result === undefined) return { shows: "note", why: "no_result" };
 
   // An answer in the wrong shape is a failed read, so a Copy can still show; a Copy in the wrong shape is no Copy.
-  const answered = result.read.type === "answered" ? kind.blocks(result.value) : null;
+  const answered = result.read.type === "answered" ? readValue(result.value) : null;
   const read: ReadResult = result.read.type === "answered" && answered === null ? { type: "failed" } : result.read;
   const copy = input.copies.get(result.key);
-  const copied = copy === undefined ? null : kind.blocks(copy.value);
+  const copied = copy === undefined ? null : readValue(copy.value);
   const outcome = input.outcomeOf({
     read,
     copy: copy === undefined || copied === null ? null : { made_at: copy.madeAt, now: input.now },
@@ -235,23 +242,32 @@ function panel(input: PageInput, answer: Planned, item: Extract<PlanItem, { type
     tier: input.tier,
     on: input.on,
   });
-  const source: Block = { kind: "source", motif: kind.motif };
+  const why = state === "Disabled" ? "disabled" : result.read.type === "not_read" ? "resting" : result.read.type === "answered" ? "bad_shape" : (result.code ?? result.read.type);
   switch (outcome.type) {
     case "fresh":
     case "stale": {
-      const blocks = answered ?? copied ?? [];
-      if (blocks.length === 0) return nothing();
-      const age: Block[] = outcome.type === "stale" && copy !== undefined ? [{ kind: "paragraph", role: "as-of", inline: [{ kind: "text", text: asOf(copy.madeAt, input.now) }] }] : [];
-      return show([source, ...age, ...blocks]);
+      const value = answered ?? copied;
+      return value === null ? { shows: "nothing", empty: true, code: result.code } : { shows: "value", value, madeAt: outcome.type === "stale" && copy !== undefined ? copy.madeAt : null };
     }
     case "note":
-      return note(state === "Disabled" ? "disabled" : result.read.type === "not_read" ? "resting" : result.read.type === "answered" ? "bad_shape" : (result.code ?? result.read.type));
+      return { shows: "note", why };
     case "empty":
-      return nothing();
     case "withdrawn":
     case "dropped":
-      return null;
+      return { shows: "nothing", empty: outcome.type === "empty", code: result.code };
   }
+}
+
+/** A kept Panel's part, or null when it shows nothing. */
+function panel(input: PageInput, answer: Planned, item: PlannedPanel, kind: PanelKind): Part | null {
+  const show = (blocks: readonly Block[], noted: string | null = null): Part => ({ part: "panel", heading: kind.heading, noted, blocks });
+  const nothing = () => (input.on === "own" ? show([{ kind: "paragraph", inline: [{ kind: "text", text: kind.empty }] }]) : null);
+  const seen = panelSeen(input, answer, item, kind.blocks);
+  if (seen.shows === "note") return show([missing(kind.missing, input.flags)], seen.why);
+  if (seen.shows === "nothing") return seen.empty ? nothing() : null;
+  if (seen.value.length === 0) return nothing();
+  const age: Block[] = seen.madeAt === null ? [] : [{ kind: "paragraph", role: "as-of", inline: [{ kind: "text", text: asOf(seen.madeAt, input.now) }] }];
+  return show([{ kind: "source", motif: kind.motif }, ...age, ...seen.value]);
 }
 
 /** The page's middle, ready to cut: Panels that show something are numbered 1 to n, so no id or landmark skips where one was left out. */

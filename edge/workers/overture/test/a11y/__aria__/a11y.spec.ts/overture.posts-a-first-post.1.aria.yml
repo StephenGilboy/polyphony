@@ -1,0 +1,70 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Example Site
+- main:
+  - heading "A post from a copy" [level=1]
+  - paragraph: As of 14:05 UTC, 3 hours ago.
+  - paragraph: 12 December 2026, updated 14 December 2026
+  - paragraph: What this place is for.
+  - region "Why":
+    - heading "Why" [level=2]
+    - paragraph: Because.
+    - group "Code, rust":
+      - code: "fn main() { println!(\"a line long enough that a phone has to scroll it sideways to read the whole of it\"); }"
+    - blockquote:
+      - paragraph: Quoted words.
+      - paragraph: And more.
+    - paragraph: "Quoted from: A Writer, 1843"
+    - paragraph:
+      - strong: "A question for readers:"
+      - text: What should come next?
+    - paragraph:
+      - strong: "A poll:"
+      - text: Which part was best?
+    - list:
+      - listitem: The start
+      - listitem: The end
+    - paragraph:
+      - text: "Licence:"
+      - link "An Example Licence":
+        - /url: https://example.com/licence
+      - text: (example.com). Shared under an example licence.
+  - region "Connect your AI app":
+    - heading "Connect your AI app" [level=2]
+    - paragraph: Ask from an app you already use, such as Claude. It connects through MCP, a standard way for AI apps to use other services.
+    - code: https://example.com/mcp
+    - button "Copy the address"
+    - status
+    - list:
+      - listitem: Open your app's connector settings. Some apps call them MCP settings.
+      - listitem: Add a custom connector with the address above.
+      - listitem: Sign in with your email when your app asks. There is no password.
+    - paragraph: "Then ask it about this post:"
+    - list:
+      - listitem:
+        - text: Read the post at https://example.com/posts/a-first-post and tell me what I could use.
+        - button "Copy"
+    - status
+    - paragraph:
+      - text: No AI app?
+      - link "Ask in the chat":
+        - /url: /chat
+      - text: ": the same questions in your browser, with nothing to install."
+- contentinfo:
+  - navigation "About this site":
+    - heading "About this site" [level=2]
+    - list:
+      - listitem:
+        - link "Privacy notice":
+          - /url: /privacy
+      - listitem:
+        - link "Terms of use":
+          - /url: /terms
+  - group "Accent":
+    - paragraph: Accent
+    - button "Indigo" [pressed]
+    - button "Blue"
+    - button "Sky"
+    - button "Violet"
+    - button "Orange"
