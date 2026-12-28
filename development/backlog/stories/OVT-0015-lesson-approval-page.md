@@ -27,6 +27,7 @@ paths:
   - crates/repertoire-wasm/**
   - development/live/**
   - development/threat-model.md
+  - development/threat-proofs.toml
   - development/review/abuse-cases.md
   - development/runbooks/lesson-review.md
   - development/runbooks/deploy.md
