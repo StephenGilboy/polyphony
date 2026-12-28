@@ -138,7 +138,7 @@ test("given little of the suite's time left, a failure is reported as it was see
   assert.match(r.text, /FAIL production\.page-heads: .* - the old page$/m);
 });
 
-test("given this repo's checks, every one that may be asked again exists, and the ones that prove a refusal, sign in or spend stay final", async () => {
+test("given this repo's checks, every one that may be asked again exists, and those that only prove a refusal, sign in or spend stay final", async () => {
   const ids = (await discover()).map((s) => s.id);
   for (const id of settlingIds()) assert.ok(ids.includes(id), `${id} is no check`);
   const may = ids.filter(settles);

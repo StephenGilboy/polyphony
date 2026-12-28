@@ -44,7 +44,7 @@ import { checkDoors } from "../overture/doors.mjs";
 import { checkDraft } from "../overture/draft.mjs";
 import { checkHeads } from "../overture/head.mjs";
 import { checkRobots } from "../overture/robots.mjs";
-import { TURNSTILE_DUMMY_TOKEN, fail, guarded, jsonOf, livePublicScopes, pass, sameScopes } from "../fermata/scenarios.mjs";
+import { TURNSTILE_DUMMY_TOKEN, fail, failForGood, guarded, jsonOf, livePublicScopes, offersPrivate, pass, sameScopes } from "../fermata/scenarios.mjs";
 
 /** Cloudflare's Turnstile test sitekeys (1x, 2x, 3x 00000000000000000000AA/BB/FF): production must never serve one (D-267). */
 const TURNSTILE_TEST_SITEKEY = /^[123]x0{20}[A-Z]{2}$/;
@@ -67,12 +67,15 @@ const scenario = (name, title, boundary, targets, run) => ({ id: `production.${n
 export const scenarios = [
   scenario("metadata", "Given production, when a client fetches Cadence's and Fermata's metadata, then both are served, the resource is this host's /mcp, the issuer this host's /oauth, every URL is https, and both offer exactly the deployed Motifs' Public scopes", "B1", deployed("cadence", "fermata"), async (ctx) => {
     const bad = [];
+    // Wrong in a way the version before a deploy doesn't explain (FU-1073): all but a missing document or an old list of live Scopes.
+    const forGood = [];
     const prm = await ctx.http.request(ctx.url(await metadataPath()));
     const p = parse(prm.body);
     if (prm.status !== 200 || p === undefined) bad.push(`protected resource metadata answered ${prm.status}${p === undefined ? " without a JSON object" : ""}`);
     else {
-      if (p.resource !== ctx.url("/mcp")) bad.push("resource is not this host's /mcp");
-      if (!Array.isArray(p.authorization_servers) || p.authorization_servers.length !== 1 || p.authorization_servers[0] !== ctx.url("/oauth")) bad.push("authorization_servers is not exactly this host's /oauth");
+      if (p.resource !== ctx.url("/mcp")) forGood.push("resource is not this host's /mcp");
+      if (!Array.isArray(p.authorization_servers) || p.authorization_servers.length !== 1 || p.authorization_servers[0] !== ctx.url("/oauth")) forGood.push("authorization_servers is not exactly this host's /oauth");
+      if (offersPrivate(p.scopes_supported)) forGood.push("Cadence offers a scope outside the Public set");
       // D-379 (FU-746): only the live Motifs' Public scopes, so a Grant never holds one that would wake later.
       if (!sameScopes(p.scopes_supported, livePublicScopes(ctx.components.deployed))) bad.push("Cadence's scopes_supported is not exactly the deployed Motifs' and Cadence's own Public scopes");
     }
@@ -80,11 +83,13 @@ export const scenarios = [
     const a = parse(as.body);
     if (as.status !== 200 || a === undefined) bad.push(`authorization-server metadata answered ${as.status}${a === undefined ? " without a JSON object" : ""}`);
     else {
-      if (a.issuer !== ctx.url("/oauth")) bad.push("issuer is not this host's /oauth");
+      if (a.issuer !== ctx.url("/oauth")) forGood.push("issuer is not this host's /oauth");
       const urls = Object.values(a).filter((v) => typeof v === "string" && /^[a-z][a-z0-9+.-]*:\/\//i.test(v));
-      if (urls.some((u) => !u.startsWith("https://"))) bad.push("a URL in Fermata's metadata is not https");
+      if (urls.some((u) => !u.startsWith("https://"))) forGood.push("a URL in Fermata's metadata is not https");
+      if (offersPrivate(a.scopes_supported, ["offline_access"])) forGood.push("Fermata offers a scope outside the Public set");
       if (!sameScopes(a.scopes_supported, [...livePublicScopes(ctx.components.deployed), "offline_access"])) bad.push("Fermata's scopes_supported is not exactly the deployed Motifs' and Cadence's own Public scopes and offline_access");
     }
+    if (forGood.length > 0) return failForGood([...forGood, ...bad].join("; "));
     return report(bad, ["200 for both; resource, authorization server and issuer on this host; https only; the deployed Motifs' Public scopes only"]);
   }),
   scenario("mcp-challenge", "Given production, when an MCP client sends initialize with no token, then Cadence answers 401 with a Bearer challenge naming this host's metadata", "B2", deployed("cadence"), async (ctx) => {

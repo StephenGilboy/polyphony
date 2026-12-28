@@ -72,6 +72,14 @@ for (const [misbehave, id, selector, env] of CASES) {
   });
 }
 
+test("security: given Cadence's metadata wrong in a way no earlier version explains, a deploy's run asks it once; an old list of live Scopes is asked again (FU-1073)", async () => {
+  for (const [misbehave, again] of [["metadata-wrong-resource", false], ["metadata-foreign-server", false], ["metadata-offline-access", false], ["metadata-private-scope", false], ["metadata-bearer-query", false], ["metadata-dormant-scope", true]]) {
+    const r = await run("staging", "component:cadence", fakeWorld({ misbehave }));
+    assert.equal(r.code, 1, misbehave);
+    assert.equal(/asking again cadence\.metadata/.test(r.text), again, `${misbehave}: ${r.text}`);
+  }
+});
+
 test("security: given a production Worker whose route answers 5xx, its route scenario fails naming the path", async () => {
   const one = { components: ["cadence"], stagingOnly: ["motif-echo"], held: [] };
   const r = await run("production", "component:routes", fakeWorld({ productionWorkers: true, misbehave: "production-5xx" }), {}, one);

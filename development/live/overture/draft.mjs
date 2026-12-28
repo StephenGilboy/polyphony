@@ -3,7 +3,7 @@
 // cache and search engine and let nothing run on it. No draft is made or
 // read, so what a real link shows is checked by the Owner
 // (development/runbooks/deploy.md). Read-only, on staging and production.
-import { fail, pass } from "../fermata/scenarios.mjs";
+import { fail, failForGood, pass } from "../fermata/scenarios.mjs";
 import { ASK_FOR_MS, CLOCK, PAUSE_MS } from "./home.mjs";
 
 /** In a secret's form, 43 characters of base64url, so Fugue is asked. Real ones are 256 random bits. */
@@ -54,5 +54,5 @@ export async function checkDraft(ctx, options = {}, { now, sleep } = CLOCK) {
   }
   if (res.status === 503 && res.body.includes(PAUSED)) return pass("the site is paused, so no draft link was checked");
   const problem = draftProblem(res);
-  return problem === null ? pass("a draft link that nobody made got the draft page's own 404, which nothing keeps") : { ...fail(`a draft link that nobody made ${problem}`), ...(isFinal(res) ? { final: true } : {}) };
+  return problem === null ? pass("a draft link that nobody made got the draft page's own 404, which nothing keeps") : (isFinal(res) ? failForGood : fail)(`a draft link that nobody made ${problem}`);
 }

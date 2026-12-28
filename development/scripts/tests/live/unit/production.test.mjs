@@ -31,8 +31,8 @@ function production(wrong = null, { fugue = false, repertoire = false } = {}) {
     const u = new URL(url);
     seen.push({ path: u.pathname, headers: init.headers, body: init.body });
     const p = u.pathname;
-    if (p === METADATA_PATH) return json(200, { resource: wrong === "resource" ? U("/mcpx") : U("/mcp"), authorization_servers: [U("/oauth")], scopes_supported: wrong === "cadence-dormant-scope" ? ["antiphon:send", ...scopes] : wrong === "cadence-no-respond" ? scopes.filter((x) => x !== "fugue:respond") : wrong === "cadence-curate" ? [...scopes, "repertoire:curate"] : wrong === "cadence-own-missing" ? scopes.filter((x) => x !== "cadence:read") : wrong === "cadence-own-private" ? [...scopes, "cadence:read_private"] : scopes }, { "x-content-type-options": "nosniff" });
-    if (p === "/.well-known/oauth-authorization-server/oauth") return json(200, { issuer: wrong === "issuer" ? "https://elsewhere.test/oauth" : U("/oauth"), token_endpoint: wrong === "http-url" ? `http://${HOST}/oauth/token` : U("/oauth/token"), scopes_supported: wrong === "fermata-dormant-scope" ? ["antiphon:send", ...scopes, "offline_access"] : wrong === "fermata-no-tonic" ? ["offline_access"] : [...scopes, "offline_access"] });
+    if (p === METADATA_PATH) return json(200, { resource: wrong === "resource" ? U("/mcpx") : U("/mcp"), authorization_servers: [wrong === "other-server" ? "https://elsewhere.test/oauth" : U("/oauth")], scopes_supported: wrong === "cadence-dormant-scope" ? ["antiphon:send", ...scopes] : wrong === "cadence-no-respond" ? scopes.filter((x) => x !== "fugue:respond") : wrong === "cadence-curate" ? [...scopes, "repertoire:curate"] : wrong === "cadence-own-missing" ? scopes.filter((x) => x !== "cadence:read") : wrong === "cadence-own-private" ? [...scopes, "cadence:read_private"] : scopes }, { "x-content-type-options": "nosniff" });
+    if (p === "/.well-known/oauth-authorization-server/oauth") return json(200, { issuer: wrong === "issuer" ? "https://elsewhere.test/oauth" : U("/oauth"), token_endpoint: wrong === "http-url" ? `http://${HOST}/oauth/token` : U("/oauth/token"), scopes_supported: wrong === "fermata-dormant-scope" ? ["antiphon:send", ...scopes, "offline_access"] : wrong === "fermata-private" ? [...scopes, "fugue:write", "offline_access"] : wrong === "fermata-no-tonic" ? ["offline_access"] : [...scopes, "offline_access"] });
     if (p === "/mcp") return wrong === "no-challenge" ? json(200, { jsonrpc: "2.0", id: 1, result: {} }) : json(401, { error: "no_token" }, { "www-authenticate": `Bearer resource_metadata="${U(METADATA_PATH)}"` });
     if (p.startsWith("/mcp")) return wrong === "mcpx-served" ? json(200, {}) : json(404, { error: "not_found" });
     if (p.startsWith("/.well-known/oauth-authorization-server") || p.startsWith("/.well-known/openid-configuration")) return json(404, { error: "not_found" });
@@ -94,6 +94,7 @@ test("given production as launched, every smoke check passes, sends no credentia
 
 test("given each wrong production, exactly the check for it fails", async () => {
   for (const [wrong, id, why] of [
+    ["other-server", "production.metadata", /authorization_servers is not exactly/],
     ["resource", "production.metadata", /resource is not this host's \/mcp/],
     ["issuer", "production.metadata", /issuer is not this host's \/oauth/],
     ["http-url", "production.metadata", /not https/],
@@ -133,6 +134,18 @@ test("given each wrong production, exactly the check for it fails", async () => 
   }
 });
 
+test("security: given metadata that is wrong in a way no earlier version explains, the failure is final; an old list of live Scopes or a missing document isn't (FU-1073)", async () => {
+  for (const [wrong, final] of [
+    ["other-server", true], ["resource", true], ["issuer", true], ["http-url", true], ["cadence-own-private", true], ["fermata-private", true],
+    ["cadence-dormant-scope", undefined], ["cadence-own-missing", undefined], ["fermata-dormant-scope", undefined], ["fermata-no-tonic", undefined],
+  ]) {
+    const r = await run("production.metadata", production(wrong));
+    assert.deepEqual([r.ok, r.final], [false, final], `${wrong}: ${r.detail}`);
+  }
+  const gone = await run("production.metadata", { fetch: async () => new Response("Not found.", { status: 404 }), seen: [] });
+  assert.deepEqual([gone.ok, gone.final], [false, undefined]);
+});
+
 test("given production with Fugue released (FUG-0011), the metadata check passes when both offer fugue:read and fugue:respond, and fails when either is missing or Fugue's scopes are offered before it deploys", async () => {
   const withFugue = [...ALL, "motif-fugue"];
   const r = await run("production.metadata", production(null, { fugue: true }), withFugue);
@@ -157,7 +170,7 @@ test("given production with Repertoire released (REP-0010), the metadata check p
   assert.equal(early.ok, false, "Repertoire's scopes offered while it isn't deployed");
   const curate = await run("production.metadata", production("cadence-curate", both), released);
   assert.equal(curate.ok, false, "a Private scope offered to everyone");
-  assert.match(curate.detail, /Cadence's scopes_supported is not exactly/);
+  assert.match(curate.detail, /Cadence offers a scope outside the Public set; Cadence's scopes_supported is not exactly/);
 });
 
 test("given production before the release (no Worker deployed), every smoke check reports none deployed", async () => {

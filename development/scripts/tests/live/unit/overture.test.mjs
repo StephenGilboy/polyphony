@@ -147,8 +147,8 @@ test("given staging's composed home page, the check passes on the first answers,
   for (const [name, how] of [[FRESH, "its content"], ["A page from copies", "its content"], [NOTED, "its note"]]) {
     const w = homeWorld([{ name }]);
     const r = await checkHome(ctxOf(w), clock());
-    assert.deepEqual(r, { ok: true, detail: `/ came from the home Page, a Panel with ${how}; /index.md came from the home Page, a Panel with ${how}; a page nobody published answered 404` }, name);
-    assert.deepEqual(w.seen.map((s) => s.path), ["/", "/index.md", NO_SUCH_PAGE]);
+    assert.deepEqual(r, { ok: true, detail: `a page nobody published answered 404; / came from the home Page, a Panel with ${how}; /index.md came from the home Page, a Panel with ${how}` }, name);
+    assert.deepEqual(w.seen.map((s) => s.path), [NO_SUCH_PAGE, "/", "/index.md"]);
     for (const s of w.seen) assert.ok(Object.keys(s.headers).some((h) => h.toLowerCase().startsWith("cf-access-client")), s.path);
   }
 });
@@ -194,13 +194,22 @@ test("given what no wait would mend, the check fails at once and never says what
     const c = clock();
     const w = homeWorld([answer]);
     assert.deepEqual(await checkHome(ctxOf(w), c), { ok: false, detail: why });
-    assert.deepEqual([w.seen.length, c.now()], [1, 0], why);
+    assert.deepEqual([w.seen.length, c.now()], [2, 0], why);
   }
-  for (const status of [200, 500]) {
-    const c = clock();
-    assert.deepEqual(await checkHome(ctxOf(homeWorld([{}], [status])), c), { ok: false, detail: `a page nobody published answered ${status}` });
-    assert.equal(c.now(), 0);
+  const c = clock();
+  assert.deepEqual(await checkHome(ctxOf(homeWorld([{}], [500])), c), { ok: false, detail: "a page nobody published answered 500" });
+  assert.equal(c.now(), 0);
+});
+
+test("security: given a page nobody published that is served or redirects, the failure is final, whatever else is wrong", async () => {
+  for (const status of [200, 302]) {
+    for (const answer of [{}, { status: 503 }]) {
+      const c = clock();
+      assert.deepEqual(await checkHome(ctxOf(homeWorld([answer], [status])), c), { ok: false, detail: `a page nobody published answered ${status}`, final: true });
+      assert.equal(c.now(), 0);
+    }
   }
+  assert.equal((await checkHome(ctxOf(homeWorld([{}], [503, 200])), clock())).final, true, "served after a wait");
 });
 
 test("given only the twin wrong, the check reads the twin by itself", () => {
@@ -422,6 +431,15 @@ test("given staging misbehaving one way, the chat check that covers it fails say
     assert.equal(r.ok, false, `${misbehave}: ${r.detail}`);
     assert.match(r.detail, why, misbehave);
   }
+});
+
+test("security: given an inline script on the chat page, the failure is final; a page that only lacks something may be asked again (FU-1073)", async () => {
+  const page = (body) => ({ fetch: async () => new Response(body, { status: 200 }) });
+  const scripted = await chat("overture.chat-page").run(ctxOf(page("<script>alert(1)</script>")));
+  assert.match(scripted.detail, /an inline script$/);
+  assert.equal(scripted.final, true);
+  const old = await chat("overture.chat-page").run(ctxOf(page('<script src="/connect/assets/old.js"></script>')));
+  assert.deepEqual([old.ok, old.final], [false, undefined]);
 });
 
 // FU-846: staging's small daily caps get used up on a busy day; a capped model is a WARNING, not a failure.

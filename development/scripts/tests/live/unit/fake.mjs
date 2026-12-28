@@ -179,8 +179,8 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
       resource: m("metadata-wrong-resource") ? `https://${url.host}/mcp/` : `https://${url.host}/mcp`,
       authorization_servers: m("metadata-foreign-server") ? ["https://issuer.attacker.example.test/oauth"] : [`https://${url.host}/oauth`],
       // Cadence offers its own Public scope (D-433) and its bound Motifs' (D-379): `motifs`, Echo and Tonic as staging binds them.
-      scopes_supported: m("metadata-offline-access") ? ["echo:read", "offline_access"] : m("tonic-scope-unlisted") ? ["echo:read"] : m("metadata-dormant-scope") ? ["antiphon:send", ...scopes] : scopes,
-      bearer_methods_supported: ["header"],
+      scopes_supported: m("metadata-offline-access") ? ["echo:read", "offline_access"] : m("tonic-scope-unlisted") ? ["echo:read"] : m("metadata-private-scope") ? [...scopes, "fugue:write"] : m("metadata-dormant-scope") ? ["antiphon:send", ...scopes] : scopes,
+      bearer_methods_supported: m("metadata-bearer-query") ? ["header", "query"] : ["header"],
     };
     const headers = m("metadata-sniffable") ? { "cache-control": "public, max-age=300" } : { "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" };
     return json(200, doc, { ...headers, "access-control-allow-origin": "*" });

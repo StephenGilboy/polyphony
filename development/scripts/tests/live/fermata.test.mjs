@@ -153,6 +153,15 @@ for (const [bad, id] of [
   });
 }
 
+test("security: given metadata that is wrong in a way no earlier version explains, the failure is final; an old list of live Scopes or a missing document isn't (FU-1073)", async () => {
+  for (const [bad, final] of [["issuer", true], ["http-url", true], ["plain", true], ["no-cimd", true], ["no-iss", true], ["private-scope", true], ["dormant-scope", undefined]]) {
+    const r = await byId("fermata.metadata").run(ctx(bad));
+    assert.deepEqual([r.ok, r.final], [false, final], `${bad}: ${r.detail}`);
+  }
+  const gone = await byId("fermata.metadata").run(ctxOver(async () => new Response("Not found.", { status: 404 })));
+  assert.deepEqual([gone.ok, gone.final], [false, undefined]);
+});
+
 test("security: detail never carries a body or header value, whatever the answers", async () => {
   for (const bad of [null, "issuer", "http-url", "plain", "private-scope", "oidc-path", "case-token", "authorize-location", "code-issued", "no-form", "no-turnstile-csp", "grants-no-form", "grants-list", "grants-revoke-get", "replay-reusable", "replay-code-refused", "token-accepted", "dormant-scope"]) {
     for (const s of scenarios) {

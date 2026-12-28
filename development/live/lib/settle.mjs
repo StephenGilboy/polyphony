@@ -15,10 +15,10 @@ export const REPEAT_EVERY_MS = 5_000;
  * metadata says, with GETs that change and spend nothing. Any other failure is
  * final: a door that must be shut and once stood open is a fault, however
  * briefly. A new check is final until it is named here.
- * The draft-link checks also prove a refusal, and the old version can fail
- * them, so they are the exception: a failure where something was served or a
- * protection was missing says final: true (overture/draft.mjs), and that ends
- * the run for any check.
+ * Some of them also prove that something is refused or never offered: the
+ * draft-link checks, overture.home-page, overture.chat-page and the three
+ * metadata checks. The old version doesn't explain a failure of that part, so
+ * it says final: true, which ends the run for any check.
  */
 const SETTLES = new Set([
   "cadence.metadata",
