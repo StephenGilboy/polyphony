@@ -249,7 +249,7 @@ test("security: given Cloudflare can't be read, then the deploy stops instead of
   }
   const w = world();
   emptied(w);
-  w.api.r2List = w.api.kvKeys = async () => {
+  w.api.r2Objects = w.api.kvKeys = async () => {
     throw new Error("Cloudflare API answered 500");
   };
   await assert.rejects(w.deploy(), /answered 500/);

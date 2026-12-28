@@ -169,10 +169,8 @@ test("given the deploy jobs' credential map, each environment's expected secret 
   for (const [name, e] of Object.entries(desired().environments)) {
     if (name === "production-gate") { assert.deepEqual(e.secrets, [], name); continue; }
     // A job's optional secrets (REP-0007: staging's Library config) are listed too, so the drift check expects them.
-    // GitHub's Backblaze key that opens the copies there (OPS-0005, D-399) is in the environment for a restore; no job reads it until one does.
-    const unread = ["staging", "production"].includes(name) ? ["POLYPHONY_BACKUP_OUTSIDE_READ_KEY"] : [];
     // drift's daily check of the copies is a job of its own, with its own two keys (D-399).
-    if (name === "drift") unread.push("STAGING_POLYPHONY_BACKUP_OUTSIDE_LIST_KEY", "PRODUCTION_POLYPHONY_BACKUP_OUTSIDE_LIST_KEY");
+    const unread = name === "drift" ? ["STAGING_POLYPHONY_BACKUP_OUTSIDE_LIST_KEY", "PRODUCTION_POLYPHONY_BACKUP_OUTSIDE_LIST_KEY"] : [];
     const want = [...unread, ...secretNames(name), ...optionalSecretNames(name), ...(["staging", "production"].includes(name) ? identity : [])].sort();
     assert.deepEqual([...e.secrets].sort(), want, name);
   }

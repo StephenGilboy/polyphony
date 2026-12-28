@@ -374,7 +374,7 @@ test("given a deploying job whose recovery key is missing, damaged or not the on
   const github = newIdentity();
   const recipients = JSON.stringify([recipientEntry("owner", newIdentity()), recipientEntry("github", github)]);
   for (const job of ["staging", "production"]) {
-    const warn = (key) => jobWarnings(job, { POLYPHONY_BACKUP_RECIPIENTS: recipients, POLYPHONY_RECOVERY_KEY: key });
+    const warn = (key) => jobWarnings(job, { POLYPHONY_BACKUP_RECIPIENTS: recipients, POLYPHONY_RECOVERY_KEY: key, [READ_KEY]: "0a0a0a0a0a0a0a0a0a0a0a0a1:a-reading-key" });
     // As the bootstrap stores it (bootstrap.test.mjs holds it to the same shape), not the bare key.
     const other = newIdentity();
     assert.deepEqual(warn(stored(github)), []);
@@ -423,12 +423,14 @@ test("given production-plan with public halves that lack a component, the gap sh
 });
 
 // OPS-0005 PR 5 (D-399): the backup Worker's Backblaze key in the deploy.
-test("security: given each job, only staging and production hold the key that adds files at Backblaze, and none reads the one that opens them", () => {
+test("security: given each job, only staging and production hold the keys that add and read files at Backblaze, and no job waits for the reading one", () => {
   for (const job of Object.keys(JOBS)) {
     assert.equal(secretNames(job).includes(ADD_KEY), ["staging", "production"].includes(job), job);
+    assert.equal(optionalSecretNames(job).includes(READ_KEY), ["staging", "production"].includes(job), job);
     assert.ok(!requiredNames(job).includes(READ_KEY), job);
   }
-  assert.ok(!readFileSync(join(ROOT, ".github/workflows/deploy.yml"), "utf8").includes(READ_KEY));
+  const jobs = readFileSync(join(ROOT, ".github/workflows/deploy.yml"), "utf8").split(/^  (?=[a-z-]+:$)/m);
+  assert.deepEqual(jobs.filter((j) => j.includes(`secrets.${READ_KEY}`)).map((j) => j.slice(0, j.indexOf(":"))), ["staging", "production"]);
   for (const n of [ADD_KEY, READ_KEY]) assert.ok(!PLAN_MIRRORED_VARS.includes(n), n);
 });
 
@@ -444,6 +446,20 @@ test("security: given a deploying job whose Backblaze key is missing, half a key
     }
     assert.match(check(OUTSIDE_KEY_STAND_IN), /public stand-in/);
     assert.ok(!check(OUTSIDE_KEY_STAND_IN).includes(OUTSIDE_KEY_STAND_IN));
+  }
+});
+
+test("given a deploying job whose key to read Backblaze is missing, half a key or the account's master key, then it warns and goes on, and never says the key", () => {
+  const github = newIdentity();
+  const env = { POLYPHONY_BACKUP_RECIPIENTS: JSON.stringify([recipientEntry("owner", newIdentity()), recipientEntry("github", github)]), POLYPHONY_RECOVERY_KEY: stored(github) };
+  for (const job of ["staging", "production"]) {
+    assert.deepEqual(jobWarnings(job, { ...env, [READ_KEY]: "0a0a0a0a0a0a0a0a0a0a0a0a1:a-reading-key" }), []);
+    for (const key of [undefined, "", "half-a-key", "0a0a0a0a0a0a:the-master-key"]) {
+      const [w, ...more] = jobWarnings(job, { ...env, [READ_KEY]: key });
+      assert.match(w, /^POLYPHONY_BACKUP_OUTSIDE_READ_KEY is not set, or isn't a Backblaze application key.*This deploy goes on/);
+      assert.deepEqual(more, []);
+      if (key) assert.ok(!w.includes(key));
+    }
   }
 });
 
