@@ -97,6 +97,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FER-0013 The Owner's browser session, and a fresh code that confirms exactly what was shown | FER-0005, FER-0007, FER-0008, FER-0009, FER-0010 and FER-0012 merged | no |
 | unplaced | FER-0014 Consent pages say where an app's name comes from and warn when access goes to this device; Fermata checks staging's Access | FER-0004, FER-0007 and CAD-0002 merged | yes |
 | unplaced | FER-0017 On the consent page the Owner can give an app exactly his agents' Scopes, whatever it asked for | FER-0004, FER-0007 and FER-0014 merged | yes |
+| unplaced | FER-0019 A mailed code before a new authenticator or new backup codes | FER-0012 and FER-0013 merged | no |
 | unplaced | FER-0025 The Owner's agents can also read the Owner's profile and blog | FER-0017 merged | no |
 | unplaced | FER-0026 One short screen connects the Owner's apps, and claude.ai may write drafts | FUG-0018, FUG-0019, FER-0025, FER-0014 and FER-0017 merged | no |
 | unplaced | FUG-0001 Publishing core - Blocks, the Markdown subset, Posts, Notes, the Post index and the public frame | CTR-0001 and ANT-0001 merged | yes |
@@ -108,12 +109,14 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FUG-0007 Stephen's Tools - Responses, featuring, muting, Notes and the daily Digest | FUG-0006 and CTR-0005 merged | no |
 | unplaced | FUG-0008 Views - the post view and the responses view as MCP Apps | FUG-0009, MUI-0001, CTR-0008 and ACC-0002 merged | parked |
 | unplaced | FUG-0009 Retention, the daily purge and Fugue's side of Forget me | FUG-0007 merged | no |
-| unplaced | FUG-0010 Overture's reading pages, feeds and robots.txt | FUG-0012, OVT-0007, OVT-0010 and CAD-0011 merged | no |
+| unplaced | FUG-0010 Overture's reading pages, feeds and robots.txt | OVT-0010, OVT-0011, CAD-0011 and FUG-0011 merged | no |
 | unplaced | FUG-0011 Fugue on staging and production, Owner publishing first, readers' Responses closed in production | FUG-0004, FUG-0005, CAD-0003, OPS-0003, FER-0007 and OVT-0009 merged | no |
 | unplaced | FUG-0012 Cadence's PublicChat method for Fugue - the click-only writes | FUG-0005, OVT-0003 and CTR-0005 merged | no |
 | unplaced | FUG-0013 Publishing core for readers' words - Responses, the Disposition policy, featuring, limits, Reactions, Votes, the Feed cursor and retention | FUG-0001 merged | yes |
 | unplaced | FUG-0014 Pages - Owner-written Pages with Slots and Panel Blocks, and the fugue.page Tool | FUG-0004 and CTR-0009 merged | yes |
 | unplaced | FUG-0015 Readers' Responses open in production | FUG-0006, FUG-0007, FUG-0009, FUG-0011 and OPS-0008 merged | no |
+| unplaced | FUG-0016 Answering a Post on its page - buttons, tallies, featured Responses and /notes | FUG-0010, FUG-0012 and FUG-0015 merged | no |
+| unplaced | FUG-0017 A published Post can be kept off the lists | FUG-0014 merged | no |
 | unplaced | FUG-0018 The blog asks the Owner before anything changes in public | FUG-0014, CTR-0010, CAD-0012 and KIT-0002 merged | yes |
 | unplaced | FUG-0019 A link that opens one draft for the Owner to read | FUG-0018, CAD-0011 and OVT-0011 merged | no |
 | unplaced | INFRA-0007 Staging's mail capture store - Email Routing to a staging-only Worker, read only by CI through Access | OPS-0003, FER-0004, INFRA-0005 and OVT-0001 merged | yes |
