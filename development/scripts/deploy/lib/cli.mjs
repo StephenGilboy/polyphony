@@ -33,7 +33,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { digestParts, jobOutputDigest, planDigest, summaryLines } from "./plan-digest.mjs";
+import { approvedCopies, copiesOutput, digestParts, jobOutputDigest, planDigest, summaryLines } from "./plan-digest.mjs";
 import { isMainPushRun, mayPromote, passedFromRuns } from "./promotion.mjs";
 import { ghApi } from "./github.mjs";
 import { cfApi } from "./cf-api.mjs";
@@ -250,10 +250,12 @@ const absentReason = () => {
 // hold GitHub's recovery key says so (holdsKey), and the others only name the copy that would be opened. Loaded only by the jobs that need it:
 // it reads each Worker's own declaration, which needs edge/'s packages installed.
 async function lossesIn({ env, components, prepared = [], configOf, api, vars, holdsKey }) {
+  // Production uses only the copies that production-plan named to the Owner.
+  const approved = env === "production" && holdsKey ? approvedCopies(vars.EXPECTED_COPIES) : undefined;
   const { findLosses } = await import("../../backup/lib/losses.mjs");
   const { openersOf } = await import("../../backup/lib/restore.mjs");
   const openers = openersOf({ recoveryKey: holdsKey ? (vars[RECOVERY_KEY] ?? "") : undefined, recipients: vars[RECIPIENTS] });
-  return findLosses({ environment: env, components: [...components, ...prepared], prepared, configOf, api, verifyingKeys: vars[VERIFYING_KEYS], openers });
+  return findLosses({ environment: env, components: [...components, ...prepared], prepared, configOf, api, verifyingKeys: vars[VERIFYING_KEYS], openers, approved });
 }
 
 const commands = {
@@ -413,7 +415,7 @@ const commands = {
   // PLAT-0021: the release dry run from the repo alone (deploy lists, secrets manifest); names only.
   // PR 2: production's, before the job's first apply, with its real values; reads only (state facts, secret names, a bundle).
   async "dry-run"([mode, env, ...extra]) {
-    const usage = "usage: dry-run --offline <staging|production> | dry-run production --plan <production.json> --turnstile <file> --storage <file> [--before-approval]";
+    const usage = "usage: dry-run --offline <staging|production> | dry-run production --plan <production.json> --turnstile <file> --storage <file> [--before-approval <copies file>]";
     const manifest = readManifest(readJson(join(REPO, "development/scripts/deploy/secrets.json")));
     if (mode === "--offline") {
       if (!["staging", "production"].includes(env) || extra.length) throw new Error(usage);
@@ -422,7 +424,7 @@ const commands = {
       return r.problems.length ? 1 : 0;
     }
     const [planFile, turnstileFlag, turnstileFile, storageFlag, storageFile, ...more] = extra;
-    const beforeApproval = more.length === 1 && more[0] === "--before-approval";
+    const beforeApproval = more.length === 2 && more[0] === "--before-approval";
     if (mode !== "production" || env !== "--plan" || !planFile || turnstileFlag !== "--turnstile" || !turnstileFile || storageFlag !== "--storage" || !storageFile || (more.length && !beforeApproval)) throw new Error(usage);
     // D-373: before the approval, production-plan's run goes through rootEnv (its read-only token as
     // CLOUDFLARE_API_TOKEN, the account id as TF_VAR_account_id, no identity or held-back secret), and the
@@ -463,6 +465,7 @@ const commands = {
     const losses = await lossesIn({ env: "production", components: complete, configOf: (c) => fill(c).value.env.production, api, vars, holdsKey: !beforeApproval }).catch((e) => ({ lines: [], problems: [`the check for lost data failed: ${e.message}`] }));
     const problems = [...before.problems, ...facts.problems, ...r.problems, ...losses.problems];
     for (const l of releaseLines("production", { ...r, madeByRun: facts.madeByRun, standIns: [...losses.lines, ...before.lines], problems })) console.log(`dry-run: ${l}`);
+    if (beforeApproval) writeFileSync(more[1], copiesOutput(losses.restores ?? []));
     return problems.length ? 1 : 0;
   },
   // The subdomain and each Worker's live version ids for the live checks'

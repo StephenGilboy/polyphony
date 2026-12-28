@@ -1,7 +1,7 @@
 // Overture, the public site (D-80). Its routes are the route table's, on
 // the deploy's host and zone (D-44, D-260); production's are the home page,
-// the legal pages, /connect/assets (CAD-0005, D-369), /chat (OVT-0007), /pages (OVT-0011)
-// and /robots.txt (FU-909). The last route, /*, brings it the rest
+// the legal pages, /connect/assets (CAD-0005, D-369), /chat (OVT-0007), /pages (OVT-0011),
+// /draft (a draft's page, FUG-0019) and /robots.txt (FU-909). The last route, /*, brings it the rest
 // of the host (D-425): an exact route misses any request with a query string,
 // and a path Overture doesn't own is its 404. Every request runs the Worker
 // first, so its one headers module answers everything, and the assets
@@ -83,6 +83,7 @@
         { "pattern": "{{host}}/connect*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/chat*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/pages*", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/draft*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/index.md", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/llms.txt", "zone_name": "{{zone}}" },
@@ -136,6 +137,7 @@
         { "pattern": "{{host}}/connect/assets*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/chat*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/pages*", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/draft*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/index.md", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/privacy", "zone_name": "{{zone}}" },

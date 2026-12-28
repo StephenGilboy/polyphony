@@ -37,6 +37,11 @@ pub enum RetentionRecord {
     /// A Grants session: the page a Sign-in link opens to see and revoke
     /// Grants (FU-701).
     GrantsSession,
+    /// An Owner session: the Owner signed in to their own pages (FER-0013).
+    OwnerSession,
+    /// An Owner confirmation: one thing the Owner was about to confirm on
+    /// their own pages (FER-0013). It goes with its session if that goes first.
+    OwnerConfirmation,
     /// A refresh token the OAuth library replaced, kept to catch its reuse
     /// (D-357, FU-726).
     RetiredRefreshToken,
@@ -57,6 +62,8 @@ impl TryFrom<&str> for RetentionRecord {
             "audit_log" => Ok(R::AuditLog),
             "pending_owner_grant" => Ok(R::PendingOwnerGrant),
             "grants_session" => Ok(R::GrantsSession),
+            "owner_session" => Ok(R::OwnerSession),
+            "owner_confirmation" => Ok(R::OwnerConfirmation),
             "retired_refresh_token" => Ok(R::RetiredRefreshToken),
             _ => Err(CounterpointError::invalid_name("RetentionRecord", name)),
         }
@@ -139,6 +146,18 @@ pub const RETENTION: &[RetentionRule] = &[
     RetentionRule {
         record: RetentionRecord::GrantsSession,
         holds: "a Grants page session, opened from a Sign-in link to see and revoke Grants: a keyed hash of the session's id, its SubjectId, when it started and whether the Owner's second step made it",
+        keep_hours: DAY,
+        counts_from: RetentionFrom::Created,
+    },
+    RetentionRule {
+        record: RetentionRecord::OwnerSession,
+        holds: "the Owner's session on their own pages, which no Visitor has: a keyed hash of the session's id, the Owner's SubjectId, when it started, when it was last used and the number of the latest Lockdown at its start",
+        keep_hours: DAY,
+        counts_from: RetentionFrom::Created,
+    },
+    RetentionRule {
+        record: RetentionRecord::OwnerConfirmation,
+        holds: "one thing the Owner was about to confirm on their own pages, which no Visitor has: a keyed hash of its reference and of the session's id, what kind it is, a hash of exactly what, how many of each, and when it was opened, confirmed and used",
         keep_hours: DAY,
         counts_from: RetentionFrom::Created,
     },

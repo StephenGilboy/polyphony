@@ -28,7 +28,9 @@ pub const OWNER_SESSION_IDLE_SECS: u64 = 3600;
 pub const LAST_SEEN_INTERVAL_SECS: u64 = 60;
 
 /// How far a time on a row may lie after `now`: two Workers' clocks differ by
-/// a little, and another one may have written the row.
+/// a little, and another one may have written the row. It also holds between a
+/// Confirmation's own steps: a confirm may be written up to this long before
+/// the opening, and a use up to this long before the confirm.
 pub const OWNER_CLOCK_SKEW_SECS: u64 = 5;
 
 /// The most a Confirmation counts of anything.

@@ -16,6 +16,11 @@
 // (development/scripts/environments/lib/fugue.mjs); local takes it from
 // .dev.vars. The secrets are made by the deploy (secrets.json).
 //
+// SITE_ORIGIN (FUG-0019) is https:// and the environment's own host: a draft's
+// link points there, and the question before publishing names it. A deployed
+// level without it is refused (development/scripts/environments/lib/rules.mjs).
+// Local has no site, so no answer there has a link.
+//
 // Storage (FUG-0003): D1 `DB` (the migrations in migrations/) and R2
 // `POSTS` (`index/current`, `posts/<sha256>`). FUG-0005 adds the producer
 // `MODERATION` (each stored Response's reference, for FUG-0006's consumer). Local uses a synthetic id;
@@ -51,7 +56,8 @@
         "FUGUE_RESPONSES": "open",
         "CADENCE_ISSUER": "{{mcp-url}}",
         "OWNER_SUBJECT_ID": "{{owner-subject-id}}",
-        "FUGUE_CONFIG": "{{fugue-config}}"
+        "FUGUE_CONFIG": "{{fugue-config}}",
+        "SITE_ORIGIN": "{{site-origin}}"
       },
       "d1_databases": [
         {
@@ -75,7 +81,8 @@
         "FUGUE_RESPONSES": "closed",
         "CADENCE_ISSUER": "{{mcp-url}}",
         "OWNER_SUBJECT_ID": "{{owner-subject-id}}",
-        "FUGUE_CONFIG": "{{fugue-config}}"
+        "FUGUE_CONFIG": "{{fugue-config}}",
+        "SITE_ORIGIN": "{{site-origin}}"
       },
       "d1_databases": [
         {

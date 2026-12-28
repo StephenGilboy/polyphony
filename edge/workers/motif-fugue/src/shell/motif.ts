@@ -30,7 +30,7 @@ export interface Env extends MotifEnv {
   readonly FUGUE_CURSOR_KEYS?: string;
   /** The index signing key, a private JWK (FUG-0004). Drafts read only its text; publishing imports it. */
   readonly FUGUE_INDEX_SIGNING_KEY?: string;
-  /** The site's origin, such as `https://example.com`, once drafts can be read there (FUG-0019). No deploy sets it yet. */
+  /** The site's origin, such as `https://example.com`, where drafts can be read (FUG-0019). The deploy fills it from its own host, and refuses to run without it; local has none, so no answer there has a link. */
   readonly SITE_ORIGIN?: string;
   readonly DB: D1Database;
   readonly POSTS: R2Bucket;
@@ -43,6 +43,7 @@ type State = {
   readonly fugueKeys: FugueKeys;
   readonly indexKeys: IndexVerifyingKeys;
   readonly store: FugueStore;
+  /** Undefined where drafts can't be read: only in local. */
   readonly siteOrigin: string | undefined;
 };
 
@@ -69,7 +70,9 @@ export const definition: MotifDefinition<Args, Env, State, never, never, ToolCon
     const config = loadConfig(owned.value);
     if (!config.ok) return refusedBy("fugue-config", config.error);
     // One that can't be named in a question stops Fugue: without it a question would lose its line in silence.
-    if (env.SITE_ORIGIN !== undefined && !draftPageHost(env.SITE_ORIGIN).ok) return lasting("malformed-site-origin");
+    // The deploy's own checks refuse such a value, or none, first (environments/lib/fugue.mjs and rules.mjs).
+    const siteOrigin = env.SITE_ORIGIN;
+    if (siteOrigin !== undefined && !draftPageHost(siteOrigin).ok) return lasting("malformed-site-origin");
     const entries = parseKeyConfig(env.FUGUE_INDEX_VERIFYING_KEYS);
     if (!entries.ok) return lasting(`index-keys:${entries.problem}`);
     const indexKeys = await createIndexVerifyingKeys(entries.value);
@@ -80,7 +83,7 @@ export const definition: MotifDefinition<Args, Env, State, never, never, ToolCon
     if (!cursorKeys.ok) return lasting(cursorKeys.problem);
     const fugueKeys = createKeys(duplicate.value, { current: cursorKeys.value.current, accepted: [...cursorKeys.value.accepted] });
     if (!fugueKeys.ok) return refusedBy("fugue-keys", fugueKeys.error);
-    return { ok: true, state: { config: config.value, fugueKeys: fugueKeys.value, indexKeys: indexKeys.value, store: new FugueStore(env.DB, env.POSTS), siteOrigin: env.SITE_ORIGIN } };
+    return { ok: true, state: { config: config.value, fugueKeys: fugueKeys.value, indexKeys: indexKeys.value, store: new FugueStore(env.DB, env.POSTS), siteOrigin } };
   },
   admit(tool, { caller, env, state }) {
     const readers = RESPOND_TOOLS.includes(tool);

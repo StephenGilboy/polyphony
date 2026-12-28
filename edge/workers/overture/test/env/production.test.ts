@@ -23,10 +23,11 @@ describe("given production's site config", () => {
   });
 });
 
-/** Cadence with a published Page to read: a Page's 404 on production must come from production's config, not from there being no Page. */
+/** Cadence with a published Page to read, and a draft link that was real: a path's 404 on production must come from production's config, not from there being nothing to show. */
 const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
 const withAPage = {
   PUBLIC_CHAT: {
+    readDraft: () => bytes({ lockdown: "off", draft: "changed" }),
     readSource: () => bytes({ lockdown: "off", state: "Online", key: "k", read: { type: "answered", items: 1 }, code: "ok", value: SAMPLE_HOME }),
     readPage: (blocksText: string) => {
       let [own, section] = [0, 0];
@@ -63,6 +64,13 @@ describe("security: given a path only staging routes, or none does", () => {
   it("then these tests have a sample for every value the deploy fills in production, none left as its placeholder", () => {
     const unfilled = Object.entries(workerEnv as Record<string, unknown>).filter(([, v]) => typeof v === "string" && v.includes("{{"));
     expect(unfilled.map(([k]) => k)).toEqual([]);
+  });
+
+  // FUG-0019 PR 4: open here as on staging, with no switch.
+  it("then a draft link that isn't one gets the draft page's own 404, kept by nobody", async () => {
+    const r = await get(`/draft/${"A".repeat(43)}`, { env: envWith({ PUBLIC_CHAT: { readDraft: () => bytes({ lockdown: "off", draft: "not_found" }) } }) });
+    expect([r.status, r.headers.get("cache-control"), r.headers.get("x-robots-tag")]).toEqual([404, "no-store, no-transform", "noindex, nofollow"]);
+    expect(await r.text()).toContain("This link doesn&#39;t work");
   });
 
   it("then the pages it does serve answer the same with a query string as without", async () => {

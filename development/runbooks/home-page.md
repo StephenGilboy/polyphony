@@ -35,11 +35,15 @@ For each Page:
 
 1. Ask `fugue.pages` for the Page index's `generation` (0 if no Page was ever published) and for the Page's last `revision`.
 2. Store the draft with `fugue.draft_page`, with the next `revision`. A refused draft lists each finding and stores nothing. The likely one is `vague_link_text`: a link must say where it goes, so "Read more" or "here" is refused.
-3. Read it back with `fugue.show_page_draft`, and for the home page with `"slot": "home"`. It says which version it is and which Slot would move.
-4. Publish with `fugue.publish_page`: the slug, that version and `replaces` (the generation from step 1). The home page also gets `"slot": "home"`. The app then asks you, and only your yes publishes. The answer `replaces_stale` means that something was published since step 1, and that this call published nothing. Ask `fugue.pages` again. If it lists your own version as published, the first try went through and only its answer was lost: there is nothing left to do. Otherwise do step 3 again, and publish with the new generation.
+3. Open the link in the answer and read the page: it is the whole draft, with a four-digit code at the top (FUG-0019). Then ask for `fugue.show_page_draft`, and for the home page with `"slot": "home"`. It says which version it is and which Slot would move.
+4. Publish with `fugue.publish_page`: the slug, that version and `replaces` (the generation from step 1). The home page also gets `"slot": "home"`. The app then asks you, and only your yes publishes. Say yes only if the question names this site's host and the code on the page you read. The answer `replaces_stale` means that something was published since step 1, and that this call published nothing. Ask `fugue.pages` again. If it lists your own version as published, the first try went through and only its answer was lost: there is nothing left to do. Otherwise do step 3 again, and publish with the new generation.
 5. Look at the result. The plain page: open it, and follow its link to `/`. The home page: open `/` on a wide screen and on a phone, and `/index.md`; press each door's button. `/` now answers with the header `polyphony-home-source: page`.
 
 **If the home page looks wrong on production,** unpublish it first ("Take words back") and look for the reason after that. Leave the plain page up: it does no harm by itself, and a visitor may have it open.
+
+**What a search result and a shared link show (OVT-0016).** They use the Page's title, and its first paragraph as the description, so write a first paragraph that says what the page is on its own: one of 200 characters or fewer shows whole, a longer one ends after a sentence (a full stop and a space, so keep "e.g." out of a long one). A Page that opens with a Panel or a heading has no description, except that `/` may start with its headline. A preview or search result that was already fetched keeps the old words for a while, also after you unpublish.
+
+`overture.page-heads` on staging and `production.page-heads` on production check these tags on `/`, `/chat` and the legal pages after each deploy.
 
 **Each environment's drafts use its own address.** Write staging's with `https://<staging's host>`, and production's with production's. With the other one's address a link names no place of this site, so it has no button and there is no door.
 

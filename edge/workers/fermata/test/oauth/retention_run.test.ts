@@ -85,6 +85,25 @@ describe("given the scheduled retention run", () => {
     expect((await rows("grants_sessions")).map((r) => r["session_hash"])).toEqual([tokenHash(2)]);
   });
 
+  it("then an Owner session older than 24 hours goes, and one younger stays", async () => {
+    for (const [n, at] of [[1, now - DAY - 1], [2, now - 60]] as const) {
+      await db.prepare("INSERT INTO owner_sessions (session_hash, subject_id, created_at, lockdown_mark, last_seen) VALUES (?1, ?2, ?3, 0, ?3)").bind(tokenHash(n), OWNER, at).run();
+    }
+    expect(counts(await run())["owner_session"]).toBe(1);
+    expect((await rows("owner_sessions")).map((r) => r["session_hash"])).toEqual([tokenHash(2)]);
+  });
+
+  it("then an Owner confirmation opened more than 24 hours ago goes and is counted, and a younger one stays", async () => {
+    for (const [n, at] of [[1, now - DAY - 1], [2, now - 60]] as const) {
+      await db.batch([
+        db.prepare("INSERT INTO owner_sessions (session_hash, subject_id, created_at, lockdown_mark, last_seen) VALUES (?1, ?2, ?3, 0, ?3)").bind(tokenHash(n), OWNER, at),
+        db.prepare("INSERT INTO owner_confirmations (reference_hash, session_hash, kind, digest, counts, opened_at) VALUES (?1, ?1, 'lessons_review', ?1, '{}', ?2)").bind(tokenHash(n), at),
+      ]);
+    }
+    expect(counts(await run())["owner_confirmation"]).toBe(1);
+    expect((await rows("owner_confirmations")).map((r) => r["reference_hash"])).toEqual([tokenHash(2)]);
+  });
+
   it("then a Pending owner grant that ended more than 24 hours ago goes with its mark; a live or recently ended one stays", async () => {
     const hold = (n: number, created: number, ended: number | null) =>
       db

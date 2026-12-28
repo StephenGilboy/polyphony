@@ -54,7 +54,7 @@ digest="$(deploy_root production-plan production node "$DEPLOY_LIB/cli.mjs" dige
 set +e
 deploy_root production-plan production "$DEPLOY_LIB/production-facts.sh" "$w/dry-turnstile.json" "$w/dry-storage.json" ||
     echo "production-plan: dry run: production's state facts were not read; the dry run says which it needs" >&2
-deploy_root production-plan production --with-private node "$DEPLOY_LIB/cli.mjs" dry-run production --plan "$w/production.json" --turnstile "$w/dry-turnstile.json" --storage "$w/dry-storage.json" --before-approval | tee "$w/dry-run.txt"
+deploy_root production-plan production --with-private node "$DEPLOY_LIB/cli.mjs" dry-run production --plan "$w/production.json" --turnstile "$w/dry-turnstile.json" --storage "$w/dry-storage.json" --before-approval "$w/copies" | tee "$w/dry-run.txt"
 dry=${PIPESTATUS[0]}
 set -e
 rm -f "$w/dry-turnstile.json" "$w/dry-storage.json"
@@ -83,5 +83,6 @@ fi
 {
     echo "digest=$digest"
     echo "config=$config"
+    echo "copies=$(<"$w/copies")"
     echo "config_parts=$(paste -sd';' <<<"$parts")"
 } >>"$GITHUB_OUTPUT"

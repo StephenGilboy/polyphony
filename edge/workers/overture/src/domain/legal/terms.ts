@@ -14,6 +14,7 @@ export const TERMS_CHANGED = "2026-12-17";
 
 export interface TermsPage {
   readonly title: string;
+  readonly origin: string;
   readonly siteName: string;
   readonly ownerName: string;
   readonly licence: string;
@@ -26,6 +27,7 @@ export interface TermsPage {
 export function termsPage(config: SiteConfig, assets: PageAssets): TermsPage {
   return {
     title: `Terms of use - ${config.siteName}`,
+    origin: config.origin,
     siteName: config.siteName,
     ownerName: config.ownerName,
     licence: config.licence,
@@ -63,5 +65,5 @@ export function termsSections(model: TermsPage): Section[] {
 }
 
 export function termsView(model: TermsPage): PageView {
-  return { title: model.title, siteName: model.siteName, accents: model.accents, assets: model.assets, sections: termsSections(model) };
+  return { title: model.title, origin: model.origin, path: "/terms", siteName: model.siteName, accents: model.accents, assets: model.assets, sections: termsSections(model) };
 }

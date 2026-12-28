@@ -19,6 +19,7 @@ paths:
   - edge/pnpm-lock.yaml
   - development/scripts/backup/**
   - development/scripts/lib/merge_lane.py
+  - development/scripts/lib/workflow-policy.mjs
   - development/review/risk-paths.toml
   - development/scripts/bootstrap/**
   - development/scripts/deploy/**

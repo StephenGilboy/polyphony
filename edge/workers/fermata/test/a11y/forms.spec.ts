@@ -9,8 +9,10 @@ import type { AddressInfo } from "node:net";
 import { expect, test } from "@playwright/test";
 import { pageHeaders } from "../../src/domain/pages/headers.ts";
 import { renderGrants, renderGrantsSignIn, renderOpenGrants } from "../../src/domain/pages/grants.ts";
+import { renderConfirm } from "../../src/domain/pages/confirm.ts";
 import { renderOwnerCode } from "../../src/domain/pages/owner_code.ts";
 import { renderConsent, renderSignIn } from "../../src/domain/pages/pages.ts";
+import { sameOrigin } from "../../src/domain/sign_in/links.ts";
 import { consentQuestion, fermataSite } from "../fixtures/a11y-site.ts";
 
 const TOKEN = "t".repeat(43);
@@ -24,8 +26,8 @@ interface Got {
   body: string;
 }
 
-/** A loopback server answering each path's HTML with Fermata's page headers; anything else is an empty 404. */
-async function serve(pages: (path: string) => string | undefined): Promise<{ readonly origin: string; readonly got: Got[]; readonly server: Server }> {
+/** A loopback server answering each path's HTML with Fermata's page headers, or the ones given; anything else is an empty 404. */
+async function serve(pages: (path: string) => string | undefined, headers = pageHeaders(false)): Promise<{ readonly origin: string; readonly got: Got[]; readonly server: Server }> {
   const got: Got[] = [];
   const server = createServer((req, res) => {
     const path = req.url ?? "";
@@ -37,7 +39,7 @@ async function serve(pages: (path: string) => string | undefined): Promise<{ rea
     // Recorded once the body is in, so a poll on the count sees whole bodies.
     req.on("end", () => got.push(g));
     const html = pages(path);
-    res.writeHead(html === undefined ? 404 : 200, pageHeaders(false));
+    res.writeHead(html === undefined ? 404 : 200, headers);
     res.end(html ?? "");
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
@@ -143,6 +145,36 @@ test("given the Owner's verified Grants page, when the Owner types a code into M
   }
 });
 
+// FER-0013 (D-426): the confirm page's code. The same form on a page under no-referrer, as Overture's are, is the one the route must refuse.
+const REFERRER_META = '<meta name="referrer" content="strict-origin">';
+for (const { policy, headers, drop, passes } of [
+  { policy: "Fermata's own headers", headers: pageHeaders(false), drop: "", passes: true },
+  { policy: "referrer-policy: no-referrer", headers: { ...pageHeaders(false), "referrer-policy": "no-referrer" }, drop: REFERRER_META, passes: false },
+]) {
+  test(`security: given the confirm page's form under ${policy}, when the Owner types a code and presses Enter, then the same-origin check ${passes ? "takes" : "refuses"} the POST`, async ({ page }) => {
+    const [confirm] = fermataSite.samples["/oauth/confirm"];
+    if (confirm === undefined) throw new Error("the a11y samples hold no confirm page");
+    const html = renderConfirm(confirm);
+    // The page's own meta tag would win over the header, so the other page has to be without it.
+    expect(html).toContain(drop);
+    const site = await serve((path) => (path === "/oauth/confirm" ? html.replace(drop, "") : undefined), headers);
+    try {
+      await page.goto(`${site.origin}/oauth/confirm`);
+      const field = page.getByLabel("Code from your authenticator app or a backup code");
+      await field.fill("123456");
+      await field.press("Enter");
+      await expect.poll(() => site.got.filter((g) => g.method === "POST").length).toBe(1);
+      const post = site.got.find((g) => g.method === "POST");
+      expect(post?.path).toBe("/oauth/confirm");
+      expect(post?.body).toBe(`c=${confirm.reference}&code=123456`);
+      const fetchSite = post?.headers["sec-fetch-site"];
+      expect(sameOrigin(site.origin, post?.headers.origin ?? null, typeof fetchSite === "string" ? fetchSite : null)).toBe(passes);
+    } finally {
+      site.server.close();
+    }
+  });
+}
+
 // FER-0005 PR 3b: revoke needs its confirmation ticked, then POSTs with this origin and exactly the Grant and the confirmation.
 test("given the Grants page, when a person ticks a Grant's confirmation and presses Revoke, then the POST names this origin and carries only that Grant", async ({ page }) => {
   const site = await serve((path) => (path === GRANTS ? renderGrants(list) : undefined));
@@ -164,24 +196,28 @@ test("given the Grants page, when a person ticks a Grant's confirmation and pres
   }
 });
 
-test("security: given a page whose URL holds a Sign-in link's token, when the browser asks for anything from it, then no Referer carries the token or the query", async ({ page }) => {
-  const other = await serve(() => "<!DOCTYPE html><title>Elsewhere</title>");
-  // The pages link only to https, so the elsewhere server's loopback address goes in after rendering.
-  const site = await serve((path) => (path === LINK || path === SIGN_IN ? signIn("https://example.test/privacy").replace("https://example.test/privacy", `${other.origin}/privacy`) : undefined));
-  try {
-    for (const path of [LINK, SIGN_IN]) {
+// One path a test, so each browser context leaves the page once, and the wait
+// is for the request, not for Elsewhere to show: these pages'
+// Cross-Origin-Opener-Policy makes the browser switch page groups on the way
+// out, and WebKit sometimes never finishes that switch, or the next page load
+// after it, though the answer arrived (FU-1068, WebKit bug 327297).
+for (const [holds, path] of [["a Sign-in link's token", LINK], ["an authorization's query", SIGN_IN]] as const) {
+  test(`security: given a page whose URL holds ${holds}, when the browser asks for anything from it, then no Referer carries the token or the query`, async ({ page }) => {
+    const other = await serve(() => "<!DOCTYPE html><title>Elsewhere</title>");
+    // The pages link only to https, so the elsewhere server's loopback address goes in after rendering.
+    const site = await serve((p) => (p === path ? signIn("https://example.test/privacy").replace("https://example.test/privacy", `${other.origin}/privacy`) : undefined));
+    const away = () => other.got.filter((g) => g.path === "/privacy");
+    try {
       await page.goto(`${site.origin}${path}`);
       await page.getByRole("link", { name: "the privacy note" }).click();
-      await page.waitForURL(`${other.origin}/privacy`);
+      await expect.poll(() => away().length).toBe(1);
+      for (const g of [...away(), ...site.got]) expect([undefined, `${site.origin}/`], g.path).toContain(g.headers.referer);
+    } finally {
+      site.server.close();
+      other.server.close();
     }
-    const away = other.got.filter((g) => g.path === "/privacy");
-    expect(away).toHaveLength(2);
-    for (const g of [...away, ...site.got]) expect([undefined, `${site.origin}/`], g.path).toContain(g.headers.referer);
-  } finally {
-    site.server.close();
-    other.server.close();
-  }
-});
+  });
+}
 
 // FER-0017 (D-449, D-123): the Owner's question by keyboard alone. Nothing is selected, the browser never stops the form, and our own error takes focus.
 test("given the consent page's question, when the Owner presses Approve without an answer and then answers with the keyboard, then each POST says the page and only what was chosen", async ({ page }) => {

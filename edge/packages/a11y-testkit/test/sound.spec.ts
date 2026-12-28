@@ -35,6 +35,13 @@ test.describe("the clean form and chats", () => {
     expect(findings, describeFindings(findings)).toEqual([]);
   });
 
+  test("given the clean forms and a browser that drops the first click on the submit button (FU-1068), when each is submitted with errors with and without JavaScript, then the button is clicked again and the flow finds nothing", async ({ browser, browserName }) => {
+    for (const form of cleanSite.forms) {
+      const findings = await checkFormFlow(browser, cleanSite, form, engineOf(browserName), { loseFirstClick: true });
+      expect(findings, describeFindings(findings)).toEqual([]);
+    }
+  });
+
   test("given every clean sample, when the form audit and paste check run, then every control is labelled, grouped, says required in words, ties hints and errors, has valid autocomplete, no submit is disabled, and paste works", async ({ browser, browserName }) => {
     for (const sample of renderSamples(cleanSite)) {
       const findings = await checkFormAudit(browser, cleanSite, sample, engineOf(browserName));

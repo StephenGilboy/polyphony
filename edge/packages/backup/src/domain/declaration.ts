@@ -14,6 +14,8 @@ interface Common {
   readonly binding: string;
   /** It may be empty in good health, so an empty copy of it is never a sign of a loss. */
   readonly mayBeEmpty?: true;
+  /** Copied only so that a person can look at it: a restore never puts it back. */
+  readonly neverRestored?: true;
 }
 
 export interface D1Store extends Common {
@@ -23,6 +25,12 @@ export interface D1Store extends Common {
   /** Copied tables whose rows a migration makes, so they say nothing about whether the store has data. */
   readonly seeded?: readonly string[];
   readonly leftOut: LeftOut;
+}
+
+/** A published item as a signed index lists it. Its slug is public. */
+export interface ServedItem {
+  readonly slug: string;
+  readonly version: string;
 }
 
 /** A key whose value names others that must be in the same copy. It is read before the keys are listed. */
@@ -35,7 +43,14 @@ export interface Pointer {
    * accepted: the one row of a table in a D1 store declared before this one.
    * Above 0, the key was once there, so a store without it has lost it.
    */
-  readonly floor?: { readonly store: string; readonly table: string };
+  readonly floor?: {
+    readonly store: string;
+    readonly table: string;
+    /** What a value of this key says: its generation, and what it serves. Throws for one it can't read. */
+    readonly read: (value: string) => { readonly generation: number; readonly items: readonly ServedItem[] };
+    /** The table, beside the floor's, with a row (`slug`, `version`) for each item ever served. */
+    readonly history: string;
+  };
 }
 
 /** KV and R2 hold UTF-8 text only: every writer here writes text. R2's copy refuses anything else; KV can't tell, and would copy it changed. */

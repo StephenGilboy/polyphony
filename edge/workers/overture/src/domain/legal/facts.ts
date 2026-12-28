@@ -6,7 +6,7 @@
 // page can't say a period the code doesn't hold. No limit number appears
 // anywhere here (D-06): counters are "a short window".
 
-export type RecordKind = "sign_in_link" | "email" | "subject_id" | "last_used" | "audit_log" | "pending_owner_grant" | "grants_session" | "retired_refresh_token";
+export type RecordKind = "sign_in_link" | "email" | "subject_id" | "last_used" | "audit_log" | "pending_owner_grant" | "grants_session" | "owner_session" | "owner_confirmation" | "retired_refresh_token";
 export type CountsFrom = "created" | "last_grant_ended" | "written" | "grant_ended";
 
 /** One row of D-39's table, as Counterpoint writes it. */
@@ -43,6 +43,9 @@ export const COPY_DAYS_MOST = 90;
 /** How long the safety log keeps an entry (D-398): as long as the oldest copy. */
 export const SAFETY_LOG_DAYS = COPY_DAYS_MOST;
 
+/** The longest the Owner stays signed in to the Owner's own pages (D-426): Counterpoint's OWNER_SESSION_SECS, which a test holds equal. */
+export const OWNER_SESSION_HOURS = 12;
+
 const CLOUDFLARE = "Cloudflare, which hosts and stores everything this site runs on.";
 const NOTHING = "Nothing about you is stored.";
 
@@ -56,15 +59,16 @@ export const FACTS: Readonly<Record<Component, ComponentFacts>> = {
       "Audit log entries: when a Grant was made, refreshed or ended",
       "Sign-in link records",
       "Grants page sessions: a keyed hash of the session's id, your SubjectId, when it started and whether the Owner's second step made it",
-      "cookies, each holding only a random value: one ties a sign-in link to the browser that asked for it, one keeps you signed in to the Grants page, and one holds the Owner's pending confirmation",
+      "cookies, each holding only a random value: one ties a sign-in link to the browser that asked for it, one keeps you signed in to the Grants page, one holds the Owner's pending confirmation, and one keeps the Owner signed in to the Owner's own pages",
     ],
     why: "To send you a sign-in link, to know which connections are yours, to let you and the Owner see them, and to keep the service safe from abuse.",
-    retention: ["sign_in_link", "email", "subject_id", "last_used", "audit_log", "pending_owner_grant", "grants_session", "retired_refresh_token"],
+    retention: ["sign_in_link", "email", "subject_id", "last_used", "audit_log", "pending_owner_grant", "grants_session", "owner_session", "owner_confirmation", "retired_refresh_token"],
     kept: [
       "Cloudflare Turnstile checks the sign-in form: it sees your network address and signals from your browser to tell people from bots.",
       "Counters used to slow down too many sign-in requests, keyed by a hash of your network, are kept only for a short window; the limit per email address counts your Sign-in link records.",
       `If you use Forget me, your SubjectId and the time are kept for ${SAFETY_LOG_DAYS} days, and up to ${COPY_DAYS_MOST} more inside a sealed copy, so that putting back an older copy of the site removes you again.`,
       "A Grants page session and its cookie last as long as a sign-in link works; signing out deletes the session.",
+      `The Owner's session on the Owner's own pages ends after ${OWNER_SESSION_HOURS} hours, after an hour unused, when the browser closes or at sign-out, whichever comes first. Signing out deletes its record, with the record of anything the Owner was about to confirm there, which works for ten minutes.`,
     ],
     processors: `${CLOUDFLARE} Sign-in emails are sent through Cloudflare's email service.`,
   },

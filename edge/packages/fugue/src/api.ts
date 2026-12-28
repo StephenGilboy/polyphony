@@ -55,6 +55,7 @@ import type { FeedEntryWire } from "./generated/page_wire.ts";
 import type { PageQuery } from "./generated/page_query.ts";
 import type { PollTallies } from "./generated/poll_tallies.ts";
 import type { Post } from "./generated/post.ts";
+import type { SitePage } from "./generated/site_page.ts";
 import type { PostDiff } from "./generated/post_diff.ts";
 import type { PageDiff } from "./generated/page_diff.ts";
 import type { PageIndex as PageIndexJson } from "./generated/page_index.ts";
@@ -89,7 +90,7 @@ import { type BindingError, INTERNAL, type Live, MALFORMED, type Result, Runtime
 
 export type { AcceptedResponse, AnswersWire, CallSender, AppendWire, CountsWire, CursorKeysWire, Decision, FactsWire, FeaturedAnswer, FeaturedResponse };
 export type { FeedEntries, FeedEntryWire, FloodStateWire, FloodStep, IndexEntry, LatestAnswer, LimitAnswer, Limits, LoggedWire };
-export type { Note, NotFoundAnswer, PageQuery, PollTallies, Post, PostIndexJson, PublicNoteAnswer, PublicPostAnswer, ReactionChange };
+export type { Note, NotFoundAnswer, PageQuery, PollTallies, Post, PostIndexJson, PublicNoteAnswer, PublicPostAnswer, ReactionChange, SitePage };
 export type { ReactionTallies, Retention, RetentionFactsWire, SenderWire, TailWire, TallyCountsWire, TextMarkdowns, UnpublishedEntry };
 export type { VoteChange, AcknowledgementAnswer, GeneratedAcknowledgement, PollCountsAnswer, ReactionCountsAnswer };
 export type { IndexedNoteWire, NoteStateWire, SearchAnswer, SearchHitWire, SearchItem, SearchPage, SearchSync, StoredPostWire };
@@ -364,6 +365,12 @@ export function acceptPost(index: PostIndex, slug: string, verifiedText: string)
 export function checkPost(text: string): Result<Post> {
   const problem = rt.check(text, "check_post", "text");
   return problem ? fail(problem) : rt.call(() => raw.check_post(text));
+}
+
+/** Checks a Page document: the Page with its text as the tree a page draws, as checkPost gives a Post (FUG-0019). */
+export function checkPage(text: string): Result<SitePage> {
+  const problem = rt.check(text, "check_page", "text");
+  return problem ? fail(problem) : rt.call(() => raw.check_page(text));
 }
 
 /** Checks a Note. */

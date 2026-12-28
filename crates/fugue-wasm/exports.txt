@@ -17,6 +17,7 @@ assemble_signed_index: signing_input
 call_sender: sender_wire
 check_draft: text environment own_credential
 check_note: text
+check_page: text
 check_page_draft_text: text
 check_post: text
 draft_page_host: origin

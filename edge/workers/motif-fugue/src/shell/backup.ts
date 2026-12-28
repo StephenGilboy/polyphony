@@ -5,20 +5,20 @@ import { BackupError, type Declaration, type Pointer, fromBase64Url } from "@pol
 import { INDEX_KEY, PAGE_INDEX_KEY, pageKey, postKey } from "../domain/storage-keys.ts";
 
 /** A signed index names every version it serves; each must be in the same copy. Nothing here trusts it: a restore verifies it as every read does. */
-function names(key: string, list: "posts" | "pages", floor: string, keyOf: (version: string) => string): Pointer {
-  return {
-    key,
-    floor: { store: "d1", table: floor },
-    targets: (text) => {
-      try {
-        const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(text.split(".")[2] ?? ""))) as Record<string, { version: string }[]>;
-        return (payload[list] as { version: string }[]).map((e) => keyOf(e.version));
-      } catch {
-        // The parser's own error would quote the stored text.
-        throw new BackupError("a signed index can't be read");
-      }
-    },
+function names(key: string, list: "posts" | "pages", floor: string, history: string, keyOf: (version: string) => string): Pointer {
+  const read = <T>(text: string, of: (payload: { generation: unknown } & Record<string, { slug: string; version: string }[]>) => T): T => {
+    try {
+      return of(JSON.parse(new TextDecoder().decode(fromBase64Url(text.split(".")[2] ?? ""))));
+    } catch {
+      // The parser's own error would quote the stored text.
+      throw new BackupError("a signed index can't be read");
+    }
   };
+  const says = (text: string) => read(text, (p) => {
+    if (!Number.isSafeInteger(p.generation)) throw new Error("no generation");
+    return { generation: p.generation as number, items: (p[list] as { slug: string; version: string }[]).map(({ slug, version }) => ({ slug, version })) };
+  });
+  return { key, floor: { store: "d1", table: floor, read: says, history }, targets: (text) => read(text, (p) => (p[list] as { version: string }[]).map((e) => keyOf(e.version))) };
 }
 
 const READERS = "readers' rows wait until Fugue can forget (FUG-0009)";
@@ -43,7 +43,7 @@ export const backup: Declaration = {
       kind: "r2",
       binding: "POSTS",
       prefixes: ["index/", "pages/", "posts/"],
-      pointers: [names(INDEX_KEY, "posts", "index_state", postKey), names(PAGE_INDEX_KEY, "pages", "page_index_state", pageKey)],
+      pointers: [names(INDEX_KEY, "posts", "index_state", "post_history", postKey), names(PAGE_INDEX_KEY, "pages", "page_index_state", "page_history", pageKey)],
       leftOut: {},
     },
   ],

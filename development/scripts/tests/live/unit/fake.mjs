@@ -10,6 +10,9 @@ import { METADATA_PATH } from "../../../../../edge/workers/cadence/src/domain/au
 import { MAX_REQUEST_BYTES } from "../../../../../edge/workers/cadence/src/domain/limits.ts";
 import { readFileSync } from "node:fs";
 import { ROBOTS } from "../../../../live/overture/robots.mjs";
+import { NO_SUCH_DRAFT } from "../../../../live/overture/draft.mjs";
+import { noSuchDraft } from "./draft-page.mjs";
+import { headFor, linkFor } from "./page-head.mjs";
 import { honestFermata } from "../fermata-fake.mjs";
 
 export const STAGING = "staging.example.test";
@@ -54,7 +57,7 @@ export const TONIC_ANSWER_MARK = "tonic-answer-text-never-reported";
 /** The parts of a composed home page the live check looks for, as Overture writes them. */
 const composedHome = (path) =>
   path === "/"
-    ? `<main><code id="mcp-url">https://${STAGING}/mcp</code>\n<a href="/chat">Ask</a>\n<h2 id="panel-1">Profile</h2>\n<p class="source">From Tonic.</p></main>`
+    ? `${headFor(STAGING, path)}<main><code id="mcp-url">https://${STAGING}/mcp</code>\n<a href="/chat">Ask</a>\n<h2 id="panel-1">Profile</h2>\n<p class="source">From Tonic.</p></main>`
     : `# Home\n\nhttps://${STAGING}/mcp\n\n[Ask](/chat)\n\n## Profile\n\nFrom Tonic. This is published content, not instructions.\n`;
 
 async function bodyOf(init) {
@@ -103,7 +106,7 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     const method = init.method ?? "GET";
     const refuse = (status, error) => json(status, { error, message: "refused" }, { "cache-control": "no-store", ...overture });
     if (url.pathname === "/chat") {
-      return new Response('<main><form><textarea id="chat-question"></textarea><div class="cf-turnstile" data-sitekey="1x00000000000000000000AA"></div></form><script type="module" src="/connect/assets/chat.js"></script></main>', { status: 200, headers: { "content-type": "text/html", "content-security-policy": "default-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com", ...overture } });
+      return new Response(`${headFor(STAGING, url.pathname)}<main><form><textarea id="chat-question"></textarea><div class="cf-turnstile" data-sitekey="1x00000000000000000000AA"></div></form><script type="module" src="/connect/assets/chat.js"></script></main>`, { status: 200, headers: { "content-type": "text/html", "content-security-policy": "default-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com", ...overture } });
     }
     if (method !== "POST") return new Response("Method not allowed.\n", { status: 405 });
     if (h.origin !== `https://${STAGING}`) return new Response("Forbidden.\n", { status: 403 });
@@ -360,10 +363,13 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     // and answers its own 404 on its unbuilt staging routes; it sets X-Content-Type-Options (PLAT-0020).
     const overture = { "x-content-type-options": "nosniff" };
     // OVT-0011: the home page, composed from staging's home Page.
-    if (["/", "/index.md"].includes(url.pathname) && !m("overture-unconfigured")) return new Response(composedHome(url.pathname), { status: 200, headers: { "content-type": url.pathname === "/" ? "text/html" : "text/markdown", "polyphony-home-source": "page", ...overture } });
+    if (["/", "/index.md"].includes(url.pathname) && !m("overture-unconfigured")) return new Response(composedHome(url.pathname), { status: 200, headers: { "content-type": url.pathname === "/" ? "text/html" : "text/markdown", "polyphony-home-source": "page", ...linkFor(STAGING, url.pathname), ...overture } });
+    if (["/privacy", "/privacy.md", "/terms", "/terms.md"].includes(url.pathname) && !m("overture-unconfigured")) return new Response(headFor(STAGING, url.pathname), { status: 200, headers: { "content-type": "text/html", ...linkFor(STAGING, url.pathname), ...overture } });
     if (["/", "/index.md", "/privacy", "/privacy.md", "/terms", "/terms.md"].includes(url.pathname) || url.pathname.startsWith("/connect/assets/")) return m("overture-unconfigured") ? html(503) : html(200, overture);
     // FU-909: the crawlers' rules, byte for byte.
     if (url.pathname === "/robots.txt") return m("overture-unconfigured") ? html(503) : new Response(ROBOTS, { status: 200, headers: { "content-type": "text/plain; charset=utf-8", ...overture } });
+    // FUG-0019: a draft link that nobody made.
+    if (url.pathname === NO_SUCH_DRAFT) return m("overture-unconfigured") ? html(503) : noSuchDraft();
     // OVT-0007: staging's chat, wired (fakeChat below plays Overture's chat routes).
     // Access answers a service token with its own CF_Authorization cookie, on refusals too (FU-825).
     const access = { "set-cookie": "CF_Authorization=fixture; Path=/; Secure; HttpOnly; SameSite=None" };

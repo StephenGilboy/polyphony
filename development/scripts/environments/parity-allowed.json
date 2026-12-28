@@ -92,6 +92,12 @@
       "ref": "D-389"
     },
     {
+      "kind": "var",
+      "subject": "fermata OWNER_PAGES: committed literals differ",
+      "why": "The Owner's browser session is on for staging and off on production until the first page that needs it there (OVT-0013 or OVT-0015).",
+      "ref": "D-426"
+    },
+    {
       "kind": "pair",
       "subject": "claims verifiers: staging cadence, motif-echo, motif-fugue, motif-repertoire, motif-tonic; production cadence, motif-fugue, motif-repertoire, motif-tonic",
       "why": "Echo verifies Cadence's claims on staging only; a verifier not deployed gets no key half.",
@@ -114,6 +120,12 @@
       "subject": "EXPECTED_CONFIG_PARTS: production only",
       "why": "The config fingerprint's parts, so a refusal can be compared line by line with production-plan's.",
       "ref": "D-373"
+    },
+    {
+      "kind": "deploy-config",
+      "subject": "EXPECTED_COPIES: production only",
+      "why": "Production loads lost data only from the copies the Owner approved; nobody approves staging.",
+      "ref": "D-398"
     },
     {
       "kind": "deploy-config",

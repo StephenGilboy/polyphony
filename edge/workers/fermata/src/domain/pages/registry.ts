@@ -7,6 +7,7 @@
 // a11y run answers a form's POST at the page that holds it), and a new
 // backup set, shown once, below it. A new authenticator's setup page and
 // its done page (FER-0012) are answered at the paths their forms post to.
+import { renderConfirm, renderConfirmEnded, renderConfirmSignedOut } from "./confirm.ts";
 import { renderOwnerCode, renderOwnerEnded, renderOwnerWaiting } from "./owner_code.ts";
 import { renderAuthenticatorDone, renderAuthenticatorSetup, renderBackupCodes, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn, renderOpenGrants } from "./grants.ts";
 import { renderCheckInbox, renderConsent, renderExpired, renderOtherBrowser, renderSignIn, renderStartAgain, renderUsed } from "./pages.ts";
@@ -28,6 +29,9 @@ export const pageRegistry = [
   { path: "/oauth/grants/authenticator", kind: "page", title: "Set up your new authenticator", render: renderAuthenticatorSetup },
   { path: "/oauth/grants/authenticator/confirm", kind: "page", title: "Your new authenticator is set up", render: renderAuthenticatorDone },
   { path: "/oauth/link/open-grants", kind: "page", title: "Open your connections", render: renderOpenGrants },
+  { path: "/oauth/confirm", kind: "page", title: "Confirm with a code", render: renderConfirm },
+  { path: "/oauth/confirm/signed-out", kind: "page", title: "You are not signed in here.", render: renderConfirmSignedOut },
+  { path: "/oauth/confirm/ended", kind: "page", title: "There is nothing to confirm here", render: renderConfirmEnded },
   { path: "/oauth/owner-grant", kind: "page", title: "Enter your code", render: renderOwnerCode },
   { path: "/oauth/owner-grant/waiting", kind: "page", title: "A request is already waiting", render: renderOwnerWaiting },
   { path: "/oauth/owner-grant/ended", kind: "page", title: "Request ended", render: renderOwnerEnded },
