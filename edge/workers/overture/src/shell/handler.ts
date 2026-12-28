@@ -30,6 +30,7 @@ import { serveDraft } from "./pages/draft.ts";
 import { serveFuguePage } from "./pages/fugue.ts";
 import { servePost } from "./pages/post.ts";
 import { PAGE_OUTCOMES } from "./pages/visit.ts";
+import { serveSitePicture, siteAssets } from "./picture/site.ts";
 import { RETENTION } from "./retention.ts";
 
 export interface Env {
@@ -123,6 +124,8 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
       return robots(hsts, head);
     case "asset":
       return asset(env, r.name, request, hsts, head);
+    case "site-picture":
+      return (await serveSitePicture(request, config.config, String(env["POLYPHONY_ENVIRONMENT"]), chatDeps.waitUntil)) ?? answer(404, "Not found.\n", errorHeaders(hsts), head);
     case "draft": {
       const served = await serveDraft(env["PUBLIC_CHAT"], r.secret, { origin: config.config.origin, siteName: config.config.siteName, assets: PAGE_ASSETS, hsts, startedMs }, (line) => logFor(env).event("draft_page", line));
       return answer(served.status, served.body, served.headers, head);
@@ -132,14 +135,14 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
     case "chat-page": {
       // The page is served whether or not the chat is configured; without it the page says the chat isn't available (OVT-0006).
       const chat = chatConfigOf(env, config.config.origin);
-      const model = chatPage(config.config, chat.ok ? chat.chat : null, PAGE_ASSETS);
+      const model = chatPage(config.config, chat.ok ? chat.chat : null, await siteAssets(config.config));
       return answer(200, renderPage(chatView(model)), pageHeaders("html", hsts, "chat"), head);
     }
     case "post":
     case "post-twin": {
       if (pages === null || !postsOffered(postsLive, true, config.config.live)) return answer(404, "Not found.\n", errorHeaders(hsts), head);
       const format = r.kind === "post-twin" ? "markdown" : preferredFormat(request.headers.get("accept"));
-      const asked = { slug: r.slug, frame: homeInput(homePage(config.config, PAGE_ASSETS)), pages, environment: String(env["POLYPHONY_ENVIRONMENT"]), origin: config.config.origin, format, hsts, startedMs };
+      const asked = { slug: r.slug, frame: homeInput(homePage(config.config, await siteAssets(config.config))), pages, environment: String(env["POLYPHONY_ENVIRONMENT"]), origin: config.config.origin, format, hsts, startedMs };
       const page = await servePost(env["PUBLIC_CHAT"], asked, (outcome, line) => logFor(env).event(outcome, line), { waitUntil: chatDeps.waitUntil });
       return page === null ? answer(404, "Not found.\n", errorHeaders(hsts), head) : answer(page.status, page.body, page.headers, head);
     }
@@ -148,7 +151,7 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
     case "page":
     case "page-twin": {
       const format = r.kind.endsWith("-twin") ? "markdown" : preferredFormat(request.headers.get("accept"));
-      const model = homePage(config.config, PAGE_ASSETS);
+      const model = homePage(config.config, await siteAssets(config.config));
       if (pages !== null) {
         const places = linkPlaces(config.config);
         const name: PageName = "slug" in r ? { slug: r.slug } : { slot: "home" };
@@ -163,13 +166,13 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
     case "privacy":
     case "privacy-twin": {
       const format = r.kind === "privacy-twin" ? "markdown" : preferredFormat(request.headers.get("accept"));
-      const view = privacyView(privacyPage(config.config, PAGE_ASSETS, RETENTION));
+      const view = privacyView(privacyPage(config.config, await siteAssets(config.config), RETENTION));
       return pageAnswer(view, format, hsts, head);
     }
     case "terms":
     case "terms-twin": {
       const format = r.kind === "terms-twin" ? "markdown" : preferredFormat(request.headers.get("accept"));
-      const view = termsView(termsPage(config.config, PAGE_ASSETS));
+      const view = termsView(termsPage(config.config, await siteAssets(config.config)));
       return pageAnswer(view, format, hsts, head);
     }
   }

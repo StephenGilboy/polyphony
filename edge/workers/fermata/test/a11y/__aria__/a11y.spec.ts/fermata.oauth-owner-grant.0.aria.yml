@@ -3,25 +3,28 @@
 - banner:
   - paragraph: Example Site
 - main:
-  - heading "Enter your code" [level=1]
+  - heading "Connect an app" [level=1]
   - region "Fixture Client":
     - heading "Fixture Client" [level=2]
     - paragraph: This app chose its own name, and nobody has checked it.
     - paragraph:
-      - text: With the right code, you go back to
+      - text: It returns to
       - strong: 127.0.0.1:33418
-      - text: ", and it can use:"
-    - list:
-      - listitem:
-        - code: fugue:write
+      - text: .
     - paragraph:
-      - strong: The code sends access to a program on this device.
-      - text: Any program here could be using this app's name. Enter the code only if you started this sign-in yourself, just now.
-    - form "Your code":
+      - strong: Fixture Client
+      - text: can write on your blog, and publish there once
+      - strong: Fixture Client
+      - text: says you agreed. Connect only apps you trust.
+    - paragraph:
+      - strong: Connecting sends access to a program on this device.
+      - text: Any program here could be using this app's name. Connect only if you started this sign-in yourself, just now.
+    - paragraph: Didn't start this? Choose Cancel. Nothing is granted.
+    - form "Connect":
       - text: Code from your authenticator app or a backup code
       - paragraph: The 6-digit code from your authenticator app, or one of your backup codes. This request waits for 10 minutes.
       - textbox "Code from your authenticator app or a backup code"
-      - button "Continue"
-    - paragraph: Didn't start this? Close this page. Nothing is granted without the code.
+      - button "Connect"
+      - button "Cancel"
 - contentinfo:
   - paragraph: This would give the app private access, so it takes a code from your authenticator app.

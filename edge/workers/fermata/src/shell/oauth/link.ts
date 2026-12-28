@@ -10,9 +10,8 @@
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { signInLinkState } from "@polyphony/counterpoint";
 import { type LinkView, browserTokenOf, consentOf, linkTokenOf, linkView, sameOrigin } from "../../domain/sign_in/links.ts";
-import type { AgentsOffer } from "../../domain/oauth/agents_offer.ts";
 import { clientIdentity } from "../../domain/oauth/client_identity.ts";
-import type { ConsentProblem } from "../../domain/pages/agents_question.ts";
+import { type ConnectProblem, renderConnect } from "../../domain/pages/connect.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
 import { GRANTS_PATH, openDecisionOf } from "../../domain/grants_view/grants_view.ts";
 import { renderOpenGrants } from "../../domain/pages/grants.ts";
@@ -24,12 +23,11 @@ import { startSession } from "../grants_view/session.ts";
 import { lockdownGate } from "../lockdown/gate.ts";
 import { type D1Database, type ReadLink, consumeGrantsLinkFrom, consumeSignInLinkFrom, readSignInLink } from "../storage/index.ts";
 import { authorize } from "./authorize.ts";
-import { type OwnerTotp, ownerTotpFor } from "../owner_grant/totp.ts";
 import { nowSeconds } from "./clock.ts";
 import { logFermata } from "./log.ts";
 import { unavailableNow } from "./respond.ts";
 import { random32 } from "./sign_in/email.ts";
-import type { Preview, SignIn, SignInResult, WaitUntil } from "./sign_in/index.ts";
+import type { SignIn, SignInResult, WaitUntil } from "./sign_in/index.ts";
 
 const MAX_FORM_BYTES = 1024;
 
@@ -140,30 +138,9 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
   if (view !== "consent" || found === null || found.request === null || browserHash === null) return endPage(view === "consent" ? "start-again" : view, p, found, f.lifetimes.sign_in_link, sitekeyFor(env, f));
   const authQuery = found.request.authQuery;
 
-  /**
-   * The consent page as it is now, or null when nothing could be granted.
-   * Whether the Owner's authenticator is set up decides two things: whether a
-   * Held preview can go on, and whether the Owner is asked about agents. It is
-   * read only for those, so a Visitor's sign-in never reads it, and a read
-   * that fails never hides the question (FER-0017).
-   */
-  const consentNow = async (pv: Preview): Promise<{ readonly scopes: readonly string[]; readonly ownerCode: boolean; readonly question?: AgentsOffer; readonly totp?: OwnerTotp } | "unavailable" | null> => {
-    if (pv.kind === "Refused") return null;
-    const { scopes, offer } = pv;
-    const ownerCode = pv.kind === "Held";
-    if (!ownerCode && offer === undefined) return { scopes, ownerCode };
-    const totp = await ownerTotpFor(env, db, f.ownerSubjectId);
-    if (totp.kind === "Unavailable") {
-      logFermata(f.log, "owner_totp_unavailable");
-      return "unavailable";
-    }
-    if (totp.kind === "None") return ownerCode ? null : { scopes, ownerCode, totp };
-    return { scopes, ownerCode, totp, ...(offer === undefined ? {} : { question: offer }) };
-  };
-
   // GET shows the consent page, from the Scopes Counterpoint would grant this address, and writes nothing. An approval
-  // starts from the same page, and spends the link last, once its answer fits that page and nothing that can be tried
-  // again stands in the way (FER-0017).
+  // starts from the same page, and spends the link last, once it fits that page, has the code that page asks for, and
+  // nothing that can be tried again stands in the way (FER-0017). The code is checked after that, with the hold (FER-0026).
   const answered = request.method === "GET" ? null : consentOf((await formOf(request)) ?? "");
   if (request.method === "POST" && answered === null) return endPage("start-again", p, null, 0);
   /** Spends the link: the address it signs in, or the page to answer with. */
@@ -183,23 +160,26 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
   }
   const consent: SignIn = {
     async run(_request, authRequest, clientLabel, preview) {
-      const shown = await consentNow(await preview(found.email));
-      if (shown === "unavailable") return { kind: "Response", response: unavailableNow() };
-      if (shown === null) return { kind: "Denied" };
-      const { totp, ...model } = shown;
-      const showPage = (status: number, problem?: ConsentProblem): SignInResult => {
-        const { clientId, redirectUri } = authRequest as { readonly clientId?: unknown; readonly redirectUri?: unknown };
-        const redirectHost = hostOf(redirectUri);
-        const identity = clientIdentity(typeof clientId === "string" ? clientId : "", redirectHost);
-        const body = renderConsent({ ...p.shell, clientLabel, redirectHost, identity, action: url.pathname, ...model, ...(problem === undefined ? {} : { problem }) });
+      const now = await preview(found.email);
+      if (now.kind === "Unavailable") return { kind: "Response", response: unavailableNow() };
+      if (now.kind === "Refused") return { kind: "Denied" };
+      const { clientId, redirectUri } = authRequest as { readonly clientId?: unknown; readonly redirectUri?: unknown };
+      const redirectHost = hostOf(redirectUri);
+      const app = { ...p.shell, clientLabel, redirectHost, identity: clientIdentity(typeof clientId === "string" ? clientId : "", redirectHost), scopes: now.scopes, action: url.pathname };
+      /** The Owner's screen (D-464), or the page a Visitor approves on. */
+      const showPage = (status: number, problem?: ConnectProblem): SignInResult => {
+        const body =
+          now.screen === undefined
+            ? renderConsent({ ...app, ...(problem === undefined ? {} : { problem: "changed" }) })
+            : renderConnect({ ...app, kind: now.screen, ...(problem === undefined ? {} : { problem }) });
         return { kind: "Response", response: html(body, p, status) };
       };
       if (answered === null) return showPage(200);
-      if (answered.page !== (model.question === undefined ? "plain" : "question")) return showPage(409, "changed");
-      if (model.question !== undefined && answered.choice === null) return showPage(400, "no-answer");
+      if (answered.page !== (now.screen ?? "plain")) return showPage(409, "changed");
+      if (now.kind === "Held" && !/\S/.test(answered.code)) return showPage(400, "code-missing");
       const email = await spend();
       if (email instanceof Response) return { kind: "Response", response: email };
-      return { kind: "Signed", email, choice: answered.choice ?? "asked", ...(totp === undefined ? {} : { totp }) };
+      return { kind: "Signed", email, ...(now.totp === undefined ? {} : { totp: now.totp }), ...(now.kind === "Held" ? { posted: { code: answered.code, request } } : {}) };
     },
   };
   return authorize(resumed(url.origin, authQuery), f, api, db, consent, env, waitUntil);

@@ -36,7 +36,7 @@ describe("given the signed-in Owner asks for a Private scope", () => {
     const page = await r.text();
     expect(page).toContain('autocomplete="one-time-code"');
     expect(page).toContain('action="/oauth/owner-grant"');
-    expect(page).toContain("<code>fugue:write</code>");
+    expect(page).toContain("write on your blog");
     expect(r.headers.get("cache-control")).toBe("no-store");
     const pending = await rows("pending_owner_grants");
     expect(pending).toHaveLength(1);

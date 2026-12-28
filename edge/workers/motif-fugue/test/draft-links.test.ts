@@ -299,6 +299,15 @@ describe("given the agent reads the Tools' words", () => {
     for (const tool of ["fugue.publish_post", "fugue.publish_page"]) expect(words[tool], tool).toContain("If you have a link to the draft, give it to the Owner first");
   });
 
+  it("then what takes down or changes a public Page says to give the Owner its url from fugue.pages first, and a Post's says there is none (FU-1076)", () => {
+    for (const tool of ["fugue.publish_page", "fugue.unpublish_page"]) {
+      expect(words[tool], tool).toContain("look the Page up in fugue.pages, and if it has a url there, give that to the Owner");
+      expect(words[tool], tool).toContain("Never write one yourself.");
+    }
+    expect(words["fugue.pages"]).toContain("the url where the site shows it");
+    expect(words["fugue.unpublish_post"]).toContain("Posts have no page on the site yet");
+  });
+
   it("then fugue.draft_link says what draft_links_off means, and never to make a link up", () => {
     expect(words["fugue.draft_link"]).toContain("draft_links_off: this site has no draft links yet");
     expect(words["fugue.draft_link"]).toContain("never write one yourself");

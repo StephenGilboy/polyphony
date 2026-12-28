@@ -73,7 +73,7 @@ mod question {
             &entry,
             draft.post(),
         )
-        .words(None)
+        .words(None, None)
     }
 
     fn feed(push_edits_default: bool) -> FeedConfig {
@@ -384,7 +384,7 @@ mod question {
             panic!("something to sign");
         };
         assert_eq!(
-            s.question().map(|q| q.words(None)),
+            s.question().map(|q| q.words(None, None)),
             Some(asked(
                 None,
                 &post("first-post", 1, "A first title"),
@@ -437,7 +437,7 @@ mod question {
             .unwrap()
             .question()
             .unwrap()
-            .words(None)
+            .words(None, None)
     }
 
     /// The index with `v` listed, holding `slot`.
@@ -551,14 +551,14 @@ mod question {
         let slug = draft.page().slug();
         let start = "Take this page off your site? Submit or Accept takes it down now. Decline changes nothing. It's the version that is already published. ";
         assert_eq!(
-            unpublish_page_question(slug, true, Some(draft.page())),
+            unpublish_page_question(slug, true, Some(draft.page()), None),
             format!(
                 "{start}It's your home page, and no page takes its place. \
                  Its slug is \"welcome\" and its title is \"Hello there\"."
             )
         );
         assert_eq!(
-            unpublish_page_question(slug, false, None),
+            unpublish_page_question(slug, false, None, None),
             format!("{start}Your home page stays as it is. Its slug is \"welcome\".")
         );
     }
@@ -599,7 +599,7 @@ mod question {
                 let listed = page_listed(Some(&home), &v, SlotChoice::Keep);
                 let moved = page_asked(Some(&listed), &v, SlotChoice::Take(Slot::Home));
                 prop_assert!(moved.starts_with("Change your home page? "));
-                let down = unpublish_page_question(draft.page().slug(), true, Some(draft.page()));
+                let down = unpublish_page_question(draft.page().slug(), true, Some(draft.page()), None);
                 prop_assert!(down.starts_with("Take this page off your site? "));
                 for q in [publish, moved, down] {
                     prop_assert_eq!(check_form_text(&q), Ok(()));
@@ -630,7 +630,7 @@ mod question {
         else {
             panic!("something to sign");
         };
-        s.question().unwrap().words(Some(m))
+        s.question().unwrap().words(Some(m), None)
     }
 
     #[test]
@@ -656,7 +656,7 @@ mod question {
             .unwrap()
             .question()
             .unwrap()
-            .words(Some(&mark("http://localhost:8787", "9999")));
+            .words(Some(&mark("http://localhost:8787", "9999")), None);
         assert!(
             q.starts_with(
                 "Publish this page on your site? \
@@ -673,8 +673,8 @@ mod question {
         let index = page_listed(None, &v, SlotChoice::Keep);
         let next = next_page(Some(&index), &v, SlotChoice::Take(Slot::Home)).unwrap();
         let q = next.question().unwrap();
-        let told = q.words(Some(&mark("https://example.com", "4821")));
-        assert_eq!(told, q.words(None));
+        let told = q.words(Some(&mark("https://example.com", "4821")), None);
+        assert_eq!(told, q.words(None, None));
         assert!(
             !told.contains("4821") && !told.contains("/draft/"),
             "{told}"
@@ -717,7 +717,142 @@ mod question {
         }
     }
 
+    // ------------------------------ a published Page's address (FU-1076)
+
+    fn site(origin: &str) -> SiteHost {
+        SiteHost::new(origin).unwrap()
+    }
+
+    #[test]
+    fn a_question_about_a_page_that_is_public_now_names_its_address_in_its_second_sentence() {
+        let at = "See the page as it is now at example.com/pages/about before you answer.";
+        let site = site("https://www.example.com");
+        let v = page("about", 1, "About me");
+        let index = page_listed(None, &v, SlotChoice::Keep);
+
+        let moved = next_page(Some(&index), &v, SlotChoice::Take(Slot::Home)).unwrap();
+        let moved = moved.question().unwrap().words(None, Some(&site));
+        assert!(
+            moved.starts_with(&format!("Change your home page? {at} Submit or Accept ")),
+            "{moved}"
+        );
+
+        let draft = page_draft(&v).unwrap();
+        for home in [true, false] {
+            let down =
+                unpublish_page_question(draft.page().slug(), home, Some(draft.page()), Some(&site));
+            assert!(
+                down.starts_with(&format!(
+                    "Take this page off your site? {at} Submit or Accept takes it down now. "
+                )),
+                "{down}"
+            );
+            assert_eq!(check_form_text(&down), Ok(()));
+        }
+
+        // A new version of it: the draft's own page first, then the page it replaces.
+        let next = next_page(
+            Some(&index),
+            &page("about", 2, "About me"),
+            SlotChoice::Keep,
+        )
+        .unwrap();
+        let changed = next
+            .question()
+            .unwrap()
+            .words(Some(&mark("https://www.example.com", "0482")), Some(&site));
+        assert!(
+            changed.starts_with(&format!(
+                "Publish this page on your site? \
+                 The page you read must be on example.com/draft/ and show the code 0482. \
+                 {at} Submit or Accept makes it public now. "
+            )),
+            "{changed}"
+        );
+        assert_eq!(check_form_text(&changed), Ok(()));
+    }
+
+    #[test]
+    fn security_a_question_names_no_address_where_nothing_is_public() {
+        let site = site("https://example.com");
+        let v = page("about", 1, "About me");
+        let new = next_page(None, &v, SlotChoice::Keep).unwrap();
+        let q = new.question().unwrap();
+        assert_eq!(q.words(None, Some(&site)), q.words(None, None));
+
+        let index = page_listed(None, &v, SlotChoice::Keep);
+        let slug = PostSlug::try_from("about").unwrap();
+        let NextPageIndex::Next(gone) = next_page_index(
+            Some(&index),
+            Some(index.generation()),
+            PageIndexChange::Unpublish { slug: &slug },
+            &rules(),
+        )
+        .unwrap() else {
+            panic!("something to sign");
+        };
+        let back = next_page(Some(gone.index()), &v, SlotChoice::Keep).unwrap();
+        let q = back.question().unwrap();
+        assert_eq!(q.words(None, Some(&site)), q.words(None, None));
+
+        // A Post, also one that is public now, has no page of its own yet.
+        let draft = checked(&post("first-post", 2, "A title")).unwrap();
+        let listed = listed("first-post");
+        let before = listed.previous(draft.post().slug());
+        let entry = index_entry(
+            before,
+            draft.post().slug(),
+            draft.version().clone(),
+            draft.post(),
+            PushToFeed::UseDefault,
+            &feed(false),
+        )
+        .unwrap();
+        let q = publish_question(listed.previous(draft.post().slug()), &entry, draft.post());
+        assert_eq!(q.words(None, Some(&site)), q.words(None, None));
+    }
+
+    #[test]
+    fn security_a_page_s_address_is_the_site_s_own_and_no_slug_stops_the_question() {
+        for origin in [
+            "",
+            "example.com",
+            "https://example.com/",
+            "https://a b.example",
+        ] {
+            assert_eq!(SiteHost::new(origin), None, "{origin}");
+        }
+        for origin in ["https://www.example.com", "http://localhost:8787"] {
+            for slug in ["www", "tel", "file", "data", "mailto", "javascript"] {
+                let draft = page_draft(&page(slug, 1, "See example.org")).unwrap();
+                let q = unpublish_page_question(
+                    draft.page().slug(),
+                    false,
+                    Some(draft.page()),
+                    Some(&site(origin)),
+                );
+                assert_eq!(check_form_text(&q), Ok(()), "{slug}");
+                assert!(q.contains(&format!("/pages/{slug} before")), "{q}");
+                assert!(q.ends_with(ADDRESS), "{q}");
+                assert!(!q.contains("example.org"), "{q}");
+            }
+        }
+    }
+
     proptest! {
+        #[test]
+        fn security_no_slug_or_title_hides_a_page_s_address(
+            slug in "[a-z0-9]{1,12}(-[a-z0-9]{1,12}){0,3}",
+            title in "\\PC{1,90}",
+        ) {
+            if let Ok(draft) = page_draft(&page(&slug, 1, &title)) {
+                let q = unpublish_page_question(draft.page().slug(), false, Some(draft.page()), Some(&site("https://www.example.com")));
+                let start = format!("Take this page off your site? See the page as it is now at example.com/pages/{slug} before you answer. ");
+                prop_assert!(q.starts_with(&start));
+                prop_assert_eq!(check_form_text(&q), Ok(()));
+            }
+        }
+
         #[test]
         fn security_no_title_hides_the_code_or_stops_the_question(title in "\\PC{1,90}", code in "[0-9]{4}") {
             let v = post("first-post", 1, &title);

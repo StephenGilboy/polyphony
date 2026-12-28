@@ -72,9 +72,9 @@ test = "edge/workers/fermata/test/pages/pages.test.ts"
 name = "then a Client label, a host, a Scope or a typed email can't add markup"
 
 [[B1]]
-guard = "a connection for the Owner's agents holds only the agents' Scopes, whatever the form or the app sends"
-test = "edge/workers/fermata/test/oauth/agents_question.test.ts"
-name = "with Scopes of its own added, then only the answer counts"
+guard = "a connection for the Owner's agents holds only the agents' Scopes, whatever the form sends"
+test = "edge/workers/fermata/test/oauth/connect.test.ts"
+name = "with Scopes, a client and a return address of its own added, then only the request the link keeps counts"
 
 [[B1]]
 guard = "the agents' connection ends when a Motif it names stops being live"
@@ -82,14 +82,29 @@ test = "edge/workers/fermata/test/oauth/agent_grant.test.ts"
 name = "%s, then its token is refused, its next refresh ends it as revoked, and it stays ended when the Motif is back"
 
 [[B1]]
-guard = "an app gets nothing until the Owner says whether agents will use it"
-test = "edge/workers/fermata/test/oauth/agents_question.test.ts"
-name = "then the page comes back with an error that names the question, and the same link works once answered"
+guard = "an approval without a code, where one is needed, does nothing"
+test = "edge/workers/fermata/test/oauth/connect.test.ts"
+name = "(%j), then the same screen says so, nothing is held, counted or mailed, and the same link works with one"
 
 [[B1]]
-guard = "a failed read of the authenticator never hides the question about agents"
-test = "edge/workers/fermata/test/oauth/agents_question.test.ts"
-name = "then opening and answering say to try again, and never hide the question"
+guard = "a failed read of the authenticator never shows claude.ai as any visitor's app"
+test = "edge/workers/fermata/test/oauth/connect.test.ts"
+name = "then opening and answering say to try again, and never show it as any visitor's app"
+
+[[B1]]
+guard = "only claude.ai's exact return address, with our resource named once, gets Scopes the app didn't ask for"
+test = "edge/workers/fermata/test/oauth/connect.test.ts"
+name = "when the app %s, then it gets only what it asked for, with no code"
+
+[[B1]]
+guard = "wrong codes on the one screen lock codes as before"
+test = "edge/workers/fermata/test/oauth/connect.test.ts"
+name = "then five wrong codes, the first with the approval, deny the request and lock codes: a new approval with a right code is refused for the hour"
+
+[[B1]]
+guard = "the Owner is mailed when a code is entered to connect an app, right or wrong"
+test = "edge/workers/fermata/test/oauth/connect.test.ts"
+name = "with %s code, then the Owner is mailed once, with the browser that posted, the app and its Scopes, and never that it asked for them"
 
 [[B1]]
 guard = "forged codes write no end entry"
@@ -1496,8 +1511,8 @@ name = "given_a_featured_response_when_its_public_form_is_built_then_it_holds_th
 
 [[B23]]
 guard = "an Agent Grant never holds the curate Scope"
-test = "edge/workers/fermata/test/oauth/agents_question.test.ts"
-name = "for an app that asked for %s, then exactly the five are held, and the code releases them"
+test = "edge/workers/fermata/test/oauth/connect.test.ts"
+name = "when it asks for %s, then a right code and Connect give it exactly the five, at once and at a refresh"
 
 [[B23]]
 guard = "an agent's Sketches are capped"

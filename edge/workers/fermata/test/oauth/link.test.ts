@@ -309,14 +309,14 @@ describe("FER-0007: given the Owner's Sign-in link for a request with a Private 
   const ownerEmail = identityOf("staging").ownerEmail;
   const ownerGrantCookie = (r: Response) => r.headers.getSetCookie().find((c) => c.startsWith("__Host-fermata-owner-grant=")) ?? null;
 
-  it("when the consent page loads with the TOTP secret set, then it says a code from the authenticator will be asked for, shows the Scope, and nothing is written", async () => {
+  it("when the page loads with the TOTP secret set, then it asks for the code there, says what the app can do, and nothing is written", async () => {
     const f = fermataFor({ over: { OWNER_TOTP_SECRET: secret } });
     const l = await mint(f, await registered(f), { email: ownerEmail, scope: "fugue:write" });
     const r = await open(f, l.path, l.cookie);
     expect(r.status).toBe(200);
     const page = await r.text();
-    expect(page).toContain("<code>fugue:write</code>");
-    expect(page).toContain("you'll be asked for a code from your authenticator app");
+    expect(page).toContain("write on your blog");
+    expect(page).toContain('autocomplete="one-time-code"');
     expect(await usedAt()).toEqual([null]);
     expect(await rows("pending_owner_grants")).toEqual([]);
     expect(await rows("audit_log")).toEqual([]);
@@ -331,11 +331,11 @@ describe("FER-0007: given the Owner's Sign-in link for a request with a Private 
     expect(await rows("pending_owner_grants")).toEqual([]);
   });
 
-  it("when the Owner approves, then the Owner-grant cookie is set, one pending is held, and the client gets no code", async () => {
+  it("when the Owner approves with a wrong code, then the Owner-grant cookie is set, one pending is held, and the client gets no code", async () => {
     const f = fermataFor({ over: { OWNER_TOTP_SECRET: secret } });
     const l = await mint(f, await registered(f), { email: ownerEmail, scope: "fugue:write" });
-    const r = await decide(f, l.path, "approve", { cookie: l.cookie, page: "page=question&agents=no" });
-    expect(r.status).toBe(200);
+    const r = await decide(f, l.path, "approve", { cookie: l.cookie, page: "page=private&code=12" });
+    expect(r.status).toBe(400);
     expect(r.headers.get("location")).toBeNull();
     expect(ownerGrantCookie(r)).toMatch(/; SameSite=Strict; Path=\/$/);
     expect(await rows("pending_owner_grants")).toHaveLength(1);

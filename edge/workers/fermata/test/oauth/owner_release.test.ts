@@ -157,7 +157,7 @@ describe("given a Pending owner grant, when a wrong code is entered", () => {
 
 describe("FER-0014: given a Pending owner grant whose way back is this device", () => {
   const ASKED = "http://localhost:33418/callback";
-  const box = "The code sends access to a program on this device.";
+  const box = "Connecting sends access to a program on this device.";
   const unchecked = "This app chose its own name, and nobody has checked it.";
 
   it("then the first, refused and locked code pages all show the box and where the name comes from, and the right code still releases", async () => {

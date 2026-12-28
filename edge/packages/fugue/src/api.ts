@@ -908,20 +908,27 @@ export function unpublishPageIndex(previous: PageIndex, slug: string, replaces: 
   return nextPageFrom(() => withRaw(new raw.OwnerRun(environment, now, "", c.get()), (run) => raw.unpublish_page_index(p.get(), slug, replaces, run)));
 }
 
-/** What the Owner is asked before `next`, a Page publish's index, is signed (FUG-0018), as `nextIndexQuestion`; one that only moves a Slot names no code. */
-export function nextPageIndexQuestion(next: NextPageIndex, page?: DraftPage): Result<string> {
+/**
+ * What the Owner is asked before `next`, a Page publish's index, is signed
+ * (FUG-0018), as `nextIndexQuestion`; one that only moves a Slot names no
+ * code. `site` is the site's own origin, from its config: with it, a Page
+ * that is public now is named by its address.
+ */
+export function nextPageIndexQuestion(next: NextPageIndex, page?: DraftPage, site = ""): Result<string> {
   const n = stateOf(nextPageIndexes, next);
-  return n === undefined ? fail(MALFORMED) : publishQuestion("next_page_index_question", page, (origin, code) => raw.next_page_index_question(n.get(), origin, code));
+  if (n === undefined) return fail(MALFORMED);
+  const problem = rt.check(site, "next_page_index_question", "site");
+  return problem ? fail(problem) : publishQuestion("next_page_index_question", page, (origin, code) => raw.next_page_index_question(n.get(), origin, code, site));
 }
 
-/** What the Owner is asked before the Page `index` lists under `slug` is taken down; `text` is the listed version's, if it could be read. */
-export function unpublishPageQuestion(index: PageIndex, slug: string, text: string | undefined): Result<string> {
+/** What the Owner is asked before the Page `index` lists under `slug` is taken down; `text` is the listed version's, if it could be read, and `site` as for `nextPageIndexQuestion`. */
+export function unpublishPageQuestion(index: PageIndex, slug: string, text: string | undefined, site = ""): Result<string> {
   const i = stateOf(pageIndexes, index);
   if (i === undefined) return fail(MALFORMED);
-  const problem = rt.check(slug, "unpublish_page_question", "slug");
+  const problem = firstProblem(rt.check(slug, "unpublish_page_question", "slug"), rt.check(site, "unpublish_page_question", "site"));
   if (problem) return fail(problem);
   const shown = text === undefined || rt.check(text, "unpublish_page_question", "stored_text") ? "" : text;
-  return rt.call(() => raw.unpublish_page_question(i.get(), slug, shown));
+  return rt.call(() => raw.unpublish_page_question(i.get(), slug, shown, site));
 }
 
 /** `next` signed with `key`, as `signNextIndex` signs a Post index; the caller verifies the result with `verifyPageIndex` before writing it. */

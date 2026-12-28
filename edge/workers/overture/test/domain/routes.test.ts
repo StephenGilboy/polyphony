@@ -43,6 +43,12 @@ describe("given a request on https", () => {
     for (const name of ASSET_NAMES) expect(at(`/connect/assets/${name}`)).toEqual({ kind: "asset", name });
   });
 
+  it("then the site's own picture has a route of its own, not a file's (OVT-0016)", () => {
+    expect(at("/connect/assets/site-preview.png?v=1")).toEqual({ kind: "site-picture" });
+    expect(at("/connect/assets/site-preview.png", "POST")).toEqual({ kind: "method-not-allowed" });
+    for (const p of ["/connect/assets/site-preview", "/connect/assets/Site-preview.png", "/site-preview.png"]) expect(at(p), p).toEqual({ kind: "not-found" });
+  });
+
   it("then HEAD follows the route, and other methods answer 405", () => {
     expect(at("/", "HEAD")).toEqual({ kind: "home" });
     expect(at("/connect/assets/tokens.css", "HEAD")).toEqual({ kind: "asset", name: "tokens.css" });

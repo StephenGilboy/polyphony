@@ -95,7 +95,7 @@ export const FAKE_ASSETS: PageAssets = {
   page: { href: "/connect/assets/page.js", integrity: "sha384-page" },
   chat: { href: "/connect/assets/chat.js", integrity: "sha384-chat" },
   icon: "/connect/assets/favicon.svg",
-  picture: "/connect/assets/preview.png?v=picture",
+  picture: { href: "/connect/assets/preview.png?v=picture", alt: "A personal site your AI can talk to" },
 };
 
 /** Strings an attacker might put in config, for the escaping tests. */
