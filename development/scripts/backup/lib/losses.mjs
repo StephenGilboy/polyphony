@@ -16,7 +16,7 @@
 import { BackupError, chooseCopy, describeCopies, floorSql, indexPath, judgeStore, judgingCopy, KEEP_SECONDS, ownTables, SECRETS, setIdAt, setTime, parseVerifiers, quoteName, SCHEMA_SQL, floorIn } from "../../../../edge/packages/backup/src/index.ts";
 import { DECLARATIONS, NO_INDEX, PASSED_OVER, STARTED, candidatesOf, day } from "./copies.mjs";
 import { bringIn } from "./bring-in.mjs";
-import { LAST_STEP_PLAN, alsoOpened, hasLastStep, lastStep } from "./last-step.mjs";
+import { LAST_STEP_PLAN, alsoOpened, hasLastStep, lastStep, whatIsLeft } from "./last-step.mjs";
 import { loadStores, readKey } from "./load.mjs";
 import { MARKER_KEY, MARKER_SQL, MARKER_TABLE, markers } from "./marker.mjs";
 import { OUTSIDE } from "./outside-key.mjs";
@@ -217,16 +217,17 @@ function restoreOf(d, live, { marker, index, again, parts, secrets, api, config,
   const stores = d.stores.filter((s) => parts.has(s.store) && s.neverRestored !== true).map((s) => ({ s, resource: live.get(s.store).resource, part: parts.get(s.store) }));
   const from = `the copy of ${copyAt(marker.set)}`;
   const finish = async (owner) => {
+    // Done by an earlier run, which may have stopped before it could say so.
+    if (marker.stage === "settled") return whatIsLeft(marker.found);
     try {
-      const said = await lastStep({ api, resource: at.resource, bucket: boundTo(config, "r2_buckets", d.stores.find((s) => s.neverRestored), "bucket_name"), index, parts, now: now(), ...owner });
-      await markers(api).update(at, { ...marker, stage: "settled" });
-      return said;
+      const found = await lastStep({ api, resource: at.resource, bucket: boundTo(config, "r2_buckets", d.stores.find((s) => s.neverRestored), "bucket_name"), index, parts, now: now(), ...owner });
+      await markers(api).update(at, { ...marker, stage: "settled", found });
+      return whatIsLeft(found);
     } catch (e) {
       throw new Error(`${d.component}: its data is loaded from ${from}, and what changed since that copy couldn't be done again: ${e.message}. Its marker is in place and no Worker was deployed; run the deploy again to go on from there`);
     }
   };
-  const unsettled = marker.stage !== "settled" && hasLastStep(d.component, marker.stores.map((s) => s.store));
-  return { component: d.component, set: marker.set, marker: again ? null : marker, at, secrets, ...(unsettled ? { finish } : {}), ...(stores.length === 0 ? {} : { load: () => loadStores({ component: d.component, from, api, wait, at, marker, again, stores }) }) };
+  return { component: d.component, set: marker.set, marker: again ? null : marker, at, secrets, ...(hasLastStep(d.component, marker.stores.map((s) => s.store)) ? { finish } : {}), ...(stores.length === 0 ? {} : { load: () => loadStores({ component: d.component, from, api, wait, at, marker, again, stores }) }) };
 }
 
 const NONE = new Set();
@@ -440,8 +441,8 @@ async function judgeComponent(d, { environment, config, api, wait, now, rostered
  * restore is { component, set, marker, at, secrets, load, finish }: the copy it comes from, the marker to write, or
  * null for one that is there already, where it lives, the opened keys, which
  * go nowhere but into the new Worker, and what loads its stores once every
- * marker is written, when it has any to load. finish({ owner, totpSecret }) is only there while Fermata's last step
- * is left to do, and answers what the Owner has to do. The copy's parts are already
+ * marker is written, when it has any to load. finish({ owner, totpSecret }) is only there for Fermata's
+ * database: it does the last step unless that is done, and answers what the Owner has to do. The copy's parts are already
  * open and checked by then, so nothing is written for one that can't be used.
  *
  * `outside` is the second place the copies are kept (Backblaze), for a

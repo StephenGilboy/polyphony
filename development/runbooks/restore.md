@@ -90,15 +90,14 @@ A copy of the sign-in database is too old to know what was ended since. So befor
 
 If the log was lost too, or can't tell, the run takes the worst as true: the authenticator and every backup code stop working, and Lockdown stays on.
 
-**The end of the job's log says what is left for you.** Everyone else only has to connect again.
+**The end of the job's log says what is left for you.** Do what it names from this table, and turn Lockdown off last. Everyone else only has to connect again.
 
 | The log says | Do this |
 | --- | --- |
-| `whoever its safety log says used Forget me ... has ended`, and no more | nothing. Connect your own clients again |
-| `the authenticator was changed since the copy` | wait until the deploy is done, run the bootstrap with `--rotate owner-totp` (staging: `owner-totp-staging`), and deploy that environment again ([bootstrap](bootstrap.md#the-owners-authenticator-re-enrol-first-reset-last-fer-0012-d-374)). A backup code from the copy still works if the line doesn't say that they stopped |
+| `Lockdown was turned on, and stays on until the Owner turns it off` | [turn it off](#turning-lockdown-off-after-a-restore) once the rest is done, unless you had pressed it yourself and still need it |
+| `the authenticator was changed since the copy` | wait until the deploy is done, run the bootstrap with `--rotate owner-totp` (staging: `owner-totp-staging`), and deploy that environment again ([bootstrap](bootstrap.md#the-owners-authenticator-re-enrol-first-reset-last-fer-0012-d-374)). Until then no code works, a backup code neither. If the line says that the backup codes stopped too, make a new set afterwards |
 | `backup codes were made or used since the copy` | sign in to the Grants page with your authenticator and make a new set |
 | `its safety log can't tell what else changed since the copy` | in this order: the reset, as above; new backup codes; then turn Lockdown off |
-| `Lockdown is on, and stays on until the Owner turns it off` | [turn it off](#turning-lockdown-off-after-a-restore) once the rest is done |
 
 Three things nobody can bring back or keep:
 

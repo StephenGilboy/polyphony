@@ -2,14 +2,15 @@
 // copy and before its Worker is deployed, what the copy is too old to know is
 // done again: people who used Forget me go, the Owner's authenticator and
 // backup codes that were replaced or spent stop working, and Lockdown ends
-// every Grant from before. The safety log, which Fermata keeps outside its
-// database, says what happened since. If the log can't say it, the worst is
-// taken as true.
+// every Grant from before. The
+// safety log, which Fermata keeps outside its database, says what happened
+// since. If the log can't say it, the worst is taken as true.
 //
 // What to do is worked out from the copy and the log, never from the loaded
 // database, and every statement can run twice: a run that stops anywhere here
 // is finished by the next one. After that the marker reads `settled`, so
-// nothing the Owner does once the Worker is back is ever undone.
+// nothing the Owner does once the Worker is back is ever undone. It also holds
+// what the step found, so that a later run still tells the Owner.
 import { createHash } from "node:crypto";
 import { setTime } from "../../../../edge/packages/backup/src/index.ts";
 import { SAFETY_LOG_DAYS, SAFETY_LOG_PREFIX, safetyKey } from "../../../../edge/workers/fermata/src/domain/safety_log/entry.ts";
@@ -41,6 +42,17 @@ export const alsoOpened = (d, stores, index) =>
 /** What a plan says of it, before anyone approves. */
 export const LAST_STEP_PLAN = `${COMPONENT}: after that and before its Worker is deployed, what its safety log says happened since the copy is done again: whoever used Forget me is removed, and an authenticator or backup codes that were changed or used stop working. Lockdown is turned on, which ends every connection made before, and turned off again only if it was off both in the copy and in the log. If the log can't tell, the authenticator and every backup code stop working and Lockdown stays on`;
 
+/** Why the log can't tell, by the name that the marker keeps. */
+const GONE = {
+  missing: "it isn't there",
+  unreadable: "it has an entry that can't be read",
+  newer: "it was made again after the copy",
+  uncopied: "the copy doesn't hold it as it stood then",
+  expired: "the copy is older than anything it keeps",
+  shorter: "it lost entries that the copy has",
+  replaced: "it was itself put back after the copy",
+};
+
 const ID = /^[0-9a-f]{32}$/;
 const SHAPES = {
   forgotten: (f) => /^[A-Za-z0-9_-]{43}$/.test(f.subject),
@@ -65,12 +77,12 @@ function parseEntry(key, text) {
 /**
  * What the log says of the time since the copy. `copied` is the log's own
  * part of the copy, undefined when it has none. -> { facts, lockdown, gone }:
- * the entries that got there since, and so can be about something the copy lacks, the newest Lockdown
- * state the log holds (undefined for none), and why the log can't be relied on, or null.
+ * the entries that got there since, and so can be about something the copy
+ * lacks, the newest Lockdown state the log holds (undefined for none), and why the log can't be relied on (a name in GONE), or null.
  */
 async function readLog({ api, bucket, copied, index, since, now }) {
   const madeAt = await api.r2MadeAt(bucket);
-  if (madeAt === null) return { facts: [], lockdown: undefined, gone: "it isn't there" };
+  if (madeAt === null) return { facts: [], lockdown: undefined, gone: "missing" };
   const there = await api.r2Objects(bucket, SAFETY_LOG_PREFIX);
   const facts = [];
   let gone = null;
@@ -80,18 +92,18 @@ async function readLog({ api, bucket, copied, index, since, now }) {
     if (o.at !== undefined && o.at < since) continue;
     const bytes = await api.r2Get(bucket, key);
     const fact = bytes === null ? null : parseEntry(key, decoder.decode(bytes));
-    if (fact === null) gone ??= "it has an entry that can't be read";
+    if (fact === null) gone ??= "unreadable";
     else facts.push(fact);
   }
-  if (madeAt > index.madeAt) gone ??= "it was made again after the copy";
-  if (copied === undefined) gone ??= "the copy doesn't hold it as it stood then";
-  if (now - since > KEPT_SECONDS) gone ??= "the copy is older than anything it keeps";
+  if (madeAt > index.madeAt) gone ??= "newer";
+  if (copied === undefined) gone ??= "uncopied";
+  if (now - since > KEPT_SECONDS) gone ??= "expired";
   for (const e of copied?.entries ?? []) {
     const fact = parseEntry(e.key, e.value);
     if (fact !== null && now - fact.at > KEPT_SECONDS) continue;
     const found = there.get(e.key);
-    if (found === undefined) gone ??= "it lost entries that the copy has";
-    else if (!(found.at <= index.madeAt + MARGIN_SECONDS)) gone ??= "it was itself put back after the copy";
+    if (found === undefined) gone ??= "shorter";
+    else if (!(found.at <= index.madeAt + MARGIN_SECONDS)) gone ??= "replaced";
   }
   return { facts, lockdown: newestLockdown([...there.keys()]), gone };
 }
@@ -164,8 +176,8 @@ const RESET = "Set up the authenticator again with the bootstrap's reset, make n
  * Does the step on the loaded database (`resource`), from the copy that
  * `index` signs and its opened `parts`; `bucket` is the safety log's, `owner`
  * the Owner's SubjectId and `totpSecret` the starting secret the Worker is
- * about to get. -> the lines that say what the Owner has to do, which name
- * nobody. Throws when the log can't be read just now: only a log that was
+ * about to get. -> what it found, for the marker and for whatIsLeft, which
+ * names nobody. Throws when the log can't be read just now: only a log that was
  * lost counts as one that can't tell.
  */
 export async function lastStep({ api, resource, bucket, index, parts, owner, totpSecret, now }) {
@@ -182,9 +194,15 @@ export async function lastStep({ api, resource, bucket, index, parts, owner, tot
   ];
   for (let i = 0; i < rest.length; i += BATCH) await api.d1Batch(resource, rest.slice(i, i + BATCH));
   if (todo.lockdownOff) await api.d1Batch(resource, press("off", owner));
-  const lines = [`whoever its safety log says used Forget me since the copy is removed again, and every connection made before now has ended${todo.lockdownOff ? "" : ". Lockdown is on, and stays on until the Owner turns it off"}`];
-  if (log.gone !== null) lines.push(`its safety log can't tell what else changed since the copy: ${log.gone}. So the authenticator and every backup code stopped working, and someone who used Forget me since may be back. ${RESET}, and turn Lockdown off`);
-  else if (todo.authenticator) lines.push(`the authenticator was changed since the copy, so the one in the copy doesn't work${todo.backupCodes ? ", and neither does any backup code" : ""}. ${todo.backupCodes ? RESET : "Set up the authenticator again with the bootstrap's reset"}`);
-  else if (todo.backupCodes) lines.push("backup codes were made or used since the copy, so none of the copy's work. Make new ones");
-  return lines.map((l) => `${COMPONENT}: ${l}${l === lines.at(-1) && lines.length > 1 ? ". See development/runbooks/restore.md" : ""}`);
+  return { gone: log.gone, authenticator: todo.authenticator, backupCodes: todo.backupCodes, lockdownOff: todo.lockdownOff };
+}
+
+/** The lines that say what the step did and what is left for the Owner. `found` is lastStep's answer, or the marker's, which only picks among these words. */
+export function whatIsLeft(found) {
+  const gone = Object.hasOwn(GONE, found?.gone ?? "") ? GONE[found.gone] : null;
+  const lines = [`whoever its safety log says used Forget me since the copy was removed again, and every connection made before that has ended${found?.lockdownOff === true ? "" : ". Lockdown was turned on, and stays on until the Owner turns it off"}`];
+  if (gone !== null) lines.push(`its safety log can't tell what else changed since the copy: ${gone}. So the authenticator and every backup code stopped working, and someone who used Forget me since may be back. ${RESET}, and only then turn Lockdown off`);
+  else if (found?.authenticator === true) lines.push(`the authenticator was changed since the copy, so the one in the copy doesn't work${found.backupCodes ? ", and neither does any backup code" : ""}. ${found.backupCodes ? RESET : "Set up the authenticator again with the bootstrap's reset"}`);
+  else if (found?.backupCodes === true) lines.push("backup codes were made or used since the copy, so none of the copy's work. Make new ones");
+  return lines.map((l, i) => `${COMPONENT}: ${l}${i > 0 ? ". See development/runbooks/restore.md" : ""}`);
 }

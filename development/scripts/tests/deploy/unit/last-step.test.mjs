@@ -4,7 +4,7 @@
 // migrations, a safety log written as Fermata writes it, and sealed copies.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startingSecretFingerprint } from "../../../backup/lib/last-step.mjs";
+import { startingSecretFingerprint, whatIsLeft } from "../../../backup/lib/last-step.mjs";
 import { partPath, setIdAt } from "../../../../../edge/packages/backup/src/index.ts";
 import { deployFingerprint, ownerTotpSealKeyFrom, unsealOwnerTotp } from "../../../../../edge/workers/fermata/src/shell/owner_grant/sealed.ts";
 import { base32Decode } from "../../../deploy/lib/generated.mjs";
@@ -169,7 +169,7 @@ test("security: given a safety log that can't say what happened since the copy, 
   for (const [what, since, why] of cases) {
     const { lines, state: now } = await restored({ since });
     assert.deepEqual(now, WORST, what);
-    assert.ok(lines.includes(`fermata: its safety log can't tell what else changed since the copy: ${why}. So the authenticator and every backup code stopped working, and someone who used Forget me since may be back. Set up the authenticator again with the bootstrap's reset, make new backup codes, and turn Lockdown off. See development/runbooks/restore.md`), `${what}: ${lines}`);
+    assert.ok(lines.includes(`fermata: its safety log can't tell what else changed since the copy: ${why}. So the authenticator and every backup code stopped working, and someone who used Forget me since may be back. Set up the authenticator again with the bootstrap's reset, make new backup codes, and only then turn Lockdown off. See development/runbooks/restore.md`), `${what}: ${lines}`);
   }
 });
 
@@ -249,7 +249,10 @@ test("security: given a run that stopped after Fermata's Worker was deployed, wh
   assert.equal(w.marker("fermata").stage, "settled");
   const later = Math.floor(Date.now() / 1000) + 5;
   w.d1.get("fermata-2").exec(`${pressed("off")}; ${enrolled(id("8"), later)}; ${madeCodes(id("9"), later)}`);
-  assert.doesNotMatch(await w.passes(), /its safety log/);
+  const said = await w.passes();
+  assert.doesNotMatch(said, /after that and before its Worker is deployed/);
+  // The run that did the step never got to say so.
+  assert.match(said, /^fermata: its safety log can't tell what else changed since the copy: it isn't there\. .* only then turn Lockdown off\. See/m);
   assert.deepEqual(state(w), { people: EVERYONE, authenticator: "another", codes: true, lockdown: "on off" });
 });
 
@@ -277,7 +280,11 @@ test("security: given the safety log's part of the newest copy was altered, then
 test("security: given what a run says of the last step, then no line names or counts anyone, and none holds a secret", async () => {
   const { lines } = await restored({ since: logged(was.forgotten(LEAVER, NIGHT + HOUR), was.authenticator(id("3"), NIGHT + HOUR)) });
   for (const hidden of [LEAVER, STAYER, OWNER_SUBJECT, id("3"), id("1"), PRESENT, TOTP, "example.net"]) assert.ok(!lines.includes(hidden));
-  assert.match(lines, /^fermata: whoever its safety log says used Forget me since the copy is removed again/m);
+  assert.match(lines, /^fermata: whoever its safety log says used Forget me since the copy was removed again/m);
+});
+
+test("security: given a marker that someone wrote into the database, then none of its text reaches the log", () => {
+  for (const found of [undefined, null, "planted", { gone: "planted" }, { gone: "constructor", backupCodes: "planted" }, { gone: ["missing", "planted"], authenticator: "planted" }]) assert.doesNotMatch(whatIsLeft(found).join("\n"), /planted|native|undefined/);
 });
 
 test("given a starting secret, then its fingerprint here is the one Fermata stores", async () => {
