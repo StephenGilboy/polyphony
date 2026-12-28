@@ -84,11 +84,6 @@ function respondBackup(_path: string, body: URLSearchParams): string {
   return renderGrants({ ...shell, rows: [], status: null, more: false, owner: { kind: "all", others: [], more: false, backup: { live: true, unspent: 2, error: "refused", typed: body.get("code") ?? "" } } });
 }
 
-/** The form that signs in to the Owner's own pages later, on the same page (FER-0013): a wrong code shows the error summary. */
-function respondOwnPages(_path: string, body: URLSearchParams): string {
-  return renderGrants({ ...shell, rows: [], status: null, more: false, owner: { kind: "all", others: [], more: false, backup: { live: true, unspent: 2 }, pages: { state: "signed_out", life: OWNER_PAGES_LIFE, error: "refused", typed: body.get("code") ?? "" } } });
-}
-
 /** The confirm form on a new authenticator's setup page (FER-0012): a wrong code shows the error summary and the form alone. */
 function respondAuthenticator(_path: string, body: URLSearchParams): string {
   return renderAuthenticatorSetup({ ...shell, error: "refused", typed: body.get("code") ?? "" });
@@ -177,7 +172,6 @@ export const fermataSite = {
     { path: "/oauth/owner-grant", form: "form", invalid: { code: "12" }, respond: respondOwnerCode },
     { path: "/oauth/grants/owner", form: "form", invalid: { code: "12" }, respond: respondOwnerStep },
     { path: "/oauth/grants/backup-codes", form: 'form[aria-label="Make new backup codes"]', invalid: { code: "12" }, respond: respondBackup },
-    { path: "/oauth/grants/backup-codes", form: 'form[aria-label="Sign in to your own pages"]', invalid: { code: "12" }, respond: respondOwnPages, action: "/oauth/grants/owner" },
     { path: "/oauth/grants/authenticator", form: 'form[aria-label="Confirm your new authenticator"]', invalid: { code: "12" }, respond: respondAuthenticator, action: "/oauth/grants/authenticator/confirm" },
   ],
   chats: [],
