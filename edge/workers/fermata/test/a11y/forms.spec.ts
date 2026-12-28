@@ -237,11 +237,18 @@ test("given the Owner's screen, when Connect is pressed without a code and then 
     await page.getByRole("link", { name: "Enter a code from your authenticator app, or a backup code" }).press("Enter");
     await expect(field).toBeFocused();
     await expect(field).toHaveAttribute("aria-invalid", "true");
+    // In WebKit a field that a link gave focus takes no keys until it is left and entered again (FU-1075).
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    await expect(field).toBeFocused();
     await page.keyboard.type("123456");
-    await page.keyboard.press("Enter");
+    await expect(field).toHaveValue("123456");
+    await field.press("Enter");
     await expect.poll(() => posts().length).toBe(2);
     expect(posts()[1]?.body).toBe("page=agents&code=123456&decision=approve");
-    await page.goto(`${site.origin}${LINK}`);
+    // The answer to the POST is this page again; its load is waited for, or the next navigation would be cut short.
+    await expect(field).toHaveValue("");
+    await page.waitForLoadState();
     await page.getByRole("button", { name: "Cancel" }).click();
     await expect.poll(() => posts().length).toBe(3);
     expect(posts()[2]?.body).toContain("decision=deny");
