@@ -1661,6 +1661,23 @@
       ]
     },
     {
+      "description": "A Confirmation is opened with counts that aren't its kind's or can't\nbe true (FER-0013). Holds our own reason only.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "InvalidConfirmation"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
       "description": "A Release file is longer than `MAX_RELEASE_BYTES` (KIT-0001).",
       "type": "object",
       "properties": {
