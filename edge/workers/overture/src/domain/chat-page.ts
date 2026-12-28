@@ -42,6 +42,8 @@ export interface ChatPage {
   readonly ownerName: string;
   readonly accents: readonly string[];
   readonly assets: PageAssets;
+  /** Whether the footer has the Posts (FUG-0010). */
+  readonly postsPage: boolean;
   readonly connectHref: string;
   /** Null when the chat isn't configured: the page says so. */
   readonly panel: ChatPanel | null;
@@ -63,7 +65,7 @@ function panelTitle(ownerName: string): string {
   return `~/ask${slug === "" ? "" : `-${slug}`}`;
 }
 
-export function chatPage(config: SiteConfig, chat: ChatConfig | null, assets: PageAssets, connectPage: boolean = CONNECT_PAGE): ChatPage {
+export function chatPage(config: SiteConfig, chat: ChatConfig | null, assets: PageAssets, connectPage: boolean = CONNECT_PAGE, postsPage = false): ChatPage {
   const href = connectHref(connectPage);
   const panel: ChatPanel | null =
     chat === null
@@ -84,7 +86,7 @@ export function chatPage(config: SiteConfig, chat: ChatConfig | null, assets: Pa
           connectHref: href,
           refusals: { failed: say("failed", connectPage), human: say("human", connectPage), model: say("model", connectPage), too_long: say("too_long", connectPage) },
         };
-  return { title: `Ask about ${config.ownerName} - ${config.siteName}`, origin: config.origin, siteName: config.siteName, ownerName: config.ownerName, accents: ACCENTS, assets, connectHref: href, panel, turnstileScript: TURNSTILE_SCRIPT };
+  return { title: `Ask about ${config.ownerName} - ${config.siteName}`, origin: config.origin, siteName: config.siteName, ownerName: config.ownerName, accents: ACCENTS, assets, postsPage, connectHref: href, panel, turnstileScript: TURNSTILE_SCRIPT };
 }
 
 /** Turnstile's script, rendered explicitly by chat.js; it must not be proxied or cached, so it carries no SRI. */
@@ -121,5 +123,5 @@ export function chatView(model: ChatPage): PageView {
           ],
         };
   const scripts: readonly PageScript[] = model.panel === null ? [] : [{ kind: "module", ref: model.assets.chat }, { kind: "async", href: model.turnstileScript }];
-  return { title: model.title, origin: model.origin, path: "/chat", siteName: model.siteName, accents: model.accents, assets: model.assets, sections: [main, siteFooter(STATUS_PAGE)], layout: "chat", scripts };
+  return { title: model.title, origin: model.origin, path: "/chat", siteName: model.siteName, accents: model.accents, assets: model.assets, sections: [main, siteFooter({ statusPage: STATUS_PAGE, postsPage: model.postsPage })], layout: "chat", scripts };
 }

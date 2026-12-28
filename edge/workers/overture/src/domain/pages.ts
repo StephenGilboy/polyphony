@@ -7,7 +7,7 @@ import { renderPage } from "./render-html.ts";
 
 export { ACCENTS, ACCENT_STORAGE_KEY, DEFAULT_ACCENT } from "./accents.ts";
 
-// "/" and a Post's page are registered by their PageView, not by a config,
+// "/" and the reading pages are registered by their PageView, not by a config,
 // because a composed page (OVT-0010) is one too: its samples show what a
 // Panel looks like.
 
@@ -25,9 +25,11 @@ export const pageRegistry = [
   { path: "/privacy", kind: "page", title: "Privacy notice", render: renderPrivacyHtml },
   { path: "/terms", kind: "page", title: "Terms of use", render: renderTermsHtml },
   { path: "/chat", kind: "page", title: "Chat", render: renderChatHtml },
+  // The list of Posts (FUG-0010), offered only while the reading pages are (posts.ts).
+  { path: "/posts", kind: "page", title: "Posts", render: renderPage },
   // A sample of /posts/<slug> (FUG-0010), for the testkit: no list of the site's pages names it.
   { path: "/posts/a-first-post", kind: "page", title: "Post", render: renderPage },
 ] as const;
 
 /** Every path served as HTML, a sample one for the Posts. */
-export const HTML_ROUTES = ["/", "/privacy", "/terms", "/chat", "/posts/a-first-post"] as const;
+export const HTML_ROUTES = ["/", "/privacy", "/terms", "/chat", "/posts", "/posts/a-first-post"] as const;

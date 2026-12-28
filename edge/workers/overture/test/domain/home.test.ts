@@ -2,6 +2,7 @@
 // security 2), from one page model, rendered by pure functions (D-80, D-86).
 import { checkMarkup } from "@polyphony/a11y-testkit/markup";
 import { describe, expect, it } from "vitest";
+import type { SpineFlags } from "../../src/domain/compose/spine.ts";
 import type { SiteConfig } from "../../src/domain/config.ts";
 import { CONNECT_PAGE, STATUS_PAGE, homePage } from "../../src/domain/home.ts";
 import { ACCENTS } from "../../src/domain/pages.ts";
@@ -13,7 +14,7 @@ import { hostileStrings } from "./generate.ts";
 
 const HEADINGS = ["Connect your AI app", "Then ask", "About this site"];
 
-const page = (over: Partial<SiteConfig> = {}, flags?: { connectPage: boolean; statusPage: boolean }) => homePage(sampleConfig(over), FAKE_ASSETS, flags);
+const page = (over: Partial<SiteConfig> = {}, flags?: SpineFlags) => homePage(sampleConfig(over), FAKE_ASSETS, flags);
 const textOf = (h: string) => h.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').trim();
 const htmlHeadings = (h: string) => [...h.matchAll(/<h([12])[^>]*>([\s\S]*?)<\/h\1>/g)].map((m) => `${m[1]}:${textOf(m[2] ?? "")}`);
 const mdHeadings = (m: string) => [...m.matchAll(/^(#{1,2}) (.*)$/gm)].map((x) => `${x[1]?.length}:${(x[2] ?? "").replace(/\\(.)/g, "$1")}`);
@@ -99,10 +100,10 @@ describe("given a visitor opens /", () => {
   });
 
   it("then once they exist, the steps link to /connect and the footer to /status, in both", () => {
-    const on = renderHtml(page({}, { connectPage: true, statusPage: true }));
+    const on = renderHtml(page({}, { connectPage: true, statusPage: true, postsPage: false }));
     expect(sectionOf(on, "Connect your AI app")).toContain('href="/connect"');
     expect(sectionOf(on, "About this site")).toContain('href="/status"');
-    const md = renderMarkdown(page({}, { connectPage: true, statusPage: true }));
+    const md = renderMarkdown(page({}, { connectPage: true, statusPage: true, postsPage: false }));
     expect(md).toContain("](/connect)");
     expect(md).toContain("](/status)");
   });

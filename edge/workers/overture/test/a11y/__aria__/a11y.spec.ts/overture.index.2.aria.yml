@@ -55,9 +55,14 @@
     - list:
       - listitem: first
       - listitem: second
-    - heading "A first post" [level=3]
+    - heading "A first post" [level=3]:
+      - link "A first post":
+        - /url: /posts/a-first-post
     - paragraph: 12 December 2026
     - paragraph: What this place is for.
+    - paragraph:
+      - link "All posts":
+        - /url: /posts
   - region "Post":
     - heading "Post" [level=2]
     - paragraph: From Fugue.
@@ -90,6 +95,9 @@
   - navigation "About this site":
     - heading "About this site" [level=2]
     - list:
+      - listitem:
+        - link "Posts":
+          - /url: /posts
       - listitem:
         - link "Privacy notice":
           - /url: /privacy

@@ -3,7 +3,8 @@
 // pins a hash of the fixed text beside TERMS_CHANGED, so the words can't
 // change without the date. Q5 (acceptable use) and Q6 (warranty) stay in
 // neutral wording until the Owner answers them. The hash covers the
-// footer too, so a new footer link also moves TERMS_CHANGED.
+// footer too, so a new footer link also moves TERMS_CHANGED; the link to
+// the Posts is there only while they are offered, and changes no term.
 import type { SiteConfig } from "../config.ts";
 import { ACCENTS } from "../accents.ts";
 import { siteFooter } from "../compose/spine.ts";
@@ -20,11 +21,13 @@ export interface TermsPage {
   readonly licence: string;
   readonly licenceHolder: string;
   readonly changed: string;
+  /** Whether the footer has the Posts (FUG-0010). */
+  readonly postsPage: boolean;
   readonly accents: readonly string[];
   readonly assets: PageAssets;
 }
 
-export function termsPage(config: SiteConfig, assets: PageAssets): TermsPage {
+export function termsPage(config: SiteConfig, assets: PageAssets, postsPage = false): TermsPage {
   return {
     title: `Terms of use - ${config.siteName}`,
     origin: config.origin,
@@ -33,6 +36,7 @@ export function termsPage(config: SiteConfig, assets: PageAssets): TermsPage {
     licence: config.licence,
     licenceHolder: config.licenceHolder,
     changed: TERMS_CHANGED,
+    postsPage,
     accents: ACCENTS,
     assets,
   };
@@ -60,7 +64,7 @@ export function termsSections(model: TermsPage): Section[] {
     section("warranty", "No warranty", para(t("Answers are provided as they are, without any promise that they are complete or correct."))),
     section("licence", "Content licence", para(t(`Unless it says otherwise, the writing on this site and in its answers is licensed by ${model.licenceHolder} under ${model.licence}. What you send stays yours, and the site's code has its own licence, stated with its source.`))),
     section("privacy-link", "Privacy", para(t("What is collected about you, and for how long, is in the "), { kind: "page", label: "Privacy notice", path: "/privacy" }, t("."))),
-    siteFooter(STATUS_PAGE),
+    siteFooter({ statusPage: STATUS_PAGE, postsPage: model.postsPage }),
   ];
 }
 
