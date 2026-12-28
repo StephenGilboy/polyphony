@@ -681,7 +681,7 @@ export function pageScopes(): Result<ScopeSet> {
   return rt.call(() => raw.page_scopes());
 }
 
-/** The Scopes the Owner's agents hold: the one set the Owner can give an app in place of what it asked for (D-345, D-449, D-461). */
+/** The Scopes the Owner's agents hold: the one set an app can get in place of what it asked for (D-345, D-461, D-464). */
 export function ownerAgentScopes(): Result<ScopeSet> {
   return rt.call(() => raw.owner_agent_scopes());
 }

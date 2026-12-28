@@ -1,5 +1,6 @@
 // Fermata's own answers: fixed text, never anything a client sent
 // (security: open redirect, Client labels).
+import { type AuthRequest, authorizationErrorRedirect } from "@cloudflare/workers-oauth-provider";
 const TEXT = { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" };
 const JSON_HEADERS = { "content-type": "application/json", "cache-control": "no-store" };
 
@@ -37,3 +38,7 @@ export function tryAgain(request: Request): Response {
 export function jsonError(error: string, status: number): Response {
   return new Response(JSON.stringify({ error }), { status, headers: JSON_HEADERS });
 }
+
+/** Sends the person back to the app with a refusal. */
+export const back = (ar: AuthRequest, code: "access_denied" | "invalid_scope" | "invalid_request") =>
+  redirectTo(authorizationErrorRedirect({ redirectUri: ar.redirectUri, state: ar.state, ...(ar.issuer === undefined ? {} : { issuer: ar.issuer }) }, code));
