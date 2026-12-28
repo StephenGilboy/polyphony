@@ -70,7 +70,10 @@ describe("given the Owner's screen, when it renders", () => {
     expect(page).toMatch(/<input id="code" name="code" type="text" autocomplete="one-time-code"[^>]*aria-describedby="code-hint">/);
     expect(page).toContain("The 6-digit code from your authenticator app, or one of your backup codes.");
     expect(page).not.toMatch(/inputmode|waits for/);
-    expect(screen({ waits: 600 })).toContain("This request waits for 10 minutes.");
+    expect(page).not.toContain('name="request"');
+    const waiting = screen({ waits: 600, request: "ab" });
+    expect(waiting).toContain("This request waits for 10 minutes.");
+    expect(waiting).toContain('<input type="hidden" name="request" value="ab">');
   });
 
   it("then Public Scopes only need no code, and the page doesn't speak of one", () => {

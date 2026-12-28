@@ -12,7 +12,7 @@ import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_gr
 import type { D1Database, D1PreparedStatement } from "../../src/shell/storage/d1.ts";
 import { identityOf } from "../fixtures/config.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { db, fermataFor, holdClockPerTest, pressAfterTheGate, registered, rows } from "./harness.ts";
+import { db, fermataFor, holdClockPerTest, pressAfterTheGate, registered, rows, waitingForm } from "./harness.ts";
 
 freshStorePerTest();
 holdClockPerTest();
@@ -131,7 +131,7 @@ describe("security: a Pending owner hold made before a Lockdown can't be release
         method: "POST",
         redirect: "manual",
         headers: { "content-type": "application/x-www-form-urlencoded", cookie: `${OWNER_GRANT_COOKIE}=${cookie}`, origin: f.origin },
-        body: new URLSearchParams({ code }).toString(),
+        body: await waitingForm(f, cookie, code),
       }),
     );
   }

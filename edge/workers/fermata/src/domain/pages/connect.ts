@@ -4,7 +4,8 @@
 // question and lists no Scopes; its form names them, so that an approval
 // counts only for what was shown. The same screen comes back for a refused
 // code; it then posts to the request that waits (/oauth/owner-grant), which
-// its own cookie names, never anything in the form.
+// its own cookie names. The form names the request too, only to be compared:
+// a code typed in a tab that shows another request releases nothing.
 import type { ClientIdentity } from "../oauth/client_identity.ts";
 import type { ScreenKind } from "../oauth/connects.ts";
 import { shownScopes } from "../sign_in/links.ts";
@@ -33,6 +34,8 @@ export interface ConnectPage extends Shell {
   readonly typed?: string;
   /** Once a request waits for a right code: for how long, in seconds. */
   readonly waits?: number;
+  /** Once a request waits: its mark, which the form names. */
+  readonly request?: string;
 }
 
 const PROBLEM_TEXT: Record<ConnectProblem, string> = {
@@ -73,7 +76,7 @@ ${deviceNote(m.identity, "connect")}<p>Didn't start this? Choose Cancel. Nothing
 <form method="post" action="${html(oauthPath(m.action) ?? "/oauth/link")}" novalidate aria-label="Connect">
 <input type="hidden" name="page" value="${m.kind}">
 <input type="hidden" name="shown" value="${html(shownScopes(m.scopes))}">
-${code ? codeField(m) : ""}<button class="button" type="submit" name="decision" value="approve"${m.identity.returnsToDevice ? ` aria-describedby="${DEVICE_NOTE_ID}"` : ""}>Connect</button>
+${m.request === undefined ? "" : `<input type="hidden" name="request" value="${html(m.request)}">\n`}${code ? codeField(m) : ""}<button class="button" type="submit" name="decision" value="approve"${m.identity.returnsToDevice ? ` aria-describedby="${DEVICE_NOTE_ID}"` : ""}>Connect</button>
 <button class="button" type="submit" name="decision" value="deny">Cancel</button>
 </form>
 </section>`,

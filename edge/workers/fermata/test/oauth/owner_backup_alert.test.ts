@@ -18,7 +18,7 @@ import { insertGrantsSession } from "../../src/shell/storage/index.ts";
 import { TEST_SENDER, identityOf } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { db, fermataFor, holdClockPerTest, recordingMail, registered, rows } from "./harness.ts";
+import { db, fermataFor, holdClockPerTest, recordingMail, registered, rows, waitingForm } from "./harness.ts";
 
 freshStorePerTest();
 holdClockPerTest();
@@ -71,8 +71,8 @@ async function held(f: F): Promise<string> {
 /** Ends the live pending so the next hold is allowed. */
 const endLive = () => db.prepare("UPDATE pending_owner_grants SET ended_at = created_at, end_reason = 'expired' WHERE ended_at IS NULL").run();
 
-const post = (f: F, path: string, cookie: string, code: string) =>
-  f.send(new Request(`${f.origin}${path}`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", origin: f.origin, cookie }, body: new URLSearchParams({ code }).toString() }));
+const post = async (f: F, path: string, cookie: string, code: string) =>
+  f.send(new Request(`${f.origin}${path}`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", origin: f.origin, cookie }, body: path === "/oauth/owner-grant" ? await waitingForm(f, cookie, code) : new URLSearchParams({ code }).toString() }));
 
 async function grantsSession(f: F): Promise<string> {
   const p = await pagesFor(f.env);

@@ -116,3 +116,30 @@ export function fitsScreen(answer: { readonly page: ScreenKind | null; readonly 
   if (now.screen === undefined) return answer.page === "plain";
   return answer.page === now.screen && answer.shown === shownScopes(now.scopes);
 }
+
+/** What the waiting screen's form names: its screen, as `fitsScreen` compares it, and the request it was shown for. */
+export interface WaitingScreen {
+  readonly page: ScreenKind | null;
+  readonly shown: string | null;
+  readonly request: string | null;
+}
+
+/** The one reading of the waiting screen's form; a field that is missing, repeated or unknown is null, which fits no request. */
+export function waitingScreenOf(fields: URLSearchParams): WaitingScreen {
+  const one = (name: string): string | null => {
+    const values = fields.getAll(name);
+    return values.length === 1 ? (values[0] ?? null) : null;
+  };
+  const page = one("page");
+  return { page: page !== null && isPage(page) ? page : null, shown: one("shown"), request: one("request") };
+}
+
+/**
+ * Whether a code was typed on the screen of the request that waits now. The
+ * cookie names the browser's newest request, and an older tab can still show
+ * another, so the form names its own. The Scopes alone wouldn't do: two apps
+ * can ask for the same ones.
+ */
+export function fitsWaiting(answer: WaitingScreen, now: { readonly request: string; readonly screen: ScreenKind; readonly scopes: readonly string[] }): boolean {
+  return answer.request === now.request && fitsScreen(answer, now);
+}

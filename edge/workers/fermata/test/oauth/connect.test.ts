@@ -3,7 +3,7 @@
 // D1 and KV. One POST carries the approval and the code. It makes the hold
 // and checks the code through the functions a later code uses, so the
 // wrong-code count, the alerts and Lockdown hold for both.
-import { publicScopes } from "@polyphony/counterpoint";
+import { grantableScopes, publicScopes } from "@polyphony/counterpoint";
 import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
 import { describe, expect, it, vi } from "vitest";
 import { GRANTS_COOKIE, grantsSessionHashInput } from "../../src/domain/grants_view/grants_view.ts";
@@ -98,6 +98,26 @@ async function codeNow(step = 0): Promise<string> {
   if (bytes === null) throw new Error("fixture secret");
   return codeAt(await totpKey(bytes), Math.floor(Date.now() / 30_000) + step);
 }
+const fieldOf = (page: string, name: string) => new RegExp(`<input type="hidden" name="${name}" value="([^"]*)">`).exec(page)?.[1];
+/** A code typed on the screen `page`, with Connect: every field that the page itself holds. */
+function typedOn(page: string, code: string, without?: string): string {
+  const fields = new URLSearchParams();
+  for (const name of ["page", "shown", "request"]) {
+    const value = fieldOf(page, name);
+    if (value === undefined) throw new Error(`the page names no ${name}`);
+    if (name !== without) fields.set(name, value);
+  }
+  fields.set("code", code);
+  fields.set("decision", "approve");
+  return fields.toString();
+}
+/** The screen of a request that waits after a wrong code, and its cookie. */
+async function waitingOn(f: F, l: Link, body: string): Promise<{ readonly page: string; readonly cookie: string }> {
+  const r = await answer(f, l, body);
+  const cookie = heldCookie(r);
+  if (cookie === null) throw new Error(`not held: ${r.status}`);
+  return { page: await r.text(), cookie };
+}
 /** An approval as the screen posts it: which screen, the Scopes it showed (the agents' unless `shown` says), and the code. */
 const approve = (page: "agents" | "private" | "plain", code?: string, shown: string | null = page === "agents" ? AGENTS : null) =>
   `page=${page}${shown === null ? "" : `&shown=${encodeURIComponent(shown)}`}${code === undefined ? "" : `&code=${code}`}&decision=approve`;
@@ -167,7 +187,7 @@ describe("given the Owner connects claude.ai", () => {
     expect(await held()).toEqual([AGENTS]);
     expect(await events()).toEqual(["owner_grant_requested", "owner_totp_failed"]);
     expect(await guesses()).toBe(1);
-    const again = await enter(f, heldCookie(r), approve("agents", await codeNow()));
+    const again = await enter(f, heldCookie(r), typedOn(page, await codeNow()));
     expect(sorted((await tokensFrom(f, l, again)).scope)).toBe(AGENTS);
     expect(await held()).toEqual([AGENTS]);
   });
@@ -299,8 +319,9 @@ describe("security: the one POST against what two pages did before (D-34)", () =
     const f = fermata();
     const first = await answer(f, await linkFor(f, { scope: PUBLIC }), approve("agents", WRONG));
     const cookie = heldCookie(first);
+    const page = await first.clone().text();
     let last = first;
-    for (let i = 0; i < 4; i++) last = await enter(f, cookie, approve("agents", WRONG));
+    for (let i = 0; i < 4; i++) last = await enter(f, cookie, typedOn(page, WRONG));
     expect(last.status).toBe(403);
     expect((await rows("pending_owner_grants")).map((r) => r["end_reason"])).toEqual(["denied"]);
     const locked = await answer(f, await linkFor(f, { scope: PUBLIC }), approve("agents", await codeNow()));
@@ -316,13 +337,13 @@ describe("security: the one POST against what two pages did before (D-34)", () =
   it("while another request waits, then the code isn't checked, nothing new is held, and the first request still works", async () => {
     const f = fermata();
     const l = await linkFor(f, { scope: PUBLIC });
-    const cookie = heldCookie(await answer(f, l, approve("agents", WRONG)));
+    const { page, cookie } = await waitingOn(f, l, approve("agents", WRONG));
     const second = await answer(f, await linkFor(f, { scope: PUBLIC }), approve("agents", await codeNow()));
     expect(second.status).toBe(409);
     expect(await second.text()).toContain("A request is already waiting");
     expect(await guesses()).toBe(1);
     expect(await held()).toEqual([AGENTS]);
-    expect(sorted((await tokensFrom(f, l, await enter(f, cookie, approve("agents", await codeNow())))).scope)).toBe(AGENTS);
+    expect(sorted((await tokensFrom(f, l, await enter(f, cookie, typedOn(page, await codeNow())))).scope)).toBe(AGENTS);
   });
 
   it("when Lockdown is turned on between the hold and the code, then nothing is released and no code is spent: the same code works once it is off (D-360)", async () => {
@@ -358,9 +379,9 @@ describe("security: the one POST against what two pages did before (D-34)", () =
 
   it("ten minutes after a wrong code, then a right one releases nothing", async () => {
     const f = fermata();
-    const cookie = heldCookie(await answer(f, await linkFor(f, { scope: PUBLIC }), approve("agents", WRONG)));
+    const { page, cookie } = await waitingOn(f, await linkFor(f, { scope: PUBLIC }), approve("agents", WRONG));
     vi.setSystemTime(Date.now() + 601_000);
-    const r = await enter(f, cookie, approve("agents", await codeNow()));
+    const r = await enter(f, cookie, typedOn(page, await codeNow()));
     expect(r.status).toBe(410);
     expect(await events()).toEqual(["owner_grant_requested", "owner_totp_failed", "owner_grant_expired"]);
   });
@@ -382,9 +403,9 @@ describe("security: the one POST against what two pages did before (D-34)", () =
   });
 
   it.each(MOTIFS)("when %s stops being live between a wrong code and a right one (D-379), then nothing is released", async (gone) => {
-    const waiting = await answer(fermata(), await linkFor(fermata(), { scope: PUBLIC }), approve("agents", WRONG));
+    const { page, cookie } = await waitingOn(fermata(), await linkFor(fermata(), { scope: PUBLIC }), approve("agents", WRONG));
     const f = fermata(without(gone));
-    expect(f.client.codeFrom(await enter(f, heldCookie(waiting), approve("agents", await codeNow())))).toBeNull();
+    expect(f.client.codeFrom(await enter(f, cookie, typedOn(page, await codeNow())))).toBeNull();
     expect((await rows("audit_log")).filter((x) => x["event"] === "granted")).toEqual([]);
   });
 });
@@ -400,6 +421,80 @@ describe("security: given a Visitor", () => {
     expect(r.status).toBe(409);
     await expectNothingDone(r);
     expect(sorted((await tokensFrom(f, l, await answer(f, l, approve("plain")))).scope)).not.toContain("repertoire:propose");
+  });
+});
+
+describe("security: given a code typed on a waiting screen that isn't the one of the request that waits", () => {
+  const SHELF = { scope: "repertoire:shelf", redirectUri: TEST_REDIRECT_URI };
+  const grants = async (f: F) => (await f.kv.list({ prefix: "grant:" })).keys;
+
+  /** Nothing given and no code spent: the waiting request's own screen, to be answered again. */
+  async function expectAskedAgain(f: F, r: Response, app: string): Promise<string> {
+    expect(r.status).toBe(409);
+    expect(r.headers.get("location")).toBeNull();
+    expect(r.headers.getSetCookie()).toEqual([]);
+    const page = await r.text();
+    for (const s of [CHANGED, app, CODE_FIELD, 'action="/oauth/owner-grant"']) expect(page).toContain(s);
+    expect(await grants(f)).toEqual([]);
+    expect((await rows("pending_owner_grants")).at(-1)?.["end_reason"]).toBeNull();
+    return page;
+  }
+
+  it.each<[string, Ask, string, string]>([
+    ["asked for less", {}, approve("agents", WRONG), SET],
+    ["asked for the same Scopes", { ...SHELF, client: { client_name: "Second Client" } }, approve("private", WRONG, "repertoire:shelf"), '<h2 id="client">Second Client</h2>'],
+  ])("when an older tab's app %s and ran out, then a right code there gives neither app anything, and the same code works on the newer screen", async (_name, ask, approval, says) => {
+    const f = fermata();
+    const old = await waitingOn(f, await linkFor(f, SHELF), approve("private", WRONG, "repertoire:shelf"));
+    vi.setSystemTime(Date.now() + 601_000);
+    const l = await linkFor(f, ask);
+    const { cookie } = await waitingOn(f, l, approval);
+    const counted = await guesses();
+    const code = await codeNow();
+    const page = await expectAskedAgain(f, await enter(f, cookie, typedOn(old.page, code)), says);
+    expect(await guesses()).toBe(counted);
+    expect((await tokensFrom(f, l, await enter(f, cookie, typedOn(page, code)))).scope.split(" ")).toContain("repertoire:shelf");
+  });
+
+  it.each(["page", "shown", "request"])("when the form names no %s, or another one, or it twice, then nothing is given and no code is spent", async (name) => {
+    const f = fermata();
+    const l = await linkFor(f, { scope: PUBLIC });
+    const { page, cookie } = await waitingOn(f, l, approve("agents", WRONG));
+    const code = await codeNow();
+    const right = typedOn(page, code);
+    const other = new URLSearchParams(right);
+    other.set(name, name === "page" ? "private" : name === "shown" ? BEFORE : "0".repeat(64));
+    for (const body of [typedOn(page, code, name), other.toString(), `${right}&${name}=${encodeURIComponent(fieldOf(page, name) ?? "")}`, `code=${code}`]) {
+      await expectAskedAgain(f, await enter(f, cookie, body), SET);
+      expect(await guesses()).toBe(1);
+    }
+    expect(sorted((await tokensFrom(f, l, await enter(f, cookie, right))).scope)).toBe(AGENTS);
+  });
+
+  it("then Cancel there still ends the request that waits, and gives nothing", async () => {
+    const f = fermata();
+    const { cookie } = await waitingOn(f, await linkFor(f, { scope: PUBLIC }), approve("agents", WRONG));
+    expect(errorOf(await enter(f, cookie, "decision=deny"))).toBe("access_denied");
+    expect(await grants(f)).toEqual([]);
+  });
+
+  it("then the page's mark of its request is neither the cookie nor what is stored", async () => {
+    const f = fermata();
+    const { page, cookie } = await waitingOn(f, await linkFor(f, { scope: PUBLIC }), approve("agents", WRONG));
+    expect(fieldOf(page, "request")).toMatch(/^[0-9a-f]{64}$/);
+    expect(page).not.toContain(cookie.split("=")[1]);
+    expect(page).not.toContain(String((await rows("pending_owner_grants"))[0]?.["cookie_hash"]));
+  });
+
+  it("with every Scope there is, then its form still fits", async () => {
+    const f = fermata();
+    const every = grantableScopes(OWNER, OWNER);
+    if (!every.ok) throw new Error("no Scopes");
+    const all = every.value.join(" ");
+    const l = await linkFor(f, { scope: all, redirectUri: TEST_REDIRECT_URI });
+    const first = await (await open(f, l)).text();
+    const { page, cookie } = await waitingOn(f, l, approve("private", WRONG, fieldOf(first, "shown") ?? null));
+    expect(f.client.codeFrom(await enter(f, cookie, typedOn(page, await codeNow())))).not.toBeNull();
   });
 });
 
@@ -484,7 +579,7 @@ describe("security: given an approval from a screen that isn't the screen any mo
     await expectNothingDone(r);
   });
 
-  it("for a request held before the set grew, then a right code gives what it was held with, whatever the form says", async () => {
+  it("for a request held before the set grew, then its own screen says what it was held with, and a right code there gives exactly that", async () => {
     const f = fermata();
     const l = await linkFor(f, { scope: PUBLIC });
     const pages = await pagesFor(f.env);
@@ -507,10 +602,10 @@ describe("security: given an approval from a screen that isn't the screen any mo
     );
     expect(made.ok && made.value.held).toBe(true);
     const cookie = `${OWNER_GRANT_COOKIE}=${value}`;
-    const page = await (await enter(f, cookie, approve("agents", WRONG))).text();
+    const page = await (await enter(f, cookie, `code=${WRONG}`)).text();
     expect(page).toContain(`name="shown" value="${BEFORE}"`);
     expect(page).toContain("can keep notes and propose Lessons. Connect only apps you trust.");
-    expect(sorted((await tokensFrom(f, l, await enter(f, cookie, approve("agents", await codeNow())))).scope)).toBe(BEFORE);
+    expect(sorted((await tokensFrom(f, l, await enter(f, cookie, typedOn(page, await codeNow())))).scope)).toBe(BEFORE);
   });
 
   it("for a Private Scope, when no authenticator is set up any more, then the app is refused and nothing is held", async () => {

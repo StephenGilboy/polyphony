@@ -14,7 +14,7 @@ import { insertSignInLinkRequest } from "../../src/shell/storage/index.ts";
 import { identityOf } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { VISITOR_EMAIL, db, fermataFor, holdClockPerTest, registered, rows } from "./harness.ts";
+import { VISITOR_EMAIL, db, fermataFor, holdClockPerTest, registered, rows, waitingForm } from "./harness.ts";
 
 freshStorePerTest();
 holdClockPerTest();
@@ -204,7 +204,7 @@ describe("security: given a request waiting for the Owner's code, when the authe
     if (cookie === null) throw new Error("not held");
     const bytes = decodeOwnerTotpSecret(SECRET);
     if (bytes === null) throw new Error("fixture secret");
-    const code = `code=${await codeAt(await totpKey(bytes), Math.floor(Date.now() / 30_000))}`;
+    const code = await waitingForm(f, cookie, await codeAt(await totpKey(bytes), Math.floor(Date.now() / 30_000)));
     fail();
     const { result, lines } = await captured(() => form(f, "/oauth/owner-grant", cookie, code));
     await expectTryAgain(result);

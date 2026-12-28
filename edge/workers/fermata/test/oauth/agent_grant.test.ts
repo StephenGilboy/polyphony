@@ -9,7 +9,7 @@ import { OWNER_GRANT_COOKIE } from "../../src/domain/owner_grant/pending.ts";
 import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_grant/totp.ts";
 import { LIVE_COMPONENTS, identityOf } from "../fixtures/config.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { auditFor, fermataFor, grantOf, holdClockPerTest, registered } from "./harness.ts";
+import { auditFor, fermataFor, grantOf, holdClockPerTest, registered, waitingForm } from "./harness.ts";
 
 freshStorePerTest();
 holdClockPerTest();
@@ -48,7 +48,7 @@ async function ownerGrant(scope: string, atExchange?: string): Promise<{ f: F; c
   const cookie = waiting.headers.getSetCookie().find((c) => c.startsWith(`${OWNER_GRANT_COOKIE}=`))?.split(";")[0];
   if (cookie === undefined) throw new Error(`not held: ${waiting.status}`);
   const headers = { "content-type": "application/x-www-form-urlencoded", origin: f.origin, cookie };
-  const released = await f.send(new Request(`${f.origin}/oauth/owner-grant`, { method: "POST", redirect: "manual", headers, body: new URLSearchParams({ code: await codeNow() }).toString() }));
+  const released = await f.send(new Request(`${f.origin}/oauth/owner-grant`, { method: "POST", redirect: "manual", headers, body: await waitingForm(f, cookie, await codeNow()) }));
   const got = f.client.codeFrom(released);
   if (got === null) throw new Error(`not released: ${released.status}`);
   const r = await f.client.exchange(clientId, got.code, verifier, atExchange === undefined ? {} : { scope: atExchange });

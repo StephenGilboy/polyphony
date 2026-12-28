@@ -19,7 +19,7 @@ import { recordSubject } from "../../src/shell/storage/index.ts";
 import { LIFETIMES, identityOf } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { FULL_LOG, VISITOR_EMAIL, db, fermataFor, registered, rows, safetyLog } from "./harness.ts";
+import { FULL_LOG, VISITOR_EMAIL, db, fermataFor, registered, rows, safetyLog, waitingForm } from "./harness.ts";
 
 freshStorePerTest();
 
@@ -118,7 +118,8 @@ const CHANGES = [
     logged: ["backup-spent"],
     async act(f: F) {
       await liveSet();
-      return post(f, "/oauth/owner-grant", await held(f), { code: CODE });
+      const cookie = await held(f);
+      return post(f, "/oauth/owner-grant", cookie, Object.fromEntries(new URLSearchParams(await waitingForm(f, cookie, CODE))));
     },
     changed: async () => (await spent()) === 1,
   },

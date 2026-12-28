@@ -115,7 +115,7 @@ test("given a held Owner grant's code page, when the Owner types a hyphenated ba
     const post = site.got.find((g) => g.method === "POST");
     expect(post?.path).toBe("/oauth/owner-grant");
     expect(post?.headers.origin).toBe(site.origin);
-    expect(post?.body).toBe(`page=private&shown=fugue%3Awrite&code=${typed}&decision=approve`);
+    expect(post?.body).toBe(`page=private&shown=fugue%3Awrite&request=${"ab".repeat(32)}&code=${typed}&decision=approve`);
   } finally {
     site.server.close();
   }
