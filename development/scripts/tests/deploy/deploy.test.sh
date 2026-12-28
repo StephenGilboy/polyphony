@@ -769,7 +769,7 @@ live_home() {
 }
 
 security_given_a_home_page_whose_words_this_release_would_take_away_then_both_production_jobs_refuse_before_anything_changes() {
-    local out digest plan_config plan_parts
+    local out digest plan_config plan_parts plan_copies
     given "production's live Overture showing the site config's words, with no home Page (OVT-0011 PR 7)"
     job_env production-plan
     api "[$(live_home config),$(plan_routes | sed 's/^\[//')"
@@ -787,12 +787,12 @@ security_given_a_home_page_whose_words_this_release_would_take_away_then_both_pr
     out="$(run "$DEPLOY/production-plan.sh")" || { show "$out"; fail "production-plan failed"; }
     grep -q '^home-words: / comes from the home Page' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "the summary doesn't say it passed"; }
     digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
-    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")"
+    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")" plan_copies="$(sed -n 's/^copies=//p' "$GITHUB_OUTPUT")"
     given "the approved production job, with the Page taken back since"
     job_env production
     use_fake_pnpm
     api "[$(live_home config),$(production_routes),$(gh_routes | sed '1s/^\[//; $s/\]$//')]"
-    export EXPECTED_DIGEST="$digest" EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts"
+    export EXPECTED_DIGEST="$digest" EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts" EXPECTED_COPIES="$plan_copies"
     # The dry run needs it. Without it the dry run refuses too, and hides whether home-words does.
     export POLYPHONY_OWNER_TOTP_SECRET="$STAGING_TOTP"
     production_outputs
