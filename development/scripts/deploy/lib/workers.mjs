@@ -20,7 +20,8 @@
 // a restore marker goes into the component's storage before anything else is
 // written, and off again after the tagged deploy. A store that was replaced by an
 // empty one is loaded from the copy in between, before its migrations
-// (backup/lib/load.mjs).
+// (backup/lib/load.mjs). For Fermata's database one more step follows, after
+// its migrations and before any Worker is deployed (backup/lib/last-step.mjs).
 //
 // Staging's seed (REP-0007): on staging only, a Worker with a seed gets its
 // synthetic sample rows after its migrations and storage check, before any
@@ -33,6 +34,7 @@ import { readJsonc } from "../../environments/lib/jsonc.mjs";
 import { ratelimitFill } from "../../environments/lib/rules.mjs";
 import { markers } from "../../backup/lib/marker.mjs";
 import { planGenerated, repertoireConfigProblems, sourceFromMessage } from "./generated.mjs";
+import { parsePepper, subjectIdOf } from "./subject.mjs";
 
 /** Worker directories (edge/workers/<component>/wrangler.jsonc), sorted. */
 export function listComponents(workersDir) {
@@ -227,7 +229,8 @@ function call(guard, component, args, what) {
  * when the run migrates or prepares anything); checkLosses() -> { lines, problems, restores }
  * (OPS-0005, backup/lib/losses.mjs), run after it and before the first
  * migration (required when the run migrates anything): a problem stops the run,
- * each restore's stores are loaded (its load()), and its Worker is deployed with the
+ * each restore's stores are loaded (its load()), what changed since its copy is
+ * done again (its finish(), which only Fermata's has), and its Worker is deployed with the
  * keys from its copy;
  * bindsElsewhere(component) -> whether its live version is bound to other
  * stores than its config (bindsOtherStores), asked before a Worker is skipped;
@@ -325,6 +328,11 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
   // values (D-388: only its kid may show), are masked before any deploy runs.
   for (const fp of Object.values(plan.source)) mask(fp);
   for (const v of plan.masks ?? []) mask(v);
+  // Fermata's last step (OPS-0005): the last thing before any Worker is deployed, so none ever serves a database it hasn't been over.
+  if (restores.some((r) => r.finish !== undefined)) {
+    const owner = { owner: subjectIdOf(parsePepper(subjectPepper), ownerEmail), totpSecret: ownerTotpSecret };
+    for (const r of restores) if (r.finish !== undefined) lines.push(...(await r.finish(owner)));
+  }
   const deployed = [];
   const skipped = [];
   const short = sha.slice(0, 12);

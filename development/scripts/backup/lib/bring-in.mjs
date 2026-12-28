@@ -9,6 +9,7 @@ import { BackupError, chooseCopy, describeCopies, indexPath, partPath, setTime, 
 import { backblaze, listVersions, patiently } from "./backblaze.mjs";
 import { NO_INDEX, day } from "./copies.mjs";
 import { READ_KEY, isOutsideKey } from "./outside-key.mjs";
+import { alsoOpened } from "./last-step.mjs";
 import { openSecrets, openStores, openable } from "./restore.mjs";
 
 /** An index is about two kilobytes, so a larger file is none, and isn't fetched. */
@@ -79,7 +80,7 @@ export async function bringIn(declaration, { environment, outside, bucket, verif
       const files = await filesOf(outside, left.find((c) => c.set === chosen.set));
       const get = async (path) => files.get(path) ?? null;
       if (keys) await openSecrets(declaration, chosen, openers.keys, get);
-      await openStores(stores.filter((s) => chosen.parts.some((p) => p.store === s.store && p.count > 0)), chosen, openers.keys, get);
+      await openStores(alsoOpened(declaration, stores.filter((s) => chosen.parts.some((p) => p.store === s.store && p.count > 0)), chosen), chosen, openers.keys, get);
       let added = 0;
       for (const [path, bytes] of files) {
         const there = bucket.files.has(path) ? await bucket.get(path) : null;
