@@ -64,7 +64,8 @@ const coded = async (w: Writing = "post") => new FugueStore(DB, base.POSTS).code
 describe("security: only a page's call opens a link", () => {
   it("given the manifest, then exactly fugue.shared_draft is a page call's, and it is no Owner's, reader's or public Tool", () => {
     expect(PAGE_CALL_TOOLS).toEqual([TOOL]);
-    expect(pageScopes()).toEqual({ ok: true, value: ["fugue:preview"] });
+    // The other two are Repertoire's, for the Owner's own pages (CAD-0014).
+    expect(pageScopes()).toEqual({ ok: true, value: ["fugue:preview", "repertoire:confirmed", "repertoire:review"] });
     for (const list of [OWNER_TOOLS, RESPOND_TOOLS]) expect(list).not.toContain(TOOL);
     // Every Tool is somebody's: public, the Owner's or a page's, and none is two of them.
     const open = publicScopes();
