@@ -176,9 +176,10 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
 
     /**
      * The Owner's code step (D-326): same origin, a live session whose
-     * Subject Counterpoint says is the Owner, and the TOTP secret configured, all before checkOwnerCode, so nothing else spends
-     * the Owner's hourly budget. A release replaces the session in the
-     * step's own batch, and the same batch starts the Owner session unless
+     * Subject Counterpoint says is the Owner, and the TOTP secret
+     * configured, all before checkOwnerCode, so nothing else spends the
+     * Owner's hourly budget. A release replaces the session in the step's
+     * own batch, and the same batch starts the Owner session unless
      * the switch is off or Lockdown is on (FER-0013, D-426); anything else
      * answers the page with the error. A session already verified takes the
      * step again only to start an Owner session it could have now and hasn't.
@@ -480,7 +481,7 @@ async function ownerPagesPanel(request: Request, c: GrantsContext, p: Pages, now
 /** Alerts the Owner about something at the Grants page's Owner code: no Pending owner grant, so no app. */
 function ownerAlert(request: Request, c: GrantsContext, p: Pages, session: GrantsSession, now: number) {
   return (kind: "denied" | "locked" | "backup_used" | "backup_spent_reuse" | "backup_set_made" | "totp_enrolled", backupReplaced = false) =>
-    alertOwner({ env: c.env, f: c.fermata, db: c.db, waitUntil: c.waitUntil, request, siteName: p.shell.siteName, kind, owner: session.subjectId, now, pending: null, pastCodeStep: session.ownerVerified, ...(backupReplaced ? { backupReplaced } : {}) });
+    alertOwner({ env: c.env, f: c.fermata, db: c.db, waitUntil: c.waitUntil, request, siteName: p.shell.siteName, kind, owner: session.subjectId, now, pending: null, pastCodeStep: session.ownerVerified, ...(kind === "totp_enrolled" ? { ownPages: c.fermata.ownerPages } : {}), ...(backupReplaced ? { backupReplaced } : {}) });
 }
 
 async function audit(c: GrantsContext, event: "owner_view_verified" | "owner_view_denied" | "owner_totp_failed" | "owner_backup_code_used", subjectId: string): Promise<void> {
