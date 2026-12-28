@@ -64,7 +64,7 @@ test("given any store that can be loaded lost, alone or with its Worker, then th
     const w = await after(...losses);
     const lines = await w.passes();
     assert.deepEqual(await now(w, component, stores), w.before[component], component);
-    assert.match(lines, new RegExp(`^${component}: its \\w+ store is lost: a new, empty one is in its place; \\d+ (rows|keys|objects) come back from the copy of 2026-12-27 08:41 UTC`, "m"));
+    assert.match(lines, new RegExp(`^${component}: its \\w+ store is lost: a new, empty one is in its place; \\d+ (rows|keys|objects) come back from the copy of 2026-12-27 08:41 UTC \\(20261227T084136Z\\)`, "m"));
     // The last three losses with a Worker that seals keys: Fermata's database is still there, the others lost all.
     if (losses.length > 1 && losses.at(-1).toString().includes("loseWorker") && OLD[component]) assert.match(lines, component === "fermata" ? /fermata: its Worker is gone while its data is there; the new one gets its old keys/ : new RegExp(`${component}: its Worker is gone too; the new one gets its old keys`));
     assert.equal(w.marker(component), null);
@@ -297,7 +297,7 @@ test("given Repertoire's database lost, when the commit that is live is deployed
 test("given Fugue's bucket lost, when its database has seen a newer index than the copy's, then the deploy stops, since Fugue would serve nothing from it", async () => {
   const w = await after(lose.posts);
   w.d1.get("fugue-1").exec("UPDATE index_state SET generation = 5");
-  assert.match(await w.stops(), /motif-fugue's posts store is lost, and can't be loaded from the copy of 2026-12-27 08:41 UTC: the copy's index\/current is older than the newest one its database has seen, so motif-fugue would serve nothing from it\. .* one-component command \(OPS-0005's PR 8\)/);
+  assert.match(await w.stops(), /motif-fugue's posts store is lost, and can't be loaded from the copy of 2026-12-27 08:41 UTC \(20261227T084136Z\): the copy's index\/current is older than the newest one its database has seen, so motif-fugue would serve nothing from it\. .* one-component command \(OPS-0005's PR 8\)/);
   // With the database lost too, the copy's own floor counts, and it fits.
   lose.fugueD1(w);
   await w.passes();
@@ -346,7 +346,7 @@ test("security: given the newest copy's part was altered, then an older copy is 
   const w = await after(lose.repertoire);
   const spoil = (set) => w.files.set(partPath(set, "motif-repertoire", 0, "d1"), new Uint8Array(w.files.get(partPath(set, "motif-repertoire", 0, "d1")).length));
   spoil(LAST);
-  assert.match((await w.losses()).lines.join("\n"), /come back from the copy of 2026-12-26 08:41 UTC \(newer ones passed over: 2026-12-27 08:41: its d1 part was altered\)/);
+  assert.match((await w.losses()).lines.join("\n"), /come back from the copy of 2026-12-26 08:41 UTC \(20261226T084136Z\) \(newer ones passed over: 2026-12-27 08:41: its d1 part was altered\)/);
   spoil(setIdAt(NIGHT - DAY));
   assert.match(await w.stops(), /motif-repertoire's d1 store is lost: .* No copy of it can be restored: .*its d1 part was altered/);
 });
@@ -360,7 +360,7 @@ test("given a store that doesn't hold what was put in it, then the run stops, th
       return Array.isArray(found) ? found.map((rows) => rows.slice(1)) : new Map([...found].slice(1));
     };
     await assert.rejects(w.deploy(), (e) => {
-      assert.match(e.message, new RegExp(`${component}: its restore from the copy of 2026-12-27 08:41 UTC stopped: .*run the deploy again to go on from the same copy`));
+      assert.match(e.message, new RegExp(`${component}: its restore from the copy of 2026-12-27 08:41 UTC \\(20261227T084136Z\\) stopped: .*run the deploy again to go on from the same copy`));
       assert.doesNotMatch(e.message, /profile\/|posts\/|Robin|first Post/);
       return true;
     });
@@ -403,7 +403,7 @@ test("given Fermata's client registrations lost and no copy that can fill them, 
   const w = world();
   await w.copy("fermata", 0, { d1: 40, clients: 0, safety: 2 });
   lose.clients(w);
-  assert.match(await w.passes(), /fermata: its clients store is new and empty, and the copy from 2026-12-27 08:41 UTC can't fill it: it has none/);
+  assert.match(await w.passes(), /fermata: its clients store is new and empty, and the copy from 2026-12-27 08:41 UTC \(20261227T084136Z\) can't fill it: it has none/);
   const v = world();
   await v.nights(0);
   v.kv.get("clients-1").clear();

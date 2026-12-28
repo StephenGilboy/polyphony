@@ -34,20 +34,22 @@ Before its first migration, every deploy looks for a store or a Worker that was 
 
 **Read these lines before you approve production.** They are in the `production-plan` job's log, after `dry-run:`:
 
-- `its d1 store is lost: ...; 40 rows come back from the copy of 2026-12-27 08:41 UTC. What was written since is lost`: approving loads that copy. Everything written after its time is gone for good. If the database was deleted less than 7 days ago, don't approve: [undelete it](#a-deleted-database) first, which loses nothing.
+- `its d1 store is lost: ...; 40 rows come back from the copy of 2026-12-27 08:41 UTC (20261227T084136Z). What was written since is lost`: approving loads that copy. Everything written after its time is gone for good. If the database was deleted less than 7 days ago, don't approve: [undelete it](#a-deleted-database) first, which loses nothing.
 - `its posts store is lost`, `its profile store is lost`: the same for Fugue's bucket and Tonic's KV. There is no undelete, so approve.
 - `newer ones passed over`: the copy is older than last night's, and the line says why.
 - `published after that copy, still served, and without its draft and history: <slugs>`: only Fugue's database was lost. Those Posts stay on the site. To change one, draft it again from its published text.
 - `the new one gets its old keys back`: a Worker is gone. It gets the keys its data was written with.
 - `own keys go back to the ones in that copy`: the Worker is still there, and its keys are replaced by the copy's all the same, because the data that comes back was written with those. If one of them was replaced since because it leaked, replace it again afterwards.
 
-**Production loads only the copy these lines name.** `production-plan` never holds the recovery key, so it can't open the copy: it checks that every part is what was signed, and names an older one if it isn't. The production job opens the copy before it changes anything. If it can't use that one, or finds a loss the plan didn't name, it stops before the first apply and loads nothing older by itself. Staging, where nobody approves, does take the next older copy.
+**Production loads only the copy these lines name.** `production-plan` never holds the recovery key, so it can't open the copy: it checks that every part is what was signed, and names an older one if it isn't. The production job opens the copy before it changes anything. If it can't use that one, or finds a loss in a component the plan named no copy for, it stops before the first apply and loads nothing older by itself. Two cases go on. When only Fermata's client registrations were lost and the copy can't give them after all, they stay empty: the job's log says so once, later plans don't, and people connect their clients again. And when a component the plan named a copy for lost its Worker too since then, the new one gets its old keys, from that same copy. Staging, where nobody approves, does take the next older copy.
 
 **To go on after such a stop,** run the deploy workflow again. If the new plan names the same copy and the job stops again, the copy itself is no good, and going back further is your choice, since it loses more:
 
 1. For a database, [undelete it](#a-deleted-database) instead if it is less than 7 days old.
-2. Otherwise ask an agent for a pull request that adds the copy to `development/scripts/backup/passed-over.json`, under `production` and the component, by its time: the copy of 2026-12-27 08:41 UTC is `{ "production": { "motif-tonic": ["20261227T084100Z"] } }`. The merge is yours.
-3. The next plan names the copy before it. Read its time, and approve if that is right.
+2. Otherwise ask an agent for a pull request that adds the copy to `development/scripts/backup/passed-over.json`, under `production` and the component, by its id. Copy the id from the message that stopped the job, where it stands in brackets after the copy's time; don't make it from the time, which has no seconds: `{ "staging": {}, "production": { "motif-tonic": ["20261227T084136Z"] } }`. The merge is yours.
+3. The next plan names the copy before it. Read its time, and approve if that is right. If it stops with `which is the id of none of its copies`, the id in the list is mistyped: put it right the same way.
+
+This is for a stop before anything was written. A restore that has begun goes on from its own copy only, and one that is listed then stops it (`its restore marker names ...`): ask an agent.
 
 **What a restore does.** It writes a restore marker into the component's own storage, loads the copy, reads it all back and compares it, and only then puts in the one key that makes it visible, migrates, and deploys the Worker. If it stops anywhere, run the deploy again: it goes on from the same copy. Before the data was compared, it empties the new database or KV and starts over; afterwards it never empties anything. Fugue's bucket is never emptied at all, so what its old Worker wrote meanwhile stays.
 
@@ -68,6 +70,7 @@ A run that stops on a loss is red with `lost data (OPS-0005)` or, from the dry r
 | `only a run that deploys its Worker loads it` | a store of a component that is held from deploys | nothing is loaded for it until it is deployed: ask an agent |
 | `its restore from ... stopped` | nothing new: Cloudflare failed part-way, or the store doesn't hold what was put in it | run the deploy again. If it stops at the same place twice, ask an agent |
 | `the approved plan named the copy of ...` or `the approved plan named no copy for ...` | the store or Worker named, and the copy the production job would use isn't the one you approved | nothing was changed. [Go on after such a stop](#a-deploy-that-finds-lost-data), above |
+| `passed-over.json lists ... for it, which is the id of none of its copies` | the store or Worker named; and someone listed a copy that isn't there, mostly by a mistyped id | nothing was changed. Copy the id from the line that named the copy, and correct the list ([above](#a-deploy-that-finds-lost-data)) |
 | `no list from production-plan of the copies it named` | nothing is known to be lost: the job wasn't told what was approved | run the whole deploy workflow again, not only the failed job |
 | `its restore marker ...` or `its restore can't go on` | nothing new: an earlier restore isn't finished, and this run can't finish it safely | don't remove the marker by hand: without it the next deploy would make new keys or serve half the data. Ask an agent |
 | `there is no copy to compare it with` | perhaps nothing: a store is empty or a Worker is missing, in a component that has had good copies, and none can be checked | the daily check below says why. Repair the copies first, or find out who removed them |

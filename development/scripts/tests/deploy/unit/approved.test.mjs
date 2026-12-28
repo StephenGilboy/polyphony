@@ -59,8 +59,8 @@ test("security: given a part of the newest copy that was altered at the same siz
     alter(w, LAST, component, order, store);
     const { lines } = await w.approve();
     assert.deepEqual(w.approved, { [component]: BEFORE });
-    assert.match(lines.join("\n"), /from the copy of 2026-12-26 08:41 UTC/);
-    assert.match(await w.passes(), /from the copy of 2026-12-26 08:41 UTC/);
+    assert.match(lines.join("\n"), /from the copy of 2026-12-26 08:41 UTC \(20261226T084136Z\)/);
+    assert.match(await w.passes(), /from the copy of 2026-12-26 08:41 UTC \(20261226T084136Z\)/);
   }
 });
 
@@ -68,20 +68,46 @@ test("security: given a copy that is altered after the approval, then production
   const w = await after(lose.repertoire);
   await w.approve();
   alter(w, LAST, "motif-repertoire", 0, "d1");
-  assert.match(await w.stops(), /motif-repertoire: its d1 store is lost, and the approved plan named the copy of motif-repertoire from 2026-12-27 08:41 UTC, which can't be used \(its d1 part was altered\)\. The one from 2026-12-26 08:41 UTC isn't used without a new approval\./);
+  assert.match(await w.stops(), /motif-repertoire: its d1 store is lost, and the approved plan named the copy of motif-repertoire from 2026-12-27 08:41 UTC \(20261227T084136Z\), which can't be used \(its d1 part was altered\)\. The one from 2026-12-26 08:41 UTC \(20261226T084136Z\) isn't used without a new approval\./);
 });
 
 test("security: given a copy that opens and can't be loaded, then production stops before it writes anything; once that copy is on the list, the next plan names the older one", async () => {
   const w = await unloadable();
   await w.approve();
   assert.deepEqual(w.approved, { "motif-fugue": LAST }, "the plan can't open it, so it can't know");
-  assert.match(await w.stops(), /the approved plan named the copy of motif-fugue from 2026-12-27 08:41 UTC, which can't be used \(.*metadata that can't be put back.*\)\. The one from 2026-12-26/);
-  w.passOver = { "motif-fugue": [LAST] };
+  assert.match(await w.stops(), /the approved plan named the copy of motif-fugue from 2026-12-27 08:41 UTC \(20261227T084136Z\), which can't be used \(.*metadata that can't be put back.*\)\. The one from 2026-12-26/);
+  // The id is the one that the stop printed, which has a second that no time in the runbook or the log shows.
+  const [, printed] = /named the copy of motif-fugue from [^(]* \((\w+)\)/.exec(await w.stops());
+  assert.ok(!printed.endsWith("00Z"));
+  w.passOver = { "motif-fugue": [printed] };
   const { lines } = await w.approve();
-  assert.match(lines.join("\n"), /from the copy of 2026-12-26 08:41 UTC \(newer ones passed over: 2026-12-27 08:41: passed-over\.json lists it\)/);
+  assert.match(lines.join("\n"), /from the copy of 2026-12-26 08:41 UTC \(20261226T084136Z\) \(newer ones passed over: 2026-12-27 08:41: passed-over\.json lists it\)/);
   await w.passes();
   const staging = await unloadable();
   assert.match(await staging.passes(), /from the copy of 2026-12-26/, "where nobody approves, the run falls back by itself");
+});
+
+test("security: given a list of copies to pass over with an id that none of a lost component's copies has, then the plan stops and says so, as staging does; an old id does no harm", async () => {
+  for (const wrong of ["20261227T084100Z", "2026-12-27 08:41", "20271227T084136Z"]) {
+    const w = await after(lose.repertoire);
+    w.passOver = { "motif-repertoire": [BEFORE, wrong] };
+    const said = `motif-repertoire: its d1 store is lost, and passed-over.json lists ${wrong} for it, which is the id of none of its copies. Take the id from the line that names the copy.`;
+    const { problems } = await w.approve();
+    assert.ok(problems[0].startsWith(said), problems[0]);
+    w.approved = undefined;
+    assert.ok((await w.stops()).includes(said));
+  }
+  const old = await after(lose.repertoire);
+  old.passOver = { "motif-repertoire": [setIdAt(NIGHT - 31 * DAY)] };
+  assert.match((await old.approve()).lines.join("\n"), /passed-over\.json lists 20261126T084136Z, which is the id of none of its copies and is over 30 days older/);
+  assert.deepEqual(old.approved, { "motif-repertoire": LAST });
+  await old.passes();
+  const month = await after(lose.repertoire);
+  month.passOver = { "motif-repertoire": [setIdAt(NIGHT - 30 * DAY)] };
+  assert.match(await month.stops(), /which is the id of none of its copies/);
+  const clients = await after(lose.clients);
+  clients.passOver = { fermata: ["20261227T084100Z"] };
+  assert.match(await clients.passes(), /fermata: its clients store stays empty: passed-over\.json lists 20261227T084100Z/);
 });
 
 test("security: given a loss, or a newer copy, that came after the approval, then production stops", async () => {
@@ -89,11 +115,11 @@ test("security: given a loss, or a newer copy, that came after the approval, the
   await w.approve();
   assert.deepEqual(w.approved, {});
   w.loseWorker("fermata");
-  assert.match(await w.stops(), /fermata: its Worker is gone while its data is there, and the approved plan named no copy for fermata, and this run would use the one from 2026-12-27 08:41 UTC\. Run the deploy workflow again for a new plan\./);
+  assert.match(await w.stops(), /fermata: its Worker is gone while its data is there, and the approved plan named no copy for fermata, and this run would use the one from 2026-12-27 08:41 UTC \(20261227T084136Z\)\. Run the deploy workflow again for a new plan\./);
   const v = await after(lose.repertoire);
   await v.approve();
   await v.copy("motif-repertoire", -1, FULL["motif-repertoire"], { resources: { d1: "repertoire-1" } });
-  assert.match(await v.stops(), /named the copy of motif-repertoire from 2026-12-27 08:41 UTC\. The one from 2026-12-28 08:41 UTC isn't used without a new approval/);
+  assert.match(await v.stops(), /named the copy of motif-repertoire from 2026-12-27 08:41 UTC \(20261227T084136Z\)\. The one from 2026-12-28 08:41 UTC \(20261228T084136Z\) isn't used without a new approval/);
 });
 
 test("security: given a restore that stopped, then the same approval finishes it, and one that named another copy or none doesn't", async () => {
@@ -101,12 +127,15 @@ test("security: given a restore that stopped, then the same approval finishes it
   await w.approve();
   await stopAt(w, 2);
   const named = w.approved;
-  for (const [approved, said] of [[{}, /named no copy for motif-repertoire/], [{ "motif-repertoire": BEFORE }, /named the copy of motif-repertoire from 2026-12-26 08:41 UTC\. The one from 2026-12-27/]]) {
+  for (const [approved, said] of [[{}, /named no copy for motif-repertoire/], [{ "motif-repertoire": BEFORE }, /named the copy of motif-repertoire from 2026-12-26 08:41 UTC \(20261226T084136Z\)\. The one from 2026-12-27/]]) {
     w.approved = approved;
     assert.match(await w.stops(), /motif-repertoire: a restore isn't finished, and the approved plan/);
     assert.match(await w.stops(), said);
   }
   w.approved = named;
+  w.passOver = { "motif-repertoire": [LAST] };
+  assert.match(await w.stops(), /its restore marker names the copy of 2026-12-27 08:41 UTC \(20261227T084136Z\), which can't be used: passed-over\.json lists it/);
+  w.passOver = undefined;
   await w.passes();
   const again = await after(lose.repertoire);
   await again.approve();
@@ -152,7 +181,7 @@ test("security: given those registrations altered in the copy, then the plan alr
   const w = await after(lose.clients);
   alter(w, LAST, "fermata", 1, "clients");
   const { lines } = await w.approve();
-  assert.match(lines.join("\n"), /fermata: its clients store is new and empty, and the copy from 2026-12-27 08:41 UTC can't fill it: its clients part was altered/);
+  assert.match(lines.join("\n"), /fermata: its clients store is new and empty, and the copy from 2026-12-27 08:41 UTC \(20261227T084136Z\) can't fill it: its clients part was altered/);
   assert.deepEqual(w.approved, {});
 });
 

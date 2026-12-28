@@ -55,7 +55,7 @@ test("given a store lost and then copied each night while it was new and empty, 
   w.database("motif-repertoire", "repertoire-2", null);
   await w.copy("motif-repertoire", 1, { d1: 0 });
   await w.copy("motif-repertoire", 0, { d1: 0 });
-  assert.match(await w.passes(), /motif-repertoire: its d1 store is lost: .* come back from the copy of 2026-12-25 08:41 UTC/);
+  assert.match(await w.passes(), /motif-repertoire: its d1 store is lost: .* come back from the copy of 2026-12-25 08:41 UTC \(20261225T084136Z\)/);
 });
 
 test("given a KV that answers empty from an old list, then it is asked again after 65 seconds, and the deploy goes on", async () => {
@@ -91,7 +91,7 @@ test("given a lost store, when the newest copies lack a part, then it is still l
   await w.nights(2, 1, 0);
   w.database("motif-fugue", "fugue-2", null);
   for (const n of [0, 1]) w.files.delete(partPath(setIdAt(NIGHT - n * DAY), "motif-fugue", 0, "d1"));
-  assert.match((await w.losses()).lines.join("\n"), /motif-fugue: its d1 store is lost: .* come back from the copy of 2026-12-25 08:41 UTC \(newer ones passed over: 2026-12-27 08:41: d1 is missing; /);
+  assert.match((await w.losses()).lines.join("\n"), /motif-fugue: its d1 store is lost: .* come back from the copy of 2026-12-25 08:41 UTC \(20261225T084136Z\) \(newer ones passed over: 2026-12-27 08:41: d1 is missing; /);
   w.files.delete(partPath(setIdAt(NIGHT - 2 * DAY), "motif-fugue", 0, "d1"));
   assert.match(await w.stops(), /motif-fugue's d1 store is lost: .* No copy of it can be restored: 2026-12-27 08:41: d1 is missing; /);
 });
@@ -114,7 +114,7 @@ test("given a lost store that the Owner had started empty, then it doesn't stop 
   assert.match(await w.passes(), /motif-repertoire: its d1 store is empty and was started empty; left alone/);
   w.seen.calls.length = 0;
   await w.copy("motif-repertoire", 0, { d1: 1 }, { resources: { d1: "repertoire-1" } });
-  assert.match(await w.passes(), /motif-repertoire: its d1 store is lost: .* from the copy of 2026-12-27 08:41 UTC/);
+  assert.match(await w.passes(), /motif-repertoire: its d1 store is lost: .* from the copy of 2026-12-27 08:41 UTC \(20261227T084136Z\)/);
 });
 
 test("given a store that a release adds to a component with copies, then it is new, not lost", async () => {
@@ -195,7 +195,7 @@ test("security: given a planted copy that names the new, empty store, then a los
   const path = indexPath(setIdAt(NIGHT), "motif-repertoire");
   const own = await w.copy("motif-tonic", 0, FULL["motif-tonic"]);
   w.files.set(path, w.files.get(indexPath(own, "motif-tonic")));
-  assert.match(await w.passes(), /motif-repertoire: its d1 store is lost: .* from the copy of 2026-12-26 08:41 UTC/);
+  assert.match(await w.passes(), /motif-repertoire: its d1 store is lost: .* from the copy of 2026-12-26 08:41 UTC \(20261226T084136Z\)/);
 });
 
 test("given a bucket with only a first Page in it and a Post floor above 0, then the Posts' index is lost, whatever a copy says, and the deploy stops", async () => {

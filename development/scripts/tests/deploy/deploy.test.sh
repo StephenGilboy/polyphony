@@ -537,7 +537,7 @@ fermata_gone() {
   const b = await import(repo + "/edge/packages/backup/src/index.ts");
   const read = (f) => readFileSync(`${keys}/${env}.${f}`, "utf8");
   const recipients = JSON.parse(read("recipients"));
-  const component = "fermata", set = b.setIdAt(Date.UTC(2026, 11, 27, 8, 41) / 1000);
+  const component = "fermata", set = b.setIdAt(Date.UTC(2026, 11, 27, 8, 41, 36) / 1000);
   const files = {}, parts = [];
   const add = async (store, kind, resource, count, bytes) => {
     files[b.partPath(set, component, parts.length, store)] = bytes;
@@ -1139,7 +1139,7 @@ security_given_a_store_lost_with_its_data_then_staging_and_production_stop_befor
 
 security_given_fermata_s_worker_gone_and_its_data_there_then_the_plan_names_the_copy_and_the_deploy_puts_its_old_keys_back() {
     local out rc case digest plan_config plan_parts plan_copies
-    local what="fermata: its Worker is gone while its data is there; the new one gets its old keys back, from the copy of 2026-12-27 08:41 UTC"
+    local what="fermata: its Worker is gone while its data is there; the new one gets its old keys back, from the copy of 2026-12-27 08:41 UTC (20261227T084136Z)"
     given "production, where Fermata's Worker is gone and last night's copy is there (OPS-0005), before the approval"
     job_env production-plan
     [[ -z "${POLYPHONY_RECOVERY_KEY:-}" ]] || fail "production-plan was given the recovery key"

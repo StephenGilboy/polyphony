@@ -20,7 +20,8 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 export const ENV = "production";
 export const SHA = "a".repeat(40);
 export const DAY = 86_400;
-export const NIGHT = Date.UTC(2026, 11, 27, 8, 41) / 1000;
+/** When the last copies were asked for. A real one never has a round minute. */
+export const NIGHT = Date.UTC(2026, 11, 27, 8, 41, 36) / 1000;
 export const COMPONENTS = DECLARATIONS.map((d) => d.component);
 const ROOT = signingRootOf(ENV, newIdentity());
 const VERIFYING = JSON.stringify({ current: publicHalves(ENV, ROOT), accepted: [] });

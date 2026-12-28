@@ -10,7 +10,7 @@
 //
 // Copies are read only when something looks wrong, so a broken backup never
 // holds up a release of an environment that has lost nothing.
-import { BackupError, chooseCopy, describeCopies, floorSql, judgeStore, judgingCopy, ownTables, SECRETS, parseVerifiers, quoteName, SCHEMA_SQL, floorIn } from "../../../../edge/packages/backup/src/index.ts";
+import { BackupError, chooseCopy, describeCopies, floorSql, judgeStore, judgingCopy, KEEP_SECONDS, ownTables, SECRETS, setTime, parseVerifiers, quoteName, SCHEMA_SQL, floorIn } from "../../../../edge/packages/backup/src/index.ts";
 import { DECLARATIONS, NO_INDEX, PASSED_OVER, STARTED, candidatesOf, day } from "./copies.mjs";
 import { loadStores, readKey } from "./load.mjs";
 import { MARKER_KEY, MARKER_SQL, MARKER_TABLE } from "./marker.mjs";
@@ -99,6 +99,8 @@ async function lostKeys(s, live) {
   return out;
 }
 
+/** A copy as every line here names it: its time, and the id that passed-over.json takes, which has the second too. */
+const copyAt = (set) => `${day(set)} UTC (${set})`;
 const passed = (passedOver) => passedOver.map((p) => `${day(p.set)}: ${p.reason}`).join("; ");
 const UNDELETE = "Cloudflare's undelete, which loses nothing and works for 7 days after the deletion";
 
@@ -106,7 +108,7 @@ const UNDELETE = "Cloudflare's undelete, which loses nothing and works for 7 day
 function wayBack(s, { chosen, passedOver }) {
   const undelete = s.kind === "d1" ? ` First try ${UNDELETE}.` : "";
   if (chosen === null) return `${undelete} No copy of it can be restored: ${passed(passedOver)}.`;
-  return `${undelete} The copy from ${day(chosen.set)} UTC has nothing in it either, so nothing says whether it ever held data.`;
+  return `${undelete} The copy from ${copyAt(chosen.set)} has nothing in it either, so nothing says whether it ever held data.`;
 }
 
 const countIn = (index, s) => index.parts.find((p) => p.store === s.store)?.count ?? 0;
@@ -177,9 +179,24 @@ async function checkFloors(d, live, parts, api) {
  */
 function notApproved(name, set, approved, passedOver = []) {
   if (approved === undefined || approved[name] === set) return null;
-  if (approved[name] === undefined) return `the approved plan named no copy for ${name}, and this run would use the one from ${day(set)} UTC. Run the deploy workflow again for a new plan`;
+  if (approved[name] === undefined) return `the approved plan named no copy for ${name}, and this run would use the one from ${copyAt(set)}. Run the deploy workflow again for a new plan`;
   const why = passedOver.find((p) => p.set === approved[name])?.reason;
-  return `the approved plan named the copy of ${name} from ${day(approved[name])} UTC${why === undefined ? "" : `, which can't be used (${why})`}. The one from ${day(set)} UTC isn't used without a new approval`;
+  return `the approved plan named the copy of ${name} from ${copyAt(approved[name])}${why === undefined ? "" : `, which can't be used (${why})`}. The one from ${copyAt(set)} isn't used without a new approval`;
+}
+
+/**
+ * What passed-over.json lists for a component and none of its copies has. A
+ * mistyped id would leave the bad copy in use, so it stops the run (`wrong`).
+ * One from over 30 days before the newest copy may have been removed since
+ * (`gone`), so that is only said.
+ */
+function matchesNone(listed, candidates) {
+  const sets = candidates.map((c) => c.set);
+  const newest = Math.max(...sets.map(setTime));
+  const unknown = listed.filter((id) => !sets.includes(id));
+  const gone = unknown.filter((id) => newest - (setTime(id) ?? Infinity) > KEEP_SECONDS);
+  const wrong = unknown.filter((id) => !gone.includes(id));
+  return { gone, wrong: wrong.length === 0 ? null : `passed-over.json lists ${wrong.join(" and ")} for it, which is the id of none of its copies. Take the id from the line that names the copy` };
 }
 
 const isSame = (found, named, madeAt) => found?.resource === named.resource && (found.createdAt === undefined || madeAt === undefined || found.createdAt <= madeAt);
@@ -189,7 +206,7 @@ function restoreOf(d, live, { marker, again, parts, secrets, api, wait }) {
   const first = d.stores[0];
   const at = { kind: first.kind, resource: live.get(first.store).resource };
   const stores = d.stores.filter((s) => parts.has(s.store)).map((s) => ({ s, resource: live.get(s.store).resource, part: parts.get(s.store) }));
-  const from = `the copy of ${day(marker.set)} UTC`;
+  const from = `the copy of ${copyAt(marker.set)}`;
   return { component: d.component, set: marker.set, marker: again ? null : marker, at, secrets, ...(stores.length === 0 ? {} : { load: () => loadStores({ component: d.component, from, api, wait, at, marker, again, stores }) }) };
 }
 
@@ -204,7 +221,7 @@ async function resume(d, first, live, { copies, openers, get, api, wait, prepare
   let known = { loading: NONE, pending: NONE };
   try {
     const marker = parseMarker(live.get(first.store).marker);
-    const from = `the copy of ${day(marker.set)} UTC`;
+    const from = `the copy of ${copyAt(marker.set)}`;
     const names = new Set(marker.stores.map((s) => s.store));
     // A KV that a Worker is bound to was loaded whole, pointer and all, before that Worker was deployed: no load
     // starts on a store that has one. So `loading` beside it is an old answer.
@@ -236,7 +253,7 @@ async function resume(d, first, live, { copies, openers, get, api, wait, prepare
 
 const UNITS = { d1: "rows", kv: "keys", r2: "objects" };
 
-async function judgeComponent(d, { environment, config, api, wait, rostered, prepared, copies, openers, approved, get }) {
+async function judgeComponent(d, { environment, config, api, wait, rostered, prepared, copies, openers, approved, passOver, get }) {
   const name = d.component;
   const script = `polyphony-${name}-${environment}`;
   const worker = async (id) => {
@@ -310,7 +327,9 @@ async function judgeComponent(d, { environment, config, api, wait, rostered, pre
   const goneWithKeys = `${name}'s Worker is gone while its data is there, and a new one would get new keys, which its data can't be used with.`;
   if (needsKeys && chosen === null) problems.push(`${goneWithKeys} No copy that can be restored has the old ones${passedOver.length > 0 ? `: ${passed(passedOver)}` : ""}.`);
   if (chosen === null) return result();
-  const other = notApproved(name, chosen.set, approved, passedOver);
+  const { gone, wrong } = matchesNone(passOver, candidates);
+  if (gone.length > 0) lines.push(`${name}: passed-over.json lists ${gone.join(" and ")}, which is the id of none of its copies and is over 30 days older than the newest; not used`);
+  const other = wrong ?? notApproved(name, chosen.set, approved, passedOver);
   if (other !== null) {
     if (lost.length === 0 && !needsKeys) lines.push(`${name}: its ${lostSpare.map((s) => s.store).join(" and ")} store stays empty: ${other}.`);
     else problems.push(`${name}: ${[...lost.map((s) => `its ${s.store} store is lost`), ...(needsKeys ? ["its Worker is gone while its data is there"] : [])].join(" and ")}, and ${other}.`);
@@ -325,7 +344,7 @@ async function judgeComponent(d, { environment, config, api, wait, rostered, pre
       load.push(s);
     } catch (e) {
       if (!(e instanceof BackupError)) throw e;
-      lines.push(`${name}: its ${s.store} store is new and empty, and the copy from ${day(chosen.set)} UTC can't fill it: ${e.message}`);
+      lines.push(`${name}: its ${s.store} store is new and empty, and the copy from ${copyAt(chosen.set)} can't fill it: ${e.message}`);
     }
   }
   if (load.length === 0 && !needsKeys) return result();
@@ -335,7 +354,7 @@ async function judgeComponent(d, { environment, config, api, wait, rostered, pre
     return !lost.includes(s) && named !== undefined && !live.get(s.store).empty && !isSame(live.get(s.store), named, chosen.madeAt);
   });
   if (moved !== undefined) {
-    const why = `The copy from ${day(chosen.set)} UTC is of another ${moved.store} store than the one it has now, so its keys may not be the right ones.`;
+    const why = `The copy from ${copyAt(chosen.set)} is of another ${moved.store} store than the one it has now, so its keys may not be the right ones.`;
     if (needsKeys) problems.push(`${goneWithKeys} ${why}`);
     else problems.push(`${name}'s ${lost.map((s) => s.store).join(" and ")} store is lost. ${why}`);
     return result();
@@ -345,19 +364,19 @@ async function judgeComponent(d, { environment, config, api, wait, rostered, pre
       if (!(e instanceof BackupError)) throw e;
       return { problems: [e.message], lines: [] };
     });
-    problems.push(...floors.problems.map((p) => `${name}'s ${lost.map((s) => s.store).join(" and ")} store is lost, and can't be loaded from the copy of ${day(chosen.set)} UTC: ${p}.`));
+    problems.push(...floors.problems.map((p) => `${name}'s ${lost.map((s) => s.store).join(" and ")} store is lost, and can't be loaded from the copy of ${copyAt(chosen.set)}: ${p}.`));
     lines.push(...floors.lines);
   }
   if (problems.length > 0) {
-    if (needsKeys) problems.push(`${goneWithKeys} The copy from ${day(chosen.set)} UTC has the old ones, once the rest is put right.`);
+    if (needsKeys) problems.push(`${goneWithKeys} The copy from ${copyAt(chosen.set)} has the old ones, once the rest is put right.`);
     return result();
   }
   const newer = passedOver.length > 0 ? ` (newer ones passed over: ${passed(passedOver)})` : "";
   for (const s of load) {
     const undelete = s.kind === "d1" ? ` What was written since is lost; ${UNDELETE}, would keep it.` : "";
-    lines.push(`${name}: its ${s.store} store is lost: ${how(s)}; ${countIn(chosen, s)} ${UNITS[s.kind]} come back from the copy of ${day(chosen.set)} UTC${newer}.${undelete}`);
+    lines.push(`${name}: its ${s.store} store is lost: ${how(s)}; ${countIn(chosen, s)} ${UNITS[s.kind]} come back from the copy of ${copyAt(chosen.set)}${newer}.${undelete}`);
   }
-  if (workerGone) lines.push(`${name}: its Worker is gone ${needsKeys ? "while its data is there" : "too"}; the new one gets its old keys back, from the copy of ${day(chosen.set)} UTC`);
+  if (workerGone) lines.push(`${name}: its Worker is gone ${needsKeys ? "while its data is there" : "too"}; the new one gets its old keys back, from the copy of ${copyAt(chosen.set)}`);
   else if (givesKeys) lines.push(`${name}: its Worker's own keys go back to the ones in that copy, so one that was replaced since is undone: ${d.secrets.join(", ")}`);
   try {
     const marker = newMarker(chosen.set, load.map((s) => ({ store: s.store, kind: s.kind, resource: live.get(s.store).resource, createdAt: live.get(s.store).createdAt, workerBound: live.get(s.store).bound === true })), { keys: givesKeys || d.secrets.length === 0 });
@@ -396,7 +415,7 @@ export async function findLosses({ environment, components, configOf, api, verif
     return found.map((c) => (passOver[component]?.includes(c.set) && !("refused" in c) ? { ...c, refused: "passed-over.json lists it" } : c));
   };
   const declared = declarations.filter((d) => components.includes(d.component));
-  const found = await Promise.all(declared.map((d) => judgeComponent(d, { environment, config: configOf(d.component), api, wait, rostered: roster.includes(d.component), prepared: prepared.includes(d.component), copies, openers, approved, get: (key) => api.r2Get(bucketName, key) })));
+  const found = await Promise.all(declared.map((d) => judgeComponent(d, { environment, config: configOf(d.component), api, wait, rostered: roster.includes(d.component), prepared: prepared.includes(d.component), copies, openers, approved, passOver: passOver[d.component] ?? [], get: (key) => api.r2Get(bucketName, key) })));
   const problems = found.flatMap((f) => f.problems);
   const lines = found.flatMap((f) => f.lines);
   const restores = found.flatMap((f) => (f.restore === undefined ? [] : [f.restore]));

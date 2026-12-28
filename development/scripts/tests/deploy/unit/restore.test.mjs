@@ -35,7 +35,7 @@ test("given a Worker that is gone while its data is there, then the new one gets
     const w = await lost(component);
     const lines = await w.passes();
     isBack(w, component);
-    assert.match(lines, new RegExp(`^${component}: its Worker is gone while its data is there; the new one gets its old keys back, from the copy of 2026-12-27 08:41 UTC$`, "m"));
+    assert.match(lines, new RegExp(`^${component}: its Worker is gone while its data is there; the new one gets its old keys back, from the copy of 2026-12-27 08:41 UTC \\(20261227T084136Z\\)$`, "m"));
     assert.match(lines, new RegExp(`^${component}: deployed ${SHA.slice(0, 12)}; given back ${Object.keys(OLD[component]).join(", ")}; generated `, "m"));
     assert.match(w.seen.writes[0], component === "motif-tonic" ? /^kv put restore-marker$/ : /^d1 CREATE TABLE restore_marker$/, "the marker is written before anything else");
     assert.match(w.seen.writes.at(w.seen.writes.findLastIndex((x) => x.startsWith(`${component} deploy`)) + 1), /restore.marker/, "and comes off after the tagged deploy");
@@ -82,7 +82,7 @@ test("given a run that stopped just before the marker came off, when a row was w
   await w.copy("fermata", -1, FULL.fermata, { keys: await sealKeys({ ...OLD.fermata, OWNER_TOTP_KEY: "another" }) });
   w.stopBefore = Infinity;
   const lines = (await w.deploy()).lines.join("\n");
-  assert.match(lines, /^fermata: goes on with the restore from the copy of 2026-12-27 08:41 UTC; its Worker's keys come from that copy too$/m);
+  assert.match(lines, /^fermata: goes on with the restore from the copy of 2026-12-27 08:41 UTC \(20261227T084136Z\); its Worker's keys come from that copy too$/m);
   isBack(w, "fermata");
   assert.equal(w.d1.get("fermata-1").prepare("SELECT count(*) AS n FROM audit_log").get().n, 2);
 });
@@ -112,7 +112,7 @@ test("given Tonic's old Worker still bound to another KV, then \"no marker\" is 
   w.bound.set("motif-tonic", [{ type: "kv_namespace", name: "PROFILE", resource: "tonic-0" }]);
   w.answers = [null];
   await w.api.kvPut("tonic-1", MARKER_KEY, JSON.stringify(newMarker(LAST, [{ store: "profile", kind: "kv", resource: "tonic-1", workerBound: false }])));
-  assert.match(await w.passes(), /^motif-tonic: goes on with the restore from the copy of 2026-12-27 08:41 UTC; its Worker's keys come from that copy too$/m);
+  assert.match(await w.passes(), /^motif-tonic: goes on with the restore from the copy of 2026-12-27 08:41 UTC \(20261227T084136Z\); its Worker's keys come from that copy too$/m);
   assert.deepEqual(w.seen.waits, [KV_SETTLES_MS]);
   assert.ok(w.seen.writes.includes("kv empty tonic-1"), "what an unfinished load left is emptied");
   isBack(w, "motif-tonic");
@@ -165,7 +165,7 @@ test("given the newest copy can't be opened, lacks a key or is sealed to another
     await w.nights(1);
     await w.copy("fermata", 0, FULL.fermata, over);
     w.loseWorker("fermata");
-    assert.match(await w.passes(), /its old keys back, from the copy of 2026-12-26 08:41 UTC/);
+    assert.match(await w.passes(), /its old keys back, from the copy of 2026-12-26 08:41 UTC \(20261226T084136Z\)/);
     isBack(w, "fermata");
     const none = world();
     await none.copy("fermata", 0, FULL.fermata, over);
