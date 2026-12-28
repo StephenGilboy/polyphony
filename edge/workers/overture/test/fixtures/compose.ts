@@ -10,7 +10,7 @@ const lines = (heading: string, motif: string): PanelKind => ({
   heading,
   motif,
   missing: `${heading} can't load right now.`,
-  empty: "Nothing here yet.",
+  empty: () => "Nothing here yet.",
   blocks: (value) => {
     const list = (value as { lines?: unknown } | null)?.lines;
     return Array.isArray(list) ? list.map((l) => ({ kind: "paragraph", inline: [{ kind: "text", text: String(l) }] })) : null;
@@ -52,7 +52,7 @@ export function pageInput(over: Partial<PageInput>): PageInput {
     mcpUrl: LOCAL_MCP_URL,
     accents: ["indigo"],
     assets: FAKE_ASSETS,
-    flags: { connectPage: false, statusPage: false },
+    flags: { connectPage: false, statusPage: false, postsPage: false },
     head: { origin: "config", title: "Example Site", heading: "Example Site", blocks: [] },
     own: [],
     links: [],

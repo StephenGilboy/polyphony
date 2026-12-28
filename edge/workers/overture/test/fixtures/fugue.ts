@@ -9,6 +9,9 @@ const FRAME = { about: "Posts and notes by the owner.", licence: { name: "An Exa
 
 export const latest = (...items: readonly LatestItem[]): LatestAnswer => ({ ...FRAME, body: { cursor: "c1", items: [...items] } });
 
+/** The answer before anything was ever published: no items and no cursor (FUG-0011). */
+export const NEVER_PUBLISHED: LatestAnswer = { ...FRAME, body: { items: [] } };
+
 const text = (t: string): Inline => ({ kind: "text", text: t });
 
 export const post = (over: Partial<Extract<LatestItem, { kind: "post" }>> = {}): LatestItem => ({ kind: "post", slug: "a-first-post", title: "A first post", summary: "What this place is for.", feed_at: "2026-12-12T09:30:00Z", ...over });

@@ -7,11 +7,11 @@ import { renderMarkdownPage } from "../../src/domain/render-markdown.ts";
 import { pageInput, planned } from "./compose.ts";
 import { sampleConfig } from "./site.ts";
 
-const KINDS = panelKinds(linkPlaces(sampleConfig()));
+const kinds = (posts: boolean) => panelKinds(linkPlaces(sampleConfig()), posts);
 
-/** The page holding only the Panel `kind`, whose read answered `value`. */
-export function panelPage(kind: string, value: unknown) {
-  const p = composePage(pageInput({ kinds: KINDS, answer: planned([{ kind, read: { type: "answered", items: 1 }, value }]), outcomeOf: (i) => ({ type: i.read.type === "answered" ? "fresh" : "note" }) }));
+/** The page holding only the Panel `kind`, whose read answered `value`; `posts` is whether the reading pages are offered. */
+export function panelPage(kind: string, value: unknown, posts = false) {
+  const p = composePage(pageInput({ kinds: kinds(posts), answer: planned([{ kind, read: { type: "answered", items: 1 }, value }]), outcomeOf: (i) => ({ type: i.read.type === "answered" ? "fresh" : "note" }) }));
   if (p.page === "not_found") throw new Error("not found");
   const [page, twin] = [renderPage(p.view), renderMarkdownPage(p.view)];
   return {
