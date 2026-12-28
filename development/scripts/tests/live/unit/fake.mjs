@@ -437,6 +437,12 @@ export function sink() {
   };
 }
 
+/** A clock for `settle` that a wait moves at once: a deploy's run asks a failing check again for two minutes (FU-1073). */
+export function skipAhead() {
+  let clock = 0;
+  return { now: () => clock, sleep: async (ms) => { clock += ms; } };
+}
+
 /**
  * Fugue's manifest as { name, scope } pairs, read from its source: the
  * manifest module loads Counterpoint's WASM, which plain node can't import

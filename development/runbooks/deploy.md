@@ -451,6 +451,8 @@ The live check suite (`development/live/`, OPS-0003) runs in three places, each 
 
 Reading a failure: each scenario prints `live-check: ok|FAIL <id>: <title> - <detail>`, a failure also an `::error title=<id>::` annotation, and the run's summary has a table. The id's first word is the folder under `development/live/`; the detail gives status codes and fixed words only. A scenario that needs something the job doesn't hold fails naming it (`needs access`, `needs workers-dev`, `needs production-host`). `attack.audience` has its own steps below. The first `deploy.yml` run on `main` after OPS-0003 is the proof of the real shapes (Access's refusal by redirect or by 401/403).
 
+A run that ends green with the warning "Live checks asked again" (FU-1073) met pages that were wrong right after the deploy and right a little later, most likely because Cloudflare still served the old version. The log's `asking again` lines say what was wrong. Nothing to do, unless the same check does it on a release that didn't change its page: then look for a real fault that comes and goes. A failure that the run "still failed" was wrong for the whole wait, so treat it as real.
+
 **If `attack.audience` fails.** It asks production's Cadence to refuse a staging token, and only the nightly runs it.
 
 - "production ACCEPTED the staging token: 200": a staging token may work on production. In this order:

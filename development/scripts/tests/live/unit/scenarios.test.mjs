@@ -5,12 +5,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runLive } from "../../../../live/lib/main.mjs";
-import { fakeWorld, vars, sink, WORKERS_DEV, STAGING_COMPONENTS, PRODUCTION_COMPONENTS, CI_ID, CI_SECRET } from "./fake.mjs";
+import { fakeWorld, vars, sink, skipAhead, WORKERS_DEV, STAGING_COMPONENTS, PRODUCTION_COMPONENTS, CI_ID, CI_SECRET } from "./fake.mjs";
 
 async function run(env, selector, world, extraVars = {}, components) {
   const s = sink();
   const v = env === "staging" ? vars({ ...WORKERS_DEV, ...extraVars }) : { POLYPHONY_PRODUCTION_HOST: "example.test", ...extraVars };
-  const code = await runLive({ argv: [env, "--select", selector], vars: v, fetch: world.fetch, io: s.io, components: components ?? (env === "staging" ? STAGING_COMPONENTS : PRODUCTION_COMPONENTS) });
+  const code = await runLive({ argv: [env, "--select", selector], vars: v, fetch: world.fetch, io: s.io, settle: skipAhead(), components: components ?? (env === "staging" ? STAGING_COMPONENTS : PRODUCTION_COMPONENTS) });
   return { code, text: s.out.stdout.join("\n"), world };
 }
 const esc = (id) => id.replace(/\./g, "\\.");
