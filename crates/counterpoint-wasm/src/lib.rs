@@ -66,7 +66,8 @@ pub use owner_session::{
 };
 pub use owner_totp::{
     accept_code, alert_window_since, attempt_allowed, candidate_steps, code_well_formed,
-    failure_window_start, owner_totp_source, pending_expired,
+    display_inbox_code, failure_window_start, held_request_state, inbox_try, needs_inbox,
+    normalise_inbox_code, owner_proof, owner_totp_source, pending_expired,
 };
 pub use panels::{
     check_page_blocks, check_panel_answer, copy_key, panel_outcome, plan_page, plan_page_source,
@@ -113,6 +114,8 @@ struct Limits {
     owner_session_idle_secs: u64,
     backup_set_size: usize,
     backup_code_chars: usize,
+    inbox_code_chars: usize,
+    max_inbox_tries: u8,
     max_probe_timeout_ms: u32,
     max_input_required_bytes: usize,
     max_retry_bytes: usize,
@@ -121,7 +124,8 @@ struct Limits {
 }
 
 /// Counterpoint's byte limits, Contract version, the Owner code limit, a
-/// Pending owner grant's lifetime, an Owner session's two, a backup set's shape, the Health
+/// Pending owner grant's lifetime, an Owner session's two, a backup set's shape, an
+/// inbox code's length and tries, the Health
 /// policy's longest probe timeout and the byte caps of an input-required
 /// result, a retry, a call's texts and a Release file, so TypeScript refuses
 /// an oversized one before copying it in without writing the limit twice.
@@ -145,6 +149,8 @@ pub fn limits() -> String {
         owner_session_idle_secs: counterpoint::OWNER_SESSION_IDLE_SECS,
         backup_set_size: counterpoint::BACKUP_SET_SIZE,
         backup_code_chars: counterpoint::BACKUP_CODE_CHARS,
+        inbox_code_chars: counterpoint::INBOX_CODE_CHARS,
+        max_inbox_tries: counterpoint::MAX_INBOX_TRIES,
         max_probe_timeout_ms: counterpoint::MAX_PROBE_TIMEOUT_MS,
         max_input_required_bytes: counterpoint::MAX_INPUT_REQUIRED_BYTES,
         max_retry_bytes: counterpoint::MAX_RETRY_BYTES,

@@ -112,10 +112,12 @@ pub use owner_session::{
     owner_session_ends_at,
 };
 pub use owner_totp::{
-    ALERT_WINDOW_SECS, CODE_DIGITS, CodeDecision, FAILED_CODE_WINDOW_SECS, MAX_FAILED_CODES,
-    OwnerAttempt, OwnerTotpSource, PENDING_LIFETIME_SECS, STEP_SECS, TotpStep, WINDOW, accept_code,
-    alert_window_since, attempt_allowed, candidate_steps, code_well_formed, failure_window_start,
-    owner_totp_source, pending_expired,
+    ALERT_WINDOW_SECS, CODE_DIGITS, CodeDecision, FAILED_CODE_WINDOW_SECS, HeldRequest,
+    HeldRequestState, INBOX_CODE_CHARS, InboxTry, MAX_FAILED_CODES, MAX_INBOX_TRIES, OwnerAttempt,
+    OwnerCodeUse, OwnerProof, OwnerTotpSource, PENDING_LIFETIME_SECS, STEP_SECS, TotpStep, WINDOW,
+    accept_code, alert_window_since, attempt_allowed, candidate_steps, code_well_formed,
+    display_inbox_code, failure_window_start, held_request_state, inbox_try, needs_inbox,
+    normalise_inbox_code, owner_totp_source, pending_expired,
 };
 pub use panels::{
     ArgValue, COPY_KEY_PREFIX, CopyAge, CopyKey, MAX_PAGE_BLOCKS, MAX_PAGE_BLOCKS_BYTES,

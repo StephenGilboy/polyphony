@@ -14,6 +14,7 @@ export {
   deleteDueAuditEntries,
   deleteDueGrantsSessions,
   deleteDueOwnerConfirmations,
+  deleteDueOwnerHeldRequests,
   deleteDueOwnerSessions,
   deleteDuePendingOwnerGrants,
   deleteDueRetiredRefreshTokens,
@@ -55,6 +56,7 @@ export {
 } from "./pending_owner_grants.ts";
 export { type DueDigest, addOwnerAlertLine, claimDueOwnerDigests, openOwnerAlertWindow, unclaimOwnerDigest } from "./owner_alerts.ts";
 export { type ConfirmationKey, type NewConfirmation, type StoredConfirmation, confirmStatements, endConfirmation, openConfirmation, readConfirmation, useConfirmation } from "./owner_confirmations.ts";
+export { type FinishedRequest, type HeldRequestKey, type NewHeldRequest, type OpenHeldRequest, countInboxTry, endHeldRequest, finishHeldRequest, holdRequest, readHeldRequest } from "./owner_held_requests.ts";
 export { type NewOwnerSession, type OwnerSessionRead, endBrowserSessions, endOtherOwnerSessions, ownerSessionSeen, readOwnerSession, startOwnerSession } from "./owner_sessions.ts";
 export { forgetSubject } from "./forget.ts";
 export { safetyFacts } from "./safety_log.ts";

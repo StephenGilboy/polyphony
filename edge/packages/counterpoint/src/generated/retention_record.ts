@@ -14,4 +14,5 @@ export type RetentionRecord =
   | "grants_session"
   | "owner_session"
   | "owner_confirmation"
+  | "owner_held_request"
   | "retired_refresh_token";

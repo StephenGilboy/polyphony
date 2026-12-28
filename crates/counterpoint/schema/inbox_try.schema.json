@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "InboxTry",
+  "description": "What a typed inbox code does.",
+  "oneOf": [
+    {
+      "description": "It is the request's newest code: use the request up and make its thing.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "Make"
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    {
+      "description": "A wrong code; this many tries are left.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "Wrong"
+        },
+        "left": {
+          "description": "Tries left, at least one.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "kind",
+        "left"
+      ]
+    },
+    {
+      "description": "The wrong code that uses up the last try: the request is over.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "End"
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    }
+  ]
+}
