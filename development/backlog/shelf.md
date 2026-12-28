@@ -81,7 +81,7 @@ Nothing here starts until Stephen has chosen.
   - **FER-0013 came off** (#720) and is being built. OVT-0015 and CAD-0014 have the lines that follow from it.
   - **OVT-0004:** nobody's agent can hold a `Page` Scope (D-463), so the page must not list one, and Cadence's own Tools (CAD-0008) belong in its list. That touches PRs 1 and 2, so all of it waits for one short plan review.
   - **OVT-0002's PR 4** must put the mark that keeps a Page off the list into the question Fugue asks before publishing (D-462).
-  - **CAD-0014's PR 1** is mostly on `main` already: FUG-0019 built the Reach `Page`.
+  - **CAD-0014's PR 1** is mostly on `main` already: FUG-0019 built the Reach `Page`. Its note 6 says what `OwnerPages` takes and answers, read from #743 while in review: **read it again once #743 is on `main`**, before the short plan review.
   - **REP-0015 and OVT-0015** were compared with REP-0021's code. Both have a line for the site boxes now. REP-0015's six results lack three refusals that the form names today.
   - **OPS-0008** needs a price for DeepSeek V4.1 Flash, the chat's second model (D-454).
   - **FUG-0017** has no plan yet. When it gets one, keeping a Post off the lists goes through the question of D-462 too.
