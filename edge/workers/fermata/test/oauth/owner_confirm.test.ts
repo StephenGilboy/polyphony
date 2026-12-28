@@ -13,7 +13,7 @@ import type { D1Database } from "../../src/shell/storage/index.ts";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest, subjectId } from "../storage/fixtures.ts";
 import { FULL_LOG, db, holdClockPerTest, rows } from "./harness.ts";
-import { OWNER, beforeBatch, clear, codeFor, events, fermata, grantsSession, now, ownerSession, post, press, random, sent, step, without } from "./owner_harness.ts";
+import { OWNER, beforeBatch, clear, codeFor, events, fermata, grantsSession, hashOf, now, ownerSession, post, press, random, sent, step, without } from "./owner_harness.ts";
 
 freshStorePerTest();
 holdClockPerTest();
@@ -242,6 +242,19 @@ describe("given a backup code typed for a Confirmation", () => {
     expect(f.mail.sent.map((m) => m.text).join()).toContain("One of your backup codes was just used to confirm something on your own pages");
   });
 
+  it("security: when it was spent before, then it is refused, counted and mailed as a used code, and nothing is confirmed", async () => {
+    const { f, cookie, reference } = await ready(over);
+    const code = await liveSet(f);
+    expect((await confirm(f, cookie, reference, code)).status).toBe(303);
+    f.mail.sent.length = 0;
+    const next = await open(f, cookie);
+    expect((await confirm(f, cookie, next, code)).status).toBe(400);
+    expect(await guesses()).toBe(1);
+    expect(await rows("owner_confirmations")).toMatchObject([{ confirmed_at: null }]);
+    expect(f.mail.sent.map((m) => m.subject)).toEqual(["A used backup code was entered on Example Site (staging)"]);
+    expect(f.mail.sent[0]?.text).toContain("A backup code that was already used was entered again to confirm something on your own pages");
+  });
+
   it("security: when its safety log entry can't be written, then it isn't spent, nothing is confirmed and the answer says to try again", async () => {
     const { f, cookie, reference } = await ready({ ...over, SAFETY_LOG: FULL_LOG });
     const r = await confirm(f, cookie, reference, await liveSet(f));
@@ -365,6 +378,8 @@ describe("given a Confirmation is opened or used", () => {
     const hash = String((await rows("owner_confirmations"))[0]?.["reference_hash"]);
     expect(row).not.toContain(reference);
     expect(row).not.toContain(s.id);
+    // Hashed under its own prefix: a session's id can never stand in for a reference, nor the other way round.
+    expect(hash).toBe(await hashOf(f, `owner-confirmation:${reference}`));
     expect(JSON.stringify(lines)).toContain("owner_confirmed");
     for (const secret of [reference, hash, s.id, s.hash, DIGEST, code, bad]) expect(JSON.stringify(lines)).not.toContain(secret);
   });
