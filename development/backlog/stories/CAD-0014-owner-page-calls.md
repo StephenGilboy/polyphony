@@ -4,7 +4,7 @@ context: Gateway
 epic: CAD
 title: Cadence's Owner page calls - a closed list of Tools the Owner's own pages may use
 type: security
-wave: null   # after FER-0013 and CTR-0011
+wave: null   # FER-0013 and CTR-0011 are done
 branch: story/CAD-0014-owner-page-calls
 model_tier: top
 paths:
@@ -17,7 +17,8 @@ paths:
   - development/scripts/environments/**
   - development/scripts/tests/**
   - development/threat-model.md
-  - development/runbooks/deploy.md
+  - development/threat-proofs.toml
+  - edge/workers/motif-fugue/**
   - development/review/abuse-cases.md
   - GLOSSARY.md
 depends_on: [FER-0013, CAD-0011, CAD-0013, CTR-0011]
@@ -45,6 +46,7 @@ security:
   - "Given Lockdown on or unknown, then no Motif is contacted, also when it lands between using a Confirmation and the call"
   - "Given a call for the Owner's page, then its claims say so, so a Motif and the logs tell it from the Owner's agents, a Visitor and the public page read"
   - "Given any Owner page call, then the cookie, the arguments and the answer appear in no log line"
+  - "Given a refusal, a fault or no answer from Fermata, then no answer says that a Confirmation was not used, and Cadence calls a Motif only with a digest it received"
   - "Given a Worker other than Overture, when its config binds the OwnerPageCalls entrypoint, then the environments check refuses it"
 tasks:
   - the closed list and the reserved Grant name in Counterpoint
@@ -55,9 +57,8 @@ tasks:
 The site's own pages can read and change the Owner's things for a signed-in Owner, and nothing a page, a browser or a taken-over Overture sends can widen that to another Tool or another person, or publish without a fresh Owner code.
 
 ## Notes
-- **FUG-0019 takes the Reach `Page` from D-429** (#694, D-463, 2026-12-26) for a draft link, where nobody is signed in. Whichever lands first brings the Reach. The first two security lines are new since then, and no review has seen them: this story's plan gets a short plan review for them.
+- **FUG-0019 built the Reach `Page`** (D-463) for a draft link, where nobody is signed in. The first two security lines are new since then, and the short plan review reads them.
 - D-386 and OVT-0013 say the Owner's pages are reads only. This story is where writes from a page are allowed, which D-429 (PROPOSED) records.
-- CTR-0011 (claims for one call, in plan review on 2026-12-23) should land first: the claims then name the Tool and cover the digest. Add it to `depends_on` once its story is on `main`.
 - The list starts with REP-0015's Tools, which nothing answers until that story. The plug-in Motif page's kind and Tools join in their own story.
 
 ## Out of scope
