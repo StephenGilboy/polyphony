@@ -6,7 +6,7 @@
 // page can't say a period the code doesn't hold. No limit number appears
 // anywhere here (D-06): counters are "a short window".
 
-export type RecordKind = "sign_in_link" | "email" | "subject_id" | "last_used" | "audit_log" | "pending_owner_grant" | "grants_session" | "owner_session" | "owner_confirmation" | "retired_refresh_token";
+export type RecordKind = "sign_in_link" | "email" | "subject_id" | "last_used" | "audit_log" | "pending_owner_grant" | "grants_session" | "owner_session" | "owner_confirmation" | "owner_held_request" | "retired_refresh_token";
 export type CountsFrom = "created" | "last_grant_ended" | "written" | "grant_ended";
 
 /** One row of D-39's table, as Counterpoint writes it. */
@@ -62,7 +62,7 @@ export const FACTS: Readonly<Record<Component, ComponentFacts>> = {
       "cookies, each holding only a random value: one ties a sign-in link to the browser that asked for it, one keeps you signed in to the Grants page, one holds the Owner's pending confirmation, and one keeps the Owner signed in to the Owner's own pages",
     ],
     why: "To send you a sign-in link, to know which connections are yours, to let you and the Owner see them, and to keep the service safe from abuse.",
-    retention: ["sign_in_link", "email", "subject_id", "last_used", "audit_log", "pending_owner_grant", "grants_session", "owner_session", "owner_confirmation", "retired_refresh_token"],
+    retention: ["sign_in_link", "email", "subject_id", "last_used", "audit_log", "pending_owner_grant", "grants_session", "owner_session", "owner_confirmation", "owner_held_request", "retired_refresh_token"],
     kept: [
       "Cloudflare Turnstile checks the sign-in form: it sees your network address and signals from your browser to tell people from bots.",
       "Counters used to slow down too many sign-in requests, keyed by a hash of your network, are kept only for a short window; the limit per email address counts your Sign-in link records.",

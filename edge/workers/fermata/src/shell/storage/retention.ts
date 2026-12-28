@@ -62,6 +62,18 @@ export function deleteDueOwnerConfirmations(db: D1Database, cutoff: number, batc
   });
 }
 
+/** Deletes Held owner requests asked at or before cutoff, ended or not, at most batch of them (FER-0019). */
+export function deleteDueOwnerHeldRequests(db: D1Database, cutoff: number, batch: number): Promise<Stored<number>> {
+  if (!isTime(cutoff) || !validBatch(batch)) return Promise.resolve(failed("invalid"));
+  return once(async () => {
+    const r = await db
+      .prepare("DELETE FROM owner_held_requests WHERE request_id IN (SELECT request_id FROM owner_held_requests WHERE created_at <= ?1 ORDER BY created_at, request_id LIMIT ?2) RETURNING 1 AS one")
+      .bind(cutoff, batch)
+      .all();
+    return stored(taken(r));
+  });
+}
+
 /** Deletes up to batch Pending owner grants that ended at or before cutoff, with their marks, in one batch; a live hold is never touched. Answers how many holds. */
 export function deleteDuePendingOwnerGrants(db: D1Database, cutoff: number, batch: number): Promise<Stored<number>> {
   if (!isTime(cutoff) || !validBatch(batch)) return Promise.resolve(failed("invalid"));

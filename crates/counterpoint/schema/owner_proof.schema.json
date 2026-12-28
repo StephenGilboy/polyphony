@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OwnerProof",
+  "description": "Something that can be used again to pass an Owner step (D-441): a closed\nlist. Only a used-up Held owner request makes one, so each takes a code\nfrom the Owner's inbox. An Owner session or a Grant is not one. JSON: its\n`snake_case` name.",
+  "oneOf": [
+    {
+      "description": "A new authenticator (FER-0012).",
+      "type": "string",
+      "const": "authenticator"
+    },
+    {
+      "description": "A new set of backup codes (FER-0008).",
+      "type": "string",
+      "const": "backup_codes"
+    }
+  ]
+}
