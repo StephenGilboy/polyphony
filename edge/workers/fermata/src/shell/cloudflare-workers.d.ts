@@ -10,6 +10,8 @@ declare module "cloudflare:workers" {
   }
   /** The Worker's bindings (tests read them). */
   export const env: Readonly<Record<string, unknown>>;
+  /** Loopback bindings to this Worker's own exports (tests call through them). */
+  export const exports: Readonly<Record<string, unknown>>;
 }
 
 /** What workerd hands a fetch handler beside the request and the bindings. */

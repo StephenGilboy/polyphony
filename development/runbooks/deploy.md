@@ -372,7 +372,7 @@ Do this once, after the merge has reached staging and before you approve any pro
 3. Ask the agent to publish. The question names staging's host and the same code. Say no.
 4. Ask it to change one word. The old page, loaded again, says that the draft changed and shows none of it. The new link shows another code.
 5. Ask it to publish the new one, compare the code, and say yes. The link then shows nothing of the draft. Unpublish the Post when you are done.
-6. Ask an agent to look at the `draft_page` line in staging's Workers Logs: no field of it may hold the address you opened.
+6. Ask an agent to look at the `draft_page` line in staging's Workers Logs: no field of it may hold the address you opened. Cloudflare adds the address itself and writes `REDACTED` for the secret. About 1 link in 172 isn't masked (FU-1072).
 
 If a code or a host differs, say no and tell an agent.
 
@@ -403,6 +403,8 @@ From FUG-0018 on, Fugue asks in the connected app before a Post or a Page is pub
 
 **Rolling back past FER-0019 PR 2 takes a protection away** (D-441). From PR 2 on, a new authenticator also takes a code mailed to the Owner. Fermata's code from before it makes one with a single Owner code again. So once `OWNER_PAGES` is `on` in production, set it to `off` **before** rolling back past PR 2, because codes are then typed on more pages than Fermata's own. Newer code refuses to confirm a setup that older code began: start it again.
 
+**Fermata's entrypoint `OwnerPages`** (FER-0013 PR 4) stores nothing of its own. Once Cadence binds it (CAD-0014), a Fermata from before PR 4 no longer has it, so every call fails and the Owner's own pages show their signed-out form; `/mcp` and signing in don't use it. Roll Cadence back first, or together with Fermata.
+
 ## The Owner check and the Subject pepper
 
 The `staging` and `production` jobs hold the environment's Subject pepper (`POLYPHONY_SUBJECT_PEPPER`, made by the bootstrap, D-206) and refuse to run unless it, the stored `POLYPHONY_OWNER_EMAIL` and `POLYPHONY_OWNER_SUBJECT_ID` agree (`refusing to run: POLYPHONY_SUBJECT_PEPPER, POLYPHONY_OWNER_EMAIL and POLYPHONY_OWNER_SUBJECT_ID don't agree`). The check runs before any infrastructure is applied or Worker deployed, and names the variables, never their values. It also refuses a pepper that isn't 32 bytes of unpadded base64url and an email that isn't in its normalised form, rather than repairing either. If it refuses: someone changed the secret, the variable or the email. Don't edit the variable to match; find out which changed. Before Fermata has run, re-running the bootstrap after deleting both the pepper and the variable is safe (`bootstrap.md`, "A half-made environment"); after, it is a re-key (FU-368).
@@ -432,6 +434,8 @@ The deploy derives each data Worker's `BACKUP_SIGNING_KEY` from the environment'
 The staging and production jobs also hold `POLYPHONY_RECOVERY_KEY`, which opens a copy only when a component gets back its data or its keys; `production-plan` never has it. If it is missing, damaged or not the key the recipients name, the run's summary has a warning and the deploy goes on. Put it right then (`bootstrap.md`, "The recovery keys"): a deploy that has to restore something would stop.
 
 The deploy also writes each data Worker's `BACKUP_SETTINGS` (the commit, the recovery keys' public halves and its stores' ids) and the `backup` Worker's `BACKUP_VERIFYING_KEYS`. Both are plain vars and hold nothing secret. The `backup` Worker goes to staging and production, after the data Workers it asks for copies. What it says when something is wrong, and the daily check of the copies in `drift.yml`, are in [restore.md](restore.md).
+
+The staging and production jobs also hold `POLYPHONY_BACKUP_OUTSIDE_READ_KEY`, which reads the copies at Backblaze, for a store that was lost when Cloudflare has no copy to use ([restore.md](restore.md#when-only-backblaze-has-a-copy)). `production-plan` never has it. Without it, the run's summary has a warning and the deploy goes on. Production's dry run changes nothing, with one exception: after an approval that says so, it puts that copy into the backup bucket, and stops.
 
 The `backup` Worker's one secret is `OUTSIDE_KEY`, from the environment's `POLYPHONY_BACKUP_OUTSIDE_KEY` (D-399). The staging and production jobs refuse to start without it, naming `outside-store.sh`, which makes it: [restore.md](restore.md#the-copy-at-backblaze).
 

@@ -143,10 +143,10 @@ export function cfApi({ token, accountId, fetchImpl = globalThis.fetch, wait = (
     async r2List(bucket, prefix) {
       return new Map([...(await this.r2Objects(bucket, prefix))].map(([key, o]) => [key, o.size]));
     },
-    /** The same, each with the MD5 of its bytes as well (its etag, as everything here is written in one piece). */
+    /** The same, each with the MD5 of its bytes as well (its etag, as everything here is written in one piece), and when it arrived, in Unix seconds, if Cloudflare says. */
     async r2Objects(bucket, prefix) {
       const out = new Map();
-      for await (const page of pagesOf(`/r2/buckets/${enc(bucket)}/objects?per_page=1000&prefix=${enc(prefix)}`)) for (const o of page) out.set(o.key, { size: Number(o.size), md5: o.etag });
+      for await (const page of pagesOf(`/r2/buckets/${enc(bucket)}/objects?per_page=1000&prefix=${enc(prefix)}`)) for (const o of page) out.set(o.key, { size: Number(o.size), md5: o.etag, ...(Number.isNaN(Date.parse(o.last_modified)) ? {} : { at: Math.floor(Date.parse(o.last_modified) / 1000) }) });
       return out;
     },
     async r2Put(bucket, key, bytes, contentType) {

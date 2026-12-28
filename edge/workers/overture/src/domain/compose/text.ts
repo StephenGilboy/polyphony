@@ -5,6 +5,7 @@
 // escapes: each renderer does that for its own output.
 import { type LinkPlace, linkAllowed } from "../chat/places.ts";
 import { unsafeChar } from "../config.ts";
+import { safeHref } from "../escape.ts";
 import type { Block, Inline } from "../home.ts";
 import { dayOf, monthOf } from "./as-of.ts";
 
@@ -81,22 +82,29 @@ export const plain = (content: readonly Inline[]): string => content.map((i) => 
 /** Whether words already show the host an address goes to: they are that host, or an address on it. */
 const showsHost = (words: string, host: string) => words === host || /^https?:\/\/([^/?#\s]*)/i.exec(words)?.[1]?.toLowerCase() === host;
 
-/** Where a link may be live, or `written-out` for a draft (FUG-0019): nowhere, and its whole address stands beside its words. */
-export type LinkRule = readonly LinkPlace[] | "written-out";
+/**
+ * Where a link may be live: at a D-375 place; anywhere over https, for a Post
+ * on its own page (`any-https`, D-439); or nowhere, for a draft, with its whole
+ * address beside its words (`written-out`, FUG-0019).
+ */
+export type LinkRule = readonly LinkPlace[] | "any-https" | "written-out";
 
 /** An address as text. Fugue's hold only plain characters; one with any other shows percent-encoded, never without it. */
 const writtenOut = (raw: string): string => raw.replace(/[^\x21-\x7e]+/gu, (s) => encodeURIComponent(s.toWellFormed()));
 
-/** A link: live only at a D-375 place; anywhere else, only its words. Either way with the real host beside them, unless they show it. */
+/** An address that may be live over https, as a link goes to it, or null. One with a hidden character in it never is: what shows must be where it goes. */
+export const liveHref = (raw: string): string | null => (cleanText(raw) === raw ? safeHref(raw) : null);
+
+/** A link: live only where the rule says; anywhere else, only its words. Either way with the real host beside them, unless they show it. */
 export function link(label: string, raw: string, places: LinkRule): Inline[] {
   if (places === "written-out") return [words(label.trim() === raw ? raw : `${label} (${writtenOut(raw)})`)];
   const u = URL.canParse(raw) ? new URL(raw) : null;
   if (u === null || u.host === "") return [words(label)];
   const shown = label.trim() === "" ? u.host : label;
   const host = showsHost(shown, u.host) ? "" : ` (${u.host})`;
-  // An address with a hidden character in it is never live: what shows must be where it goes.
-  if (cleanText(raw) !== raw || !linkAllowed(u, places)) return [words(`${shown}${host}`)];
-  return [{ kind: "link", label: shown, href: u.href }, words(host)];
+  const href = liveHref(raw);
+  if (href === null || (places !== "any-https" && !linkAllowed(u, places))) return [words(`${shown}${host}`)];
+  return [{ kind: "link", label: shown, href }, words(host)];
 }
 
 function inlines(v: unknown, places: LinkRule, depth: number): Inline[] | null {

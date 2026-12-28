@@ -186,3 +186,26 @@ describe("security: given a path under /draft/", () => {
     for (const path of ["/draft", "/drafts", "/Draft/a", "/draftx"]) expect(route("GET", url(path), ORIGIN)).toEqual({ kind: "not-found" });
   });
 });
+
+// FUG-0010 (D-438)
+describe("given a Post's address", () => {
+  const url = (path: string, scheme = "https:") => new URL(`${scheme}//crafted.example${path}`);
+  const open = (path: string, method = "GET", scheme = "https:") => route(method, url(path, scheme), ORIGIN, true);
+
+  it("then with the reading pages open /posts/<slug> is that Post and .md its twin", () => {
+    expect(open("/posts/a-first-post")).toEqual({ kind: "post", slug: "a-first-post" });
+    expect(open("/posts/a-first-post.md?x=1", "HEAD")).toEqual({ kind: "post-twin", slug: "a-first-post" });
+    expect(open("/posts/a", "POST")).toEqual({ kind: "method-not-allowed" });
+    expect(open("/posts/a", "GET", "http:")).toEqual({ kind: "redirect", location: "https://example.com/posts/a" });
+    expect(open("/pages/a")).toEqual({ kind: "page", slug: "a" });
+  });
+
+  it.each(["/posts", "/posts/", "/posts/.md", "/posts/A", "/posts/a.html", "/posts/a.md.md", "/posts/a/b", "/posts/%61", "/posts/a/", "/Posts/a", "/posts//a", "/posts/a_b", "/postsa"])("security: then %s names none, whatever the method", (path) => {
+    for (const m of ["GET", "POST"]) expect(open(path, m), m).toEqual({ kind: "not-found" });
+    expect(open(path, "GET", "http:")).toEqual({ kind: "not-found" });
+  });
+
+  it("security: then as deployed none of it is a route, so its prefix has no row yet (PR 4)", () => {
+    for (const path of ["/posts/a-first-post", "/posts/a-first-post.md"]) for (const m of ["GET", "POST"]) expect(at(path, m), m).toEqual({ kind: "not-found" });
+  });
+});

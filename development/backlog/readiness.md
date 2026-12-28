@@ -118,7 +118,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FUG-0016 Answering a Post on its page - buttons, tallies, featured Responses and /notes | FUG-0010, FUG-0012 and FUG-0015 merged | no |
 | unplaced | FUG-0017 A published Post can be kept off the lists | FUG-0014 merged | no |
 | unplaced | FUG-0018 The blog asks the Owner before anything changes in public | FUG-0014, CTR-0010, CAD-0012 and KIT-0002 merged | yes |
-| unplaced | FUG-0019 A link that opens one draft for the Owner to read | FUG-0018, CAD-0011 and OVT-0011 merged | no |
+| unplaced | FUG-0019 A link that opens one draft for the Owner to read | FUG-0018, CAD-0011 and OVT-0011 merged | yes |
 | unplaced | INFRA-0007 Staging's mail capture store - Email Routing to a staging-only Worker, read only by CI through Access | OPS-0003, FER-0004, INFRA-0005 and OVT-0001 merged | yes |
 | unplaced | INFRA-0008 Agent access to staging - the coding agents' own Access service token, never production | INFRA-0005 and OPS-0003 merged | yes |
 | unplaced | INFRA-0009 Token permission groups are checked by scope before, after and between bootstrap runs | INFRA-0004, OPS-0004 and OPS-0009 merged | no |

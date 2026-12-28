@@ -29,7 +29,7 @@ import { pageHeaders } from "../../src/domain/headers.ts";
 import { ACCENTS, ACCENT_STORAGE_KEY, HTML_ROUTES, pageRegistry } from "../../src/domain/pages.ts";
 import { chatBindings } from "./chat.ts";
 import { scriptedAi } from "./fake-ai.ts";
-import { composedSamples } from "./composed-samples.ts";
+import { composedSamples, postSamples } from "./composed-samples.ts";
 import { fakePublicChat } from "./fake-public-chat.ts";
 import { LOCAL_MCP_URL, siteVars } from "./site.ts";
 
@@ -180,7 +180,7 @@ export const chatCase = {
 export const overtureSite = {
   name: "overture",
   registry: pageRegistry,
-  samples: { "/": [...homeSamples.map(homeView), ...composedSamples(TESTKIT_ASSETS)], "/privacy": privacySamples, "/terms": termsSamples, "/chat": chatSamples },
+  samples: { "/": [...homeSamples.map(homeView), ...composedSamples(TESTKIT_ASSETS)], "/privacy": privacySamples, "/terms": termsSamples, "/chat": chatSamples, "/posts/a-first-post": postSamples(TESTKIT_ASSETS) },
   htmlRoutes: HTML_ROUTES,
   headers: pageHeaders("html", true),
   assetsDir: ASSETS_DIR,

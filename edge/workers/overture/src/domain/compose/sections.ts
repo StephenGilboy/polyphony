@@ -42,8 +42,14 @@ function withDoors(sections: readonly Section[]): Section[] {
   return sections.map((s, i) => (could[i] === true && (could[i - 1] === true || could[i + 1] === true) ? { ...s, door: true } : s));
 }
 
-/** `home` is whether the page is `/`, where the Page's first heading can be the headline. */
-export function cut(pieces: readonly Piece[], home: boolean): Cut {
+export interface CutRules {
+  /** Whether the page is `/`, where the Page's first heading can be the headline. */
+  readonly home: boolean;
+  /** Whether a Page's looks (look.ts), its lead and its doors apply. A Post's text has none of them: its list of links is a list (FUG-0010). */
+  readonly dress: boolean;
+}
+
+export function cut(pieces: readonly Piece[], { home, dress }: CutRules): Cut {
   let headline: string | null = null;
   /** Nothing that shows has been cut yet. */
   let start = true;
@@ -93,10 +99,10 @@ export function cut(pieces: readonly Piece[], home: boolean): Cut {
         into().push(below(at, item.level - 1, item.inline));
         continue;
       }
-      const block = dressed(item, cards);
+      const block = dress ? dressed(item, cards) : item;
       if (block.kind === "list" && block.cardsFrom !== undefined) cards += block.items.length;
       into().push(block);
     }
   }
-  return { headline, intro: withLead(intro), sections: withDoors(sections) };
+  return dress ? { headline, intro: withLead(intro), sections: withDoors(sections) } : { headline, intro, sections };
 }

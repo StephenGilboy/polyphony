@@ -37,6 +37,8 @@ function production(wrong = null, { fugue = false, repertoire = false } = {}) {
     if (p.startsWith("/mcp")) return wrong === "mcpx-served" ? json(200, {}) : json(404, { error: "not_found" });
     if (p.startsWith("/.well-known/oauth-authorization-server") || p.startsWith("/.well-known/openid-configuration")) return json(404, { error: "not_found" });
     if (p === "/connect/assets") return text(404);
+    if (p === "/oauth/confirm" && wrong === "confirm-open") return text(200);
+    if (p === "/oauth/confirm" && wrong === "confirm-own-404") return json(404, { error: "owner_pages_off" });
     if (p.startsWith("/oauth")) return wrong === "oauthx-redirect" ? new Response(null, { status: 302, headers: { location: U("/oauth") } }) : json(404, { error: "not_found" });
     if (["/privacy", "/terms"].includes(p)) return wrong === "no-privacy" && p === "/privacy" ? text(522) : page(p, wrong);
     if (["/privacy.md", "/terms.md"].includes(p)) return page(p, wrong);
@@ -106,6 +108,8 @@ test("given each wrong production, exactly the check for it fails", async () => 
     ["no-challenge", "production.mcp-challenge", /answered 200, no Bearer challenge/],
     ["mcpx-served", "production.unrouted-paths", /\/mcpx answered 200/],
     ["oauthx-redirect", "production.unrouted-paths", /\/oauthx answered 302/],
+    ["confirm-open", "production.owner-pages-closed", /a GET of \/oauth\/confirm answered 200/],
+    ["confirm-own-404", "production.owner-pages-closed", /answered 404, but not as a path Fermata doesn't serve does/],
     ["no-privacy", "production.legal-pages", /\/privacy answered 522/],
     ["no-assets", "production.legal-pages", /\/connect\/assets\/\S+ answered 522/],
     ["no-home", "production.home-page", /\/ answered 522/],

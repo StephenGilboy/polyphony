@@ -64,7 +64,7 @@ const NEEDS: Readonly<Record<AuditEvent, { readonly grant: boolean; readonly cli
   // The code mailed for a new authenticator or new backup codes was typed, and used its request up (FER-0019, D-441).
   owner_inbox_code_used: { grant: false, client: false },
   revoked_by_owner: { grant: true, client: true },
-  // The Owner's code step on the Grants page (D-326): its success, and the code that entered the lockout there.
+  // The Owner's code step on the Grants page (D-326): its success, and the code that entered the lockout there or on the confirm page (D-426).
   owner_view_verified: { grant: false, client: false },
   owner_view_denied: { grant: false, client: false },
   // A new backup set replaced the live one (FER-0008 PR 4, D-36).

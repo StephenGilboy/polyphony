@@ -129,6 +129,14 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
       if (bad === "inbox-redirect") return new Response(null, { status: 303, headers: { location: "/oauth/grants" } });
       return new Response("<p>That code can't be used any more. Start again.</p>", { status: 400, headers: { "content-type": "text/html", "x-mark": SECRET_MARK } });
     }
+    if (p === "/oauth/confirm") {
+      // FER-0013: no Owner session is ever live here, so every same-origin request gets the one signed-out page.
+      if (bad === "confirm-closed") return json(404, { error: "not_found" });
+      if (req.method === "POST" && req.headers.get("origin") !== ORIGIN && bad !== "confirm-cross-site") return new Response("Cross-site requests are refused.\n", { status: 403 });
+      const forged = (req.headers.get("cookie") ?? "").includes("__Host-fermata-owner=");
+      const field = (bad === "confirm-asks-code" && !forged) || (bad === "confirm-forged" && forged) ? '<input name="code">' : "";
+      return new Response(`<p>You are not signed in here.</p><a href="/oauth/grants">Sign in</a>${field}`, { status: req.method === "POST" ? 403 : 200, headers: { "content-type": "text/html; charset=utf-8", "x-mark": SECRET_MARK } });
+    }
     if (p === "/oauth/owner-grant") {
       // FER-0006 (attack.owner-step-forged): no hold is ever live here; every same-origin post gets the one ended answer.
       if (req.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
