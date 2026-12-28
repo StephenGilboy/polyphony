@@ -147,9 +147,9 @@ test("given this repo's checks, every one that may be asked again exists, and th
   // Every check outside the list, by name: moving one onto it has to change this test too.
   const final = ids.filter((id) => !settles(id));
   assert.deepEqual(final.filter((id) => /^(production|overture|fermata|reachability)\./.test(id)).sort(), [
-    "fermata.authorize-refused", "fermata.grants-page", "fermata.sign-in-form", "fermata.sign-in-replay", "fermata.token-refused", "fermata.unserved-paths",
+    "fermata.authorize-refused", "fermata.confirm-page", "fermata.grants-page", "fermata.sign-in-form", "fermata.sign-in-replay", "fermata.token-refused", "fermata.unserved-paths",
     "overture.chat-refusals", "overture.chat-session", "overture.chat-tool-question",
-    "production.chat", "production.mcp-challenge", "production.unrouted-paths",
+    "production.chat", "production.mcp-challenge", "production.owner-pages-closed", "production.unrouted-paths",
     "reachability.bypass-hosts", "reachability.production-routes",
   ]);
   for (const component of ["access", "attack", "mail-capture"]) assert.ok(!may.some((id) => id.startsWith(`${component}.`)), component);
