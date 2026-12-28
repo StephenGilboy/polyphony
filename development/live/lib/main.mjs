@@ -124,11 +124,16 @@ export async function runLive({ argv, vars, fetch, io, components, liveDir = LIV
     }
     out.selected(env, selectorText, chosen);
     const ctx = buildContext({ env, vars, fetch, components: components ?? repoComponentsFor(REPO, env), addSecret: out.addSecret, settle });
-    const { results, late, waitedMs } = await runSettling(chosen, ctx, {
+    const clock = { ...CLOCK, ...settle };
+    const { results, late, unproven, waitedMs } = await runSettling(chosen, ctx, {
       ...(deadlineMs === undefined ? {} : { deadlineMs }),
-      ...CLOCK,
-      ...settle,
-      allowance: () => (ctx.runKind === "deploy" ? SETTLE_MS - ctx.http.waited().ms : 0),
+      ...clock,
+      // One allowance for both waits: what http.mjs spent is gone, and from here on both end at the same time.
+      repeatUntil: () => {
+        const until = clock.now() + (ctx.runKind === "deploy" ? SETTLE_MS - ctx.http.waited().ms : 0);
+        ctx.http.stopWaitingAt(until);
+        return until;
+      },
       say: (r) => out.line(`live-check: asking again ${r.id}: ${r.detail}`),
     });
     const waited = ctx.http.waited();
@@ -141,7 +146,7 @@ export async function runLive({ argv, vars, fetch, io, components, liveDir = LIV
     }
     if (waitedMs > 0) {
       const failing = results.filter((r) => !r.ok).map((r) => r.id);
-      const text = `asked again for ${Math.ceil(waitedMs / 1000)} s, in case Cloudflare still served the version before the deploy: ${[late.length ? `${late.join(", ")} failed at first and passed later` : "", failing.length ? `${failing.join(", ")} still failed` : ""].filter(Boolean).join("; ")}`;
+      const text = `asked again for ${Math.ceil(waitedMs / 1000)} s, in case Cloudflare still served the version before the deploy: ${[late.length ? `${late.join(", ")} failed at first and passed later` : "", failing.length ? `${failing.join(", ")} failed at the end` : "", unproven.length ? `asked only once, so they may have met the old version: ${unproven.join(", ")}` : ""].filter(Boolean).join("; ")}`;
       out.line(`live-check: ${text}`);
       out.line(`::warning title=Live checks asked again::${text}`);
       out.summary(`${text}\n\n`);

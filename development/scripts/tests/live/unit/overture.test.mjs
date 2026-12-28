@@ -512,13 +512,18 @@ test("security: given a draft page that is kept, indexed, framed, scripted or no
   ]) {
     const c = clock();
     const r = await checkDraft(ctxOf(draftWorld(() => draftAnswerOf(NO_LINK, headers))), {}, c);
-    assert.deepEqual([r.ok, c.now()], [false, 0], JSON.stringify(headers));
+    assert.deepEqual([r.ok, r.final, c.now()], [false, true, 0], JSON.stringify(headers));
     assert.match(r.detail, why);
   }
   // Closed, as before FUG-0019's last pull request: an unknown path's 404.
   const closed = await checkDraft(ctxOf(draftWorld(() => new Response("Not found.\n", { status: 404 }))), {}, clock());
   assert.deepEqual(closed, { ok: false, detail: "a draft link that nobody made answered 404, but not with the draft page's own words" });
-  for (const status of [200, 302, 410, 522]) assert.match((await checkDraft(ctxOf(draftWorld(() => new Response(null, { status }))), {}, clock())).detail, new RegExp(`answered ${status}$`));
+  // Something served where a 404 belongs is final (FU-1073); no page at all may be asked again.
+  for (const [status, final] of [[200, true], [302, true], [410, undefined], [522, undefined]]) {
+    const r = await checkDraft(ctxOf(draftWorld(() => new Response(null, { status }))), {}, clock());
+    assert.match(r.detail, new RegExp(`answered ${status}$`));
+    assert.equal(r.final, final, String(status));
+  }
 });
 
 test("given a Fugue that was asleep, the check asks again until its time is up; while the site is paused it passes at once and says so", async () => {

@@ -11,11 +11,14 @@ import { SUITE_DEADLINE_MS, runScenarios } from "./runner.mjs";
 export const REPEAT_EVERY_MS = 5_000;
 
 /**
- * The checks that may be asked again: they only read (GETs that change and
- * spend nothing), and what they read is public. Any other failure is final:
- * a door that must be shut and once stood open is a fault, however briefly,
- * and a repeated sign-in, write or model call costs something. A new check
- * is final until it is named here.
+ * The checks whose failure may be asked again: they read what a public page or
+ * metadata says, with GETs that change and spend nothing. Any other failure is
+ * final: a door that must be shut and once stood open is a fault, however
+ * briefly. A new check is final until it is named here.
+ * The draft-link checks also prove a refusal, and the old version can fail
+ * them, so they are the exception: a failure where something was served or a
+ * protection was missing says final: true (overture/draft.mjs), and that ends
+ * the run for any check.
  */
 const SETTLES = new Set([
   "cadence.metadata",
@@ -41,20 +44,31 @@ const SETTLES = new Set([
 /** Every route check too, except the paths that must not be served. */
 const ROUTE = /^routes\.(?!.*-outside-exact$)/;
 
+/**
+ * Checks whose failure is final but which can run twice: no sign-in, no mail,
+ * no model call, nothing written. After the old version answered they run once
+ * more, because it may have given their pass too. The rest are only named in
+ * the run's warning.
+ */
+const TWICE = /^(?:access|cadence|production|reachability)\.|^routes\./;
+const NONE = "none deployed";
+
 export const settles = (id) => SETTLES.has(id) || ROUTE.test(id);
 export const settlingIds = () => [...SETTLES];
+export const runsTwice = (id) => settles(id) || TWICE.test(id);
 
 /**
  * Runs the selection like runScenarios. When every failure is a check that
  * may be asked again, asks the failing ones again until they pass or
- * allowance() (ms, read after the first round) is used up. Once they pass,
- * every check that may be asked again runs once more: the old version may
- * have given the earlier passes. say(result) is told of each failure that is
+ * the time repeatUntil() gives (asked after the first round). Once they pass,
+ * every check that can run twice does, the final ones too: the old version
+ * may have given the earlier passes. say(result) is told of each failure that is
  * going to be asked again. The suite's deadline covers all of it.
- * Returns { results, late, waitedMs }: late names the checks that failed at
- * some point and pass now, waitedMs is 0 when nothing was asked again.
+ * Returns { results, late, unproven, waitedMs }: late names the checks that
+ * failed at some point and pass now, unproven those whose one pass may be the
+ * old version's, and waitedMs is 0 when nothing was asked again.
  */
-export async function runSettling(scenarios, ctx, { deadlineMs = SUITE_DEADLINE_MS, allowance, now, sleep, say = () => {} }) {
+export async function runSettling(scenarios, ctx, { deadlineMs = SUITE_DEADLINE_MS, repeatUntil, now, sleep, say = () => {} }) {
   const start = now();
   const left = () => start + deadlineMs - now();
   const byId = new Map();
@@ -64,11 +78,12 @@ export async function runSettling(scenarios, ctx, { deadlineMs = SUITE_DEADLINE_
   const failing = () => scenarios.filter((s) => !byId.get(s.id).ok);
   await run(scenarios);
   const firstRound = now();
-  const until = firstRound + allowance();
+  const until = repeatUntil();
   const failed = new Set();
   let waitedMs = 0;
+  const mayAsk = (s) => settles(s.id) && byId.get(s.id).final !== true;
   let list = failing();
-  while (list.length > 0 && list.every((s) => settles(s.id)) && now() + REPEAT_EVERY_MS <= until && left() > REPEAT_EVERY_MS) {
+  while (list.length > 0 && list.every(mayAsk) && now() + REPEAT_EVERY_MS <= until && left() > REPEAT_EVERY_MS) {
     for (const s of list) {
       if (!failed.has(s.id)) say(byId.get(s.id));
       failed.add(s.id);
@@ -77,11 +92,11 @@ export async function runSettling(scenarios, ctx, { deadlineMs = SUITE_DEADLINE_
     await run(list);
     list = failing();
     if (list.length === 0) {
-      await run(scenarios.filter((s) => settles(s.id)));
+      await run(scenarios.filter((s) => runsTwice(s.id)));
       list = failing();
     }
     waitedMs = now() - firstRound;
   }
   const results = scenarios.map((s) => byId.get(s.id));
-  return { results, late: results.filter((r) => r.ok && failed.has(r.id)).map((r) => r.id), waitedMs };
+  return { results, late: results.filter((r) => r.ok && failed.has(r.id)).map((r) => r.id), unproven: waitedMs > 0 ? results.filter((r) => r.ok && r.detail !== NONE && !runsTwice(r.id)).map((r) => r.id) : [], waitedMs };
 }

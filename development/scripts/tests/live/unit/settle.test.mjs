@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { discover } from "../../../../live/lib/runner.mjs";
 import { SETTLE_MS, runLive } from "../../../../live/lib/main.mjs";
-import { REPEAT_EVERY_MS, settles, settlingIds } from "../../../../live/lib/settle.mjs";
+import { REPEAT_EVERY_MS, runsTwice, settles, settlingIds } from "../../../../live/lib/settle.mjs";
 import { sink } from "./fake.mjs";
 
 const NIGHTLY = { GITHUB_WORKFLOW_REF: "o/r/.github/workflows/live-nightly.yml@refs/heads/main" };
@@ -49,7 +49,7 @@ test("security: given a page that stays wrong after a deploy, the run fails, nam
   const r = await release({ "production.page-heads": () => answers(false), "production.robots": () => answers(true) });
   assert.equal(r.code, 1, r.text);
   assert.match(r.text, /^live-check: FAIL production\.page-heads: .* - the old page$/m);
-  assert.match(r.text, /^::warning .*: production\.page-heads still failed$/m);
+  assert.match(r.text, /^::warning .*: production\.page-heads failed at the end$/m);
   assert.equal(r.text.match(/asking again production\.page-heads/g).length, 1, "said once, not every 5 seconds");
   assert.ok(r.asked["production.page-heads"] > 10 && r.seconds <= SETTLE_MS / 1000 + 3, `${r.asked["production.page-heads"]} times in ${r.seconds} s`);
   assert.equal(r.asked["production.robots"], 1);
@@ -59,6 +59,28 @@ test("security: given a page that only the old version had right, its early pass
   const r = await release({ "production.robots": (now) => answers(now <= 3), "production.draft-link": (now) => answers(now > 3) });
   assert.equal(r.code, 1, r.text);
   assert.match(r.text, /^live-check: FAIL production\.robots: /m);
+});
+
+test("security: given a refusal that only the old version still gave, its early pass doesn't count and its failure is final", async () => {
+  for (const id of ["production.unrouted-paths", "production.chat", "reachability.bypass-hosts"]) {
+    const r = await release({ "production.draft-link": (now) => answers(now > 4), [id]: (now) => answers(now <= 4, "the refusal") });
+    assert.equal(r.code, 1, r.text);
+    assert.match(r.text, new RegExp(`^live-check: FAIL ${id.replace(".", "\\.")}: `, "m"));
+    assert.equal(r.asked[id], 2);
+  }
+});
+
+test("security: given a check that can't run twice, the run says its pass may be the old version's", async () => {
+  const r = await release({ "overture.page-heads": (now) => answers(now > 3), "overture.chat-refusals": () => answers(true), "attack.limits": () => answers(true, "none deployed"), "cadence.no-oracle": () => answers(true) }, { env: "staging" });
+  assert.equal(r.code, 0, r.text);
+  assert.deepEqual(r.asked, { "overture.page-heads": 3, "overture.chat-refusals": 1, "attack.limits": 1, "cadence.no-oracle": 2 });
+  assert.match(r.text, /^::warning .*asked only once, so they may have met the old version: overture\.chat-refusals$/m);
+});
+
+test("security: given a failure that says it is final, it isn't asked again, whichever check it is", async () => {
+  const r = await release({ "production.draft-link": (_, before) => ({ ...answers(before > 0), final: true }) });
+  assert.equal(r.code, 1, r.text);
+  assert.equal(r.asked["production.draft-link"], 1);
 });
 
 test("security: given a check that may not be asked again, one failure is final, and nothing else is asked again", async () => {
@@ -96,17 +118,42 @@ test("given a route that never answers, the wait for it (FU-989) and asking agai
   assert.ok(r.seconds <= SETTLE_MS / 1000 + 1, `${r.seconds} s`);
 });
 
+test("given a wrong page that later isn't answered at all, both waits still end within the one allowance", async () => {
+  for (const wrongFor of [30, 118]) {
+    const page = async (now, _before, ctx) => {
+      if (now < wrongFor) return answers(false);
+      const { status } = await ctx.http.request(ctx.url("/"));
+      return { ok: status === 200, detail: `/ answered ${status}` };
+    };
+    const r = await release({ "production.home-page": page }, { fetch: async () => new Response("error code: 522", { status: 522 }) });
+    assert.equal(r.code, 1);
+    assert.match(r.text, /FAIL production\.home-page: .* - \/ answered 522$/m);
+    assert.ok(r.seconds <= SETTLE_MS / 1000 + 2, `${r.seconds} s`);
+  }
+});
+
 test("given little of the suite's time left, a failure is reported as it was seen, not as a check that didn't run", async () => {
   const r = await release({ "production.page-heads": () => answers(false) }, { deadlineMs: REPEAT_EVERY_MS });
   assert.equal(r.code, 1);
   assert.match(r.text, /FAIL production\.page-heads: .* - the old page$/m);
 });
 
-test("given this repo's checks, every one that may be asked again exists, and none signs in, posts, runs an attack or proves that a door is shut", async () => {
+test("given this repo's checks, every one that may be asked again exists, and the ones that prove a refusal, sign in or spend stay final", async () => {
   const ids = (await discover()).map((s) => s.id);
   for (const id of settlingIds()) assert.ok(ids.includes(id), `${id} is no check`);
   const may = ids.filter(settles);
   assert.deepEqual(may.filter((id) => !id.startsWith("routes.")).sort(), settlingIds().sort());
   assert.deepEqual(ids.filter((id) => id.startsWith("routes.") && !settles(id)).sort(), ["routes.production-overture-outside-exact", "routes.staging-overture-outside-exact"]);
-  assert.ok(!may.some((id) => /^(access|attack|mail-capture|reachability)\./.test(id)), may.join(", "));
+  // Every check outside the list, by name: moving one onto it has to change this test too.
+  const final = ids.filter((id) => !settles(id));
+  assert.deepEqual(final.filter((id) => /^(production|overture|fermata|reachability)\./.test(id)).sort(), [
+    "fermata.authorize-refused", "fermata.grants-page", "fermata.sign-in-form", "fermata.sign-in-replay", "fermata.token-refused", "fermata.unserved-paths",
+    "overture.chat-refusals", "overture.chat-session", "overture.chat-tool-question",
+    "production.chat", "production.mcp-challenge", "production.unrouted-paths",
+    "reachability.bypass-hosts", "reachability.production-routes",
+  ]);
+  for (const component of ["access", "attack", "mail-capture"]) assert.ok(!may.some((id) => id.startsWith(`${component}.`)), component);
+  assert.deepEqual(may.filter((id) => /^(cadence|fugue|repertoire|tonic)\./.test(id)).sort(), ["cadence.metadata", "fugue.scope-advertised", "repertoire.scope-advertised", "tonic.scope-advertised"]);
+  // On production every check runs twice, so no pass there can be only the old version's.
+  assert.deepEqual((await discover()).filter((s) => s.environments.includes("production") && !runsTwice(s.id)).map((s) => s.id), []);
 });

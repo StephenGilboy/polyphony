@@ -14,13 +14,13 @@
 //                   after each release (runbooks/deploy.md) asks them
 //   mcp-challenge   /mcp without a token answers 401 with a Bearer challenge
 //                   naming the metadata (serverInfo needs a token: not here)
-//   unrouted-paths  /mcpx, /oauthx and /MCP are never served: no 2xx, no
+//   unrouted-paths  /mcpx, /oauthx and /MCP are never served, nor is
+//                   /connect (it waits for OVT-0004): no 2xx, no
 //                   redirect, and a Worker that answers says 404
 //   legal-pages     /privacy, /terms and their .md twins answer 200, and so
 //                   does a file of the page shell's SRI manifest under
 //                   /connect/assets/ (Fermata's pages load them)
-//   home-page       / and its twin /index.md answer 200 (D-369), and
-//                   /connect is not served (it waits for OVT-0004)
+//   home-page       / and its twin /index.md answer 200 (D-369)
 //   home-doors      every link on / to the site itself answers 200, and a
 //                   fragment names an id on its page (OVT-0017). The home
 //                   Page must fill /, and it says how many doors it saw
@@ -93,10 +93,10 @@ export const scenarios = [
     const ok = res.status === 401 && /^Bearer\b/i.test(header) && header.includes(`resource_metadata="${ctx.url(await metadataPath())}"`);
     return ok ? pass("401 with a Bearer challenge naming the metadata") : fail(`answered ${res.status}${/^Bearer\b/i.test(header) ? "" : ", no Bearer challenge"}`);
   }),
-  scenario("unrouted-paths", "Given production, when /mcpx, /oauthx or /MCP is requested, then none is served or redirected, and a Worker that answers says 404", "B19", deployed("cadence", "fermata"), async (ctx) => {
+  scenario("unrouted-paths", "Given production, when /mcpx, /oauthx, /MCP or /connect (it waits for OVT-0004) is requested, then none is served or redirected, and a Worker that answers says 404", "B19", deployed("cadence", "fermata"), async (ctx) => {
     const bad = [];
     const good = [];
-    for (const path of ["/mcpx", "/oauthx", "/MCP"]) {
+    for (const path of ["/mcpx", "/oauthx", "/MCP", "/connect"]) {
       const res = await ctx.http.request(ctx.url(path));
       if (res.status < 400) bad.push(`${path} answered ${res.status}`);
       else if (workerReason(res) !== null && res.status !== 404) bad.push(`${path}: a Worker answered ${res.status}`);
@@ -115,16 +115,12 @@ export const scenarios = [
     }
     return report(bad, good);
   }),
-  scenario("home-page", "Given production, when the home page and its Markdown twin are requested, then each answers 200, and /connect is not served (it waits for OVT-0004)", "B19", deployed("overture"), async (ctx) => {
+  scenario("home-page", "Given production, when the home page and its Markdown twin are requested, then each answers 200", "B19", deployed("overture"), async (ctx) => {
     const bad = [];
     const good = [];
     for (const path of ["/", "/index.md"]) {
       const res = await ctx.http.request(ctx.url(path));
       (res.status === 200 ? good : bad).push(`${path} answered ${res.status}`);
-    }
-    for (const path of ["/connect"]) {
-      const res = await ctx.http.request(ctx.url(path));
-      (res.status < 300 ? bad : good).push(`${path} answered ${res.status}`);
     }
     return report(bad, good);
   }),

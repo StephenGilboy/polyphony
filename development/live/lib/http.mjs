@@ -30,9 +30,12 @@ const NO_WORKER = [522, 523];
  * settle (optional): { host, ms, everyMs, now, sleep }. Right after a deploy that added a route, some requests met the origin's
  * 522 and others didn't; most likely the route wasn't on every Cloudflare server yet (FU-989). `ms` is what all requests
  * of the run together may spend asking again, so a route that is really missing still fails, and costs the wait once.
+ * stopWaitingAt(time) ends the allowance at that time too, for a caller that spends the rest of it itself (settle.mjs).
  */
 export function createHttp({ fetch: fetchImpl, stagingHost, access, timeoutMs = REQUEST_TIMEOUT_MS, settle = null }) {
   const spent = { requests: 0, ms: 0 };
+  let stopAt = Infinity;
+  const left = () => Math.min(settle.ms - spent.ms, stopAt - settle.now());
   function stagingOnly(u) {
     return Boolean(stagingHost) && u.hostname === stagingHost && u.username === "" && u.password === "" && u.port === "";
   }
@@ -44,13 +47,13 @@ export function createHttp({ fetch: fetchImpl, stagingHost, access, timeoutMs = 
   async function request(url, options = {}) {
     const first = await ask(url, options);
     const unanswered = (res) => NO_WORKER.includes(res.status);
-    if (settle === null || !unanswered(first) || (options.method ?? "GET") !== "GET" || new URL(url).host !== settle.host || spent.ms >= settle.ms) return first;
+    if (settle === null || !unanswered(first) || (options.method ?? "GET") !== "GET" || new URL(url).host !== settle.host || left() <= 0) return first;
     const before = spent.ms;
     const start = settle.now();
     spent.requests += 1;
     let res = first;
-    while (unanswered(res) && spent.ms < settle.ms) {
-      await settle.sleep(Math.min(settle.everyMs, settle.ms - spent.ms));
+    while (unanswered(res) && left() > 0) {
+      await settle.sleep(Math.min(settle.everyMs, left()));
       try {
         res = await ask(url, options);
       } finally {
@@ -94,7 +97,7 @@ export function createHttp({ fetch: fetchImpl, stagingHost, access, timeoutMs = 
     return { status: res.status, header: (name) => res.headers.get(name), cookies: () => res.headers.getSetCookie(), body: text };
   }
   /** A request whose host is staging's own, with or without the pair. */
-  return { request, stagingOnly: (url) => stagingOnly(new URL(url)), /** What settle spent: how many requests had to be asked again, and for how long in all. */ waited: () => ({ ...spent }) };
+  return { request, stagingOnly: (url) => stagingOnly(new URL(url)), /** What settle spent: how many requests had to be asked again, and for how long in all. */ waited: () => ({ ...spent }), stopWaitingAt: (time) => { stopAt = time; } };
 }
 
 /** A Worker's refusal body: JSON whose `error` is a fixed reason word (Cadence's `{ "error": "<reason>" }`, an OAuth error). Null otherwise. */

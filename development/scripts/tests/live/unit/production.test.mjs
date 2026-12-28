@@ -109,7 +109,7 @@ test("given each wrong production, exactly the check for it fails", async () => 
     ["no-assets", "production.legal-pages", /\/connect\/assets\/\S+ answered 522/],
     ["no-home", "production.home-page", /\/ answered 522/],
     ["no-home-twin", "production.home-page", /\/index\.md answered 404/],
-    ["connect-served", "production.home-page", /\/connect answered 200/],
+    ["connect-served", "production.unrouted-paths", /\/connect answered 200/],
     ["no-robots", "production.robots", /^\/robots\.txt answered 522$/],
     ["managed-robots", "production.robots", /^\/robots\.txt answered 200, but not with Overture's own text/],
     ["robots-disallow", "production.robots", /not with Overture's own text/],
