@@ -224,7 +224,7 @@ describe("security: a link opens one draft and nothing else", () => {
 // ------------------------------------------------------------ acceptance
 
 describe("given a link made before secrets had to fit Cloudflare's rule (FU-1072)", () => {
-  it.each(["A".repeat(43), `Ab1${"-Cd_".repeat(10)}`])("when its secret is %s, then it still opens its draft", async (secret) => {
+  it.each(["A".repeat(43), `Ab1${"-Cd_".repeat(9)}-CdA`])("when its secret is %s, then it still opens its draft", async (secret) => {
     const m = fugue();
     const made = await draft(m, "Some words.");
     const live = await open(m, secretOf(made));

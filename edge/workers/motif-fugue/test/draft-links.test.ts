@@ -125,9 +125,9 @@ describe("security: Cloudflare's logs mask every link's secret (FU-1072)", () =>
 
   // Each misses the rule by one character, and each fits it otherwise.
   const UNMASKED: [string, string][] = [
-    ["one digit", `Ab1${"-Cd_".repeat(10)}`],
-    ["one capital", `Ab1${"-c2_".repeat(10)}`],
-    ["one small letter", `Ab1${"-C2_".repeat(10)}`],
+    ["one digit", `Ab1${"-Cd_".repeat(9)}-CdA`],
+    ["one capital", `Ab1${"-c2_".repeat(9)}-c2c`],
+    ["one small letter", `Ab1${"-C2_".repeat(9)}-C2A`],
   ];
   const TWO_OF_EACH = `Ab1Cd2${"-".repeat(36)}A`;
 
