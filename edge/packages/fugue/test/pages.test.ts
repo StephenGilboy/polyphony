@@ -237,6 +237,13 @@ describe("the Confirmation question for a Page (FUG-0018)", () => {
     const next = value(publishPageIndex(index, { slug: "about", version: d.version, text: d.text, slot: "home", replaces: 1 }, "staging", NOW, "", config));
     expect(value(nextPageIndexQuestion(next))).toMatch(/^Publish this page on your site[?] .*in place of the page "welcome".*"about"/);
     expect(value(nextPageIndexQuestion(next, { origin: "https://example.com", code: "0007" }))).toContain(" on example.com/draft/ and show the code 0007. ");
+    // FU-1076: "about" is new, so it has no address to look at; "welcome" is public, so a move of the Slot names it.
+    const site = "https://www.example.com";
+    expect(value(nextPageIndexQuestion(next, undefined, site))).toBe(value(nextPageIndexQuestion(next)));
+    const welcome = await drafted(pageText("welcome", 1));
+    const cleared = value(publishPageIndex(index, { slug: "welcome", version: welcome.version, text: welcome.text, slot: "none", replaces: 1 }, "staging", NOW, "", config));
+    expect(value(nextPageIndexQuestion(cleared, undefined, site))).toMatch(/^Change your home page[?] See the page as it is now at example[.]com\/pages\/welcome before you answer[.] /);
+    for (const bad of ["example.com", "https://example.com/", "x".repeat(1000)]) expect(nextPageIndexQuestion(cleared, undefined, bad).ok, bad).toBe(false);
     expect(errorOf(nextPageIndexQuestion({ ...next })).type).toBe("MalformedInput");
     const gone = value(unpublishPageIndex(index, "welcome", 1, "staging", NOW, config));
     expect(nextPageIndexQuestion(gone).ok).toBe(false);
@@ -247,6 +254,8 @@ describe("the Confirmation question for a Page (FUG-0018)", () => {
     const d = await drafted(pageText("welcome", 1));
     expect(value(unpublishPageQuestion(index, "welcome", d.text))).toMatch(/It's your home page.*its title is "Welcome"[.]$/);
     for (const text of [undefined, "", "x".repeat(2 * 1024 * 1024), pageText("about", 1)]) expect(value(unpublishPageQuestion(index, "welcome", text))).toMatch(/Its slug is "welcome"[.]$/);
+    expect(value(unpublishPageQuestion(index, "welcome", undefined, "https://www.example.com"))).toMatch(/^Take this page off your site[?] See the page as it is now at example[.]com\/pages\/welcome before you answer[.] /);
+    for (const bad of ["example.com", "https://example.com/", "x".repeat(1000)]) expect(unpublishPageQuestion(index, "welcome", d.text, bad).ok, bad).toBe(false);
     expect(unpublishPageQuestion(index, "about", d.text).ok).toBe(false);
     expect(unpublishPageQuestion(index, "Not a slug", d.text).ok).toBe(false);
     expect(errorOf(unpublishPageQuestion({ ...index }, "welcome", d.text)).type).toBe("MalformedInput");
