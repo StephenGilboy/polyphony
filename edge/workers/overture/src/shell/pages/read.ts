@@ -3,11 +3,13 @@
 // the answer. Nothing here throws or takes longer than `waitMs`: a page with
 // no answer still goes out.
 import { type CheckedAnswer, checkAnswer, unknown } from "../../domain/compose/answer.ts";
+import { type DraftAnswer, checkDraftAnswer } from "../../domain/draft-answer.ts";
 import { type SourceAnswer, checkSource } from "../../domain/compose/source.ts";
 
-/** The two methods of Cadence's PublicChat binding a page uses (CAD-0011). */
+/** The methods of Cadence's PublicChat binding a page uses (CAD-0011, FUG-0019). */
 interface PageReader {
   readPage(blocksText: string, deadlineMs: number, freshKeys: readonly string[], requestId: string): Promise<Uint8Array>;
+  readDraft(secret: string, deadlineMs: number, requestId: string): Promise<Uint8Array>;
   readSource(kind: string, argsText: string, deadlineMs: number, freshKeys: readonly string[], requestId: string): Promise<Uint8Array>;
 }
 
@@ -47,6 +49,13 @@ export async function askSource(binding: unknown, ask: SourceAsk): Promise<Sourc
   const nothing = (reason: string): SourceAnswer => ({ type: "unknown", reason });
   if (!can(binding, "readSource")) return nothing("no_binding");
   return inTime(async () => checkSource(await binding.readSource(ask.kind, ask.argsText, ask.deadlineMs, ask.copyKeys, ask.requestId)), nothing, ask.waitMs);
+}
+
+/** The draft behind a link (FUG-0019). The secret goes to Cadence and nowhere else. */
+export async function askDraft(binding: unknown, secret: string, ask: ReadTimes & { readonly requestId: string }): Promise<DraftAnswer> {
+  const nothing = (reason: string): DraftAnswer => ({ draft: "unavailable", reason });
+  if (!can(binding, "readDraft")) return nothing("no_binding");
+  return inTime(async () => checkDraftAnswer(await binding.readDraft(secret, ask.deadlineMs, ask.requestId)), nothing, ask.waitMs);
 }
 
 async function inTime<A>(call: () => Promise<A>, nothing: (reason: string) => A, waitMs: number): Promise<A> {

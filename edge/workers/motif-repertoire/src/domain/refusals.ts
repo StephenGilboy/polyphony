@@ -104,24 +104,24 @@ function named(problem: unknown): NamedProblem[] {
 
 type CoreError = { readonly type: string; readonly detail?: unknown };
 
-/** Proposal `index` (from 0) as the core refused it; undefined when the error isn't a refusal of the Proposal. */
-export function refusedProposal(index: number, error: CoreError): RefusedProposal | undefined {
+/** Proposal `index` (from 0) as the core refused it; undefined when the error isn't a refusal of the Proposal. `tool` is the word the log's reason starts with. */
+export function refusedProposal(index: number, error: CoreError, tool = "import"): RefusedProposal | undefined {
   if (error.type === "UseKnownLabel") {
     const { known } = error.detail as { known: string };
     const problem = { path: "$.source_label", rule: "use_known_label", fix: FIXES.use_known_label, known };
-    return { proposal: index + 1, problems: [problem], reason: "import:use_known_label" };
+    return { proposal: index + 1, problems: [problem], reason: `${tool}:use_known_label` };
   }
   if (error.type !== "Refused") return undefined;
   const problems = (error.detail as { problems?: unknown } | undefined)?.problems;
-  return { proposal: index + 1, problems: Array.isArray(problems) ? problems.flatMap(named) : [], reason: `import:${reasonOf(error)}` };
+  return { proposal: index + 1, problems: Array.isArray(problems) ? problems.flatMap(named) : [], reason: `${tool}:${reasonOf(error)}` };
 }
 
 /**
  * The approval form's refusal of one Proposal: the form was made for that
  * Proposal alone, so each path is the whole Proposal, `$`.
  */
-export function refusedByForm(index: number, error: CoreError): RefusedProposal | undefined {
-  const refused = refusedProposal(index, error);
+export function refusedByForm(index: number, error: CoreError, tool = "import"): RefusedProposal | undefined {
+  const refused = refusedProposal(index, error, tool);
   return refused && { ...refused, problems: refused.problems.map((p) => ({ ...p, path: "$" })) };
 }
 
@@ -134,6 +134,22 @@ export const HOW_TO_READ =
   "A path of $ is the whole Proposal, whose texts are also read together, so the cause can be split between two or three fields. $.themes is all the Themes, and a new $.source_label counts with them: they are also read together, and with the title. At a new link in evidence, the site's name is also read on its own, with its dots and hyphens as spaces: link to another site, or describe the evidence in words. A # in a path is a key's position in its object, from 0. A character that looks like another is read as that one too.";
 
 /**
+ * As many of one Proposal's problems as `room` and MAX_NAMED_PER_PROPOSAL
+ * leave, and how many `more` it has. The core stops counting at its own limit
+ * and says so last: that is shown whenever anything is, and never counted as
+ * one `more`.
+ */
+export function shownProblems(problems: readonly NamedProblem[], room: number): { readonly problems: readonly NamedProblem[]; readonly more?: number } {
+  const cut = problems.filter((p) => p.rule === "too_many_problems");
+  const real = problems.filter((p) => p.rule !== "too_many_problems");
+  const most = Math.min(MAX_NAMED_PER_PROPOSAL, room);
+  const some = real.slice(0, Math.max(0, most - cut.length));
+  const shown = most === 0 ? [] : [...some, ...cut];
+  const more = real.length - some.length;
+  return more === 0 ? { problems: shown } : { problems: shown, more };
+}
+
+/**
  * An import with refused Proposals: every one is named, with at most
  * MAX_NAMED_PER_PROPOSAL of its problems and MAX_NAMED in all, and how many
  * `more` it has. The log gets the first one's reason.
@@ -141,16 +157,9 @@ export const HOW_TO_READ =
 export function importRefused(refused: readonly [RefusedProposal, ...RefusedProposal[]]): ToolOutcome {
   let left = MAX_NAMED;
   const entries = refused.map(({ proposal, problems }) => {
-    // The core stops counting at its own limit and says so last: that is
-    // shown whenever anything is, and never counted as one `more`.
-    const cut = problems.filter((p) => p.rule === "too_many_problems");
-    const real = problems.filter((p) => p.rule !== "too_many_problems");
-    const room = Math.min(MAX_NAMED_PER_PROPOSAL, left);
-    const some = real.slice(0, Math.max(0, room - cut.length));
-    const shown = room === 0 ? [] : [...some, ...cut];
-    left -= shown.length;
-    const more = real.length - some.length;
-    return more === 0 ? { proposal, problems: shown } : { proposal, problems: shown, more };
+    const shown = shownProblems(problems, left);
+    left -= shown.problems.length;
+    return { proposal, ...shown };
   });
   return nothingStored(entries, `Fix the refused Proposals, then import all of them again. ${HOW_TO_READ}`, refused[0].reason);
 }
@@ -158,6 +167,23 @@ export function importRefused(refused: readonly [RefusedProposal, ...RefusedProp
 /** An import of more than MAX_IMPORT_PROPOSALS: refused whole, nothing read. */
 export function batchTooLarge(): ToolOutcome {
   return nothingStored([], `An import takes at most ${MAX_IMPORT_PROPOSALS} Proposals. Split it into smaller ones.`, "max_import_batch");
+}
+
+/** What an import says of a text that an agent handed in (D-465): the problem's sentence, and the answer's note. */
+export const AGENTS_TEXT = Object.freeze({
+  fix: "An agent handed in a Proposal with this same text, the one in reference. It waits for the page that shows the Owner all of it, and can't be imported instead.",
+  note: "Nothing was stored. Leave out the ones named here to import the others. If one is a Lesson of the Owner's own that only shares a title or a What we learned, ask the Owner to choose other words for it.",
+});
+
+/**
+ * An import with the title or the What we learned of agents' Proposals: each
+ * is named by its place in the call, with the agent's Proposal it matches at
+ * each field.
+ */
+export function agentsText(matches: readonly { readonly index: number; readonly title: string | null; readonly learned: string | null }[]): ToolOutcome {
+  const problem = (path: string, reference: string | null) => (reference === null ? [] : [{ path, rule: "handed_in_by_agent", fix: AGENTS_TEXT.fix, reference }]);
+  const refused = matches.map(({ index, title, learned }) => ({ proposal: index + 1, problems: [...problem("$.title", title), ...problem("$.what_we_learned", learned)] }));
+  return outcome(okAnswer({ imported: [], refused, note: AGENTS_TEXT.note }), "import:handed_in_by_agent");
 }
 
 /** An import whose guard found it would pass MAX_OPEN_PROPOSALS: nothing stored. */

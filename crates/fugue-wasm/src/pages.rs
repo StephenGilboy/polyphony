@@ -14,11 +14,11 @@
 use counterpoint::KeyId;
 use fugue_core::{
     ContentHash, NextPageIndex, PageAddress, PageDiff, PageIndex, PageIndexChange, PostSlug,
-    ServedPage, SignablePageIndex, SitePage, SlotChange, SlotChoice, accept_signed_page_index,
-    check_page_draft, listed_page, page_index_at_least as core_page_index_at_least,
-    page_publish_diff as core_page_publish_diff, page_signing_input as core_page_signing_input,
-    public_page as core_public_page, split_signed_page_index as core_page_split,
-    stored_page_version,
+    PublishQuestion, ServedPage, SignablePageIndex, SitePage, SlotChange, SlotChoice,
+    accept_signed_page_index, check_page_draft, listed_page,
+    page_index_at_least as core_page_index_at_least, page_publish_diff as core_page_publish_diff,
+    page_signing_input as core_page_signing_input, public_page as core_public_page,
+    split_signed_page_index as core_page_split, stored_page_version,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -221,6 +221,16 @@ pub struct NextPageIndexStatus {
 /// The next Page index the core built (or why not), with its bytes to sign.
 #[wasm_bindgen]
 pub struct NextPageIndexHandle(Result<(Option<SignablePageIndex>, u64), BindingError>);
+
+impl NextPageIndexHandle {
+    /// The publish's question the core built with this index.
+    pub(crate) fn question(&self) -> Result<&PublishQuestion, BindingError> {
+        match self.0.as_ref().map_err(Clone::clone)? {
+            (Some(s), _) => s.question().ok_or_else(|| shape("question")),
+            (None, _) => Err(shape("unchanged")),
+        }
+    }
+}
 
 /// What the core decided for `next`: unchanged, or the next generation and
 /// the Slots it moves; or its refusal by path and rule.

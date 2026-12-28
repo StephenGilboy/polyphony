@@ -57,7 +57,7 @@ export const KV_DEADLINE_MS = 2000;
 /**
  * The label the publish key set is built under, in Counterpoint's issuer
  * slot (which takes an https URL): a reserved `.invalid` host that no
- * Cadence is ever configured with. The set never reaches verifyClaims anyway.
+ * Cadence is ever configured with. No claims are ever checked with the set anyway.
  */
 export const PUBLISH_LABEL = "https://tonic-publish-keys.invalid/not-an-issuer";
 

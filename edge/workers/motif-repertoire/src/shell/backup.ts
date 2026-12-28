@@ -11,6 +11,7 @@ export const backup: Declaration = {
       tables: ["lessons", "links", "lesson_themes", "lesson_search", "lesson_search_public", "proposals", "curation_log"],
       leftOut: {
         approval_requests: "short-lived: an approval in progress",
+        propose_days: "counts of one day: the next day starts at none",
         write_guard: "always empty: a constraint that stops a batch",
       },
     },

@@ -71,8 +71,10 @@ export function secret(ascii32: string): string {
 
 export const DUPLICATE_KEY_SECRET = secret("synthetic-fugue-worker-dupkey-01");
 export const CURSOR_KEYS = { current: { kid: "k1", secret: secret("synthetic-fugue-worker-cursor-01") }, accepted: [] as { kid: string; secret: string }[] };
+/** The same after a new key replaced it: cursors sealed with the old one are still accepted. */
+export const REPLACED_CURSOR_KEYS = { current: { kid: "k2", secret: secret("synthetic-fugue-worker-cursor-02") }, accepted: [CURSOR_KEYS.current] };
 /** Every secret string here, for the log and bundle checks. */
-export const SECRETS = [DUPLICATE_KEY_SECRET, CURSOR_KEYS.current.secret];
+export const SECRETS = [DUPLICATE_KEY_SECRET, CURSOR_KEYS.current.secret, REPLACED_CURSOR_KEYS.current.secret];
 
 /** A JWK Set of Ed25519 public keys. */
 export function jwks(...keys: { kid: string; x: string }[]): string {

@@ -28,7 +28,7 @@ import {
   searchSync,
   searchWords,
 } from "@polyphony/fugue";
-import type { Served } from "../domain/config.ts";
+import type { CallInput, Served } from "@polyphony/motif/domain";
 import {
   type Counts,
   INTERNAL,
@@ -59,6 +59,10 @@ export type ToolContext = {
   readonly signingKeyText?: string | undefined;
   /** Who made the call, from the verified claims only (the readers' Tools only, FUG-0005). */
   readonly sender?: { readonly wire: SenderWire; readonly called: CallSender } | undefined;
+  /** Who asks to change something public, from the verified claims, and what came with the call (the Tools that ask the Owner first only, FUG-0018). */
+  readonly asker?: { readonly subject: string; readonly grant: string; readonly input: CallInput } | undefined;
+  /** The site's origin, where a draft's page is (FUG-0019). None: no draft can be read there, and no question says so. */
+  readonly siteOrigin?: string | undefined;
   /** The moderation Queue (FUG-0005). */
   readonly queue: Queue;
 };

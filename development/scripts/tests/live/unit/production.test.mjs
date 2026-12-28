@@ -5,6 +5,9 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { scenarios } from "../../../../live/production/index.mjs";
 import { ROBOTS } from "../../../../live/overture/robots.mjs";
+import { NO_SUCH_DRAFT } from "../../../../live/overture/draft.mjs";
+import { noSuchDraft } from "./draft-page.mjs";
+import { headFor, linkFor } from "./page-head.mjs";
 import { scenarios as routes } from "../../../../live/routes/index.mjs";
 import { createHttp } from "../../../../live/lib/http.mjs";
 import { METADATA_PATH } from "../../../../../edge/workers/cadence/src/domain/auth/metadata.ts";
@@ -13,6 +16,8 @@ const HOST = "example.test";
 const U = (p) => `https://${HOST}${p}`;
 const json = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 // Overture sets X-Content-Type-Options on its pages and its 404s (a staging probe, PLAT-0020); the origin's 522 page doesn't.
+/** One of Overture's pages with its head, or a twin with its header (OVT-0016). */
+const page = (path, wrong) => new Response(wrong === "no-head" ? "<head></head>" : headFor(wrong === "other-canonical" ? "elsewhere.test" : HOST, path), { status: 200, headers: { "x-content-type-options": "nosniff", ...(wrong === "no-twin-link" ? {} : linkFor(HOST, path)) } });
 const text = (status, type = "text/html") => new Response("<html>page</html>", { status, headers: { "content-type": type, ...(status === 522 ? {} : { "x-content-type-options": "nosniff" }) } });
 
 /** Production as launched: Cadence, Fermata, Overture's home page, legal pages and assets; anything else is the origin's error. */
@@ -33,11 +38,11 @@ function production(wrong = null, { fugue = false, repertoire = false } = {}) {
     if (p.startsWith("/.well-known/oauth-authorization-server") || p.startsWith("/.well-known/openid-configuration")) return json(404, { error: "not_found" });
     if (p === "/connect/assets") return text(404);
     if (p.startsWith("/oauth")) return wrong === "oauthx-redirect" ? new Response(null, { status: 302, headers: { location: U("/oauth") } }) : json(404, { error: "not_found" });
-    if (["/privacy", "/terms"].includes(p)) return wrong === "no-privacy" && p === "/privacy" ? text(522) : text(200);
-    if (["/privacy.md", "/terms.md"].includes(p)) return text(200, "text/markdown");
+    if (["/privacy", "/terms"].includes(p)) return wrong === "no-privacy" && p === "/privacy" ? text(522) : page(p, wrong);
+    if (["/privacy.md", "/terms.md"].includes(p)) return page(p, wrong);
     if (p.startsWith("/connect/assets/")) return wrong === "no-assets" ? text(522) : text(200, "text/css");
-    if (p === "/") return wrong === "no-home" ? text(522) : new Response("<main>a page</main>", { status: 200, headers: { "content-type": "text/html", "x-content-type-options": "nosniff", "polyphony-home-source": "page" } });
-    if (p === "/index.md") return wrong === "no-home-twin" ? text(404) : text(200, "text/markdown");
+    if (p === "/") return wrong === "no-home" ? text(522) : new Response(`${headFor(HOST, p)}<main>a page</main>`, { status: 200, headers: { "content-type": "text/html", "x-content-type-options": "nosniff", "polyphony-home-source": "page" } });
+    if (p === "/index.md") return wrong === "no-home-twin" ? text(404) : page(p, wrong);
     if (p === "/robots.txt") {
       if (wrong === "no-robots") return text(522);
       // Cloudflare's managed robots.txt, turned on in the zone, goes in front of the site's own.
@@ -47,13 +52,15 @@ function production(wrong = null, { fugue = false, repertoire = false } = {}) {
     if (p === "/connect" && wrong === "connect-served") return text(200);
     // The Pages (OVT-0011): Overture answers its own 404 for the bare path.
     if (p.startsWith("/pages")) return new Response("Not found.\n", { status: 404, headers: { "content-type": "text/plain", "x-content-type-options": "nosniff" } });
+    // A draft's page (FUG-0019), as Overture's own code writes it.
+    if (p === NO_SUCH_DRAFT) return wrong === "no-draft-page" ? text(404, "text/plain; charset=utf-8") : noSuchDraft(wrong === "draft-kept" ? { "cache-control": "public, max-age=60" } : {});
     // The chat (OVT-0007 PR 4): the configured page with production's widget; no session, no turn; the dummy token refused.
     const nosniff = { "x-content-type-options": "nosniff" };
     if (p === "/chat") {
       if (wrong === "no-chat") return text(522);
       const key = wrong === "chat-test-sitekey" ? "1x00000000000000000000AA" : "0x4AAAAAAAreal-sitekey";
       const csp = wrong === "chat-page-csp" ? "default-src 'none'; script-src 'self'" : "default-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com";
-      return new Response(`<main><form><textarea id="chat-question"></textarea><div class="cf-turnstile" data-sitekey="${key}"></div></form></main>`, { status: 200, headers: { "content-type": "text/html", "content-security-policy": csp, ...nosniff } });
+      return new Response(`${headFor(HOST, p)}<main><form><textarea id="chat-question"></textarea><div class="cf-turnstile" data-sitekey="${key}"></div></form></main>`, { status: 200, headers: { "content-type": "text/html", "content-security-policy": csp, ...nosniff } });
     }
     if (p === "/chat/turn") return wrong === "chat-turn-open" ? new Response("event: text\ndata: hi\n\n", { status: 200, headers: { "content-type": "text/event-stream", ...nosniff } }) : json(401, { error: "session" }, nosniff);
     if (p === "/chat/session" && wrong === "chat-cloudflare-cookie") return json(403, { error: "human" }, { "set-cookie": "__cf_bm=fixture; Path=/; Secure; HttpOnly", ...nosniff });
@@ -107,6 +114,12 @@ test("given each wrong production, exactly the check for it fails", async () => 
     ["managed-robots", "production.robots", /^\/robots\.txt answered 200, but not with Overture's own text/],
     ["robots-disallow", "production.robots", /not with Overture's own text/],
     ["robots-html", "production.robots", /not as text\/plain/],
+    ["no-draft-page", "production.draft-link", /answered 404, but not with the draft page's own words$/],
+    ["draft-kept", "production.draft-link", /answered 404, but it may be kept or changed on its way/],
+    ["no-head", "production.page-heads", /\/privacy came with 0 canonical addresses, no single og:title/],
+    ["other-canonical", "production.page-heads", /\/privacy came with a canonical address that isn't its own, an og:url that isn't its own address/],
+    ["no-twin-link", "production.page-heads", /\/privacy\.md doesn't name its page as canonical/],
+    ["no-privacy", "production.page-heads", /\/privacy came with status 522/],
     ["no-chat", "production.chat", /^\/chat answered 522/],
     ["chat-test-sitekey", "production.chat", /a Cloudflare test sitekey/],
     ["chat-page-csp", "production.chat", /its CSP doesn't allow Turnstile's script/],

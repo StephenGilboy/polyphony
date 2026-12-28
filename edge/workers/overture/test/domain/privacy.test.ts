@@ -7,7 +7,7 @@ import { checkMarkup } from "@polyphony/a11y-testkit/markup";
 import { describe, expect, it } from "vitest";
 import { COMPONENT_RE, NEVER_PRODUCTION } from "../../../../packages/testkit/src/environments.ts";
 import type { SiteConfig } from "../../src/domain/config.ts";
-import { COMPONENTS, COPY_DAYS, COPY_DAYS_MOST, FACTS, FORGET_ME_MISSES_MESSAGES, NEVER_LISTED, REQUEST_LOG_DAYS, type Component } from "../../src/domain/legal/facts.ts";
+import { COMPONENTS, COPY_DAYS, COPY_DAYS_MOST, FACTS, FORGET_ME_MISSES_MESSAGES, NEVER_LISTED, OWNER_SESSION_HOURS, REQUEST_LOG_DAYS, type Component } from "../../src/domain/legal/facts.ts";
 import { duration, privacyPage, privacyView } from "../../src/domain/legal/privacy.ts";
 import { renderPrivacyHtml } from "../../src/domain/pages.ts";
 import { renderMarkdownPage } from "../../src/domain/render-markdown.ts";
@@ -128,7 +128,19 @@ describe("given a visitor opens /privacy", () => {
   it("then Fermata's facts name its Grants page sessions and every cookie it sets", () => {
     const fermata = sectionOf(html({ live: ["fermata"] }), FACTS.fermata.name);
     expect(fermata).toContain("Grants page sessions");
-    expect(fermata).toMatch(/cookies.*sign-in link.*Grants page.*pending confirmation/);
+    expect(fermata).toMatch(/cookies.*sign-in link.*Grants page.*pending confirmation.*Owner's own pages/);
+  });
+
+  it("then it says how long the Owner's own session lasts, as Counterpoint has it, and what is kept of it (FER-0013)", () => {
+    const rules = readFileSync(new URL("../../../../../crates/counterpoint/src/owner_session.rs", import.meta.url), "utf8");
+    expect(rules).toContain(`pub const OWNER_SESSION_SECS: u64 = ${OWNER_SESSION_HOURS} * 3600;`);
+    expect(rules).toContain("pub const OWNER_SESSION_IDLE_SECS: u64 = 3600;");
+    const fermata = sectionOf(html({ live: ["fermata"] }), FACTS.fermata.name);
+    expect(fermata).toContain(`ends after ${OWNER_SESSION_HOURS} hours, after an hour unused, when the browser closes or at sign-out`);
+    expect(fermata).toContain("1 day after it is made: the Owner's session on their own pages");
+    expect(fermata).toContain("1 day after it is made: one thing the Owner was about to confirm on their own pages");
+    expect(fermata).toContain("with the record of anything the Owner was about to confirm there, which works for ten minutes");
+    expect(readFileSync(new URL("../../../../../crates/counterpoint/src/owner_totp.rs", import.meta.url), "utf8")).toMatch(/pub const PENDING_LIFETIME_SECS: u64 = (600|10 \* 60);/);
   });
 
   it("then the request logs say what a line holds: the SubjectId, the Grant's id and the Tool's name", () => {
@@ -199,7 +211,7 @@ describe("given /privacy with Accept text/markdown", () => {
 
 describe("security: given the privacy page", () => {
   it("then the only numbers on it are retention periods, lifetimes, and how long the logs and the copies last: no limit number (D-06)", () => {
-    const allowed = new Set<string>([REQUEST_LOG_DAYS, COPY_DAYS, COPY_DAYS_MOST].map(String));
+    const allowed = new Set<string>([REQUEST_LOG_DAYS, COPY_DAYS, COPY_DAYS_MOST, OWNER_SESSION_HOURS].map(String));
     for (const r of RETENTION) allowed.add(duration(r.keep_hours * 3600).split(" ")[0] ?? "");
     for (const days of Object.values(MESSAGES)) allowed.add(String(days));
     for (const s of Object.values(SAMPLE_LIFETIMES)) allowed.add(duration(s).split(" ")[0] ?? "");

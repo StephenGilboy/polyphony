@@ -55,7 +55,7 @@ const FULL = { fermata: { d1: 40, clients: 5, safety: 2 }, "motif-fugue": { d1: 
 async function nights(s, list, but = {}) {
   for (const n of list) for (const [c, counts] of Object.entries(FULL)) if (!(but[c] ?? []).includes(n)) await s.copy(c, night(n), counts);
 }
-const check = (s, over = {}) => checkCopies({ environment: "staging", bucket: s.bucket, workerMadeAt: NOW - 30 * DAY, verifyingKeys: KEYS.staging.verifying, now: NOW, started: ["staging"], ...over });
+const check = (s, over = {}) => checkCopies({ environment: "staging", bucket: s.bucket, workerMadeAt: NOW - 30 * DAY, verifyingKeys: KEYS.staging.verifying, now: NOW, started: { staging: Object.keys(FULL) }, ...over });
 
 test("given a good copy of every component this morning, then nothing is wrong", async () => {
   assert.deepEqual(COMPONENTS.map((c) => c.component), Object.keys(FULL));
@@ -142,7 +142,7 @@ test("given a store that shrank sharply, then it is red for three days, so one s
 
 test("given an environment whose backups haven't started, then it waits for them, but not for long, and never when copies are there", async () => {
   const empty = shelf();
-  const first = { started: [] };
+  const first = { started: {} };
   assert.deepEqual(await check(empty, { ...first, workerMadeAt: null }), { problems: [], note: "its backups haven't started" });
   assert.deepEqual(await check(empty, { ...first, workerMadeAt: NOW - DAY }), { problems: [], note: "its first copies are due" });
   assert.equal((await check(empty, { ...first, workerMadeAt: NOW - 3 * DAY })).problems.length, 4);
@@ -151,15 +151,23 @@ test("given an environment whose backups haven't started, then it waits for them
   assert.deepEqual((await check(short, { ...first, workerMadeAt: NOW - DAY })).problems, ["no copy of motif-tonic could be restored."]);
 });
 
-test("given an environment whose first nights went well, then it is asked onto the list of those that have started", async () => {
+test("given an environment, or one component of it, whose first nights went well, then each is asked onto the list of those that have started", async () => {
   const s = shelf();
   await nights(s, [2, 1, 0]);
-  assert.deepEqual((await check(s, { started: [], workerMadeAt: NOW - DAY })).problems, []);
-  assert.deepEqual((await check(s, { started: [], workerMadeAt: NOW - 3 * DAY })).problems, ["its backups have started: add it to development/scripts/backup/started.json."]);
+  const after = async (days, staging) => (await check(s, { started: { staging }, workerMadeAt: NOW - days * DAY })).problems;
+  const add = (names) => [`the nightly copies of ${names} have started: add to staging's list in development/scripts/backup/started.json.`];
+  assert.deepEqual(await after(1, []), []);
+  assert.deepEqual(await after(3, []), add("fermata, motif-fugue, motif-repertoire, motif-tonic"));
+  assert.deepEqual(await after(3, ["fermata", "motif-fugue", "motif-tonic"]), add("motif-repertoire"));
+  // One with no good copy is a problem of its own, and isn't asked onto the list.
+  for (const n of [2, 1, 0]) s.files.delete(indexPath(setIdAt(night(n)), "motif-tonic"));
+  const { problems } = await check(s, { started: { staging: ["fermata", "motif-fugue"] } });
+  assert.match(problems[0], /^no copy of motif-tonic could be restored/);
+  assert.deepEqual(problems.slice(1), add("motif-repertoire"));
 });
 
 test("security: given an environment that has started, when its copies are all gone, with its backup Worker or without, then it is never taken for a new one", async () => {
-  assert.ok(STARTED.includes("staging"));
+  assert.ok(STARTED.staging.length > 0);
   const empty = shelf();
   const gone = COMPONENTS.map((c) => `no copy of ${c.component} could be restored.`);
   assert.deepEqual((await check(empty, { workerMadeAt: null })).problems, ["the backup Worker is gone, so no more copies are made.", ...gone]);
@@ -214,6 +222,7 @@ const b2 = (shelves, { page = 1000, buckets, change = () => {} } = {}) => async 
     },
   };
 };
+const BOTH = { staging: Object.keys(FULL), production: Object.keys(FULL) };
 async function both() {
   const shelves = { staging: shelf("staging"), production: shelf("production") };
   for (const s of Object.values(shelves)) await nights(s, [1, 0]);
@@ -224,7 +233,7 @@ test("given both environments over Cloudflare's API, a page at a time, then it r
   const said = [];
   const shelves = await both();
   const { cf, seen } = api(shelves, { page: 3 });
-  assert.equal(await run({ env: ENV, open: b2(shelves, { page: 3 }), api: cf, now: NOW, say: (l) => said.push(l), started: ["staging", "production"], startedOutside: ["staging", "production"] }), 0);
+  assert.equal(await run({ env: ENV, open: b2(shelves, { page: 3 }), api: cf, now: NOW, say: (l) => said.push(l), started: BOTH, startedOutside: ["staging", "production"] }), 0);
   assert.deepEqual(said, ["staging: ok, 4 components checked", "staging: ok, 4 at Backblaze", "production: ok, 4 components checked", "production: ok, 4 at Backblaze"]);
   assert.deepEqual([...new Set(seen.map((s) => s.method))], ["GET"]);
 });
@@ -237,7 +246,7 @@ test("given one environment that can't be read, or whose keys are missing, then 
     [{}, { ...ENV, STAGING_POLYPHONY_BACKUP_VERIFYING_KEYS: "a mistake" }, /^::error::staging: .*the backup verifying keys can't be read/],
   ]) {
     const said = [];
-    assert.equal(await run({ env, open: b2(shelves), api: api(shelves, opts).cf, now: NOW, say: (l) => said.push(l), started: ["staging", "production"], startedOutside: ["staging", "production"] }), 1);
+    assert.equal(await run({ env, open: b2(shelves), api: api(shelves, opts).cf, now: NOW, say: (l) => said.push(l), started: BOTH, startedOutside: ["staging", "production"] }), 1);
     assert.match(said[0], why);
     assert.ok(!said[0].includes("sentinel-token") && !said[0].includes("a mistake"));
     assert.deepEqual(said.slice(1), ["production: ok, 4 components checked", "production: ok, 4 at Backblaze"]);
@@ -357,7 +366,7 @@ test("security: given a Backblaze key that is missing, refused or for more than 
     [ENV, b2(shelves, { change: unlocked }), /^::error::staging: motif-tonic's copy from .* isn't locked at Backblaze\. See/],
   ]) {
     const said = [];
-    assert.equal(await run({ env, open, api: api(shelves).cf, now: NOW, say: (l) => said.push(l), started: ["staging", "production"], startedOutside: ["staging", "production"] }), 1);
+    assert.equal(await run({ env, open, api: api(shelves).cf, now: NOW, say: (l) => said.push(l), started: BOTH, startedOutside: ["staging", "production"] }), 1);
     assert.equal(said.length, 4, said.join("\n"));
     assert.equal(said[0], "staging: ok, 4 components checked");
     assert.match(said[1], why);
@@ -368,7 +377,7 @@ test("security: given a Backblaze key that is missing, refused or for more than 
 test("given an environment that has started in Cloudflare and not yet at Backblaze, then the job knows the two apart", async () => {
   const shelves = await both();
   const said = [];
-  assert.equal(await run({ env: ENV, open: b2(shelves), api: api(shelves).cf, now: NOW, say: (l) => said.push(l), started: ["staging", "production"], startedOutside: ["staging"] }), 1);
+  assert.equal(await run({ env: ENV, open: b2(shelves), api: api(shelves).cf, now: NOW, say: (l) => said.push(l), started: BOTH, startedOutside: ["staging"] }), 1);
   assert.deepEqual(said.slice(0, 3), ["staging: ok, 4 components checked", "staging: ok, 4 at Backblaze", "production: ok, 4 components checked"]);
   assert.match(said[3], /^::error::production: its copies at Backblaze have started: add it to /);
 });
@@ -387,5 +396,11 @@ test("security: given an environment that has started at Backblaze, when its cop
 });
 
 test("given the lists of what has started, then none is on Backblaze's without being on Cloudflare's", () => {
-  assert.deepEqual(STARTED_OUTSIDE.filter((e) => !STARTED.includes(e)), []);
+  assert.deepEqual(STARTED_OUTSIDE.filter((e) => !(STARTED[e]?.length > 0)), []);
+});
+
+test("given the list of what has started, then it names environments and components that are real, or a deploy would take a loss for a first install", () => {
+  const real = COMPONENTS.map((c) => c.component);
+  assert.deepEqual(Object.keys(STARTED).filter((e) => !["staging", "production"].includes(e)), []);
+  for (const [e, list] of Object.entries(STARTED)) assert.deepEqual(list.filter((c, i) => !real.includes(c) || list.indexOf(c) !== i), [], e);
 });

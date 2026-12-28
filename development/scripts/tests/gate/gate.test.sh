@@ -461,7 +461,7 @@ security_given_a_workflow_file_with_an_unusual_extension_when_the_gate_runs_then
 
 security_given_a_tampered_tool_checksum_when_fetching_then_the_tool_is_refused() {
     local tool ws out
-    for tool in gitleaks shellcheck zizmor tofu tofu-provider-cloudflare wasm-bindgen cargo-deny; do
+    for tool in gitleaks gitleaks-rules shellcheck zizmor tofu tofu-provider-cloudflare wasm-bindgen cargo-deny; do
         ws="$SCRATCH/tamper-$tool"
         given "the pinned sha256 for $tool changed by one character"
         repo_copy "$ws"
@@ -478,6 +478,104 @@ security_given_a_tampered_tool_checksum_when_fetching_then_the_tool_is_refused()
         if out="$(gate_in "$ws" --only tools)"; then fail "$tool with a wrong sha256 was accepted: $out"; fi
         grep -q "sha256 mismatch for $tool" <<<"$out" || fail "failed for another reason: $out"
     done
+}
+
+security_given_gitleaks_rules_missing_stale_or_changed_then_only_the_pinned_ones_inside_gitleaks_are_used() {
+    local ws="$SCRATCH/rules" rules out
+    given "a copy with no rules file fetched, and a curl that always fails (FU-1065)"
+    repo_copy "$ws"
+    rules="$ws/target/gate/dl/gitleaks.toml"
+    rm -f "$rules" "$ws/target/gate/bin/gitleaks-rules" "$ws/target/gate/bin/gitleaks-rules.sha256"
+    mkdir -p "$SCRATCH/nocurl"
+    printf '#!/bin/sh\necho "curl was called: $*" >&2\nexit 22\n' >"$SCRATCH/nocurl/curl"
+    chmod +x "$SCRATCH/nocurl/curl"
+    when "the gate fetches its tools"
+    # The advisory data after it needs the network, so only fetch_tools runs.
+    # shellcheck disable=SC2016 # expanded by the inner shell
+    out="$(PATH="$SCRATCH/nocurl:$PATH" bash -c 'set -euo pipefail; source "$1/development/scripts/lib/tools.sh"; fetch_tools "$1"' _ "$ws" 2>&1)" ||
+        { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the rules needed a download"; }
+    then_ "it has the rules, and the secrets step passes with them"
+    [[ -s "$rules" ]] || fail "no rules file"
+    # CI unset: a copy has no base commit, which the step refuses in CI.
+    out="$(unset CI; gate_in "$ws" --only secrets)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the secrets step failed"; }
+    given "a fetched rules file someone emptied of its rules"
+    printf 'title = "nothing"\n' >"$rules"
+    then_ "the secrets step refuses it"
+    if out="$(unset CI; gate_in "$ws" --only secrets)"; then fail "changed rules were used"; fi
+    grep -q "gitleaks-rules is missing or changed" <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "failed for another reason"; }
+    given "a gitleaks that doesn't hold the rules"
+    # shellcheck source=development/scripts/lib/tools.sh
+    source "$ROOT/development/scripts/lib/tools.sh"
+    printf 'no rules here\n' >"$SCRATCH/not-gitleaks"
+    then_ "cutting them out fails, saying so"
+    if out="$(gitleaks_rules_inside "$SCRATCH/not-gitleaks" inside:gitleaks:10/gitleaks.toml "$SCRATCH/cut" 2>&1)"; then fail "a gitleaks without rules was accepted"; fi
+    grep -q "doesn't hold its default rules" <<<"$out" || fail "failed for another reason: $out"
+}
+
+security_given_a_download_that_keeps_failing_when_fetching_tools_then_the_step_fails_and_nothing_is_skipped() {
+    local ws="$SCRATCH/no-download" out
+    given "a copy where shellcheck isn't fetched yet, and a curl that always fails"
+    repo_copy "$ws"
+    rm -f "$ws"/target/gate/dl/shellcheck-*.tar.xz
+    mkdir -p "$SCRATCH/nocurl2"
+    printf '#!/bin/sh\nexit 22\n' >"$SCRATCH/nocurl2/curl"
+    chmod +x "$SCRATCH/nocurl2/curl"
+    when "the gate fetches its tools"
+    # fetch_tools alone: the advisory data after it needs the network too, so
+    # the whole step would fail here even if the download had been skipped.
+    then_ "it fails naming the tool, and goes no further"
+    # shellcheck disable=SC2016 # expanded by the inner shell
+    if out="$(PATH="$SCRATCH/nocurl2:$PATH" bash -c 'set -euo pipefail; source "$1/development/scripts/lib/tools.sh"; fetch_tools "$1"' _ "$ws" 2>&1)"; then fail "a failed download passed: $out"; fi
+    grep -q "download failed for shellcheck" <<<"$out" || fail "failed for another reason: $out"
+    ! grep -Eq '^  (shellcheck|zizmor|gitleaks-rules|tofu|cargo-deny|wasm-bindgen) ok' <<<"$out" || fail "it went on after the failed download: $out"
+}
+
+given_a_host_that_answers_503_for_a_moment_when_downloading_then_it_tries_again_but_a_404_fails_at_once() {
+    local out port rc=0
+    given "a server on this machine that answers 503 twice, then the file, and 404 for another"
+    cat >"$SCRATCH/busy.py" <<'PY'
+import http.server, sys
+seen = 0
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        global seen
+        with open(sys.argv[2], "a") as f:
+            f.write(self.path + "\n")
+        if self.path == "/missing":
+            code = 404
+        else:
+            seen += 1
+            code = 503 if seen <= 2 else 200
+        self.send_response(code)
+        self.end_headers()
+        self.wfile.write(b"the file\n")
+    def log_message(self, *args):
+        pass
+s = http.server.HTTPServer(("127.0.0.1", 0), H)
+with open(sys.argv[1], "w") as f:
+    f.write(str(s.server_port) + "\n")
+s.serve_forever()
+PY
+    # The suites run in a namespace whose loopback is down (check.sh's own fix).
+    # shellcheck disable=SC1090 # one function of check.sh
+    source <(sed -n '/^loopback_up() {$/,/^}$/p' "$ROOT/development/scripts/check.sh")
+    loopback_up
+    python3 -I "$SCRATCH/busy.py" "$SCRATCH/port" "$SCRATCH/asked" &
+    # shellcheck disable=SC2064 # this server, now
+    trap "kill $! 2>/dev/null || true" EXIT
+    for _ in $(seq 100); do [[ -s "$SCRATCH/port" ]] && break; sleep 0.1; done
+    port="$(cat "$SCRATCH/port")"
+    # shellcheck source=development/scripts/lib/tools.sh
+    source "$ROOT/development/scripts/lib/tools.sh"
+    export NO_PROXY=127.0.0.1 no_proxy=127.0.0.1
+    when "each is downloaded"
+    out="$(download "$SCRATCH/got" "http://127.0.0.1:$port/file" 2>&1)" || fail "gave up on a 503 that passed: $out"
+    then_ "the first arrives on the third try"
+    [[ "$(cat "$SCRATCH/got")" == "the file" && "$(grep -c '^/file$' "$SCRATCH/asked")" == 3 ]] || fail "asked: $(cat "$SCRATCH/asked")"
+    download "$SCRATCH/got2" "http://127.0.0.1:$port/missing" 2>/dev/null || rc=$?
+    then_ "the 404 fails after one try"
+    ((rc != 0)) || fail "a 404 passed"
+    [[ "$(grep -c '^/missing$' "$SCRATCH/asked")" == 1 ]] || fail "a 404 was tried again"
 }
 
 # -------------------------------------------------------------- acceptance
@@ -1751,7 +1849,7 @@ given_a_hand_edit_in_the_generated_types_when_the_gate_runs_then_edge_gen_fails(
 
 security_given_domain_code_whose_imports_resolve_outside_its_domain_when_the_gate_runs_then_the_resolving_check_fails() {
     local case ws echo dom out
-    for case in index-entry reexport-entry node-through-helper type-only-entry tsconfig-paths link-dependency link-fugue tonic-deep-path motif-shell; do
+    for case in index-entry reexport-entry node-through-helper type-only-entry tsconfig-paths link-dependency link-fugue tonic-deep-path motif-shell pipeline-copy; do
         ws="$SCRATCH/resolve-$case"
         repo_copy "$ws"
         echo="$ws/edge/workers/motif-echo"
@@ -1797,6 +1895,10 @@ security_given_domain_code_whose_imports_resolve_outside_its_domain_when_the_gat
                 given "Echo's domain importing @polyphony/motif itself, the shared shell, beside its domain entry (KIT-0002)"
                 printf 'import { handleCall } from "@polyphony/motif";\nexport const h = handleCall;\n' >"$dom/bad.ts"
                 printf 'import { h } from "./bad.ts";\nexport const shell = h;\n' >>"$dom/args.ts"
+                ;;
+            pipeline-copy)
+                given "Echo's shell checking claims itself, beside the shared pipeline (KIT-0002)"
+                printf 'import * as counterpoint from "@polyphony/counterpoint";\nexport const check = counterpoint.verifyClaims;\n' >"$echo/src/shell/check.ts"
                 ;;
         esac
         commit_all "$ws" "resolve $case"
@@ -1865,11 +1967,12 @@ SH
     chmod +x "$f"
 }
 
-# fake_gate_suite <ws>: a gate.test.sh that lists two lane scenarios and one
-# alone scenario, and runs one when named.
+# fake_gate_suite <ws> [dir/name.test.sh]: a gate.test.sh, or that suite,
+# that lists two lane scenarios and one alone scenario, and runs one when named.
 fake_gate_suite() {
-    fake_suite "$1" gate/gate.test.sh
-    local f="$1/development/scripts/tests/gate/gate.test.sh"
+    local rel="${2:-gate/gate.test.sh}"
+    fake_suite "$1" "$rel"
+    local f="$1/development/scripts/tests/$rel"
     # shellcheck disable=SC2016 # the line is written into the fake suite as is
     sed -i.bak '2i\
 if [[ "${1:-}" == --list ]]; then printf "lane s1\\nlane s2\\nalone s3\\n"; exit 0; fi' "$f"
@@ -2038,6 +2141,70 @@ given_an_unlisted_scenario() { :; }' "$ROOT/development/scripts/tests/gate/gate.
     then_ "--list fails, naming it"
     if out="$(bash "$fx/development/scripts/tests/gate/gate.test.sh" --list 2>&1)"; then fail "--list passed with an unknown alone scenario"; fi
     grep -q given_no_such_scenario <<<"$out" || fail "refused for another reason: $out"
+}
+
+given_the_merge_suites_when_listing_then_every_scenario_is_listed_once_as_a_lane_unit() {
+    local suite n out fx="$SCRATCH/listmerge" f
+    for suite in "$ROOT/development/scripts/tests/merge/merge.test.sh" "$ROOT/development/scripts/tests/merge/reviews.test.sh"; do
+        n="$(basename "$suite")"
+        given "$n --list"
+        out="$("$suite" --list)" || fail "--list failed: $out"
+        then_ "it names every scenario function in the file once, each as lane"
+        [[ "$(sort <<<"$out")" == "$(sed -nE 's/^((given|security)_[A-Za-z0-9_]+)\(\).*/lane \1/p' "$suite" | sort)" ]] ||
+            fail "--list differs from the scenario functions: $out"
+        mkdir -p "$fx"
+        cp "$ROOT/development/scripts/tests/merge/lib.sh" "$fx/"
+        f="$fx/$n"
+
+        given "a copy with a scenario function left out of scenarios=( )"
+        sed '/^scenarios=($/i\
+given_an_unlisted_scenario() { :; }' "$suite" >"$f"
+        then_ "--list fails, naming it"
+        if out="$(bash "$f" --list 2>&1)"; then fail "--list passed with an unlisted scenario"; fi
+        grep -q 'not in scenarios=( ): given_an_unlisted_scenario' <<<"$out" || fail "refused for another reason: $out"
+
+        given "a copy whose scenarios=( ) names a function that is not there, twice"
+        sed '/^scenarios=($/a\
+    given_no_such_scenario\
+    given_no_such_scenario' "$suite" >"$f"
+        then_ "--list fails, saying both"
+        if out="$(bash "$f" --list 2>&1)"; then fail "--list passed with an unknown scenario"; fi
+        grep -q 'names no function: given_no_such_scenario' <<<"$out" || fail "the missing function is not named: $out"
+        grep -q 'listed twice in scenarios=( ): given_no_such_scenario' <<<"$out" || fail "the repeat is not named: $out"
+    done
+}
+
+given_a_long_suite_in_suites_by_scenario_when_the_suites_step_runs_then_each_of_its_scenarios_is_a_unit() {
+    local ws="$SCRATCH/byscenario" out f listed
+    given "every suite check.sh names in SUITES_BY_SCENARIO"
+    listed="$(sed -n '/^SUITES_BY_SCENARIO=($/,/^)$/p' "$ROOT/development/scripts/check.sh" | grep -oE '[a-z-]+/[a-z-]+\.test\.sh' | sort | tr '\n' ',')"
+    [[ "$listed" == "gate/gate.test.sh,merge/merge.test.sh,merge/reviews.test.sh," ]] || fail "SUITES_BY_SCENARIO holds: $listed"
+    then_ "it is there (a renamed one would go back to a single unit)"
+    for f in "$ROOT/development/scripts/tests/gate/gate.test.sh" "$ROOT/development/scripts/tests/merge/merge.test.sh" "$ROOT/development/scripts/tests/merge/reviews.test.sh"; do
+        [[ -x "$f" ]] || fail "no such suite: $f"
+    done
+
+    given "suite a, and a merge/reviews.test.sh with lane scenarios s1, s2 and alone scenario s3"
+    scripts_copy "$ws"
+    fake_suite "$ws" a/a.test.sh
+    fake_gate_suite "$ws" merge/reviews.test.sh
+    commit_all "$ws" "fake suites"
+    export RUNS_LOG="$SCRATCH/runs.log"
+    : >"$RUNS_LOG"
+    when "the suites step runs"
+    out="$(cd "$ws" && development/scripts/check.sh --only suites 2>&1)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the step failed"; }
+    then_ "each scenario runs once, as its own unit, and the suite never runs whole"
+    [[ "$(runs_of "$RUNS_LOG")" == "a/a.test.sh,merge/reviews.test.sh s1,merge/reviews.test.sh s2,merge/reviews.test.sh s3," ]] || fail "units run: $(cat "$RUNS_LOG")"
+
+    when "its --list fails"
+    printf '#!/usr/bin/env bash\necho "lane s1"\nexit 1\n' >"$ws/development/scripts/tests/merge/reviews.test.sh"
+    commit_all "$ws" "--list fails"
+    then_ "the step fails, naming the suite, and runs nothing"
+    : >"$RUNS_LOG"
+    if out="$(cd "$ws" && development/scripts/check.sh --only suites 2>&1)"; then fail "passed on a suite it could not list: $out"; fi
+    grep -q 'merge/reviews.test.sh --list failed' <<<"$out" || fail "the suite is not named: $out"
+    [[ ! -s "$RUNS_LOG" ]] || fail "units ran: $(cat "$RUNS_LOG")"
+    unset RUNS_LOG
 }
 
 # suites_fixture <ws>: the gate scripts with fake suites a, b, workspace
@@ -2717,6 +2884,9 @@ scenarios=(
     security_given_a_secret_placed_where_default_rules_look_away_when_the_gate_runs_then_it_still_fails
     security_given_a_workflow_file_with_an_unusual_extension_when_the_gate_runs_then_it_is_refused
     security_given_a_tampered_tool_checksum_when_fetching_then_the_tool_is_refused
+    security_given_gitleaks_rules_missing_stale_or_changed_then_only_the_pinned_ones_inside_gitleaks_are_used
+    security_given_a_download_that_keeps_failing_when_fetching_tools_then_the_step_fails_and_nothing_is_skipped
+    given_a_host_that_answers_503_for_a_moment_when_downloading_then_it_tries_again_but_a_404_fails_at_once
     given_the_committed_ci_workflow_then_it_runs_the_gate_on_pull_requests_and_main_on_a_pinned_hosted_runner
     given_the_committed_workflows_when_the_gate_runs_then_they_pass_the_workflow_checks
     given_the_gate_when_listing_steps_then_every_named_step_is_there_and_fast_skips_only_doc_and_wasm32
@@ -2757,6 +2927,8 @@ scenarios=(
     given_the_gate_job_passed_steps_with_no_network_when_the_offline_scenario_runs_then_it_reruns_only_the_missing_ones
     given_an_offline_record_then_the_rerun_list_is_exactly_the_wanted_steps_it_lacks
     given_gate_test_sh_when_listing_then_every_scenario_is_listed_once_as_lane_or_alone
+    given_the_merge_suites_when_listing_then_every_scenario_is_listed_once_as_a_lane_unit
+    given_a_long_suite_in_suites_by_scenario_when_the_suites_step_runs_then_each_of_its_scenarios_is_a_unit
     given_the_suites_step_when_it_runs_then_every_unit_runs_once_in_lanes_and_alone_ones_after_them
     security_given_a_unit_dropped_from_the_run_list_when_the_suites_step_runs_then_it_fails_because_the_counts_disagree
     given_the_suites_parts_when_alone_and_each_k_of_n_run_then_together_they_run_every_unit_exactly_once

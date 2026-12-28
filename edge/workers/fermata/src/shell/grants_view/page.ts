@@ -9,7 +9,7 @@
 // Grants: its end entry first (what makes Cadence refuse, D-255), then the
 // library's record and tokens.
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
-import { forgetAllowed, lockdownState, switchLockdown } from "@polyphony/counterpoint";
+import { OWNER_SESSION_SECS, forgetAllowed, lockdownMark, lockdownState, switchLockdown } from "@polyphony/counterpoint";
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
 import {
   GRANTS_LIST_MAX,
@@ -30,17 +30,19 @@ import {
   ownerStepCodeOf,
   revokeFormOf,
 } from "../../domain/grants_view/grants_view.ts";
+import { carriesOwnerCookie, ownerSessionClear, ownerSessionCookie, ownerSessionHashInput } from "../../domain/grants_view/owner_session.ts";
 import { tokenScopes } from "../../domain/oauth/index.ts";
 import { grantsSessionIsOwner } from "../../domain/owner_grant/code.ts";
-import { type AuthenticatorPanel, type BackupPanel, type LockdownPanel, type OwnerSection, type OwnerStepError, renderBackupCodes, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn } from "../../domain/pages/grants.ts";
+import { type AuthenticatorPanel, type BackupPanel, type LockdownPanel, type OwnerPagesPanel, type OwnerSection, type OwnerStepError, renderBackupCodes, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn } from "../../domain/pages/grants.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
 import { sameOrigin } from "../../domain/sign_in/links.ts";
 import {
+  type D1PreparedStatement,
   type GrantsSession,
   appendAudit,
   auditStatement,
   commitOwnerCode,
-  deleteGrantsSession,
+  endBrowserSessions,
   grantEnded,
   grantsHistory,
   insertGrantsLinkUnderLimit,
@@ -49,6 +51,7 @@ import {
   lockdownSwitch,
   ownerVerifiedSession,
   readGrantsSession,
+  startOwnerSession,
   replaceBackupSet,
   subjectsWithEmail,
   unspentBackupCodes,
@@ -69,6 +72,7 @@ import type { SignInContext } from "../oauth/sign_in/index.ts";
 import { type EmailSignInDeps, type LinkRequestSpec, defaultDeps, requestLink } from "../oauth/sign_in/email.ts";
 import { type AuthenticatorAnswer, type GrantsKit, confirmEnrolmentRoute, startEnrolment } from "./authenticator.ts";
 import { forgetMe } from "./forget.ts";
+import { ownerSessionHashOf, ownerSessionLive } from "./owner_session.ts";
 import { hexId, sessionHashOf, sessionOf } from "./session.ts";
 
 export type GrantsContext = SignInContext & { readonly api: OAuthHelpers };
@@ -82,7 +86,11 @@ const GRANTS_SPEC: LinkRequestSpec = {
 };
 
 const refusedCrossSite = () => new Response("Cross-site requests are refused.\n", { status: 403, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
-const seeOther = (location: string, cookie?: string) => new Response(null, { status: 303, headers: { location, "cache-control": "no-store", ...(cookie === undefined ? {} : { "set-cookie": cookie }) } });
+const seeOther = (location: string, ...cookies: readonly string[]) => {
+  const headers = new Headers({ location, "cache-control": "no-store" });
+  for (const c of cookies) headers.append("set-cookie", c);
+  return new Response(null, { status: 303, headers });
+};
 
 /** The Grants page's handlers. Production's deps are the sign-in form's; tests pass a fake siteverify. */
 export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
@@ -119,7 +127,10 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
         }
         if (session !== null) return list(request, c, p, session, deps.now());
       }
-      return requestLink(request, c, deps, GRANTS_SPEC);
+      // The Grants session is the shorter one: with it gone, the Owner can still sign out of their own pages here (FER-0013).
+      const live = await ownerSessionLive(ownerAsk(request, c, p, deps.now()));
+      if (live === "failed") return unavailableNow();
+      return requestLink(request, c, deps, live ? { ...GRANTS_SPEC, renderForm: (m) => renderGrantsSignIn({ ...m, ownerSession: true }) } : GRANTS_SPEC);
     },
 
     async signOut(request: Request, c: GrantsContext): Promise<Response> {
@@ -131,15 +142,14 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
         logFermata(c.fermata.log, "grants_cross_site");
         return refusedCrossSite();
       }
-      const hash = await sessionHashOf(request, p);
-      if (hash !== null) {
-        const gone = await deleteGrantsSession(c.db, hash);
-        if (!gone.ok) {
-          logFermata(c.fermata.log, "grants_sign_out_failed");
-          return unavailableNow();
-        }
+      const cookie = request.headers.get("cookie");
+      // Whatever the switch says: an Owner session that is there ends, so none comes back when it is turned on again (FER-0013).
+      const gone = await endBrowserSessions(c.db, { grants: await sessionHashOf(request, p), owner: await ownerSessionHashOf(cookie, p) });
+      if (!gone.ok) {
+        logFermata(c.fermata.log, "grants_sign_out_failed");
+        return unavailableNow();
       }
-      return seeOther(GRANTS_PATH, grantsSessionClear());
+      return seeOther(GRANTS_PATH, grantsSessionClear(), ...(carriesOwnerCookie(cookie) ? [ownerSessionClear()] : []));
     },
 
     async revoke(request: Request, c: GrantsContext): Promise<Response> {
@@ -166,10 +176,16 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
 
     /**
      * The Owner's code step (D-326): same origin, a live session whose
-     * Subject Counterpoint says is the Owner, not yet verified, and the TOTP
-     * secret configured, all before checkOwnerCode, so nothing else spends
-     * the Owner's hourly budget. A release replaces the session in the
-     * step's own batch; anything else answers the page with the error.
+     * Subject Counterpoint says is the Owner, and the TOTP secret
+     * configured, all before checkOwnerCode, so nothing else spends the
+     * Owner's hourly budget. A release replaces the session in the step's
+     * own batch, and the same batch starts the Owner session unless
+     * the switch is off or Lockdown is on (FER-0013, D-426); anything else
+     * answers the page with the error. A session already verified takes the
+     * step again only to start an Owner session it could have now and hasn't.
+     * A backup code that loses to a sign-out stays unspent here, but its
+     * safety log entry is written already (D-398): a restore counts it as
+     * spent, which errs on the safe side.
      */
     async ownerStep(request: Request, c: GrantsContext): Promise<Response> {
       const p = await pagesFor(c.env);
@@ -190,7 +206,21 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
       }
       const session = read?.value ?? null;
       const key = await ownerTotpKeyFor(c.env, c.db, c.fermata.ownerSubjectId);
-      if (oldHash === null || session === null || session.ownerVerified || key === null || !grantsSessionIsOwner(session.subjectId, c.fermata.ownerSubjectId)) return seeOther(GRANTS_PATH);
+      if (oldHash === null || session === null || key === null || !grantsSessionIsOwner(session.subjectId, c.fermata.ownerSubjectId)) return seeOther(GRANTS_PATH);
+      if (session.ownerVerified) {
+        const live = c.fermata.ownerPages ? await ownerSessionLive(ownerAsk(request, c, p, now)) : true;
+        if (live === "failed") return unavailableNow();
+        if (live) return seeOther(GRANTS_PATH);
+      }
+      // Read before the code, so a Lockdown pressed after this leaves the new session with an old mark, which never works.
+      const lockdown = c.fermata.ownerPages ? await lockdownRead(c.db) : null;
+      if (lockdown !== null && !lockdown.ok) {
+        logFermata(c.fermata.log, "lockdown_read_failed");
+        return unavailableNow();
+      }
+      const marked = lockdown === null ? null : lockdownMark(lockdown.value);
+      const mark = marked !== null && marked.ok ? marked.value : null;
+      if (session.ownerVerified && mark === null) return seeOther(GRANTS_PATH);
 
       const typed = ownerStepCodeOf((await formOf(request, OWNER_STEP_FORM_MAX)) ?? "");
       const guessId = hexId();
@@ -216,13 +246,27 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
       if (!(await record(c.env, c.fermata.log, spendFacts(outcome.spend, guessId)))) return unavailableNow();
       const id = deps.random();
       const newHash = await keyedHash(p.key, grantsSessionHashInput(id));
-      const replace = ownerVerifiedSession(c.db, oldHash, newHash);
-      const committed = replace === null ? null : await commitOwnerCode(c.db, { owner, guessId, spend: outcome.spend }, replace);
-      if (committed === null || !committed.ok) {
+      const replace = ownerVerifiedSession(c.db, oldHash, newHash, session.ownerVerified ? "verified" : "unverified");
+      const starts = mark === null ? null : await ownerSessionStart(request, c, p, { id: deps.random(), grantsHash: newHash, owner, now, mark });
+      const committed = replace === null || starts === "failed" ? null : await commitOwnerCode(c.db, { owner, guessId, spend: outcome.spend }, [...replace, ...(starts?.statements ?? [])]);
+      if (starts === "failed" || committed === null || !committed.ok) {
         logFermata(c.fermata.log, "grants_owner_step_failed");
         return unavailableNow();
       }
       if (!committed.value) {
+        if (starts !== null) {
+          // Starting an Owner session needs the Grants session it began from. If that is gone, a sign-out or a second press got there first:
+          // the code was right and isn't spent. No cookie is cleared, so a press that won keeps the session it made.
+          const left = await readGrantsSession(c.db, oldHash, now, linkLifetime);
+          if (!left.ok) {
+            logFermata(c.fermata.log, "grants_session_read_failed");
+            return unavailableNow();
+          }
+          if (left.value === null) {
+            logFermata(c.fermata.log, "grants_owner_step_lost");
+            return seeOther(GRANTS_PATH);
+          }
+        }
         // A racing code took this step: this guess stays counted, and the Audit log says so.
         await audit(c, "owner_totp_failed", owner);
         return again("refused");
@@ -234,9 +278,12 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
       const replaced = await readGrantsSession(c.db, newHash, now, linkLifetime);
       // Signed out meanwhile: the step is spent and there is no session to raise.
       if (!replaced.ok || replaced.value === null) return seeOther(GRANTS_PATH, grantsSessionClear());
-      await audit(c, "owner_view_verified", owner);
-      logFermata(c.fermata.log, "grants_owner_verified");
-      return seeOther(GRANTS_PATH, grantsSessionCookie(id, linkLifetime));
+      // Starting later, the view was verified before: owner_session_started, in the batch, is what happened.
+      if (!session.ownerVerified) {
+        await audit(c, "owner_view_verified", owner);
+        logFermata(c.fermata.log, "grants_owner_verified");
+      }
+      return seeOther(GRANTS_PATH, grantsSessionCookie(id, linkLifetime), ...(starts === null ? [] : [starts.cookie]));
     },
 
     /**
@@ -401,10 +448,40 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
   });
 }
 
+/** What the Owner session's rule needs from this request. */
+const ownerAsk = (request: Request, c: GrantsContext, pages: Pages, now: number) => ({ cookie: request.headers.get("cookie"), pages, db: c.db, fermata: c.fermata, now });
+
+/** A new Owner session's statements, its Audit entry among them, for the code's own batch, and its cookie. */
+async function ownerSessionStart(
+  request: Request,
+  c: GrantsContext,
+  p: Pages,
+  s: { readonly id: string; readonly grantsHash: string; readonly owner: string; readonly now: number; readonly mark: number },
+): Promise<{ readonly statements: readonly D1PreparedStatement[]; readonly cookie: string } | "failed"> {
+  const [hash, replaces] = [await keyedHash(p.key, ownerSessionHashInput(s.id)), await ownerSessionHashOf(request.headers.get("cookie"), p)];
+  const start = startOwnerSession(c.db, { hash, grantsHash: s.grantsHash, owner: s.owner, now: s.now, mark: s.mark, replaces });
+  const entry = makeAuditEntry({ event: "owner_session_started", subjectId: s.owner });
+  const recorded = entry.ok ? auditStatement(c.db, entry.value) : null;
+  return start === null || recorded === null ? "failed" : { statements: [...start, recorded], cookie: ownerSessionCookie(s.id) };
+}
+
+/** What the page says about the Owner's own pages; undefined while the switch is off, null when a read failed (logged). */
+async function ownerPagesPanel(request: Request, c: GrantsContext, p: Pages, now: number): Promise<OwnerPagesPanel | undefined | null> {
+  if (!c.fermata.ownerPages) return undefined;
+  const [live, lockdown] = await Promise.all([ownerSessionLive(ownerAsk(request, c, p, now)), lockdownRead(c.db)]);
+  if (live === "failed") return null;
+  if (!lockdown.ok) {
+    logFermata(c.fermata.log, "lockdown_read_failed");
+    return null;
+  }
+  const mark = lockdownMark(lockdown.value);
+  return { state: live ? "signed_in" : mark.ok && mark.value !== null ? "signed_out" : "lockdown", life: OWNER_SESSION_SECS };
+}
+
 /** Alerts the Owner about something at the Grants page's Owner code: no Pending owner grant, so no app. */
 function ownerAlert(request: Request, c: GrantsContext, p: Pages, session: GrantsSession, now: number) {
   return (kind: "denied" | "locked" | "backup_used" | "backup_spent_reuse" | "backup_set_made" | "totp_enrolled", backupReplaced = false) =>
-    alertOwner({ env: c.env, f: c.fermata, db: c.db, waitUntil: c.waitUntil, request, siteName: p.shell.siteName, kind, owner: session.subjectId, now, pending: null, pastCodeStep: session.ownerVerified, ...(backupReplaced ? { backupReplaced } : {}) });
+    alertOwner({ env: c.env, f: c.fermata, db: c.db, waitUntil: c.waitUntil, request, siteName: p.shell.siteName, kind, owner: session.subjectId, now, pending: null, pastCodeStep: session.ownerVerified, ...(kind === "totp_enrolled" ? { ownPages: c.fermata.ownerPages } : {}), ...(backupReplaced ? { backupReplaced } : {}) });
 }
 
 async function audit(c: GrantsContext, event: "owner_view_verified" | "owner_view_denied" | "owner_totp_failed" | "owner_backup_code_used", subjectId: string): Promise<void> {
@@ -543,6 +620,9 @@ async function list(request: Request, c: GrantsContext, p: Pages, session: Grant
   let owner: OwnerSection | undefined;
   let lockdownOn: boolean | null = null;
   if (grantsSessionIsOwner(session.subjectId, c.fermata.ownerSubjectId)) {
+    const ownPages = await ownerPagesPanel(request, c, p, now);
+    if (ownPages === null) return unavailableNow();
+    const pages = ownPages === undefined ? {} : { pages: ownPages };
     if (session.ownerVerified) {
       const [all, codes, lockdown, source] = await Promise.all([
         everyoneElse(c, session.subjectId, now),
@@ -567,8 +647,8 @@ async function list(request: Request, c: GrantsContext, p: Pages, session: Grant
       const since = state.value.kind === "On" ? state.value.since : null;
       const panel: LockdownPanel = { on, since, ...(answer?.at === "lockdown" ? { error: answer.error, typed: answer.typed } : {}) };
       lockdownOn = on;
-      owner = { kind: "all", others: all.others, more: all.more, backup, lockdown: panel, authenticator };
-    } else if ((await ownerTotpKeyFor(c.env, c.db, c.fermata.ownerSubjectId)) !== null) owner = answer?.at === "step" ? { kind: "step", error: answer.error, typed: answer.typed } : { kind: "step" };
+      owner = { kind: "all", others: all.others, more: all.more, backup, lockdown: panel, authenticator, ...(ownPages === undefined ? {} : { pages: { ...ownPages, ...(answer?.at === "step" ? { error: answer.error, typed: answer.typed } : {}) } }) };
+    } else if ((await ownerTotpKeyFor(c.env, c.db, c.fermata.ownerSubjectId)) !== null) owner = answer?.at === "step" ? { kind: "step", error: answer.error, typed: answer.typed, ...pages } : { kind: "step", ...pages };
   }
   const query = new URL(request.url).searchParams;
   // Counterpoint decides whether Forget me may erase this Subject; anything but Allowed shows the Owner's words, never the form.

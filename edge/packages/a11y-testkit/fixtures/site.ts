@@ -262,6 +262,13 @@ export const soundDefects: readonly SoundDefect[] = [
     // it, the reader starts on the answer and hears the summary when it is reached.
     expect: [...withJs([`form:summary-focus on / at ${SUMMARY}`, `form:summary-spoken on / at ${SUMMARY}`]), ...withoutJs([`form:summary-focus on / at ${SUMMARY}`])],
   },
+  {
+    name: "focus put back in the last field on the first refused submit only",
+    site: formSite("focus-back"),
+    run: "flow",
+    // The page got the first click, so the check must not click again and judge the second answer (FU-1068).
+    expect: withJs([`form:summary-focus on / at ${SUMMARY}`, `form:summary-spoken on / at ${SUMMARY}`]),
+  },
   { name: "typed text lost", site: formSite("lose-input"), run: "flow", expect: bothPaths(["form:lost-input on / at #email", "form:lost-input on / at #code"]) },
   {
     name: "summary only in noscript",

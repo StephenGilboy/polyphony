@@ -12,6 +12,7 @@ import { clientIdentity } from "../../src/domain/oauth/client_identity.ts";
 import { pageHeaders } from "../../src/domain/pages/headers.ts";
 import { type ConsentPage, type PageAssets, type SignInForm, renderSignIn } from "../../src/domain/pages/pages.ts";
 import { HTML_ROUTES, pageRegistry } from "../../src/domain/pages/registry.ts";
+import { renderConfirm } from "../../src/domain/pages/confirm.ts";
 import { renderOwnerCode } from "../../src/domain/pages/owner_code.ts";
 import { renderAuthenticatorSetup, renderGrants, renderGrantsSignIn } from "../../src/domain/pages/grants.ts";
 import { setupQr } from "../../src/shell/grants_view/qr.ts";
@@ -43,6 +44,8 @@ function respond(_path: string, body: URLSearchParams): string {
   return renderSignIn({ ...shell, form: { ...form, email, error } });
 }
 
+/** A sample life for the Owner's own pages, in seconds. */
+const OWNER_PAGES_LIFE = 12 * 60 * 60;
 const grantsForm: SignInForm = { ...form, action: "/oauth/grants", purpose: "grants" };
 
 /** The Grants page's email form, checked the same way (FER-0005). */
@@ -70,6 +73,13 @@ const ownerCode = { ...shell, clientLabel: "Fixture Client", redirectHost: DEVIC
 /** The Owner code form (FER-0007): a wrong code shows the error summary. */
 function respondOwnerCode(_path: string, body: URLSearchParams): string {
   return renderOwnerCode({ ...ownerCode, error: "refused", typed: body.get("code") ?? "" });
+}
+
+const confirm = { sentence: "Publish 7 Lessons, 6 of them for everyone. Turn down 2.", reference: "r".repeat(43), lifetime: 600 };
+
+/** The confirm page (FER-0013): a wrong code shows the error summary. */
+function respondConfirm(_path: string, body: URLSearchParams): string {
+  return renderConfirm({ ...shell, ...confirm, error: "refused", typed: body.get("code") ?? "" });
 }
 
 /** The Owner's code step on the Grants page (FER-0005 PR 4a): a wrong code shows the error summary. */
@@ -115,16 +125,20 @@ export const fermataSite = {
     "/oauth/link/expired": [{ ...shell, form: { ...form, email: "someone@example.test" } }],
     "/oauth/link/other-browser": [shell],
     "/oauth/link/start-again": [shell],
-    "/oauth/grants": [{ ...shell, form: grantsForm }],
+    "/oauth/grants": [
+      { ...shell, form: grantsForm },
+      // The Grants session is over and the Owner's own isn't (FER-0013): the page also offers to sign out.
+      { ...longShell, form: grantsForm, ownerSession: true as const },
+    ],
     "/oauth/grants/sent": [{ ...shell, linkLifetime: 900 }],
     // No status: a status takes focus on load, like the error summary.
     "/oauth/grants/list": [
       { ...shell, rows, status: null, more: false },
       { ...longShell, rows: [], status: null, more: true },
     ],
-    "/oauth/grants/owner": [{ ...shell, rows: [], status: null, more: false, owner: { kind: "step" as const } }],
+    "/oauth/grants/owner": [{ ...shell, rows: [], status: null, more: false, owner: { kind: "step" as const } }, { ...longShell, rows: [], status: null, more: false, owner: { kind: "step" as const, pages: { state: "signed_out" as const, life: OWNER_PAGES_LIFE } } }],
     "/oauth/grants/backup-codes": [
-      { ...shell, rows: [], status: null, more: false, owner: { kind: "all" as const, others: [], more: false, backup: { live: false, unspent: 0 }, authenticator: { source: "deploy" as const, since: null } } },
+      { ...shell, rows: [], status: null, more: false, owner: { kind: "all" as const, others: [], more: false, backup: { live: false, unspent: 0 }, authenticator: { source: "deploy" as const, since: null }, pages: { state: "signed_out" as const, life: OWNER_PAGES_LIFE } } },
       // The verified view always carries the backup section, so the all-Grants sample lives here.
       {
         ...longShell,
@@ -136,6 +150,7 @@ export const fermataSite = {
           others: [{ email: "someone@example.test", rows, more: false }, { email: "a-rather-long-address-for-wrapping@a-long-subdomain.example.test", rows: [], more: true }],
           more: true,
           backup: { live: true, unspent: 2 },
+          pages: { state: "signed_in" as const, life: OWNER_PAGES_LIFE },
         },
       },
     ],
@@ -149,6 +164,9 @@ export const fermataSite = {
     "/oauth/grants/authenticator": [{ ...shell, secret: "A".repeat(32), qr: setupQr("Example Site", "A".repeat(32)) }, { ...longShell }],
     "/oauth/grants/authenticator/confirm": [{ ...shell }, { ...longShell, codes: Array.from({ length: 10 }, (_, i) => ["WXYZ", "2345", "67AB", `CDE${"ABCDEFGHJK"[i] ?? "A"}`].join("-")) }],
     "/oauth/link/open-grants": [{ ...shell, action: "/oauth/link/sample" }],
+    "/oauth/confirm": [{ ...shell, ...confirm }, { ...longShell, ...confirm, sentence: "Publish 999 Lessons, 998 of them for everyone. Turn down 999." }],
+    "/oauth/confirm/signed-out": [{ ...shell }],
+    "/oauth/confirm/ended": [{ ...shell, reason: "none" as const }, { ...longShell, reason: "late" as const }, { ...otherShell, reason: "locked" as const }],
     "/oauth/owner-grant": [ownerCode, { ...longShell, clientLabel: "A Fixture Client With A Long Descriptive Name", redirectHost: "a-rather-long-subdomain.client-example-host.example.test", identity: clientIdentity(LONG_DOCUMENT, "a-rather-long-subdomain.client-example-host.example.test"), scopes: ["fugue:write", "tonic:write"], lifetime: 600 }],
     "/oauth/owner-grant/waiting": [{ ...shell, lifetime: 600 }],
     "/oauth/owner-grant/ended": [{ ...shell, reason: "denied" }, { ...longShell, reason: "expired" }],
@@ -162,6 +180,7 @@ export const fermataSite = {
   forms: [
     { path: "/oauth/authorize", form: "form", invalid: { email: "not-an-address" }, respond },
     { path: "/oauth/grants", form: "form", invalid: { email: "not-an-address" }, respond: respondGrants },
+    { path: "/oauth/confirm", form: 'form[aria-label="Confirm with a code"]', invalid: { code: "12" }, respond: respondConfirm },
     { path: "/oauth/owner-grant", form: "form", invalid: { code: "12" }, respond: respondOwnerCode },
     { path: "/oauth/grants/owner", form: "form", invalid: { code: "12" }, respond: respondOwnerStep },
     { path: "/oauth/grants/backup-codes", form: 'form[aria-label="Make new backup codes"]', invalid: { code: "12" }, respond: respondBackup },

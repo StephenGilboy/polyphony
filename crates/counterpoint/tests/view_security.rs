@@ -461,6 +461,7 @@ mod view_security {
                 scopes(held),
                 RequestId::try_from("req-marker-9Z").unwrap(),
             )
+            .unwrap()
         };
         let now = UnixSeconds::try_from(1_765_000_000).unwrap();
         let show = ToolName::try_from("echo.show").unwrap();

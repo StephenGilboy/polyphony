@@ -36,6 +36,8 @@ export type Limits = {
   readonly contract_version: string;
   readonly max_failed_codes: number;
   readonly pending_lifetime_secs: number;
+  readonly owner_session_secs: number;
+  readonly owner_session_idle_secs: number;
   readonly backup_set_size: number;
   readonly backup_code_chars: number;
   readonly max_probe_timeout_ms: number;

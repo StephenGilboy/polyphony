@@ -288,6 +288,44 @@ fn percent_encoding_does_not_hide_a_term_an_email_or_a_token_in_a_link() {
 }
 
 #[test]
+fn a_letter_shown_as_a_symbol_does_not_hide_an_email_address() {
+    let address = "writer@⒠xample.com";
+    assert_eq!(
+        shareable_net(&format!("Ask {address} first"), &[]),
+        Err(Rule::EmailAddress)
+    );
+    assert_eq!(
+        shareable_link(&format!("https://example.com/?by={address}"), &[]),
+        Err(Rule::EmailAddress)
+    );
+}
+
+#[test]
+fn a_look_alike_beside_an_address_or_id_does_not_hide_it() {
+    let id = "０ｂ".repeat(20);
+    for beside in ["ᶦ", "Ꝏ", "²", "𝐱"] {
+        for (value, rule) in [
+            ("１０.２０.３０.４０", Rule::IpAddress),
+            // With a mark in it.
+            ("10.20\u{301}.30.40", Rule::IpAddress),
+            ("２００１:ｄｂ８::１", Rule::IpAddress),
+            (id.as_str(), Rule::HexId),
+        ] {
+            for text in [format!("{beside}{value}"), format!("{value}{beside}")] {
+                assert_eq!(shareable_net(&text, &[]), Err(rule), "{text}");
+            }
+        }
+    }
+}
+
+/// The flag ends the id, and the other symbol is one of its letters.
+#[test]
+fn a_flag_beside_an_id_with_a_letter_shown_as_a_symbol_does_not_hide_it() {
+    let id = format!("🇬🇧{}⒜{}", "0b".repeat(10), "1c".repeat(10));
+    assert_eq!(shareable_net(&id, &[]), Err(Rule::HexId));
+}
+
+#[test]
 fn a_refusal_never_echoes_the_value() {
     let config = check_config(CONFIG.as_bytes()).unwrap_or_else(|e| unreachable!("{e:?}"));
     let mut v = sample();

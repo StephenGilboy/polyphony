@@ -30,8 +30,9 @@ The Site context (D-31): the home page, the connection page and the public chat 
 | OVT-0010 | Composed pages: the spine, Panels for the Viewer, copies, notes and deadlines | Site | top | CTR-0009, CAD-0011, OVT-0006 |
 | OVT-0011 | The home page and /pages/ from Fugue Pages; the site copy leaves the deploy config | Site | top | OVT-0010, FUG-0014, FUG-0011 |
 | OVT-0012 | The status page, from cadence.motifs | Site | top | OVT-0010, CAD-0011, CAD-0008 |
-| OVT-0013 | The Owner's own view on the web (D-386 decided) | Site | top | OVT-0012, FER-0007, FER-0009 |
+| OVT-0013 | The Owner's own view on the web (D-386 decided) | Site | top | OVT-0012, FER-0013 |
 | OVT-0014 | The chat's attack and fair-question evals, scored by the worst of several tries (FU-839) | Site | top | OVT-0005, OVT-0006 |
+| OVT-0016 | Every public page says what it is to search engines and link previews | Site | top | OVT-0010; FUG-0010 for PRs 3 and 4b |
 | OVT-0017 | The home page welcomes newcomers, with three ways in (D-455) | Site | top | OVT-0010, FUG-0014 |
 | OVT-0018 | Visitors find every page from a plain menu, and see what is new (not planned yet) | Site | top | OVT-0002, OVT-0017, FUG-0010 |
 

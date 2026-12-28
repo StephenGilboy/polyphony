@@ -26,6 +26,15 @@ describe("Fermata's config, read in the domain", () => {
     }
   });
 
+  it("reads the switch for the Owner's pages: only `on` is on, and a missing one is off, never a problem (FER-0013)", () => {
+    const on = (OWNER_PAGES: unknown) => {
+      const r = readConfig({ ...good, OWNER_PAGES });
+      return r.ok ? r.value.ownerPages : r.problems;
+    };
+    expect(on("on")).toBe(true);
+    for (const off of ["off", "", "On", "on ", "true", true, 1, undefined]) expect(on(off)).toBe(false);
+  });
+
   it("reads staging's Access settings, names a bad one, and ignores them everywhere else (FER-0014)", () => {
     const facts = (over: Record<string, unknown>) => {
       const r = readConfig({ ...good, ...over });

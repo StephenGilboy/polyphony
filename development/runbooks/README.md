@@ -52,6 +52,7 @@ Rotate before you clean: a leaked value is replaced first, and history is never 
 - [Rotating secrets](secret-rotation.md): staging's state passphrase and read-only state credential; OPS-0007 adds the rest.
 - [Alerts](alerts.md): what each alert means, its first three checks, and how to change where alerts go or the spend threshold.
 - [Restoring data](restore.md): what can be brought back today, store by store; OPS-0005 adds the nightly copies.
+- [The restore drill](restore-drill.md): opening production's newest copies on the Owner's own machine and rebuilding the site from them, to prove that they work.
 - [The merge lane](merge-lane.md): how a PR gets in line to merge, running the lane, and a red `main`.
 - [The local gate](local-gate.md): running the gate in your own session under its watchdog, a stalled or dead run, and the lines for the PR notes.
 

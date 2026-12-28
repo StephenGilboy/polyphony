@@ -84,6 +84,7 @@ mod helpers {
             scopes(held),
             RequestId::try_from("req-1").unwrap(),
         )
+        .unwrap()
     }
 
     /// `own`'s answer for `name`, with a snapshot read `age` seconds ago,

@@ -1,9 +1,11 @@
 // The Fugue Motif's Tool manifest (FUG-0003, FUG-0004, FUG-0005): three
 // reading Tools, each needing only `fugue:read`; the readers' Tools, needing
 // `fugue:respond`; and the Owner's draft Tools, needing `fugue:write` or
-// `fugue:read_private` (Private Scopes, granted only on an Owner Grant). Each input schema refuses any other member. The Contract
-// version is a parameter, so the domain needs no WASM value.
-import { type ToolAnnotations, type ToolManifest, publicScopes } from "@polyphony/counterpoint";
+// `fugue:read_private` (Private Scopes, granted only on an Owner Grant); and
+// the one a draft link's page calls, needing `fugue:preview`, which nobody
+// can be granted (FUG-0019). Each input schema refuses any other member. The
+// Contract version is a parameter, so the domain needs no WASM value.
+import { type ToolAnnotations, type ToolManifest, pageScopes, publicScopes } from "@polyphony/counterpoint";
 
 export const MOTIF = "fugue";
 
@@ -15,6 +17,8 @@ export const TOOL_DRAFT_POST = "fugue.draft_post";
 export const TOOL_DRAFTS = "fugue.drafts";
 export const TOOL_SHOW_DRAFT = "fugue.show_draft";
 export const TOOL_DISCARD_DRAFT = "fugue.discard_draft";
+export const TOOL_DRAFT_LINK = "fugue.draft_link";
+export const TOOL_SHARED_DRAFT = "fugue.shared_draft";
 export const TOOL_PUBLISH_POST = "fugue.publish_post";
 export const TOOL_UNPUBLISH_POST = "fugue.unpublish_post";
 export const TOOL_RESTORE_VERSION = "fugue.restore_version";
@@ -58,6 +62,11 @@ const SLOT = {
   enum: ["home", "none"],
   description: "home: this Page fills the home page, taking it from any Page that held it. none: it holds no Slot. Leave it out to keep the Slot it holds now.",
 };
+
+/** What each Tool that stores a draft tells the agent to do with its link (FUG-0019). "If": a site may have none yet. */
+const GIVE_LINK = " If the answer holds a link, give it to the Owner to read the draft before you ask to publish. Never write one yourself.";
+/** The same, where a draft is published. */
+const LINK_FIRST = " If you have a link to the draft, give it to the Owner first, so they can read it before they answer.";
 
 export function fugueManifest(contract: string): ToolManifest {
   return {
@@ -188,7 +197,7 @@ export function fugueManifest(contract: string): ToolManifest {
       {
         name: TOOL_DRAFT_POST,
         description:
-          "Owner only. Stores a Post document as its slug's draft (replacing any earlier draft) once every check passes, and answers its version, whether it is new, a revision or the same as published, and what it changes. A refused draft lists each finding by path and rule and stores nothing. Nothing is published.",
+          "Owner only. Stores a Post document as its slug's draft (replacing any earlier draft) once every check passes, and answers its version, whether it is new, a revision or the same as published, and what it changes. A refused draft lists each finding by path and rule and stores nothing. Nothing is published." + GIVE_LINK,
         input_schema: {
           type: "object",
           properties: {
@@ -225,9 +234,38 @@ export function fugueManifest(contract: string): ToolManifest {
         annotations: DESTROYS,
       },
       {
+        name: TOOL_DRAFT_LINK,
+        description:
+          "Owner only. Makes a new link that opens one stored draft, for the Owner to read it in a browser before you ask to publish. It works for a day and only while the draft stays as it is. A draft has five links at most, and a new one ends the oldest. Anyone who has the link can read the draft, so give it only to the Owner, exactly as answered, and never write one yourself. draft_links_off: this site has no draft links yet, so tell the Owner that there is none.",
+        input_schema: {
+          type: "object",
+          properties: {
+            slug: { type: "string", description: "The draft's slug." },
+            kind: { type: "string", enum: ["post", "page"], description: "Whether it is a Post's draft or a Page's." },
+          },
+          required: ["slug", "kind"],
+          additionalProperties: false,
+        },
+        required_scope: "fugue:write",
+        annotations: SENDS,
+      },
+      {
+        name: TOOL_SHARED_DRAFT,
+        description:
+          "For the site's own draft page. The stored draft that a draft link opens, by the link's secret: its document, whether it is a Post's or a Page's, whether it is new, and its draft code. changed: the draft is no longer the one the link was made for. not_found: anything else.",
+        input_schema: {
+          type: "object",
+          properties: { secret: { type: "string", description: "The secret at the end of the link." } },
+          required: ["secret"],
+          additionalProperties: false,
+        },
+        required_scope: "fugue:preview",
+        annotations: READ_ONLY,
+      },
+      {
         name: TOOL_PUBLISH_POST,
         description:
-          "Owner only. Publishes the slug's draft: the version you name must be that draft's (from draft_post or show_draft, after reading its diff). Every check runs again on the stored text, then Fugue signs the new index. Publishing the listed version again changes nothing.",
+          "Owner only. Publishes the slug's draft: the version you name must be that draft's (from draft_post or show_draft, after reading its diff). Every check runs again on the stored text, then the app asks the Owner to confirm, and only on a yes Fugue signs the new index. Publishing the listed version again changes nothing." + LINK_FIRST,
         input_schema: {
           type: "object",
           properties: {
@@ -244,7 +282,7 @@ export function fugueManifest(contract: string): ToolManifest {
       },
       {
         name: TOOL_UNPUBLISH_POST,
-        description: "Owner only. Takes a Post off the list; it keeps its place in the Feed's history, and its versions stay stored.",
+        description: "Owner only. Takes a Post off the list; it keeps its place in the Feed's history, and its versions stay stored. The app asks the Owner to confirm first.",
         input_schema: { type: "object", properties: { slug: SLUG, replaces: REPLACES }, required: ["slug", "replaces"], additionalProperties: false },
         required_scope: "fugue:write",
         annotations: DESTROYS,
@@ -252,7 +290,7 @@ export function fugueManifest(contract: string): ToolManifest {
       {
         name: TOOL_RESTORE_VERSION,
         description:
-          "Owner only. Makes a new draft from a stored earlier version, at the next revision with updated set to now, and answers it like draft_post. Nothing is published until you publish that draft.",
+          "Owner only. Makes a new draft from a stored earlier version, at the next revision with updated set to now, and answers it like draft_post. Nothing is published until you publish that draft." + GIVE_LINK,
         input_schema: { type: "object", properties: { slug: SLUG, version: VERSION }, required: ["slug", "version"], additionalProperties: false },
         required_scope: "fugue:write",
         annotations: WRITES,
@@ -266,7 +304,7 @@ export function fugueManifest(contract: string): ToolManifest {
       },
       {
         name: TOOL_WITHDRAW_VERSION,
-        description: "Owner only. Deletes a stored version that isn't listed (unpublish or publish another version first).",
+        description: "Owner only. Deletes a stored version that isn't listed (unpublish or publish another version first), once the Owner confirms in the app.",
         input_schema: { type: "object", properties: { slug: SLUG, version: VERSION }, required: ["slug", "version"], additionalProperties: false },
         required_scope: "fugue:write",
         annotations: DESTROYS,
@@ -274,7 +312,7 @@ export function fugueManifest(contract: string): ToolManifest {
       {
         name: TOOL_DRAFT_PAGE,
         description:
-          "Owner only. Stores a Page document as its slug's Page draft (replacing any earlier one) once every check passes, and answers its version, whether it is new, a revision or the same as published, and what it changes. A refused draft lists each finding by path and rule and stores nothing. Nothing is published.",
+          "Owner only. Stores a Page document as its slug's Page draft (replacing any earlier one) once every check passes, and answers its version, whether it is new, a revision or the same as published, and what it changes. A refused draft lists each finding by path and rule and stores nothing. Nothing is published." + GIVE_LINK,
         input_schema: {
           type: "object",
           properties: {
@@ -306,7 +344,7 @@ export function fugueManifest(contract: string): ToolManifest {
       {
         name: TOOL_PUBLISH_PAGE,
         description:
-          "Owner only. Publishes the slug's Page draft, or changes only the Slot of the version already published: the version you name must be that draft's or the published one (after reading show_page_draft). Every check runs again on the stored text, then Fugue signs the new Page index. The answer names every Slot it moved.",
+          "Owner only. Publishes the slug's Page draft, or changes only the Slot of the version already published: the version you name must be that draft's or the published one (after reading show_page_draft). Every check runs again on the stored text, then the app asks the Owner to confirm, and only on a yes Fugue signs the new Page index. The answer names every Slot it moved." + LINK_FIRST,
         input_schema: {
           type: "object",
           properties: { slug: PAGE_SLUG, version: PAGE_VERSION, replaces: PAGE_REPLACES, slot: SLOT },
@@ -318,7 +356,7 @@ export function fugueManifest(contract: string): ToolManifest {
       },
       {
         name: TOOL_UNPUBLISH_PAGE,
-        description: "Owner only. Takes a Page off the list and frees its Slot; its versions stay stored.",
+        description: "Owner only. Takes a Page off the list and frees its Slot; its versions stay stored. The app asks the Owner to confirm first.",
         input_schema: { type: "object", properties: { slug: PAGE_SLUG, replaces: PAGE_REPLACES }, required: ["slug", "replaces"], additionalProperties: false },
         required_scope: "fugue:write",
         annotations: DESTROYS,
@@ -334,17 +372,23 @@ export function fugueManifest(contract: string): ToolManifest {
   };
 }
 
-/** Counterpoint's Public Scopes (D-24: the policy is Rust's); if they can't be read, none, so every Tool is an Owner Tool (fails closed). */
+/** Counterpoint's Public Scopes and its page calls' (D-24: the policy is Rust's); if they can't be read, none, so every Tool is an Owner Tool (fails closed). */
 const PUBLIC_SCOPES: readonly string[] = ((r) => (r.ok ? r.value : []))(publicScopes());
+const PAGE_SCOPES: readonly string[] = ((r) => (r.ok ? r.value : []))(pageScopes());
+
+/** The Tools of a page's call (FUG-0019, D-463): each refuses every Subject but the chat's, on the page Grant. */
+export const PAGE_CALL_TOOLS: readonly string[] = fugueManifest("0.0.0")
+  .tools.filter((t) => PAGE_SCOPES.includes(t.required_scope))
+  .map((t) => t.name);
 
 /**
- * The Owner's Tools: every Tool whose Scope isn't Public in Counterpoint's
- * policy. Each one also refuses claims whose Subject isn't the configured
+ * The Owner's Tools: every Tool whose Scope is neither Public in Counterpoint's
+ * policy nor a page call's. Each one also refuses claims whose Subject isn't the configured
  * Owner. Derived from the manifest and the policy, so a new Private Tool or
  * Scope can't miss the Owner check.
  */
 export const OWNER_TOOLS: readonly string[] = fugueManifest("0.0.0")
-  .tools.filter((t) => !PUBLIC_SCOPES.includes(t.required_scope))
+  .tools.filter((t) => !PUBLIC_SCOPES.includes(t.required_scope) && !PAGE_SCOPES.includes(t.required_scope))
   .map((t) => t.name);
 
 /** The readers' write Tools (FUG-0005): every Tool needing `fugue:respond`. Each one keys its rows by the call's sender, never an argument. */

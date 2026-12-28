@@ -57,6 +57,9 @@ function rustFiles(dir) {
   });
 }
 
+/** What git needs and no more: a deploy job's environment also holds its secrets (OPS-0005). */
+export const gitEnv = () => Object.fromEntries(Object.entries(process.env).filter(([n]) => n === "PATH" || n === "HOME" || n.startsWith("GIT_")));
+
 /**
  * The counts in the repository at `root`, for SITE_NUMBERS: { ok, counts } or { ok: false, reason }. They are the pull
  * requests merged into its history (squash merges, subject ending (#n)), the #[test] functions in the Rust crates and
@@ -64,10 +67,10 @@ function rustFiles(dir) {
  */
 export function repoCounts(root = REPO) {
   try {
-    if (execFileSync("git", ["-C", root, "rev-parse", "--is-shallow-repository"], { encoding: "utf8" }).trim() !== "false") {
+    if (execFileSync("git", ["-C", root, "rev-parse", "--is-shallow-repository"], { encoding: "utf8", env: gitEnv() }).trim() !== "false") {
       return { ok: false, reason: "counting pull requests needs the whole history, and this clone is shallow (check out with fetch-depth: 0)" };
     }
-    const subjects = execFileSync("git", ["-C", root, "log", "--format=%s", "HEAD"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\n");
+    const subjects = execFileSync("git", ["-C", root, "log", "--format=%s", "HEAD"], { encoding: "utf8", env: gitEnv(), maxBuffer: 64 * 1024 * 1024 }).split("\n");
     const tests = rustFiles(join(root, "crates")).reduce((n, f) => n + (readFileSync(f, "utf8").match(/#\[test\]/g) ?? []).length, 0);
     const decisions = readdirSync(join(root, "requirements/decisions")).filter((f) => /^D-\d+.*\.md$/.test(f)).length;
     return { ok: true, counts: { "pull-requests": subjects.filter((x) => /\(#\d+\)$/.test(x)).length, "rust-tests": tests, decisions } };

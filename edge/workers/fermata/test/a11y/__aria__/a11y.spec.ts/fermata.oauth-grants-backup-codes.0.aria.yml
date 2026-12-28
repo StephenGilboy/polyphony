@@ -21,6 +21,14 @@
       - paragraph: Setting up a new authenticator takes a fresh code. The old one keeps working until you confirm the new one.
       - textbox "Code from your authenticator app or a backup code"
       - button "Set up a new authenticator"
+  - region "Your own pages":
+    - heading "Your own pages" [level=2]
+    - paragraph: Enter a code to open your own pages in this browser, for 12 hours at most.
+    - form "Sign in to your own pages":
+      - text: Code from your authenticator app or a backup code
+      - paragraph: Signing in to your own pages takes a fresh code.
+      - textbox "Code from your authenticator app or a backup code"
+      - button "Sign in to your own pages"
   - paragraph: You have no connections.
   - region "Everyone else's connections":
     - heading "Everyone else's connections" [level=2]

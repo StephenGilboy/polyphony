@@ -1,0 +1,12 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Another Example Site
+- main:
+  - heading "Too many wrong codes" [level=1]
+  - paragraph: Too many codes were wrong in the last hour, so this has ended. Nothing was done. Try again later.
+  - paragraph: Go back to the page you came from and start again.
+  - form "Sign out":
+    - button "Sign out"
+- contentinfo:
+  - paragraph: "One code confirms one thing, once: what this page says."

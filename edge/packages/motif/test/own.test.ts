@@ -55,7 +55,46 @@ describe("what a Tool is given", () => {
     expect(seen?.caller).toEqual({ subject, grant, request });
     expect(seen?.env).toBe(env);
     expect(seen).toMatchObject({ environment: "staging", state: { soil: "sand" }, now: expect.any(Number) });
-    expect(Object.keys(seen ?? {}).sort()).toEqual(["caller", "env", "environment", "input", "note", "now", "state"]);
+    expect(Object.keys(seen ?? {}).sort()).toEqual(["admitted", "caller", "env", "environment", "input", "note", "now", "state"]);
+  });
+});
+
+describe("what admit answers", () => {
+  type Admitting = MotifDefinition<Args, Env, Bed, Own, never, { readonly plot: number }>;
+  const { runTool: _runTool, ...unadmitted } = plot();
+  const admitting = (admit: NonNullable<Admitting["admit"]>, runTool: Admitting["runTool"] = () => ({ result: OK })) => ({ ...unadmitted, admit, runTool }) as unknown as Plot;
+
+  it.each<[string, ReturnType<NonNullable<Admitting["admit"]>>, unknown]>([
+    ["the value it gives with its yes", { ok: true, value: { plot: 7 } }, { plot: 7 }],
+    ["nothing when it gives none", { ok: true }, undefined],
+  ])("reaches the Tool as %s", async (_what, yes, admitted) => {
+    const seen: unknown[] = [];
+    await calling(admitting(() => yes, (_args, ctx) => (seen.push(ctx.admitted), { result: OK })));
+    expect(seen).toEqual([admitted]);
+  });
+
+  const NO = { ok: false, result: { kind: "err", code: "unavailable", message: "closed" }, outcome: "refused", reason: "closed" } as const;
+
+  it.each([[true, null, null, null], [false, claims().subject, claims().grant, "any"], [undefined, claims().subject, claims().grant, "any"]])("security: refused with unnamed %s, the answer is the Motif's and the line's caller is %s", async (unnamed, subject, grant, request) => {
+    const got = await calling(admitting(() => ({ ...NO, ...(unnamed === undefined ? {} : { unnamed }) })));
+    expect(got.answer).toEqual(NO.result);
+    expect(got.lines).toEqual([expect.objectContaining({ outcome: "refused", reason: "closed", tool: "garden.beds", subject, grant_id: grant, request_id: request === null ? null : expect.any(String) })]);
+  });
+
+  it("security: refused without a result is the fixed refusal, and no Tool runs", async () => {
+    const runTool = vi.fn<Admitting["runTool"]>();
+    const got = await calling(admitting(() => ({ ok: false, outcome: "wilted", reason: "frost" }) as never, runTool));
+    expect(got.answer).toEqual(REFUSED);
+    expect(got.lines).toEqual([expect.objectContaining({ outcome: "wilted", reason: "frost" })]);
+    expect(runTool).not.toHaveBeenCalled();
+  });
+});
+
+describe("an outcome the Motif doesn't list", () => {
+  it.each<[string, unknown]>([["isn't there", undefined], ["is empty", []], ["isn't a list", { wilted: true }]])("is logged as invalid when its list %s, and the answer stands", async (_what, outcomes) => {
+    const got = await calling({ ...running(() => ({ result: OK, outcome: "wilted" })), outcomes: outcomes as never });
+    expect(got.answer).toEqual(OK);
+    expect(got.lines).toEqual([expect.objectContaining({ outcome: "invalid" })]);
   });
 });
 

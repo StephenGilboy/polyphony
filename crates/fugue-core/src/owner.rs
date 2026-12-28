@@ -25,6 +25,7 @@ use crate::index::{
 use crate::limits::{MAX_INDEX_POSTS, MAX_INDEX_UNPUBLISHED, MAX_REVISION};
 use crate::markdown::shown_strings;
 use crate::post::{Post, check_post};
+use crate::question::{PublishQuestion, publish_question};
 
 /// The slug prefix kept for staging's live checks; production refuses it.
 pub const SYNTHETIC_SLUG_PREFIX: &str = "synthetic-";
@@ -78,7 +79,7 @@ pub(crate) fn no_sample(e: FugueError) -> FugueError {
 }
 
 /// Every string a Post shows, with its path and whether it is a link URL.
-fn strings(post: &Post) -> Vec<(String, String, bool)> {
+pub(crate) fn post_strings(post: &Post) -> Vec<(String, String, bool)> {
     let mut out = vec![
         (
             "$.title".to_owned(),
@@ -152,7 +153,7 @@ pub(crate) fn block_strings(at: &str, block: &Block, out: &mut Vec<(String, Stri
 /// ones and the values of credential-named parameters in a link URL
 /// (FU-790). Code Blocks are checked like any other Block.
 pub fn secret_findings(post: &Post, own_credentials: &[&str]) -> Vec<FugueError> {
-    net_findings(strings(post), own_credentials)
+    net_findings(post_strings(post), own_credentials)
 }
 
 /// The credential net over `strings` (path, string, whether a link URL).
@@ -306,6 +307,7 @@ pub enum IndexChange<'a> {
 pub struct SignableIndex {
     index: PostIndex,
     bytes: Vec<u8>,
+    question: Option<Box<PublishQuestion>>,
 }
 
 impl SignableIndex {
@@ -317,6 +319,11 @@ impl SignableIndex {
     /// takes.
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
+    }
+    /// What the Owner is asked before this index is signed, for a publish
+    /// (FUG-0018). None for an unpublish: that Post's text isn't read here.
+    pub fn question(&self) -> Option<&PublishQuestion> {
+        self.question.as_deref()
     }
 }
 
@@ -368,7 +375,7 @@ pub fn next_post_index(
     let mut unpublished = previous
         .map(|p| p.unpublished().to_vec())
         .unwrap_or_default();
-    match change {
+    let question = match change {
         IndexChange::Publish {
             slug,
             version,
@@ -393,6 +400,7 @@ pub fn next_post_index(
             }
             let entry =
                 index_entry(prior, slug, version.clone(), draft.post(), push, feed).map_err(one)?;
+            let question = publish_question(prior, &entry, draft.post());
             unpublished.retain(|u| u.slug() != slug);
             let full = posts.len() >= MAX_INDEX_POSTS;
             match posts.iter_mut().find(|e| e.slug() == slug) {
@@ -400,6 +408,7 @@ pub fn next_post_index(
                 None if full => return Err(one(FugueError::new("$.posts", Rule::TooMany))),
                 None => posts.push(entry),
             }
+            Some(Box::new(question))
         }
         IndexChange::Unpublish { slug } => {
             let Some(at) = posts.iter().position(|e| e.slug() == slug) else {
@@ -410,13 +419,18 @@ pub fn next_post_index(
             }
             let entry = posts.remove(at);
             unpublished.push(unpublish_entry(&entry));
+            None
         }
-    }
+    };
     let generation = next_index_generation(previous).map_err(one)?;
     let next = PostIndex::assembled(rules.environment, generation, posts, unpublished);
     let bytes =
         serde_json::to_vec(&next).map_err(|_| one(FugueError::new("$", Rule::MalformedJson)))?;
     let read = accept_post_index(&bytes, rules.environment)
         .map_err(|e| e.into_iter().map(no_sample).collect::<Vec<_>>())?;
-    Ok(NextIndex::Next(SignableIndex { index: read, bytes }))
+    Ok(NextIndex::Next(SignableIndex {
+        index: read,
+        bytes,
+        question,
+    }))
 }

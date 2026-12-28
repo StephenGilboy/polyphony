@@ -22,12 +22,17 @@
 //     is external (`cloudflare:*`, `node:*`);
 //   - types: TypeScript's own resolution (`tsc --explainFiles`), which sees
 //     type-only imports the bundle erases: every file a domain file imports
-//     or references is inside the allowed roots.
+//     or references is inside the allowed roots;
+//   - a Motif's Worker (its folder starts with motif-): no file in its src/
+//     names Counterpoint's verifyClaims or authorizeCall. Only
+//     @polyphony/motif checks a call, so that a fix to the check is made once
+//     (KIT-0002). The names alone are refused, in a comment too: a rule that
+//     read only imports would miss `import * as` and a re-export.
 // Exit 0 when every Worker passes; 1 with every finding printed otherwise.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { dryRunBundle } from "./bundle.mjs";
 
 const [edgeArg, ...workerArgs] = process.argv.slice(2);
@@ -180,6 +185,19 @@ function checkTypes(workerDir, domain, findings) {
   }
 }
 
+/** The call pipeline is @polyphony/motif's alone: no Motif holds a copy (KIT-0002). */
+function checkNoCopy(workerDir, findings) {
+  const src = join(workerDir, "src");
+  if (!basename(workerDir).startsWith("motif-") || !existsSync(src)) return;
+  for (const entry of readdirSync(src, { recursive: true }).sort()) {
+    const file = join(src, entry);
+    if (!statSync(file).isFile()) continue;
+    for (const name of new Set(readFileSync(file, "utf8").match(/\b(verifyClaims|authorizeCall)\b/g))) {
+      findings.push(`${relative(workerDir, file)}: names ${name}; only @polyphony/motif checks a call, so build the Motif on it (KIT-0002)`);
+    }
+  }
+}
+
 let bad = 0;
 for (const arg of workerArgs) {
   const workerDir = realpathSync(arg);
@@ -191,6 +209,7 @@ for (const arg of workerArgs) {
   }
   checkPackage(workerDir, findings);
   checkTsconfig(workerDir, findings);
+  checkNoCopy(workerDir, findings);
   if (existsSync(domain)) {
     checkRuntime(workerDir, realpathSync(domain), findings);
     checkTypes(workerDir, realpathSync(domain), findings);

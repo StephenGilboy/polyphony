@@ -4,22 +4,25 @@
 // deploy of Repertoire after its migrations (D-356). It reads sqlite_master
 // once and names every table, index and trigger its migrations make that is
 // missing, and every trigger that isn't the migrations' own text (a trigger
-// is what keeps Repertoire's Audit log append-only, D-345). It writes
+// is what keeps Repertoire's Audit log append-only, D-345, and what an agent
+// handed in from being approved, D-465). It writes
 // nothing, so it is the same in full and schema only.
 //
 // exec(statements) runs the statements as one batch and answers { ok, rows }
 // (rows: the last statement's). Problems name the object, never a value.
 
-const refuses = (name, when) => `CREATE TRIGGER ${name} ${when} BEGIN SELECT RAISE(ABORT, 'curation_log is append-only'); END`;
+const refuses = (name, when, why = "curation_log is append-only") => `CREATE TRIGGER ${name} ${when} BEGIN SELECT RAISE(ABORT, '${why}'); END`;
 
 /** Every table and index Repertoire's migrations make, and each trigger's text (a test checks these against the migrations). */
 export const REPERTOIRE_D1_CHECK = Object.freeze({
-  tables: Object.freeze(["lessons", "links", "lesson_themes", "lesson_search", "lesson_search_public", "proposals", "curation_log", "approval_requests", "write_guard"]),
-  indexes: Object.freeze(["lessons_audience", "links_to", "lesson_themes_theme", "proposals_state", "approval_requests_expires"]),
+  tables: Object.freeze(["lessons", "links", "lesson_themes", "lesson_search", "lesson_search_public", "proposals", "curation_log", "approval_requests", "write_guard", "propose_days"]),
+  indexes: Object.freeze(["lessons_audience", "links_to", "lesson_themes_theme", "proposals_state", "proposals_from_agents", "approval_requests_expires"]),
   triggers: Object.freeze({
     curation_log_no_update: refuses("curation_log_no_update", "BEFORE UPDATE ON curation_log"),
     curation_log_no_delete: refuses("curation_log_no_delete", "BEFORE DELETE ON curation_log"),
     curation_log_no_replace: refuses("curation_log_no_replace", "BEFORE INSERT ON curation_log WHEN NEW.id IS NOT NULL AND EXISTS (SELECT 1 FROM curation_log WHERE id = NEW.id)"),
+    proposals_agents_not_approved: refuses("proposals_agents_not_approved", "BEFORE UPDATE ON proposals WHEN NEW.state = 'approved' AND OLD.made_by <> 'import'", "an agent handed in this Proposal: it is not approved here"),
+    proposals_made_by_fixed: refuses("proposals_made_by_fixed", "BEFORE UPDATE ON proposals WHEN NEW.made_by <> OLD.made_by", "who made a Proposal never changes"),
   }),
 });
 

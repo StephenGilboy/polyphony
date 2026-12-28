@@ -17,7 +17,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use wasm_bindgen::prelude::wasm_bindgen;
 
-use crate::calls::{Bound, CallContextWire, ChatCallContextWire};
+use crate::calls::{Bound, CallContextWire, ChatCallContextWire, PageCallContextWire};
 use crate::envelope::{answer, unix_seconds};
 
 /// `json` as a `T`, or `MalformedHealthValue(what)`, never echoing input.
@@ -348,6 +348,25 @@ impl Bound {
     ) -> String {
         answer(self.checked(
             ChatCallContextWire::parse(ctx_json),
+            tool,
+            now,
+            gate_json,
+            policy_json,
+        ))
+    }
+
+    /// [`Bound::check_call`] for a call from a page, with the page's call
+    /// context `ctx_json` (D-463).
+    pub fn page_check_call(
+        &self,
+        ctx_json: &str,
+        tool: &str,
+        now: f64,
+        gate_json: &str,
+        policy_json: &str,
+    ) -> String {
+        answer(self.checked(
+            PageCallContextWire::parse(ctx_json),
             tool,
             now,
             gate_json,

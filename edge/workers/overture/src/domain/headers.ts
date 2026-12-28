@@ -77,6 +77,29 @@ export function composedHeaders(format: Format, hsts: boolean, page: { readonly 
   };
 }
 
+/** A draft page's CSP (FUG-0019): the page CSP, and no script at all. */
+export const DRAFT_CSP = CSP.replace("script-src 'self'", "script-src 'none'");
+
+/**
+ * Every answer under /draft/ (FUG-0019, D-463): never kept, by a browser or an
+ * edge, and not for search engines. `no-transform` keeps Cloudflare from
+ * changing the page's words: it would replace an email address with a script's.
+ */
+export function draftHeaders(hsts: boolean, retrySecs?: number): Record<string, string> {
+  return {
+    ...securityHeaders(hsts, DRAFT_CSP),
+    "content-type": "text/html; charset=utf-8",
+    "cache-control": "no-store, no-transform",
+    "x-robots-tag": "noindex, nofollow",
+    ...(retrySecs === undefined ? {} : { "retry-after": String(retrySecs) }),
+  };
+}
+
+/** A Markdown twin names the HTML page as the one to list (OVT-0016): a file that isn't HTML can say so only in a header. */
+export function canonicalLink(format: Format, address: string | null): Record<string, string> {
+  return format === "markdown" && address !== null ? { link: `<${address}>; rel="canonical"` } : {};
+}
+
 export function assetHeaders(contentType: string, hsts: boolean): Record<string, string> {
   return { ...securityHeaders(hsts), "content-type": contentType, "cache-control": REVALIDATE };
 }

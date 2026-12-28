@@ -1,8 +1,9 @@
 """Builds the gate's gitleaks config from gitleaks' own default rules.
 
-Input: the default config of the pinned gitleaks release (fetched by the
-`tools` step and refused unless its sha256 matches tools.table). Output: the
-same rules with every path-based allowlist removed, so where a file sits
+Input: the default config of the pinned gitleaks release (cut out of its
+binary by the `tools` step and refused unless its sha256 matches
+tools.table). Output: the same rules with every path-based allowlist
+removed, so where a file sits
 (node_modules/, a lockfile, an image, a file named gitleaks.toml) never
 hides a secret in it. Value-based filters (placeholder regexes, stopwords)
 stay: they decide whether a match looks like a real secret, not where it is.

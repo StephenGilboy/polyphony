@@ -17,6 +17,7 @@ import {
   insertGrantsSession,
   insertSignInLinkRequest,
   insertSignInLinkUnderLimit,
+  ownerVerifiedSession,
   readGrantsSession,
   readSignInLink,
   recordGranted,
@@ -134,6 +135,19 @@ describe("security: given a Grants session row", () => {
       await refusal(() => db.prepare("INSERT INTO grants_sessions (session_hash, subject_id, created_at, owner_verified) VALUES (?1, ?2, ?3, ?4)").bind(hash, subject, T, verified).run());
     }
     expect(await rows("grants_sessions")).toEqual([]);
+  });
+});
+
+describe("security: given the statements that replace a Grants session at a code (D-326, FER-0013)", () => {
+  it.each([
+    [0, "unverified", true],
+    [0, "verified", false],
+    [1, "verified", true],
+    [1, "unverified", false],
+  ] as const)("when the row's owner_verified is %i and the caller replaces an %s one, then it is replaced: %s", async (verified, from, replaced) => {
+    await db.prepare("INSERT INTO grants_sessions (session_hash, subject_id, created_at, owner_verified) VALUES (?1, ?2, ?3, ?4)").bind(tokenHash(1), VISITOR, T, verified).run();
+    await db.batch([...(ownerVerifiedSession(db, tokenHash(1), tokenHash(2), from) ?? [])]);
+    expect(await rows("grants_sessions")).toEqual([{ session_hash: tokenHash(replaced ? 2 : 1), subject_id: VISITOR, created_at: T, owner_verified: replaced ? 1 : verified }]);
   });
 });
 

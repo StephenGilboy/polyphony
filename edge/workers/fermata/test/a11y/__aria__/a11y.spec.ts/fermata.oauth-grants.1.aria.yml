@@ -1,0 +1,25 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: An Example Site With A Rather Long Name For Phone Widths
+- main:
+  - heading "See your connections" [level=1]
+  - paragraph: Enter your email address to see the apps you connected and switch any of them off.
+  - region "See your connections":
+    - text: Email address
+    - paragraph: We send a Sign-in link that opens your connections to this address. It works once, in this browser, for 15 minutes.
+    - textbox "Email address"
+    - button "Send me a Sign-in link"
+    - paragraph:
+      - text: "How we use your email:"
+      - link "the privacy note":
+        - /url: https://example.test/privacy
+      - text: .
+  - paragraph: "Following a link from another site shows this form again, even if you are signed in: the page only opens from this site."
+  - region "You are still signed in to your own pages":
+    - heading "You are still signed in to your own pages" [level=2]
+    - paragraph: You have been signed out of this page, but not of your own pages in this browser.
+    - form "Sign out":
+      - button "Sign out"
+- contentinfo:
+  - paragraph: Signing in with your email only proves you can read it. You see and revoke only your own connections.

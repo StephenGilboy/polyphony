@@ -34,4 +34,8 @@ export interface ElicitResponse {
   content: {
     [k: string]: AnswerValue;
   };
+  /**
+   * True when the content also held a key that isn't a field name, dropped here.
+   */
+  other_keys?: boolean;
 }

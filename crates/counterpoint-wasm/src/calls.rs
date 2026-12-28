@@ -4,7 +4,7 @@
 
 use counterpoint::{
     AllowedCall, BoundMotifs, CallContext, CounterpointError, GrantId, Issuer, MotifId, RequestId,
-    ScopeSet, SubjectId, ToolManifest, ToolName, ToolSpec,
+    Scope, ScopeSet, SubjectId, ToolManifest, ToolName, ToolSpec,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -67,13 +67,13 @@ impl CallContextWire {
         let wire: CallContextWire = serde_json::from_str(json).map_err(|_| {
             CounterpointError::MalformedClaims("call context is not of the right shape")
         })?;
-        Ok(CallContext::verified(
+        CallContext::verified(
             Issuer::try_from(wire.issuer)?,
             SubjectId::try_from(wire.subject)?,
             GrantId::try_from(wire.grant)?,
             ScopeSet::parse_oauth_string(&wire.token_scopes)?,
             RequestId::try_from(wire.request)?,
-        ))
+        )
     }
 }
 
@@ -109,6 +109,37 @@ impl ChatCallContextWire {
             Issuer::try_from(wire.issuer)?,
             GrantId::try_from(wire.grant)?,
             ScopeSet::parse_oauth_string(&wire.token_scopes)?,
+            RequestId::try_from(wire.request)?,
+        )
+    }
+}
+
+/// A page's call context as it travels from the Gateway's shell (D-463): one
+/// Scope of the Reach `Page`. It has no subject and no grant field: nobody is
+/// signed in, and `CallContext::page_scope` sets both.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "PageCallContext")]
+pub struct PageCallContextWire {
+    /// Cadence's issuer in this environment, from config (D-104).
+    #[schemars(with = "Issuer")]
+    pub issuer: String,
+    /// The one Scope the call needs. Any but a page call's is refused.
+    #[schemars(with = "Scope")]
+    pub scope: String,
+    /// The request the call belongs to.
+    #[schemars(with = "RequestId")]
+    pub request: String,
+}
+
+impl PageCallContextWire {
+    pub(crate) fn parse(json: &str) -> Result<CallContext, CounterpointError> {
+        let wire: PageCallContextWire = serde_json::from_str(json).map_err(|_| {
+            CounterpointError::MalformedClaims("call context is not of the right shape")
+        })?;
+        CallContext::page_scope(
+            Issuer::try_from(wire.issuer)?,
+            Scope::try_from(wire.scope)?,
             RequestId::try_from(wire.request)?,
         )
     }

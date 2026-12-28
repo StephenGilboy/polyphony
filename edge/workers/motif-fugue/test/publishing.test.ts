@@ -4,9 +4,9 @@
 // index key is the testkit's other key, and the Owner a made-up Subject.
 import { beforeEach, describe, expect, it } from "vitest";
 import { INDEX_KEY, OWNER_SUBJECT } from "./fixtures/config.ts";
-import { DB, PAGE_TOOLS, POSTS, type ToolResult, body, count, floor, fugueClaims, fugueWith, postText, publish, putIndex, reset, sha256, signIndex } from "./fixtures/world.ts";
+import { DB, PAGE_TOOLS, POSTS, type ToolResult, body, confirmed, count, floor, fugueClaims, fugueWith, postText, publish, putIndex, reset, sha256, signIndex } from "./fixtures/world.ts";
 import { OWNER_TOOLS } from "../src/domain/manifest.ts";
-import { REFUSED, callAs, logsOf } from "./helpers.ts";
+import { REFUSED, logsOf } from "./helpers.ts";
 
 beforeEach(reset);
 
@@ -31,7 +31,8 @@ function fugue(over: Record<string, unknown> = {}) {
 }
 
 async function asOwner(m: Caller, tool: string, args: unknown, over: Record<string, unknown> = {}): Promise<ToolResult> {
-  return callAs(m, fugueClaims({ subject: OWNER, scopes: OWNER_SCOPES, ...over }), tool, JSON.stringify(args));
+  // The Owner says yes to every question here; asking.test.ts holds the question itself.
+  return confirmed(m, fugueClaims({ subject: OWNER, scopes: OWNER_SCOPES, ...over }), tool, args);
 }
 
 function doc(slug: string, revision: number, words = "Kohlrabi words.", at = PAST): unknown {
@@ -79,6 +80,7 @@ const NEW_TOOLS: [string, unknown][] = [
   ["fugue.restore_version", { slug: "first-post", version: "a".repeat(64) }],
   ["fugue.post_versions", { slug: "first-post" }],
   ["fugue.withdraw_version", { slug: "first-post", version: "a".repeat(64) }],
+  ["fugue.draft_link", { slug: "first-post", kind: "post" }],
 ];
 
 // ------------------------------------------------------------ security
@@ -407,10 +409,15 @@ describe("the log: one line per publishing call, never Post text or the key", ()
     const m = fugue();
     const version = await draft(m, "first-post", 1, "Secret-ish turnip words.");
     const lines = await logsOf(() => asOwner(m, "fugue.publish_post", { slug: "first-post", version, replaces: 0 }));
-    expect(lines).toHaveLength(1);
-    const line = JSON.parse(lines[0] ?? "{}") as Record<string, unknown>;
-    expect(line).toMatchObject({ outcome: "ok", tool: "fugue.publish_post" });
-    expect(lines[0]).not.toMatch(/turnip|first-post/);
-    expect(lines[0]).not.toContain(INDEX_KEY.jwk.d ?? "unset");
+    // One call that asks and one that carries the yes (FUG-0018).
+    expect(lines).toHaveLength(2);
+    expect(lines.map((l) => JSON.parse(l) as Record<string, unknown>)).toMatchObject([
+      { outcome: "ok", reason: "input_required", tool: "fugue.publish_post" },
+      { outcome: "ok", tool: "fugue.publish_post" },
+    ]);
+    for (const line of lines) {
+      expect(line).not.toMatch(/turnip|first-post/);
+      expect(line).not.toContain(INDEX_KEY.jwk.d ?? "unset");
+    }
   });
 });

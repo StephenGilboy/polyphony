@@ -19,6 +19,7 @@ paths:
   - edge/pnpm-lock.yaml
   - development/scripts/backup/**
   - development/scripts/lib/merge_lane.py
+  - development/scripts/lib/workflow-policy.mjs
   - development/review/risk-paths.toml
   - development/scripts/bootstrap/**
   - development/scripts/deploy/**
@@ -42,6 +43,7 @@ paths:
   - development/runbooks/incidents/leaked-grant-or-owner-token.md
   - development/runbooks/incidents/leaked-recovery-key.md
   - development/threat-model.md
+  - development/threat-proofs.toml
   - development/self-hosting.md
   - GLOSSARY.md
 depends_on: [INFRA-0004, FER-0002, OPS-0006, FER-0009, CAD-0013, OPS-0010]

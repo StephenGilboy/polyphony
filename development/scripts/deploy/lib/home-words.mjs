@@ -18,7 +18,7 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { workerName } from "../../../../edge/packages/testkit/src/environments.ts";
-import { RETIRED_SITE_MEMBERS } from "../../environments/lib/overture.mjs";
+import { RETIRED_SITE_MEMBERS, gitEnv } from "../../environments/lib/overture.mjs";
 import { cfApi } from "./cf-api.mjs";
 
 const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
@@ -37,7 +37,7 @@ const OLD_WORDS = new RegExp(`\\b(?:${Object.values(RETIRED_SITE_MEMBERS).join("
 export function readsOldWords(commit, repo = REPO) {
   if (typeof commit !== "string" || !/^[0-9a-f]{40}$/.test(commit)) return null;
   try {
-    return OLD_WORDS.test(execFileSync("git", ["-C", repo, "show", `${commit}:${CONFIG_SOURCE}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
+    return OLD_WORDS.test(execFileSync("git", ["-C", repo, "show", `${commit}:${CONFIG_SOURCE}`], { encoding: "utf8", env: gitEnv(), stdio: ["ignore", "pipe", "ignore"] }));
   } catch {
     return null;
   }

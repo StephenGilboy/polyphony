@@ -33,18 +33,18 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { digestParts, jobOutputDigest, planDigest, summaryLines } from "./plan-digest.mjs";
+import { approvedCopies, copiesOutput, digestParts, jobOutputDigest, planDigest, summaryLines } from "./plan-digest.mjs";
 import { isMainPushRun, mayPromote, passedFromRuns } from "./promotion.mjs";
 import { ghApi } from "./github.mjs";
 import { cfApi } from "./cf-api.mjs";
-import { boundNameProblems, deployWorkers, liveComponentsFor, readConfigs, repoComponentsFor } from "./workers.mjs";
+import { bindsOtherStores, boundNameProblems, deployWorkers, liveComponentsFor, readConfigs, repoComponentsFor } from "./workers.mjs";
 import { CLAIMS_SEED, readManifest } from "./generated.mjs";
 import { beforeApprovalVars, checkRelease, factsBeforeApply, releaseLines, resolveRelease } from "./dry-run.mjs";
 import { TURNSTILE_COMPONENTS, turnstileOutputs } from "./production-facts.mjs";
 import { absentSettings, configFingerprint, fingerprintParts, fingerprintProblem } from "./config-fingerprint.mjs";
 
 import { ADD_KEY } from "../../backup/lib/outside-key.mjs";
-import { RECIPIENTS, SIGNING_ROOT, VERIFYING_KEYS } from "../../backup/lib/recovery-keys.mjs";
+import { RECIPIENTS, RECOVERY_KEY, SIGNING_ROOT, VERIFYING_KEYS } from "../../backup/lib/recovery-keys.mjs";
 import { HELD_BACK, PLAN_MIRRORED_VARS, childEnv, maskLines } from "./config.mjs";
 import { ACCESS_VARS, FUGUE_CONFIG_VAR, GRANT_LIMIT_VAR, HEALTH_POLICY_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, PAGE_LIMIT_VAR, PRIVATE_CONFIG, SIGN_IN_LIMITS_VAR, OVERTURE_CHAT_VAR, OVERTURE_SITE_VAR, OVERTURE_TURNSTILE_SITEKEY_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TURNSTILE_SITEKEY_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
 import { LIVE_COMPONENTS_VAR, MCP_SERVER_NAME_VAR, deployConfigGaps, turnstileKeyProblem } from "../../environments/lib/rules.mjs";
@@ -246,6 +246,18 @@ const absentReason = () => {
   return absent.length ? `${absent.join(", ")} not set, so the config fingerprint would cover less than it says (D-428)` : null;
 };
 
+// Whether a component lost a store or its Worker (OPS-0005), read only. vars: the job's settings; a job that may
+// hold GitHub's recovery key says so (holdsKey), and the others only name the copy that would be opened. Loaded only by the jobs that need it:
+// it reads each Worker's own declaration, which needs edge/'s packages installed.
+async function lossesIn({ env, components, prepared = [], configOf, api, vars, holdsKey }) {
+  // Production uses only the copies that production-plan named to the Owner.
+  const approved = env === "production" && holdsKey ? approvedCopies(vars.EXPECTED_COPIES) : undefined;
+  const { findLosses } = await import("../../backup/lib/losses.mjs");
+  const { openersOf } = await import("../../backup/lib/restore.mjs");
+  const openers = openersOf({ recoveryKey: holdsKey ? (vars[RECOVERY_KEY] ?? "") : undefined, recipients: vars[RECIPIENTS] });
+  return findLosses({ environment: env, components: [...components, ...prepared], prepared, configOf, api, verifyingKeys: vars[VERIFYING_KEYS], openers, approved });
+}
+
 const commands = {
   summary([root, file]) {
     for (const l of summaryLines(root, readJson(file))) console.log(l);
@@ -360,6 +372,8 @@ const commands = {
       return g.value.env[env];
     };
     const checkNames = async (c) => boundNameProblems({ config: filled(c), env, api, component: c });
+    const checkLosses = () => lossesIn({ env, components, prepared: prepare, configOf: filled, api, vars: process.env, holdsKey: true });
+    const bindsElsewhere = async (c) => bindsOtherStores(filled(c), await api.workerBindings(`polyphony-${c}-${env}`));
     const checkStorage = async (c, mode) => {
       const check = STORAGE_CHECKS[c];
       if (check === undefined) return [`no storage check for ${c}`];
@@ -393,7 +407,7 @@ const commands = {
     // private terms are masked one by one (deploy_init did so first; again here), then it is judged.
     for (const t of repertoireMasks(process.env[REPERTOIRE_CONFIG_VAR])) mask(t);
     const repertoireConfig = libraryConfig(process.env, env);
-    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets: turnstileSecrets(turnstile), repertoireConfig, backupSigningRoot: process.env[SIGNING_ROOT], backupOutsideKey: process.env[ADD_KEY], checkNames, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), seeded: env === "staging" ? Object.keys(STAGING_SEEDS) : [], seedStorage, mask });
+    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets: turnstileSecrets(turnstile), repertoireConfig, backupSigningRoot: process.env[SIGNING_ROOT], backupOutsideKey: process.env[ADD_KEY], checkNames, checkLosses, bindsElsewhere, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), seeded: env === "staging" ? Object.keys(STAGING_SEEDS) : [], seedStorage, mask });
     for (const l of r.lines) console.log(`workers: ${l}`);
     writeFileSync(resultFile, JSON.stringify({ deployed: r.deployed, skipped: r.skipped }));
     return 0;
@@ -401,7 +415,7 @@ const commands = {
   // PLAT-0021: the release dry run from the repo alone (deploy lists, secrets manifest); names only.
   // PR 2: production's, before the job's first apply, with its real values; reads only (state facts, secret names, a bundle).
   async "dry-run"([mode, env, ...extra]) {
-    const usage = "usage: dry-run --offline <staging|production> | dry-run production --plan <production.json> --turnstile <file> --storage <file> [--before-approval]";
+    const usage = "usage: dry-run --offline <staging|production> | dry-run production --plan <production.json> --turnstile <file> --storage <file> [--before-approval <copies file>]";
     const manifest = readManifest(readJson(join(REPO, "development/scripts/deploy/secrets.json")));
     if (mode === "--offline") {
       if (!["staging", "production"].includes(env) || extra.length) throw new Error(usage);
@@ -410,7 +424,7 @@ const commands = {
       return r.problems.length ? 1 : 0;
     }
     const [planFile, turnstileFlag, turnstileFile, storageFlag, storageFile, ...more] = extra;
-    const beforeApproval = more.length === 1 && more[0] === "--before-approval";
+    const beforeApproval = more.length === 2 && more[0] === "--before-approval";
     if (mode !== "production" || env !== "--plan" || !planFile || turnstileFlag !== "--turnstile" || !turnstileFile || storageFlag !== "--storage" || !storageFile || (more.length && !beforeApproval)) throw new Error(usage);
     // D-373: before the approval, production-plan's run goes through rootEnv (its read-only token as
     // CLOUDFLARE_API_TOKEN, the account id as TF_VAR_account_id, no identity or held-back secret), and the
@@ -445,8 +459,13 @@ const commands = {
     // Read here for planGenerated alone, as the Workers step reads them; never in genv, and only names leave.
     const secretsFor = { claimsSeed: vars[CLAIMS_SEED], subjectPepper: vars.POLYPHONY_SUBJECT_PEPPER, ownerEmail: vars.POLYPHONY_OWNER_EMAIL, ownerTotpSecret: vars.POLYPHONY_OWNER_TOTP_SECRET, turnstileSecrets: turnstileSecrets(facts.turnstile), repertoireConfig: libraryConfig(vars, "production"), backupSigningRoot: vars[SIGNING_ROOT], backupOutsideKey: vars[ADD_KEY] };
     const r = await checkRelease({ env: "production", components, stagingOnly, held, manifest, fill, bundle: (c) => guard(c, ["deploy", "--env", "production", "--dry-run"]).status, existing, secretsFor });
-    const problems = [...before.problems, ...facts.problems, ...r.problems];
-    for (const l of releaseLines("production", { ...r, madeByRun: facts.madeByRun, standIns: before.lines, problems })) console.log(`dry-run: ${l}`);
+    // Before the approval, and again before the first apply: a store that is gone is still gone then, and what
+    // the apply makes in its place would be in the way of Cloudflare's undelete.
+    const complete = components.filter((c) => fill(c).ok);
+    const losses = await lossesIn({ env: "production", components: complete, configOf: (c) => fill(c).value.env.production, api, vars, holdsKey: !beforeApproval }).catch((e) => ({ lines: [], problems: [`the check for lost data failed: ${e.message}`] }));
+    const problems = [...before.problems, ...facts.problems, ...r.problems, ...losses.problems];
+    for (const l of releaseLines("production", { ...r, madeByRun: facts.madeByRun, standIns: [...losses.lines, ...before.lines], problems })) console.log(`dry-run: ${l}`);
+    if (beforeApproval) writeFileSync(more[1], copiesOutput(losses.restores ?? []));
     return problems.length ? 1 : 0;
   },
   // The subdomain and each Worker's live version ids for the live checks'

@@ -15,9 +15,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SAMPLE_HOSTS } from "../../../../../edge/packages/testkit/src/environments.ts";
-import { VAR_PLACEHOLDERS, checkWorker, deployConfigFor } from "../../../environments/lib/rules.mjs";
-import { FUGUE_CHAT_SUBJECT, FUGUE_CONFIG_PLACEHOLDER, FUGUE_CONFIG_VAR, FUGUE_SOURCES, fugueConfigProblem, fugueSourcesFrom, readFugueConfig } from "../../../environments/lib/fugue.mjs";
+import { SAMPLE_HOSTS, readHosts } from "../../../../../edge/packages/testkit/src/environments.ts";
+import { PUBLIC_PLACEHOLDERS, VAR_PLACEHOLDERS, checkWorker, deployConfigFor } from "../../../environments/lib/rules.mjs";
+import { FUGUE_CHAT_SUBJECT, FUGUE_CONFIG_PLACEHOLDER, FUGUE_CONFIG_VAR, FUGUE_SOURCES, fugueConfigProblem, fugueSourcesFrom, readFugueConfig, SITE_ORIGIN_PLACEHOLDER, siteOrigin } from "../../../environments/lib/fugue.mjs";
 import { FUGUE_CONFIG_VAR as GUARD_FUGUE_VAR, PRIVATE_CONFIG, planWranglerCall } from "../../../environments/lib/guard.mjs";
 import { CONDITIONAL_VARS, PLAN_MIRRORED_VARS, checkJob, missingFor } from "../../../deploy/lib/config.mjs";
 import { readJsonc } from "../../../environments/lib/jsonc.mjs";
@@ -215,4 +215,57 @@ test("given the guard, it carries POLYPHONY_FUGUE_CONFIG and the licence request
   const none = planWranglerCall(argv, { ...env, [FUGUE_CONFIG_VAR]: "" }, dir);
   assert.ok(none.ok, none.reason);
   assert.equal(none.fugueConfig, undefined);
+});
+
+// ------------------------------------------- where drafts are read (FUG-0019)
+
+test("given an environment's host, then its Fugue gets SITE_ORIGIN from it, and no Worker names a switch for draft links", () => {
+  assert.deepEqual(VAR_PLACEHOLDERS[SITE_ORIGIN_PLACEHOLDER], ["staging", "production"]);
+  assert.ok(PUBLIC_PLACEHOLDERS.includes(SITE_ORIGIN_PLACEHOLDER));
+  const c = fugueWrangler();
+  assert.equal(c.vars.SITE_ORIGIN, undefined, "local has no site to read a draft on");
+  for (const env of ["staging", "production"]) {
+    const r = deployConfigFor("motif-fugue", env, fugueWrangler(), SAMPLE_HOSTS, facts());
+    assert.ok(r.ok, `${env}: ${r.reason}`);
+    assert.equal(r.value.env[env].vars.SITE_ORIGIN, `https://${SAMPLE_HOSTS[env].host}`);
+  }
+  const overture = readJsonc(readFileSync(join(REPO, "edge/workers/overture/wrangler.jsonc"), "utf8"));
+  assert.ok(overture.ok);
+  // PR 3's switch is gone: one left in a config would look as if it closed something.
+  for (const w of [c, overture.value]) for (const level of [w, w.env.staging, w.env.production]) assert.equal(level.vars.DRAFT_LINKS, undefined, level.name);
+});
+
+test("security: given a deployed Fugue without its site's address, or with one written down, then the check before every deploy refuses it: its questions would lose the line with the code, or name another site", () => {
+  assert.deepEqual(checkWorker("motif-fugue", fugueWrangler()).findings, []);
+  for (const env of ["staging", "production"]) {
+    for (const value of [undefined, "", "https://example.com", "{{mcp-url}}"]) {
+      const c = fugueWrangler();
+      if (value === undefined) delete c.env[env].vars.SITE_ORIGIN;
+      else c.env[env].vars.SITE_ORIGIN = value;
+      const { findings } = checkWorker("motif-fugue", c);
+      assert.deepEqual(findings.map((f) => [f.path, f.rule]), [[`env.${env}.vars.SITE_ORIGIN`, "site-origin"]], `${env}: ${value}`);
+    }
+    const none = fugueWrangler();
+    delete none.env[env].vars;
+    assert.ok(checkWorker("motif-fugue", none).findings.some((f) => f.rule === "site-origin"), env);
+  }
+});
+
+test("security: given a host that the question before publishing can't name, then the deploy stops, naming the variable and never the value", () => {
+  for (const host of ["a b.example.com", "Example.com", "example.com/", "example.com/draft", "user@example.com", ""]) {
+    const hosts = { ...SAMPLE_HOSTS, production: { host, zone: "example.com" } };
+    const r = deployConfigFor("motif-fugue", "production", fugueWrangler(), hosts, facts());
+    assert.equal(r.ok, false, host);
+    assert.match(r.reason, /SITE_ORIGIN.*POLYPHONY_PRODUCTION_HOST/);
+    if (host !== "") assert.ok(!r.reason.includes(host), r.reason);
+  }
+});
+
+test("given any host the deploy config takes, the longest and one with www. included, then a question can name it", () => {
+  const label = "a".repeat(63);
+  for (const host of ["example.com", "www.example.com", "xn--bcher-kva.example.com", "a-b.c0.example.com", `${label}.${label}.${label}.${"a".repeat(49)}.example.com`]) {
+    const hosts = readHosts({ POLYPHONY_STAGING_HOST: "staging.example.com", POLYPHONY_STAGING_ZONE: "example.com", POLYPHONY_PRODUCTION_HOST: host, POLYPHONY_PRODUCTION_ZONE: "example.com" });
+    assert.ok(hosts.ok, host);
+    assert.deepEqual(siteOrigin("production", hosts.value), { ok: true, value: `https://${host}` });
+  }
 });

@@ -5,6 +5,7 @@
 // and the accent picker, which page.js reveals (D-80).
 import { attr, html, safeHref } from "./escape.ts";
 import type { ChatPanel } from "./chat-page.ts";
+import { headOf, headTags } from "./head.ts";
 import { homeView, type Block, type HomePage, type Inline, type PageView, type Section } from "./home.ts";
 
 function inline(parts: readonly Inline[]): string {
@@ -194,19 +195,17 @@ export function renderPage(model: PageView): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${html(model.title)}</title>
-<link rel="icon" href="${attr(a.icon)}" type="image/svg+xml">
+${headTags(headOf(model))}<link rel="icon" href="${attr(a.icon)}" type="image/svg+xml">
 <link rel="stylesheet" href="${attr(a.tokens.href)}" integrity="${attr(a.tokens.integrity)}">
 <link rel="stylesheet" href="${attr(a.site.href)}" integrity="${attr(a.site.integrity)}">
-<script src="${attr(a.accent.href)}" integrity="${attr(a.accent.integrity)}"></script>
-<script type="module" src="${attr(a.page.href)}" integrity="${attr(a.page.integrity)}"></script>
-${(model.scripts ?? []).map((s) => (s.kind === "module" ? `<script type="module" src="${attr(s.ref.href)}" integrity="${attr(s.ref.integrity)}"></script>\n` : `<script src="${attr(s.href)}" async defer></script>\n`)).join("")}</head>
+${model.still === true ? "" : `<script src="${attr(a.accent.href)}" integrity="${attr(a.accent.integrity)}"></script>\n<script type="module" src="${attr(a.page.href)}" integrity="${attr(a.page.integrity)}"></script>\n`}${(model.scripts ?? []).map((s) => (s.kind === "module" ? `<script type="module" src="${attr(s.ref.href)}" integrity="${attr(s.ref.integrity)}"></script>\n` : `<script src="${attr(s.href)}" async defer></script>\n`)).join("")}</head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
 ${home ? "" : `<header class="site-header">\n<p class="site-name">${html(model.siteName)}</p>\n</header>\n`}<main id="main" tabindex="-1"${home ? ' class="home"' : model.layout === "chat" ? ' class="chat"' : ""}>
 ${main}
 </main>
 <footer class="site-footer${home ? " home" : ""}">
-${[...footer, picker(model)].join("\n")}
+${[...footer, ...(model.still === true ? [] : [picker(model)])].join("\n")}
 </footer>
 </body>
 </html>

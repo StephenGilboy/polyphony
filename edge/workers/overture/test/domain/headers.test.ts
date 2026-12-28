@@ -1,6 +1,6 @@
 // The one security-headers module (acceptance 6, security 4; D-86, D-262).
 import { describe, expect, it } from "vitest";
-import { ALLOW, CHAT_CSP, CSP, HSTS_VALUE, assetHeaders, composedHeaders, errorHeaders, pageHeaders, securityHeaders } from "../../src/domain/headers.ts";
+import { ALLOW, CHAT_CSP, CSP, HSTS_VALUE, assetHeaders, composedHeaders, draftHeaders, errorHeaders, pageHeaders, securityHeaders } from "../../src/domain/headers.ts";
 
 const directives = (csp: string) => new Map(csp.split(";").map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k ?? "", v.join(" ")]));
 
@@ -92,5 +92,22 @@ describe("given a composed page (OVT-0010, D-384)", () => {
     const page = { page: "ok", degraded: false, status: 200 } as const;
     for (const source of ["page", "none"] as const) expect(composedHeaders("html", true, page, 45, source)).toEqual({ ...composedHeaders("html", true, page, 45), "polyphony-home-source": source });
     expect(composedHeaders("html", true, page, 45)).not.toHaveProperty("polyphony-home-source");
+  });
+});
+
+// FUG-0019 (D-463)
+describe("security: given a draft's page", () => {
+  it("then nothing keeps it, search engines stay away, no referrer is sent, no script runs and nothing can frame it", () => {
+    const h = draftHeaders(true);
+    expect(h["cache-control"]).toBe("no-store, no-transform");
+    expect(h["x-robots-tag"]).toBe("noindex, nofollow");
+    expect(h["referrer-policy"]).toBe("no-referrer");
+    expect(h).not.toHaveProperty("retry-after");
+    const [page, draft] = [directives(CSP), directives(h["content-security-policy"] ?? "")];
+    expect(draft.get("script-src")).toBe("'none'");
+    expect(draft.get("frame-ancestors")).toBe("'none'");
+    // All else is the page CSP's.
+    expect(new Map(draft).set("script-src", "'self'")).toEqual(page);
+    expect(draftHeaders(false, 30)).toMatchObject({ "retry-after": "30", "x-robots-tag": "noindex, nofollow" });
   });
 });

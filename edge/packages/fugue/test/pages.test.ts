@@ -6,6 +6,7 @@
 // index or back. Security scenarios first (D-35), then acceptance (D-32).
 import {
   type PageIndex,
+  checkPage,
   checkPageDraft,
   importIndexSigningKey,
   notFound,
@@ -13,9 +14,11 @@ import {
   pageIndexAtLeast,
   pageListing,
   publicPage,
+  nextPageIndexQuestion,
   publishPageIndex,
   signNextPageIndex,
   unpublishPageIndex,
+  unpublishPageQuestion,
   verifyPageIndex,
   verifyPostIndex,
 } from "@polyphony/fugue";
@@ -70,6 +73,18 @@ describe("security: a Page draft is checked in Rust from its text", () => {
     const r = checkPageDraft(pageText("welcome", 1, `Key ${own} here.`), "staging", NOW, own, config);
     expect(rules(r)).toEqual(["run_credential"]);
     expect(JSON.stringify(r)).not.toContain(own);
+  });
+
+  it("given a stored Page's text, then checkPage gives the same Page with its text as a tree, and refuses another text without a sample", async () => {
+    const page = value(checkPage((await drafted(pageText("welcome", 1, "Two *words*."))).text));
+    expect(page).toMatchObject({ slug: "welcome", title: "Welcome", revision: 1 });
+    expect(page.blocks).toEqual([
+      { type: "block", block: { kind: "text", text: { nodes: [{ kind: "paragraph", content: [{ kind: "text", text: "Two " }, { kind: "emphasis", content: [{ kind: "text", text: "words" }] }, { kind: "text", text: "." }] }] } } },
+      { type: "panel", kind: "fugue.latest", args: {} },
+    ]);
+    const refused = checkPage(JSON.stringify({ slug: "welcome", secretish: "Unseen words" }));
+    expect(refused.ok).toBe(false);
+    expect(JSON.stringify(refused)).not.toContain("Unseen words");
   });
 });
 
@@ -211,5 +226,29 @@ describe("acceptance: fugue.page's answer by Slot and by slug (PR 3)", () => {
     expect(whole.panelLeftOut).toBe(false);
     expect(cut.panelLeftOut).toBe(true);
     expect(JSON.stringify(cut.answer)).toBe(JSON.stringify(whole.answer));
+  });
+});
+
+describe("the Confirmation question for a Page (FUG-0018)", () => {
+  it("given a publish's next Page index, then the core's question about that draft; a forged handle or an unpublish's index has none", async () => {
+    const { config } = await world();
+    const index = await published(undefined, "welcome", "home");
+    const d = await drafted(pageText("about", 1));
+    const next = value(publishPageIndex(index, { slug: "about", version: d.version, text: d.text, slot: "home", replaces: 1 }, "staging", NOW, "", config));
+    expect(value(nextPageIndexQuestion(next))).toMatch(/^Publish this page on your site[?] .*in place of the page "welcome".*"about"/);
+    expect(value(nextPageIndexQuestion(next, { origin: "https://example.com", code: "0007" }))).toContain(" on example.com/draft/ and show the code 0007. ");
+    expect(errorOf(nextPageIndexQuestion({ ...next })).type).toBe("MalformedInput");
+    const gone = value(unpublishPageIndex(index, "welcome", 1, "staging", NOW, config));
+    expect(nextPageIndexQuestion(gone).ok).toBe(false);
+  });
+
+  it("given a listed Page's stored text that is missing, too long or another's, then a question without its title; a Page not listed has none", async () => {
+    const index = await published(undefined, "welcome", "home");
+    const d = await drafted(pageText("welcome", 1));
+    expect(value(unpublishPageQuestion(index, "welcome", d.text))).toMatch(/It's your home page.*its title is "Welcome"[.]$/);
+    for (const text of [undefined, "", "x".repeat(2 * 1024 * 1024), pageText("about", 1)]) expect(value(unpublishPageQuestion(index, "welcome", text))).toMatch(/Its slug is "welcome"[.]$/);
+    expect(unpublishPageQuestion(index, "about", d.text).ok).toBe(false);
+    expect(unpublishPageQuestion(index, "Not a slug", d.text).ok).toBe(false);
+    expect(errorOf(unpublishPageQuestion({ ...index }, "welcome", d.text)).type).toBe("MalformedInput");
   });
 });

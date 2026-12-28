@@ -13,8 +13,16 @@ const FOOTER = "Signing in with your email only proves you can read it. You see 
 
 /** The Owner's part of the page (D-326): the code step, or everyone else's Grants once it passed. Absent for a Visitor. */
 export type OwnerSection =
-  | { readonly kind: "step"; readonly error?: OwnerStepError; readonly typed?: string }
-  | { readonly kind: "all"; readonly others: readonly SubjectGrants[]; readonly more: boolean; readonly backup?: BackupPanel; readonly lockdown?: LockdownPanel; readonly authenticator?: AuthenticatorPanel };
+  | { readonly kind: "step"; readonly error?: OwnerStepError; readonly typed?: string; readonly pages?: OwnerPagesPanel }
+  | { readonly kind: "all"; readonly others: readonly SubjectGrants[]; readonly more: boolean; readonly backup?: BackupPanel; readonly lockdown?: LockdownPanel; readonly authenticator?: AuthenticatorPanel; readonly pages?: OwnerPagesPanel };
+
+/**
+ * The Owner's own pages (FER-0013, D-426), absent while their switch is off:
+ * whether this browser is signed in to them, or a code here would do it, or
+ * Lockdown keeps them closed; the longest a session lasts, in seconds; and,
+ * on the verified page, the answer to a code that would have started one.
+ */
+export type OwnerPagesPanel = { readonly state: "signed_in" | "signed_out" | "lockdown"; readonly life: number; readonly error?: OwnerStepError; readonly typed?: string };
 
 /**
  * The Owner's authenticator on the verified view (FER-0012, D-374): the
@@ -39,6 +47,8 @@ export interface AuthenticatorSetupPage extends Shell {
 /** The done page (FER-0012): and the new backup set, shown once, when the setup began with a backup code. */
 export interface AuthenticatorDonePage extends Shell {
   readonly codes?: readonly string[];
+  /** The Owner's own pages are open, so other browsers were signed out of those too (FER-0013). */
+  readonly ownPages?: boolean;
 }
 
 /** Lockdown on the verified view (FER-0009): whether it is on and since when, and a code step's answer. */
@@ -182,14 +192,26 @@ function statusWords(s: GrantsStatus): string {
   return s.kind === "nothing" ? "Nothing was revoked." : "We couldn't revoke that. Try again.";
 }
 
-/** The Grants page's email form (D-325): the sign-in form, posting to /oauth/grants with the grants Turnstile action. */
-export function renderGrantsSignIn(m: SignInPage): string {
+/** The Sign out form: it ends both sessions in this browser, so the confirm page has it too. */
+export const SIGN_OUT = `<form method="post" action="${GRANTS_SIGN_OUT_PATH}" aria-label="Sign out">
+<button class="button" type="submit">Sign out</button>
+</form>`;
+
+const STILL_SIGNED_IN = `
+<section class="panel" aria-labelledby="own-pages">
+<h2 id="own-pages">You are still signed in to your own pages</h2>
+<p>You have been signed out of this page, but not of your own pages in this browser.</p>
+${SIGN_OUT}
+</section>`;
+
+/** The Grants page's email form (D-325): the sign-in form, posting to /oauth/grants with the grants Turnstile action. `ownerSession`: this browser's Grants session has ended but the Owner is still signed in to their own pages, so the page also offers to sign out (FER-0013). */
+export function renderGrantsSignIn(m: SignInPage & { readonly ownerSession?: true }): string {
   const title = "See your connections";
   const body = `<p>Enter your email address to see the apps you connected and switch any of them off.</p>
 <section class="panel" aria-label="${title}">
 ${signInForm({ ...m.form, purpose: "grants" })}
 </section>
-<p>Following a link from another site shows this form again, even if you are signed in: the page only opens from this site.</p>`;
+<p>Following a link from another site shows this form again, even if you are signed in: the page only opens from this site.</p>${m.ownerSession === undefined ? "" : STILL_SIGNED_IN}`;
   return page(m, m.form.error === undefined ? title : `Error: ${title}`, body, title, FOOTER);
 }
 
@@ -219,18 +241,47 @@ export function renderOpenGrants(m: OpenGrantsPage): string {
   );
 }
 
-const STEP_ERROR: Record<OwnerStepError, string> = {
+export const STEP_ERROR: Record<OwnerStepError, string> = {
   refused: "That code didn't work. Enter the next code from your authenticator app, or a backup code you haven't used.",
   locked: "Too many codes were wrong in the last hour. Try again later.",
 };
 
+/** What the code step says about the Owner's own pages. */
+function stepPages(p: OwnerPagesPanel | undefined): string {
+  if (p === undefined) return "";
+  return p.state === "lockdown" ? "<p>Lockdown is on, so the code doesn't open your own pages.</p>\n" : `<p>The code also signs you in to your own pages in this browser, for ${html(lifetimeInWords(p.life))} at most.</p>\n`;
+}
+
+/** What the verified page says about them, beside Sign out. */
+function verifiedPages(o: OwnerSection | undefined): string {
+  if (o?.kind !== "all" || o.pages === undefined || o.pages.state === "signed_out") return "";
+  if (o.pages.state === "lockdown") return "\n<p>Lockdown is on, so your own pages stay closed.</p>";
+  return `\n<p>You are also signed in to your own pages in this browser: for ${html(lifetimeInWords(o.pages.life))} at most, or until you haven't used them for an hour. Signing out ends that too.</p>`;
+}
+
+/** On the verified page of a browser not signed in to them: the code step again, to sign in now (FER-0013; D-123: the same field as the step). */
+function ownPagesSection(p: OwnerPagesPanel): string {
+  return `<section class="panel" aria-labelledby="own-pages">
+<h2 id="own-pages">Your own pages</h2>
+<p>Enter a code to open your own pages in this browser, for ${html(lifetimeInWords(p.life))} at most.</p>
+<form method="post" action="${GRANTS_OWNER_PATH}" novalidate aria-label="Sign in to your own pages">
+<div class="field">
+<label for="own-pages-code">Code from your authenticator app or a backup code</label>
+<p class="hint" id="own-pages-code-hint" data-hint>Signing in to your own pages takes a fresh code.</p>
+${p.error === undefined ? "" : `<p class="error" id="own-pages-code-error" data-error>${html(STEP_ERROR[p.error])}</p>\n`}<input id="own-pages-code" name="code" type="text" autocomplete="one-time-code" spellcheck="false"${p.typed === undefined ? "" : ` value="${html(p.typed)}"`} aria-describedby="own-pages-code-hint${p.error === undefined ? "" : " own-pages-code-error"}"${p.error === undefined ? "" : ' aria-invalid="true"'}>
+</div>
+<button class="button" type="submit">Sign in to your own pages</button>
+</form>
+</section>`;
+}
+
 /** The Owner's code step: a native labelled field that accepts paste and password managers, and an error that names it (D-123). */
-function ownerStep(error: OwnerStepError | undefined, typed: string | undefined): string {
+function ownerStep(error: OwnerStepError | undefined, typed: string | undefined, pages: OwnerPagesPanel | undefined): string {
   const message = error === undefined ? "" : STEP_ERROR[error];
   return `<section class="panel" aria-labelledby="owner-step">
 <h2 id="owner-step">Everyone's connections</h2>
 <p>As the site owner you can see every connection, after a code from your authenticator app.</p>
-<form method="post" action="${GRANTS_OWNER_PATH}" novalidate aria-label="Confirm with your authenticator">
+${stepPages(pages)}<form method="post" action="${GRANTS_OWNER_PATH}" novalidate aria-label="Confirm with your authenticator">
 <div class="field">
 <label for="owner-code">Code from your authenticator app or a backup code</label>
 <p class="hint" id="owner-code-hint" data-hint>The 6-digit code from your authenticator app, or one of your backup codes.</p>
@@ -342,12 +393,12 @@ ${l.error === undefined ? "" : `<p class="error" id="lockdown-code-error" data-e
 function backupPart(o: OwnerSection | undefined): string {
   if (o?.kind !== "all") return "";
   // Lockdown comes first of all: in an emergency it is what the Owner came for (FER-0009).
-  return `${o.lockdown === undefined ? "" : `${lockdownSection(o.lockdown)}\n`}${o.backup === undefined ? "" : `${backupSection(o.backup)}\n`}${o.authenticator === undefined ? "" : `${authenticatorSection(o.authenticator)}\n`}`;
+  return `${o.lockdown === undefined ? "" : `${lockdownSection(o.lockdown)}\n`}${o.backup === undefined ? "" : `${backupSection(o.backup)}\n`}${o.authenticator === undefined ? "" : `${authenticatorSection(o.authenticator)}\n`}${o.pages?.state === "signed_out" ? `${ownPagesSection(o.pages)}\n` : ""}`;
 }
 
 function ownerPart(o: OwnerSection | undefined): string {
   if (o === undefined) return "";
-  if (o.kind === "step") return `\n${ownerStep(o.error, o.typed)}`;
+  if (o.kind === "step") return `\n${ownerStep(o.error, o.typed, o.pages)}`;
   return `\n${others(o.others, o.more)}`;
 }
 
@@ -386,8 +437,9 @@ function titleOf(o: OwnerSection | undefined): string {
 export function renderGrants(m: GrantsPage): string {
   const lockdownError = m.owner?.kind === "all" ? m.owner.lockdown?.error : undefined;
   const authenticatorError = m.owner?.kind === "all" ? m.owner.authenticator?.error : undefined;
-  const stepError = m.owner?.kind === "step" ? m.owner.error : m.owner?.kind === "all" ? (lockdownError ?? authenticatorError ?? m.owner.backup?.error) : undefined;
-  const field = m.owner?.kind === "all" ? (lockdownError !== undefined ? "lockdown-code" : authenticatorError !== undefined ? "authenticator-code" : "backup-code") : "owner-code";
+  const pagesError = m.owner?.kind === "all" && m.owner.pages?.state === "signed_out" ? m.owner.pages.error : undefined;
+  const stepError = m.owner?.kind === "step" ? m.owner.error : m.owner?.kind === "all" ? (lockdownError ?? authenticatorError ?? pagesError ?? m.owner.backup?.error) : undefined;
+  const field = m.owner?.kind === "all" ? (lockdownError !== undefined ? "lockdown-code" : authenticatorError !== undefined ? "authenticator-code" : pagesError !== undefined ? "own-pages-code" : "backup-code") : "owner-code";
   const status =
     stepError !== undefined
       ? `<div class="error-summary" tabindex="-1" autofocus aria-labelledby="error-summary-title">
@@ -405,10 +457,8 @@ export function renderGrants(m: GrantsPage): string {
     `${stepError === undefined ? "" : "Error: "}${titleOf(m.owner)}`,
     `${status}<p>Each app you connected, what it can use, and when it was last used. Revoking one stops it on its next call.</p>
 ${backupPart(m.owner)}${list}${more}${ownerPart(m.owner)}
-${forgetSection(m.forget ?? "form")}
-<form method="post" action="${GRANTS_SIGN_OUT_PATH}" aria-label="Sign out">
-<button class="button" type="submit">Sign out</button>
-</form>`,
+${forgetSection(m.forget ?? "form")}${verifiedPages(m.owner)}
+${SIGN_OUT}`,
     "Your connections",
     FOOTER,
   );
@@ -514,7 +564,7 @@ ${m.codes.map((c) => `<li><code>${html(c)}</code></li>`).join("\n")}
   return page(
     m,
     "Your new authenticator is set up",
-    `<p role="status">Your new authenticator is set up. Codes from the old one no longer work. Every other browser signed in to this page was signed out.</p>
+    `<p role="status">Your new authenticator is set up. Codes from the old one no longer work. Every other browser signed in to this page${m.ownPages === true ? " or to your own pages" : ""} was signed out.</p>
 ${codes}<form method="get" action="${GRANTS_PATH}" aria-label="Back to your connections">
 <button class="button" type="submit">Back to your connections</button>
 </form>`,

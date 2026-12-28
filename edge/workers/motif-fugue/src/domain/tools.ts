@@ -9,7 +9,7 @@
 //     storage failure is `unavailable`;
 //   - anything else is `internal`, with a fixed message.
 // The shell never chooses between these.
-import type { ToolResult } from "@polyphony/counterpoint";
+import type { AnyToolResult, ToolResult } from "@polyphony/counterpoint";
 import type { BindingError, Result } from "@polyphony/fugue";
 
 /** What one call counted, for the log line: never words, slugs or text. */
@@ -18,7 +18,7 @@ export type Counts = { items: number; hits: number; appended: number; synced: nu
 export const NO_COUNTS: Counts = Object.freeze({ items: 0, hits: 0, appended: 0, synced: 0 });
 
 /** A Tool's answer, why it isn't ok (a fixed word, for the log only), and its counts. */
-export type ToolOutcome = { readonly result: ToolResult; readonly reason: string | null; readonly counts: Counts };
+export type ToolOutcome = { readonly result: AnyToolResult; readonly reason: string | null; readonly counts: Counts };
 
 export const UNAVAILABLE: ToolResult = Object.freeze({ kind: "err", code: "unavailable", message: "unavailable" });
 export const INTERNAL: ToolResult = Object.freeze({ kind: "err", code: "internal", message: "internal" });
@@ -39,7 +39,7 @@ export function reasonOf(error: BindingError): string {
   return error.type === "Refused" ? `refused:${rulesOf(error)[0] ?? "unknown"}` : error.type;
 }
 
-export function outcome(result: ToolResult, reason: string | null, counts: Counts): ToolOutcome {
+export function outcome(result: AnyToolResult, reason: string | null, counts: Counts): ToolOutcome {
   return { result, reason, counts };
 }
 

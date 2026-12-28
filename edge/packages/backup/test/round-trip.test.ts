@@ -15,6 +15,8 @@ const SEED: Record<string, (db: Db) => Promise<void>> = {
       db.prepare("INSERT INTO subjects VALUES (?, 'someone@example.com', ?)").bind(SUBJECT, OLD),
       db.prepare("INSERT INTO sign_in_links VALUES (?, 'someone@example.com', ?, NULL)").bind("a".repeat(64), now),
       db.prepare("INSERT INTO grants_sessions VALUES (?, ?, ?, 0)").bind("b".repeat(64), SUBJECT, now),
+      db.prepare("INSERT INTO owner_sessions VALUES (?, ?, ?, 0, ?)").bind("4".repeat(64), SUBJECT, now, now),
+      db.prepare("INSERT INTO owner_confirmations VALUES (?, ?, 'lessons_review', ?, '{}', ?, NULL, NULL)").bind("5".repeat(64), "4".repeat(64), "6".repeat(64), now),
       db.prepare("INSERT INTO retired_refresh_tokens VALUES (?, 'grant-1', ?)").bind("c".repeat(64), now),
       db.prepare("INSERT INTO owner_totp_state VALUES (?, 59000000)").bind(SUBJECT),
       db.prepare("INSERT INTO owner_backup_sets VALUES (?, ?, ?, NULL)").bind("d".repeat(32), SUBJECT, OLD),
@@ -32,7 +34,8 @@ const SEED: Record<string, (db: Db) => Promise<void>> = {
       db.prepare("INSERT INTO search (rowid, kind, key, version, text) VALUES (7, 'note', 'n1', 'h', 'Counterpoint in two voices')"),
       db.prepare("INSERT INTO search_notes VALUES ('n1', 'h')"),
       db.prepare("UPDATE index_state SET generation = 12"),
-      db.prepare("INSERT INTO post_drafts VALUES ('draft', ?, 'h', ?)").bind("long ".repeat(50_000), OLD),
+      db.prepare("INSERT INTO post_drafts VALUES ('draft', ?, 'h', ?, '0042', 'h')").bind("long ".repeat(50_000), OLD),
+      db.prepare("INSERT INTO draft_codes VALUES ('0042', NULL), ('0007', ?)").bind(OLD),
       db.prepare("INSERT INTO responses (id, post, sender_key, row, disposition, arrived) VALUES ('r1', 'p', 'sender-1', '{}', 'kept', 1)"),
       db.prepare("INSERT INTO sends VALUES ('response', 'sender-1', 'p', 1)"),
     ]);

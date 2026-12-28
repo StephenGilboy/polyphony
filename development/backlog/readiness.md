@@ -94,8 +94,10 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FER-0010 Visitor data retention and Forget me | FER-0002, FER-0005 and FER-0009 merged | yes |
 | unplaced | FER-0011 Spike - passkeys (WebAuthn) as an Owner factor, for Touch ID and password managers | CAD-0005, FER-0007 and FER-0008 merged | no |
 | unplaced | FER-0012 The Owner re-enrols the authenticator in Fermata after recovering with a backup code | CAD-0005, FER-0007, FER-0008 and FER-0009 merged | yes |
+| unplaced | FER-0013 The Owner's browser session, and a fresh code that confirms exactly what was shown | FER-0005, FER-0007, FER-0008, FER-0009, FER-0010 and FER-0012 merged | no |
 | unplaced | FER-0014 Consent pages say where an app's name comes from and warn when access goes to this device; Fermata checks staging's Access | FER-0004, FER-0007 and CAD-0002 merged | yes |
 | unplaced | FER-0017 On the consent page the Owner can give an app exactly his agents' Scopes, whatever it asked for | FER-0004, FER-0007 and FER-0014 merged | yes |
+| unplaced | FER-0019 A mailed code before a new authenticator or new backup codes | FER-0012 and FER-0013 merged | no |
 | unplaced | FER-0025 The Owner's agents can also read the Owner's profile and blog | FER-0017 merged | no |
 | unplaced | FER-0026 One short screen connects the Owner's apps, and claude.ai may write drafts | FUG-0018, FUG-0019, FER-0025, FER-0014 and FER-0017 merged | no |
 | unplaced | FUG-0001 Publishing core - Blocks, the Markdown subset, Posts, Notes, the Post index and the public frame | CTR-0001 and ANT-0001 merged | yes |
@@ -107,19 +109,21 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FUG-0007 Stephen's Tools - Responses, featuring, muting, Notes and the daily Digest | FUG-0006 and CTR-0005 merged | no |
 | unplaced | FUG-0008 Views - the post view and the responses view as MCP Apps | FUG-0009, MUI-0001, CTR-0008 and ACC-0002 merged | parked |
 | unplaced | FUG-0009 Retention, the daily purge and Fugue's side of Forget me | FUG-0007 merged | no |
-| unplaced | FUG-0010 Overture's reading pages, feeds and robots.txt | FUG-0012, OVT-0007, OVT-0010 and CAD-0011 merged | no |
+| unplaced | FUG-0010 Overture's reading pages, feeds and robots.txt | OVT-0010, OVT-0011, CAD-0011 and FUG-0011 merged | no |
 | unplaced | FUG-0011 Fugue on staging and production, Owner publishing first, readers' Responses closed in production | FUG-0004, FUG-0005, CAD-0003, OPS-0003, FER-0007 and OVT-0009 merged | no |
 | unplaced | FUG-0012 Cadence's PublicChat method for Fugue - the click-only writes | FUG-0005, OVT-0003 and CTR-0005 merged | no |
 | unplaced | FUG-0013 Publishing core for readers' words - Responses, the Disposition policy, featuring, limits, Reactions, Votes, the Feed cursor and retention | FUG-0001 merged | yes |
 | unplaced | FUG-0014 Pages - Owner-written Pages with Slots and Panel Blocks, and the fugue.page Tool | FUG-0004 and CTR-0009 merged | yes |
 | unplaced | FUG-0015 Readers' Responses open in production | FUG-0006, FUG-0007, FUG-0009, FUG-0011 and OPS-0008 merged | no |
-| unplaced | FUG-0018 The blog asks the Owner before anything changes in public | FUG-0014, CTR-0010, CAD-0012 and KIT-0002 merged | no |
+| unplaced | FUG-0016 Answering a Post on its page - buttons, tallies, featured Responses and /notes | FUG-0010, FUG-0012 and FUG-0015 merged | no |
+| unplaced | FUG-0017 A published Post can be kept off the lists | FUG-0014 merged | no |
+| unplaced | FUG-0018 The blog asks the Owner before anything changes in public | FUG-0014, CTR-0010, CAD-0012 and KIT-0002 merged | yes |
 | unplaced | FUG-0019 A link that opens one draft for the Owner to read | FUG-0018, CAD-0011 and OVT-0011 merged | no |
 | unplaced | INFRA-0007 Staging's mail capture store - Email Routing to a staging-only Worker, read only by CI through Access | OPS-0003, FER-0004, INFRA-0005 and OVT-0001 merged | yes |
 | unplaced | INFRA-0008 Agent access to staging - the coding agents' own Access service token, never production | INFRA-0005 and OPS-0003 merged | yes |
 | unplaced | INFRA-0009 Token permission groups are checked by scope before, after and between bootstrap runs | INFRA-0004, OPS-0004 and OPS-0009 merged | no |
 | unplaced | KIT-0001 The Release file - what a Motif from another repository asks for, judged by Counterpoint | CTR-0005 and CTR-0008 merged | yes |
-| unplaced | KIT-0002 Every Motif answers calls through one shared pipeline | CTR-0011, CTR-0010 and REP-0005 merged | no |
+| unplaced | KIT-0002 Every Motif answers calls through one shared pipeline | CTR-0011, CTR-0010 and REP-0005 merged | yes |
 | unplaced | KIT-0003 The Motif kit - write and test a Motif outside this repository with one package | KIT-0001, KIT-0002 and CTR-0011 merged | no |
 | unplaced | KIT-0004 motif check and motif release - judge a Motif as Polyphony will, then write its release | KIT-0001 and KIT-0003 merged | no |
 | unplaced | KIT-0005 Publish the Motif kit on an immutable GitHub release | KIT-0003 and KIT-0004 merged | no |
@@ -146,8 +150,9 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | OVT-0010 Composed pages - the spine, Panels for the Viewer, copies, notes and deadlines | CTR-0009, CAD-0011 and OVT-0006 merged | yes |
 | unplaced | OVT-0011 The home page and /pages/ from Fugue Pages, and the site copy leaves the deploy config | OVT-0010, FUG-0014 and FUG-0011 merged | no |
 | unplaced | OVT-0012 The status page - every Motif the viewer can see, from cadence.motifs | OVT-0010, CAD-0011 and CAD-0008 merged | no |
-| unplaced | OVT-0013 The Owner's own view on the web - a Fermata browser session that pages render for | OVT-0012, FER-0007 and FER-0009 merged | no |
+| unplaced | OVT-0013 The Owner's own view on the web - a Fermata browser session that pages render for | OVT-0012 and FER-0013 merged | no |
 | unplaced | OVT-0014 The chat's attack and fair-question evals, scored by the worst of several tries | OVT-0005 and OVT-0006 merged | no |
+| unplaced | OVT-0016 Every public page says what it is to search engines and link previews | OVT-0010 merged | no |
 | unplaced | OVT-0017 The home page welcomes newcomers, with three ways in | OVT-0010 and FUG-0014 merged | yes |
 | unplaced | OVT-0018 Visitors find every page from a plain menu, and see what is new | OVT-0002, OVT-0017 and FUG-0010 merged | no |
 | unplaced | PLAT-0006 Hosts and the Owner's identity are deploy config, and a check keeps them out of code | INFRA-0003, INFRA-0004 and INFRA-0005 merged | yes |
@@ -156,7 +161,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | REP-0001 Library core - Lessons, Proposals, Supersede and Withdrawal, Shelves and Sketches, the two nets and the Library framing | CTR-0001 merged | yes |
 | unplaced | REP-0002 repertoire-wasm and the TS binding the Worker uses | REP-0001, CTR-0003 and MOT-0001 merged | yes |
 | unplaced | REP-0003 Repertoire Worker - reading Tools over published Lessons, the Scope policy rows and full-text search | REP-0002, CTR-0005 and MOT-0001 merged | yes |
-| unplaced | REP-0004 The Owner's agents propose Lessons - propose and my_proposals, with caps | REP-0007, FER-0007 and REP-0014 merged | no |
+| unplaced | REP-0004 The Owner's agents propose Lessons - propose and my_proposals, with caps | REP-0007, FER-0007 and REP-0014 merged | yes |
 | unplaced | REP-0005 The Owner's curation - Proposals list and view, Approval of the exact text, decline, Withdrawal and import | REP-0003, CTR-0005 and CTR-0010 merged | yes |
 | unplaced | REP-0006 The poisoning and privacy eval set, and canary Lessons | REP-0003, REP-0007, REP-0014 and OVT-0014 merged | yes |
 | unplaced | REP-0007 Repertoire behind Cadence on staging, deployed by the pipeline, with live checks | REP-0005, CAD-0012, FUG-0011, CAD-0005 and OPS-0003 merged | yes |

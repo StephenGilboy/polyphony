@@ -12,7 +12,17 @@ export const ASSETS_PREFIX = "/connect/assets/";
 
 export const PAGES_PREFIX = "/pages/";
 
+/** A draft's page by its link's secret (FUG-0019, D-463). */
+export const DRAFT_PREFIX = "/draft/";
+
+/** Whatever follows /draft/: whether it opens a draft is Fugue's to say, so a malformed secret gets a wrong one's answer. */
+export interface DraftRoute {
+  readonly kind: "draft";
+  readonly secret: string;
+}
+
 export type Route =
+  | DraftRoute
   | { readonly kind: "home" }
   | { readonly kind: "home-twin" }
   | { readonly kind: "privacy" }
@@ -39,6 +49,7 @@ export interface PageRoute {
 }
 
 type Owned =
+  | DraftRoute
   | { readonly kind: "home" }
   | { readonly kind: "home-twin" }
   | { readonly kind: "privacy" }
@@ -77,6 +88,7 @@ export const OWNED_EXACT = {
 export const OWNED_PREFIXES = {
   [ASSETS_PREFIX]: asset,
   [PAGES_PREFIX]: fuguePage,
+  [DRAFT_PREFIX]: (secret: string): DraftRoute => ({ kind: "draft", secret }),
 } as const satisfies Readonly<Record<string, (rest: string) => Owned | null>>;
 
 function owned(path: string): Owned | null {

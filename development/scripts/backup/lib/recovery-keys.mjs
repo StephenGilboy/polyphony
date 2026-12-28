@@ -6,7 +6,10 @@
 //   recovery key   an age post-quantum hybrid key (ML-KEM-768 with X25519),
 //                  "AGE-SECRET-KEY-PQ-1...": it opens copies. The Owner's is
 //                  shown once and stored nowhere; GitHub's is the environment
-//                  secret POLYPHONY_RECOVERY_KEY.
+//                  secret POLYPHONY_RECOVERY_KEY, as JSON with their ids:
+//                  {"current":{id,identity},"accepted":[{id,identity}]}. New
+//                  copies are sealed to the current one; an accepted one still
+//                  opens the copies made before it was replaced.
 //   recipient      its public half, "age1pq1...": Workers seal copies to it.
 //                  One of the older kind (X25519 alone, "age1...") is refused.
 //   signing root   32 bytes derived from the Owner's key, so that key alone can
@@ -193,6 +196,32 @@ export function parseRecipients(text) {
 
 // The bootstrap alone keeps values that are there, so these need the runbook first.
 const WAY_OUT = "see development/runbooks/bootstrap.md, The recovery keys (D-397)";
+
+/** What POLYPHONY_RECOVERY_KEY holds for one key that nothing has replaced yet. */
+export const recoveryKeySecret = (identity) => JSON.stringify({ current: { id: recipientEntry("github", identity).id, identity }, accepted: [] });
+
+/** GitHub's recovery keys as the secret holds them, the current one first, each { id, identity }; null when it doesn't read. */
+export function parseRecoveryKeys(text) {
+  let v;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(v?.accepted)) return null;
+  const keys = [v.current, ...v.accepted].map((k) => ({ id: k?.id, identity: k?.identity }));
+  return keys.every((k) => isIdentity(k.identity) && recipientEntry("github", k.identity).id === k.id) ? keys : null;
+}
+
+/** Why the secret with GitHub's recovery key can't open the copies that are made now, or null. Never says the key. */
+export function recoveryKeyProblem(secret, recipients) {
+  if (typeof secret !== "string" || secret === "") return `${RECOVERY_KEY} is not set, so no copy can be opened; ${WAY_OUT}`;
+  const keys = parseRecoveryKeys(secret);
+  if (keys === null) return `${RECOVERY_KEY} doesn't hold a whole recovery key, so no copy can be opened; ${WAY_OUT}`;
+  const { id, recipient } = recipientEntry("github", keys[0].identity);
+  if ((parseRecipients(recipients) ?? []).some((r) => r.id === id && r.recipient === recipient)) return null;
+  return `${RECOVERY_KEY} isn't the key that ${RECIPIENTS} names, so it can't open the copies made now; ${WAY_OUT}`;
+}
 
 /**
  * What is wrong with an environment's backup variables, naming variables

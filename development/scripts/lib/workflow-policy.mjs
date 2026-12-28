@@ -480,6 +480,7 @@ function checkDeployShape(doc, name, problems) {
         for (const r of unnamed) problems.push(`${at}: a secrets reference that names no secret (${r.trim()}) can't be read before the approval (D-373: read each listed secret as secrets.NAME)`);
       }
       if (base === "deploy.yml" && env === "production" && !/needs\.production-plan\.outputs\.config(?![A-Za-z0-9_])/.test(JSON.stringify(job))) problems.push(`${at}: production must read ${CONFIG_OUTPUT} (D-373: it deploys only the config checked before the approval)`);
+      if (base === "deploy.yml" && env === "production" && !/needs\.production-plan\.outputs\.copies(?![A-Za-z0-9_])/.test(JSON.stringify(job))) problems.push(`${at}: production must read needs.production-plan.outputs.copies (OPS-0005: it loads lost data only from the copies named before the approval)`);
       if (shape?.concurrency !== undefined) {
         const c = job.concurrency;
         if (!isObj(c) || c.group !== shape.concurrency || String(c["cancel-in-progress"]) !== "false") {

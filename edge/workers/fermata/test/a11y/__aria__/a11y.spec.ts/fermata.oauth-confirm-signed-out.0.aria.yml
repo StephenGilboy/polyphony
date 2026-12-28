@@ -1,0 +1,13 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Example Site
+- main:
+  - heading "You are not signed in here." [level=1]
+  - paragraph:
+    - text: Nothing was confirmed.
+    - link "Sign in":
+      - /url: /oauth/grants
+    - text: on your connections page, then go back to where you were and start again.
+- contentinfo:
+  - paragraph: "One code confirms one thing, once: what this page says."

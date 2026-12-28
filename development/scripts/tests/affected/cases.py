@@ -931,6 +931,7 @@ MEMBER_MESSAGES = {
 # The same for lines a suite reaches that name an area.
 SUITE_MESSAGES = {
     ("development/scripts/backup/copies.mjs", 'WAY_OUT = "See development/runbooks/restore.md'),
+    ("development/scripts/backup/lib/losses.mjs", 'RUNBOOK = "See development/runbooks/restore.md'),
     ("development/scripts/backup/lib/recovery-keys.mjs", 'WAY_OUT = "see development/runbooks/bootstrap.md'),
     ("development/scripts/lib/workflow-policy.mjs", "wrangler is named in a workflow; it runs only through the guard"),
     ("development/scripts/lib/workflow-policy.mjs", "run: may only call development/scripts/deploy/*.sh"),
@@ -1022,10 +1023,13 @@ LISTINGS: dict[tuple[str, str], str | tuple[int, str]] = {
     ("development/scripts/advisories/advisories.py", "os.listdir(db_root)"): (2, "the fetched advisory database, not the repository"),
     ("development/scripts/backlog-lint.py", "os.scandir(d)"): "the backlog step, which always runs",
     ("development/scripts/backlog-lint.py", "notes.iterdir()"): "the backlog step, which always runs",
+    ("development/scripts/backup/drill/restore.mjs", "readdirSync(dir)"): "a Worker's migrations; tests/deploy/unit/restore-drill.test.mjs lists them by name, so a new one runs it",
+    ("development/scripts/backup/drill/site.mjs", "readdirSync(dir)"): (2, "a build it just made"),
     ("development/scripts/deploy/lib/workers.mjs", "readdirSync(workersDir)"): "the Workers; adding or removing one runs everything",
     ("development/scripts/edge/bundle.mjs", "readdirSync(out)"): "a build it just made",
     ("development/scripts/edge/console-check.mjs", "readdirSync(dir)"): "the edge-lint step, which always checks the whole of edge/",
     ("development/scripts/edge/console-check.mjs", "readdirSync(top)"): "the edge-lint step, which always checks the whole of edge/",
+    ("development/scripts/edge/domain-imports.mjs", "readdirSync(src, { recursive: true })"): "a Worker's own src/; a change there runs that Worker's edge-lint step, which runs this",
     ("development/scripts/edge/test-limit-check.mjs", "readdirSync(dir, { withFileTypes: true })"): "the edge-lint step, which always checks the whole of edge/",
     ("development/scripts/environments/lib/overture.mjs", "readdirSync(dir, { withFileTypes: true })"): "counts the Rust tests for the home page; any number will do",
     ("development/scripts/environments/lib/overture.mjs", "readdirSync(join(root, \"requirements/decisions\"))"): "counts the decisions for the home page; any number will do",

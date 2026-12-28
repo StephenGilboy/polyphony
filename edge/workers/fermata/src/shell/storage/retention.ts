@@ -38,6 +38,30 @@ export function deleteDueGrantsSessions(db: D1Database, cutoff: number, batch: n
   });
 }
 
+/** Deletes up to batch Owner sessions started at or before cutoff; answers how many. */
+export function deleteDueOwnerSessions(db: D1Database, cutoff: number, batch: number): Promise<Stored<number>> {
+  if (!isTime(cutoff) || !validBatch(batch)) return Promise.resolve(failed("invalid"));
+  return once(async () => {
+    const r = await db
+      .prepare("DELETE FROM owner_sessions WHERE session_hash IN (SELECT session_hash FROM owner_sessions WHERE created_at <= ?1 ORDER BY created_at, session_hash LIMIT ?2) RETURNING 1 AS one")
+      .bind(cutoff, batch)
+      .all();
+    return stored(taken(r));
+  });
+}
+
+/** Deletes up to batch Owner confirmations opened at or before cutoff, however their session stands. */
+export function deleteDueOwnerConfirmations(db: D1Database, cutoff: number, batch: number): Promise<Stored<number>> {
+  if (!isTime(cutoff) || !validBatch(batch)) return Promise.resolve(failed("invalid"));
+  return once(async () => {
+    const r = await db
+      .prepare("DELETE FROM owner_confirmations WHERE reference_hash IN (SELECT reference_hash FROM owner_confirmations WHERE opened_at <= ?1 ORDER BY opened_at, reference_hash LIMIT ?2) RETURNING 1 AS one")
+      .bind(cutoff, batch)
+      .all();
+    return stored(taken(r));
+  });
+}
+
 /** Deletes up to batch Pending owner grants that ended at or before cutoff, with their marks, in one batch; a live hold is never touched. Answers how many holds. */
 export function deleteDuePendingOwnerGrants(db: D1Database, cutoff: number, batch: number): Promise<Stored<number>> {
   if (!isTime(cutoff) || !validBatch(batch)) return Promise.resolve(failed("invalid"));

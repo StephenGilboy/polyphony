@@ -7,7 +7,7 @@ import { handleCall } from "@polyphony/motif";
 import { beforeEach, describe, expect, it } from "vitest";
 import { TOOL_APPROVE, TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS } from "../src/domain/manifest.ts";
 import { FIXES, HOW_TO_READ } from "../src/domain/refusals.ts";
-import { definition } from "../src/shell/motif.ts";
+import { definitionFor } from "../src/shell/motif.ts";
 import { type D1Database, type D1PreparedStatement, RepertoireStore } from "../src/shell/storage.ts";
 import { TEST_CONFIG, TEST_OWNER } from "./fixtures/config.ts";
 import { direct, envWith } from "./fixtures/direct.ts";
@@ -84,7 +84,7 @@ describe("repertoire.import", () => {
     const before = nowSeconds();
     // Claims are good for one call (D-409), so these are signed for the very approval that is sent, its capabilities included.
     const sent = received(TOOL_APPROVE, JSON.stringify({ references: [first?.reference] }), FORM_META);
-    await handleCall(definition, e, await sign(repertoireClaims(curateClaims()), sent), sent);
+    await handleCall(definitionFor(e.REPERTOIRE_PROPOSE), e, await sign(repertoireClaims(curateClaims()), sent), sent);
     const [row] = await approvalRequests();
     expect(row?.expires).toBeGreaterThanOrEqual(before + 15 * 60);
     expect(row?.expires).toBeLessThanOrEqual(nowSeconds() + 15 * 60);
@@ -201,7 +201,7 @@ describe("repertoire.import, repeated (FU-881)", () => {
   const importing = async (texts: string[], claims: Parameters<typeof curate>[2] = {}): Promise<Answer> => body<Answer>(await curate(TOOL_IMPORT, { proposals: texts }, claims));
   const A = importText({ title: "First lesson title" });
   const B = importText({ title: "Second lesson title" });
-  const NEW = { securityChange: false, duplicates: [], day: "2026-12-21" } as const;
+  const NEW = { securityChange: false, duplicates: [], day: "2026-12-21", titleKey: "", learnedKey: "" } as const;
   const WHO = { subject: "s-test", grant: "g-test", request: "r-test" };
 
   it("given the same call again, then nothing new is stored or logged, and the answer names the Proposals already open", async () => {

@@ -1661,6 +1661,23 @@
       ]
     },
     {
+      "description": "A Confirmation is opened with counts that aren't its kind's or can't\nbe true (FER-0013). Holds our own reason only.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "InvalidConfirmation"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
       "description": "A Release file is longer than `MAX_RELEASE_BYTES` (KIT-0001).",
       "type": "object",
       "properties": {
@@ -1956,7 +1973,7 @@
           "const": "message_too_long"
         },
         {
-          "description": "A form has no field, or more than [`MAX_FORM_FIELDS`].",
+          "description": "A form has more than [`MAX_FORM_FIELDS`] fields.",
           "type": "string",
           "const": "field_count"
         },

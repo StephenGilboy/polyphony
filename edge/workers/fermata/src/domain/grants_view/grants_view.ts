@@ -134,7 +134,8 @@ export function grantsView(i: GrantsViewInput): GrantsView {
 }
 
 /** The one value of `name` in a form, or null when it is missing or repeated. */
-function only(form: URLSearchParams, name: string): string | null {
+/** The one value of a field, or null when it is missing or repeated. */
+export function only(form: URLSearchParams, name: string): string | null {
   const values = form.getAll(name);
   return values.length === 1 ? (values[0] ?? null) : null;
 }
@@ -181,14 +182,19 @@ export function openDecisionOf(body: string): boolean {
   return only(new URLSearchParams(body), "decision") === "open";
 }
 
-/** The Grants session id from a Cookie header, or null: exactly one `__Host-fermata-grants`, well formed. */
-export function grantsSessionIdOf(cookieHeader: string | null): string | null {
+/** The session id in the cookie called `name`, or null: exactly one of that name, well formed. */
+export function sessionIdIn(cookieHeader: string | null, name: string): string | null {
   if (cookieHeader === null) return null;
   const values = cookieHeader
     .split(/;\s*/)
-    .filter((p) => p.startsWith(`${GRANTS_COOKIE}=`))
-    .map((p) => p.slice(GRANTS_COOKIE.length + 1));
+    .filter((p) => p.startsWith(`${name}=`))
+    .map((p) => p.slice(name.length + 1));
   return values.length === 1 && SESSION_ID.test(values[0] ?? "") ? (values[0] ?? null) : null;
+}
+
+/** The Grants session id from a Cookie header, or null: exactly one `__Host-fermata-grants`, well formed. */
+export function grantsSessionIdOf(cookieHeader: string | null): string | null {
+  return sessionIdIn(cookieHeader, GRANTS_COOKIE);
 }
 
 /**

@@ -8,6 +8,9 @@ const RULES = [
   { name: "code", label: "Sign-in code", ok: (v) => /^[0-9]{6}$/.test(v), message: "Enter the six digits from your authenticator app" },
 ];
 
+/** Refused submits so far: the focus-back defect gets only the first one wrong. */
+let refusals = 0;
+
 function clearErrors() {
   document.getElementById("error-summary")?.remove();
   for (const rule of RULES) {
@@ -53,7 +56,8 @@ function showErrors(failed, defect) {
   summary.append(title, list);
   form.before(summary);
   if (defect === "lose-input") for (const rule of failed) form.elements.namedItem(rule.name).value = "";
-  if (defect !== "no-focus") summary.focus();
+  if (defect === "focus-back" && refusals++ === 0) form.elements.namedItem("code").focus();
+  else if (defect !== "no-focus") summary.focus();
 }
 
 if (form) {

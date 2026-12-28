@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { LABELS, repertoireManifest, TOOL_APPROVE, TOOL_AUDIENCE_SET, TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS, TOOL_WITHDRAW } from "../src/domain/manifest.ts";
 import { FIXES } from "../src/domain/refusals.ts";
 import { type D1Database, RepertoireStore, USED_LABELS_CAP } from "../src/shell/storage.ts";
-import { type AnyResult, DB, FORM_META, approvalRequests, body, curate, curateWith, importText, lesson, openWithLabels, proposalRows, reset, store, textOf, withdrawn } from "./fixtures/world.ts";
+import { type AnyResult, DB, FORM_META, approvalRequests, body, curate, curateWith, importText, lesson, openWithLabels, proposalRows, reset, store, textOf, withdrawn, wordsOf } from "./fixtures/world.ts";
 
 beforeEach(reset);
 
@@ -67,7 +67,7 @@ describe("importing a Lesson with a new Source label (D-450)", () => {
     expect(a?.new_source_label).toEqual({ close_to: ["Harbor chart"], also_new_on: [b?.reference], also_new_on_more: 0 });
     expect(b?.new_source_label).toMatchObject({ also_new_on: [a?.reference] });
     expect(c?.new_source_label).toEqual({ close_to: [], also_new_on: [], also_new_on_more: 0 });
-    for (const text of [textOf(r), textOf(await curate(TOOL_PROPOSALS))]) for (const words of ["ebra", "Kelp", "count"]) expect(text).not.toContain(words);
+    for (const text of [wordsOf(r), wordsOf(await curate(TOOL_PROPOSALS))]) for (const words of ["ebra", "Kelp", "count"]) expect(text).not.toContain(words);
   });
 
   it("given a known label spelled another way, then the import is refused with the known spelling, and nothing is stored", async () => {

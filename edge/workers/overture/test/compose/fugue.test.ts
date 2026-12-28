@@ -630,3 +630,36 @@ describe("security: given the home page and another page in one isolate that sho
     expect(asked(home)).toEqual([true, false]);
   });
 });
+
+describe("given a Page's one address (OVT-0016)", () => {
+  const ABOUT = pageAnswer([textItem(p(WORDS))], { slug: "about", slot: null, title: "About it" });
+
+  it("then a Page's twin names the Page's own path as canonical, also from a Copy", async () => {
+    const w = world({ slug: true });
+    w.page = found(ABOUT);
+    expect((await w.ask()).headers["link"]).toBe('<https://example.com/pages/about>; rel="canonical"');
+    w.page = failed("transport");
+    const copied = await w.ask();
+    expect([copied.status, copied.headers["link"]]).toEqual([200, '<https://example.com/pages/about>; rel="canonical"']);
+  });
+
+  it("then the home Page read at its own path names /, and / always names itself", async () => {
+    const w = world({ slug: true });
+    w.page = found(pageAnswer([textItem(p(WORDS))], { slot: "home" }));
+    expect((await w.ask()).headers["link"]).toBe('<https://example.com/>; rel="canonical"');
+    const home = world();
+    expect((await home.ask()).headers["link"]).toBe('<https://example.com/>; rel="canonical"');
+    home.page = refused("not_found");
+    expect((await home.ask()).headers["link"]).toBe('<https://example.com/>; rel="canonical"');
+  });
+
+  it("then a Page that was never published, was unpublished or can't be shown names nothing", async () => {
+    const w = world({ slug: true });
+    w.page = refused("not_found");
+    expect(await w.ask()).toMatchObject({ status: 404, headers: {} });
+    w.page = failed("transport");
+    const gone = await w.ask();
+    expect([gone.status, gone.headers["link"]]).toEqual([503, undefined]);
+    expect(gone.body).not.toContain(WORDS);
+  });
+});

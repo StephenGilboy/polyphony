@@ -55,6 +55,7 @@ import type { FeedEntryWire } from "./generated/page_wire.ts";
 import type { PageQuery } from "./generated/page_query.ts";
 import type { PollTallies } from "./generated/poll_tallies.ts";
 import type { Post } from "./generated/post.ts";
+import type { SitePage } from "./generated/site_page.ts";
 import type { PostDiff } from "./generated/post_diff.ts";
 import type { PageDiff } from "./generated/page_diff.ts";
 import type { PageIndex as PageIndexJson } from "./generated/page_index.ts";
@@ -89,7 +90,7 @@ import { type BindingError, INTERNAL, type Live, MALFORMED, type Result, Runtime
 
 export type { AcceptedResponse, AnswersWire, CallSender, AppendWire, CountsWire, CursorKeysWire, Decision, FactsWire, FeaturedAnswer, FeaturedResponse };
 export type { FeedEntries, FeedEntryWire, FloodStateWire, FloodStep, IndexEntry, LatestAnswer, LimitAnswer, Limits, LoggedWire };
-export type { Note, NotFoundAnswer, PageQuery, PollTallies, Post, PostIndexJson, PublicNoteAnswer, PublicPostAnswer, ReactionChange };
+export type { Note, NotFoundAnswer, PageQuery, PollTallies, Post, PostIndexJson, PublicNoteAnswer, PublicPostAnswer, ReactionChange, SitePage };
 export type { ReactionTallies, Retention, RetentionFactsWire, SenderWire, TailWire, TallyCountsWire, TextMarkdowns, UnpublishedEntry };
 export type { VoteChange, AcknowledgementAnswer, GeneratedAcknowledgement, PollCountsAnswer, ReactionCountsAnswer };
 export type { IndexedNoteWire, NoteStateWire, SearchAnswer, SearchHitWire, SearchItem, SearchPage, SearchSync, StoredPostWire };
@@ -366,6 +367,12 @@ export function checkPost(text: string): Result<Post> {
   return problem ? fail(problem) : rt.call(() => raw.check_post(text));
 }
 
+/** Checks a Page document: the Page with its text as the tree a page draws, as checkPost gives a Post (FUG-0019). */
+export function checkPage(text: string): Result<SitePage> {
+  const problem = rt.check(text, "check_page", "text");
+  return problem ? fail(problem) : rt.call(() => raw.check_page(text));
+}
+
 /** Checks a Note. */
 export function checkNote(text: string, config: FugueConfig): Result<Note> {
   const c = stateOf(configs, config);
@@ -598,6 +605,55 @@ export function unpublishIndex(previous: PostIndex, slug: string, replaces: numb
   const envProblem = rt.check(environment, "OwnerRun", "environment");
   if (envProblem) return fail(envProblem);
   return nextFrom(() => withRaw(new raw.OwnerRun(environment, now, "", c.get()), (run) => raw.unpublish_index(p.get(), slug, replaces, run)));
+}
+
+/** Where a stored draft is read, and the draft code its page shows (FUG-0019, D-463). `origin` is the site's own, from its config. */
+export type DraftPage = { readonly origin: string; readonly code: string };
+
+/** The host a question names for the site at `origin`, or a refusal if it isn't a plain origin. */
+export function draftPageHost(origin: string): Result<string> {
+  const problem = rt.check(origin, "draft_page_host", "origin");
+  return problem ? fail(problem) : rt.call(() => raw.draft_page_host(origin));
+}
+
+function publishQuestion(entry: "next_index_question" | "next_page_index_question", page: DraftPage | undefined, ask: (origin: string, code: string) => string): Result<string> {
+  const { origin, code } = page ?? { origin: "", code: "" };
+  const problem = firstProblem(rt.check(origin, entry, "origin"), rt.check(code, entry, "code"));
+  return problem ? fail(problem) : rt.call(() => ask(origin, code));
+}
+
+/**
+ * What the Owner is asked before `next`, a publish's index, is signed
+ * (FUG-0018, D-462). The core built it from the same draft and index.
+ * `page` is where that draft is read: its host and code go into the words.
+ */
+export function nextIndexQuestion(next: NextPostIndex, page?: DraftPage): Result<string> {
+  const n = stateOf(nextIndexes, next);
+  return n === undefined ? fail(MALFORMED) : publishQuestion("next_index_question", page, (origin, code) => raw.next_index_question(n.get(), origin, code));
+}
+
+/** A question about a stored version. A text that is missing, too long or not that version's gives one without its title, never a refusal. */
+function storedQuestion(entry: "unpublish_question" | "withdraw_question", slug: string, version: string, text: string | undefined): Result<string> {
+  const problem = firstProblem(rt.check(slug, entry, "slug"), rt.check(version, entry, "version"));
+  if (problem) return fail(problem);
+  const shown = text === undefined || rt.check(text, entry, "stored_text") ? "" : text;
+  return rt.call(() => raw[entry](slug, version, shown));
+}
+
+/** What the Owner is asked before the Post listed under `slug` as `version` is taken down; `text` is that version's, if it could be read. */
+export function unpublishQuestion(slug: string, version: string, text: string | undefined): Result<string> {
+  return storedQuestion("unpublish_question", slug, version, text);
+}
+
+/** What the Owner is asked before the stored `version` of `slug` is deleted; `text` is its text, if it could be read. */
+export function withdrawQuestion(slug: string, version: string, text: string | undefined): Result<string> {
+  return storedQuestion("withdraw_question", slug, version, text);
+}
+
+/** Whether the Tool `tool` asks the Owner before it changes anything; null for a Tool in neither of the core's lists. */
+export function asksFirst(tool: string): Result<boolean | null> {
+  const problem = rt.check(tool, "asks_first", "tool");
+  return problem ? fail(problem) : rt.call(() => raw.asks_first(tool));
 }
 
 /** Unpadded base64url's alphabet and an Ed25519 key's 43 characters. */
@@ -850,6 +906,22 @@ export function unpublishPageIndex(previous: PageIndex, slug: string, replaces: 
   const problem = firstProblem(rt.check(slug, "unpublish_page_index", "slug"), rt.check(environment, "OwnerRun", "environment"));
   if (problem) return fail(problem);
   return nextPageFrom(() => withRaw(new raw.OwnerRun(environment, now, "", c.get()), (run) => raw.unpublish_page_index(p.get(), slug, replaces, run)));
+}
+
+/** What the Owner is asked before `next`, a Page publish's index, is signed (FUG-0018), as `nextIndexQuestion`; one that only moves a Slot names no code. */
+export function nextPageIndexQuestion(next: NextPageIndex, page?: DraftPage): Result<string> {
+  const n = stateOf(nextPageIndexes, next);
+  return n === undefined ? fail(MALFORMED) : publishQuestion("next_page_index_question", page, (origin, code) => raw.next_page_index_question(n.get(), origin, code));
+}
+
+/** What the Owner is asked before the Page `index` lists under `slug` is taken down; `text` is the listed version's, if it could be read. */
+export function unpublishPageQuestion(index: PageIndex, slug: string, text: string | undefined): Result<string> {
+  const i = stateOf(pageIndexes, index);
+  if (i === undefined) return fail(MALFORMED);
+  const problem = rt.check(slug, "unpublish_page_question", "slug");
+  if (problem) return fail(problem);
+  const shown = text === undefined || rt.check(text, "unpublish_page_question", "stored_text") ? "" : text;
+  return rt.call(() => raw.unpublish_page_question(i.get(), slug, shown));
 }
 
 /** `next` signed with `key`, as `signNextIndex` signs a Post index; the caller verifies the result with `verifyPageIndex` before writing it. */

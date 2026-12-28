@@ -33,6 +33,7 @@ export interface PageAssets {
 
 export interface HomePage {
   readonly title: string;
+  readonly origin: string;
   readonly siteName: string;
   readonly ownerName: string;
   readonly mcpUrl: string;
@@ -46,6 +47,7 @@ export interface HomePage {
 export function homePage(config: SiteConfig, assets: PageAssets, flags: SpineFlags = { connectPage: CONNECT_PAGE, statusPage: STATUS_PAGE }): HomePage {
   return {
     title: config.siteName,
+    origin: config.origin,
     siteName: config.siteName,
     ownerName: config.ownerName,
     mcpUrl: config.mcpUrl,
@@ -73,7 +75,7 @@ export type Inline =
   | { readonly kind: "page"; readonly label: string; readonly path: string };
 
 export type Block =
-  | { readonly kind: "paragraph"; readonly inline: readonly Inline[]; readonly role?: "lead" | "chat-offer" | "missing" | "as-of" | "date"; /** Only links: the HTML shows each as a button (OVT-0011). */ readonly look?: "buttons" }
+  | { readonly kind: "paragraph"; readonly inline: readonly Inline[]; readonly role?: "lead" | "chat-offer" | "missing" | "as-of" | "date"; /** Only links: the HTML shows each as a button (OVT-0011). */ readonly look?: "buttons"; /** About a list or the page's state, not what the page is: never its description (OVT-0016). */ readonly aside?: true }
   /** A heading inside a section, under its h2. */
   | { readonly kind: "heading"; readonly level: 3 | 4 | 5 | 6; readonly inline: readonly Inline[] }
   /** A code block a keyboard can scroll; `language` names it. */
@@ -112,9 +114,23 @@ export interface Section {
   readonly door?: true;
 }
 
+/** A page's own `rel` link in its head. */
+export interface HeadLink {
+  readonly rel: string;
+  readonly href: string;
+  readonly type?: string;
+}
+
 /** Any page as both renderers take it: its title, the site's name, the accent set, the shell's assets and its sections. */
 export interface PageView {
   readonly title: string;
+  /** The site's configured origin. */
+  readonly origin: string;
+  /** The page's own path, which search engines and previews are told (OVT-0016); null for a page they get no tags of: an error, or a page for the Owner alone. */
+  readonly path: string | null;
+  /** Says what the page is in place of its first paragraph, which is the rule. */
+  readonly description?: string;
+  readonly links?: readonly HeadLink[];
   readonly siteName: string;
   readonly accents: readonly string[];
   readonly assets: PageAssets;
@@ -123,6 +139,8 @@ export interface PageView {
   readonly layout?: "home" | "chat";
   /** Scripts this page loads after the shell's own: a module of the shell's, with its SRI, or a third party's async script that can't carry one. */
   readonly scripts?: readonly PageScript[];
+  /** Loads no script, the shell's own included, so it has no accent picker (a draft's page, FUG-0019). */
+  readonly still?: true;
 }
 
 export type PageScript = { readonly kind: "module"; readonly ref: AssetRef } | { readonly kind: "async"; readonly href: string };
@@ -131,6 +149,8 @@ export type PageScript = { readonly kind: "module"; readonly ref: AssetRef } | {
 export function homeInput(model: HomePage): Omit<PageInput, "answer" | "kinds" | "copies" | "outcomeOf" | "now"> {
   return {
     place: "home",
+    origin: model.origin,
+    path: "/",
     siteName: model.siteName,
     mcpUrl: model.mcpUrl,
     accents: model.accents,

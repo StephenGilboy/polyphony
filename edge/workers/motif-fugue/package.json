@@ -13,7 +13,7 @@
     "@polyphony/backup": "workspace:*",
     "@polyphony/counterpoint": "workspace:*",
     "@polyphony/fugue": "workspace:*",
-    "@polyphony/logging": "workspace:*",
+    "@polyphony/motif": "workspace:*",
     "@polyphony/testkit": "workspace:*",
     "@types/node": "26.6.12",
     "vitest": "5.1.2",

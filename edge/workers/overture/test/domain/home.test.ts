@@ -206,7 +206,7 @@ describe("security: given config values with markup or a non-https link (securit
       expect(hrefs(html), s).toBe(hrefs(renderHtml(benign)));
       expect(mdLinks(md), s).toBe(mdLinks(renderMarkdown(benign)));
       expect(lines(md), s).toBe(lines(renderMarkdown(benign)));
-      expect(html).not.toMatch(/<script>alert|<img|javascript:alert\(1\)"/);
+      expect(html).not.toMatch(/<script>alert|<img|(?:href|src)="javascript:/);
     }
   });
 

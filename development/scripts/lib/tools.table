@@ -5,8 +5,12 @@
 # checksums; recorded from our own downloads on 2026-12-06. zizmor: the PyPI
 # wheel's sha256 (a wheel is a zip holding one static binary).
 # gitleaks-rules: gitleaks' default rules at the pinned gitleaks tag, sha256
-# from our own download on 2026-12-06; bump it with gitleaks. The secrets step
-# builds the gate's config from it (lib/gitleaks-rules.py). Platform "any".
+# from our own download on 2026-12-06. The secrets step builds the gate's
+# config from it (lib/gitleaks-rules.py). Platform "any". Not a download of
+# its own (FU-1065): gitleaks carries the file whole inside its binary, so
+# "inside:gitleaks:<bytes>/<name>" cuts it out of the pinned gitleaks above,
+# and the sha256 is checked as for any other row. Bump it with gitleaks: take
+# the size and sha256 from config/gitleaks.toml at the new tag.
 # tofu (INFRA-0002): sha256 from tofu_1.13.11_SHA256SUMS, whose cosign
 # signature was checked against its Sigstore certificate (identity: OpenTofu's
 # release workflow on refs/heads/v1.13) on 2026-12-07.
@@ -40,7 +44,7 @@ zizmor linux-x64 zizmor-1.33.1.data/scripts/zizmor 49eb92a95347e7da58c3123e4d5b2
 zizmor linux-arm64 zizmor-1.33.1.data/scripts/zizmor 0927b0f2f86d67a98444ae7fe2529963e29ffc3acff73e588f479f33361c926c https://files.pythonhosted.org/packages/9f/34/17f1f41e41c9ca5a2f8e9f9b33a9f439d2838a339cf774ded871e69197b1/zizmor-1.33.1-py3-none-manylinux_2_24_aarch64.whl
 zizmor darwin-arm64 zizmor-1.33.1.data/scripts/zizmor eaaeb5c4c4947fe4a29d69e90f45cd31bd68a7cb99f3171e4d32199761cb8aba https://files.pythonhosted.org/packages/e1/fa/6e0fe9169c5675614767b120a0d34f42c30f7858beb3b2121d9fd798275d/zizmor-1.33.1-py3-none-macosx_11_0_arm64.whl
 zizmor darwin-x64 zizmor-1.33.1.data/scripts/zizmor f4458e4d845075a2238aee01874d1fbab4e4ba3983d844415dcb4f7bcd61ee08 https://files.pythonhosted.org/packages/0d/54/697841064465eefacbbb425a364dc008a4e4ac4d96ced7b704d4a2932d06/zizmor-1.33.1-py3-none-macosx_10_12_x86_64.whl
-gitleaks-rules any gitleaks.toml e163e53b9e7e8a8511e77271e2b323ed057759542a6d988258afe3a1fa329caf https://raw.githubusercontent.com/gitleaks/gitleaks/v8.30.1/config/gitleaks.toml
+gitleaks-rules any gitleaks.toml e163e53b9e7e8a8511e77271e2b323ed057759542a6d988258afe3a1fa329caf inside:gitleaks:97731/gitleaks.toml
 tofu linux-x64 tofu a1a6709a90d0e83a8ad8108df9a1aeec7e9d33127670e5a4ccbe244125a79e44 https://github.com/opentofu/opentofu/releases/download/v1.13.11/tofu_1.13.11_linux_amd64.tar.gz
 tofu linux-arm64 tofu f161e2190a1b1c743748bc73acb2a0d9f139e01334d10fbf5213ced0cf7484aa https://github.com/opentofu/opentofu/releases/download/v1.13.11/tofu_1.13.11_linux_arm64.tar.gz
 tofu darwin-arm64 tofu c8ee182ccaef2385133724d5267143aa209908f959abfa90be327348f21d9c4e https://github.com/opentofu/opentofu/releases/download/v1.13.11/tofu_1.13.11_darwin_arm64.tar.gz

@@ -48,7 +48,7 @@ import {
 } from "../../../../edge/packages/testkit/src/environments.ts";
 import { RECIPIENTS, VERIFYING_KEYS, parseRecipients, parseVerifyingKeys } from "../../backup/lib/recovery-keys.mjs";
 import { tonicFrameProblem } from "./tonic.mjs";
-import { FUGUE_CONFIG_PLACEHOLDER, readFugueConfig } from "./fugue.mjs";
+import { FUGUE_CONFIG_PLACEHOLDER, SITE_ORIGIN_PLACEHOLDER, readFugueConfig, siteOrigin } from "./fugue.mjs";
 import { OVERTURE_CHAT_LIMIT_PLACEHOLDERS, OVERTURE_CHAT_PLACEHOLDER, OVERTURE_SITE_PLACEHOLDERS, SITE_NUMBERS_PLACEHOLDER, overtureChatVar, overtureSiteValue, readOvertureChat, readOvertureSite, siteNumbers } from "./overture.mjs";
 
 // Cadence's MCP server name per environment (CAD-0005, D-367), which fills {{mcp-server-name}}; its check lives with the deploy config's other readers.
@@ -240,6 +240,9 @@ export const VAR_PLACEHOLDERS = {
   // protected names and the chat Subject, judged by Fugue's own loader with
   // owner.subject filled from POLYPHONY_OWNER_SUBJECT_ID (environments/lib/fugue.mjs).
   [FUGUE_CONFIG_PLACEHOLDER]: ["staging", "production"],
+  // Fugue's site address (FUG-0019), from the environment's own host: refused
+  // when the question before publishing can't name it (environments/lib/fugue.mjs).
+  [SITE_ORIGIN_PLACEHOLDER]: ["staging", "production"],
   // The nightly copies (OPS-0005, D-396, D-397). Each data Worker's settings:
   // the commit, the recovery keys' public halves (POLYPHONY_BACKUP_RECIPIENTS)
   // and the identity of each store it binds, taken from its own filled
@@ -257,6 +260,7 @@ export const VAR_PLACEHOLDERS = {
 export const PUBLIC_PLACEHOLDERS = Object.freeze([
   "{{mcp-url}}",
   "{{oauth-issuer}}",
+  SITE_ORIGIN_PLACEHOLDER,
   "{{sign-in-sender}}",
   "{{privacy-href}}",
   "{{mcp-server-name}}",
@@ -935,6 +939,10 @@ function checkLevel(component, env, level, f, refs, namespaces) {
   if (!isObject(vars) || vars.POLYPHONY_ENVIRONMENT !== env) {
     f.add(`${prefix}vars.POLYPHONY_ENVIRONMENT`, "environment-var", `${prefix}vars.POLYPHONY_ENVIRONMENT must be "${env}"`);
   }
+  // FUG-0019: without it Fugue makes no links and its question before publishing leaves out the draft code, in silence.
+  if (component === "motif-fugue" && env !== "local" && (!isObject(vars) || vars.SITE_ORIGIN !== SITE_ORIGIN_PLACEHOLDER)) {
+    f.add(`${prefix}vars.SITE_ORIGIN`, "site-origin", `${prefix}vars.SITE_ORIGIN must be ${SITE_ORIGIN_PLACEHOLDER}: where the Owner reads a draft, and the host the question before publishing names (D-463)`);
+  }
   if (isObject(vars)) {
     for (const [k, v] of Object.entries(vars)) {
       if (env === "production" && holdsTurnstileTestKey(v)) {
@@ -1149,6 +1157,10 @@ function fillVar(env, k, v, hosts, facts) {
     const url = v === "{{mcp-url}}" ? mcpResourceUrl(env, hosts) : oauthIssuerUrl(env, hosts);
     if (!url.ok) return url;
     return { ok: true, value: url.value };
+  }
+  if (v === SITE_ORIGIN_PLACEHOLDER) {
+    const origin = siteOrigin(env, hosts);
+    return origin.ok ? origin : { ok: false, reason: `vars.${k}: ${v}: ${origin.reason}` };
   }
   if (v === "{{owner-subject-id}}") {
     const id = facts?.ownerSubjectId;

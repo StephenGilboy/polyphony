@@ -190,7 +190,7 @@ rust = "crates/counterpoint/tests/claims_behaviour.rs"
 name = "given_claims_signed_by_staging_when_presented_to_production_then_they_are_refused"
 
 [[B3]]
-guard = "A Motif's own code can't check arguments or run a Tool before its claims, Tool and Scope are accepted (Echo, Antiphon, Tonic and Repertoire so far; each Motif once it is on @polyphony/motif)"
+guard = "A Motif's own code can't check arguments or run a Tool before its claims, Tool and Scope are accepted (every Motif, through @polyphony/motif)"
 test = "edge/packages/motif/test/pipeline.test.ts"
 name = "given a call wrong at %s and everything after it, then that is the answer and nothing later ran"
 
@@ -298,6 +298,26 @@ name = "can't be made without a call, and are refused in the old form that names
 guard = "a Motif whose Contract version can't read claims for one call isn't bound"
 test = "edge/workers/cadence/test/one_call.test.ts"
 name = "given one in a snapshot with Tonic, then neither door calls it, its Tool is as unknown as one nobody has, and Tonic answers"
+
+[[B3]]
+guard = "only a page's own call holds the Scope that opens a draft link: the chat Subject, on the page Grant, with that Scope alone"
+rust = "crates/counterpoint/tests/page_reach.rs"
+name = "given_claims_with_a_page_scope_then_only_the_chat_subject_on_the_page_grant_with_it_alone"
+
+[[B3]]
+guard = "an app that holds everything the Owner can hold isn't told of the Tool behind a draft link, and can't call it"
+test = "edge/workers/cadence/test/draft_read.test.ts"
+name = "given an Owner's Grant that holds all it can, when it lists Tools or calls this one by name, then the same"
+
+[[B3]]
+guard = "a wrong secret gets the answer of a draft link that ended"
+test = "edge/workers/motif-fugue/test/shared-draft.test.ts"
+name = "given a guessed, cut, changed, long or odd secret, then the answer is an ended link's, byte for byte"
+
+[[B3]]
+guard = "tries at draft links have a count of their own"
+test = "edge/workers/cadence/test/draft_read.test.ts"
+name = "given tries past the count of draft pages, then Fugue is not asked, and the count is no other page's"
 
 # ---- B4 Fermata ↔ Cadence
 
@@ -893,6 +913,31 @@ unproven = "FU-974"
 guard = "a dropped Response's text is cleared"
 unproven = "FU-785"
 
+[[B15]]
+guard = "an app that can't show the question changes nothing on the blog"
+test = "edge/workers/motif-fugue/test/asking.test.ts"
+name = "given no declared forms, the Owner included, then cannot_ask from each Tool, with no question stored"
+
+[[B15]]
+guard = "a yes counts once"
+test = "edge/workers/motif-fugue/test/asking.test.ts"
+name = "given two retries with one yes at the same moment, then exactly one changes something, for each Tool"
+
+[[B15]]
+guard = "a yes works only for who asked, and for what"
+test = "edge/workers/motif-fugue/test/asking.test.ts"
+name = "given a question stored for another Subject, Grant, Tool, slug or arguments, then a yes finds nothing"
+
+[[B15]]
+guard = "a yes covers the text that was asked about"
+test = "edge/workers/motif-fugue/test/asking.test.ts"
+name = "given a Page draft swapped after the question, then the yes publishes neither text"
+
+[[B15]]
+guard = "every Tool that needs fugue:write is in the list that asks or the list that doesn't"
+test = "edge/workers/motif-fugue/test/asking.test.ts"
+name = "given the manifest, then each Tool that needs fugue:write asks or doesn't, and none is in neither"
+
 # ---- B16 Fugue → every Visitor (Posts, Notes, featured Responses, pages, feeds)
 
 [[B16]]
@@ -941,8 +986,33 @@ rust = "crates/fugue-core/tests/readers.rs"
 name = "given_a_featured_response_when_its_public_form_is_built_then_it_holds_the_name_or_a_reader_kind_and_cleaned_text_labelled_as_theirs"
 
 [[B16]]
+guard = "no title, name or paragraph adds a tag to a page's head or ends its structured data"
+test = "edge/workers/overture/test/compose/head.test.ts"
+name = "then the head has the same tags as with plain words, each holds the words as text, and the description is a prefix of the paragraph"
+
+[[B16]]
 guard = "every page and feed escapes a Post's text"
 unproven = "FU-209"
+
+[[B16]]
+guard = "a draft's page shows everything that a publish makes public"
+test = "edge/workers/overture/test/domain/draft-public.test.ts"
+name = "given every field of every public answer, then it comes from a field of the draft, or is left out for a reason"
+
+[[B16]]
+guard = "no browser, cache or search engine keeps a draft's page, and the log names neither the link nor a word of the draft"
+test = "edge/workers/overture/test/draft.test.ts"
+name = "then every answer is kept by nobody and says noindex, and the log holds neither the secret nor a word of the draft (%#)"
+
+[[B16]]
+guard = "a draft's page runs no script and holds no form or frame"
+test = "edge/workers/overture/test/domain/draft-page.test.ts"
+name = "then it has no script, form, button or frame, and its title and address tell nothing of the draft"
+
+[[B16]]
+guard = "on production, a draft link that nobody made gets a 404 that nothing keeps, indexes or frames"
+live = "development/live/production/index.mjs"
+id = "production.draft-link"
 
 # ---- B17 Internet → Overture's public chat
 
@@ -1425,8 +1495,98 @@ rust = "crates/fugue-core/tests/readers.rs"
 name = "given_a_featured_response_when_its_public_form_is_built_then_it_holds_the_name_or_a_reader_kind_and_cleaned_text_labelled_as_theirs"
 
 [[B23]]
-guard = "an Agent Grant never holds the curate Scope, and an agent's Sketches and Proposals are capped"
+guard = "an Agent Grant never holds the curate Scope"
+test = "edge/workers/fermata/test/oauth/agents_question.test.ts"
+name = "for an app that asked for %s, then exactly the five are held, and the code releases them"
+
+[[B23]]
+guard = "an agent's Sketches are capped"
 unproven = "FU-975"
+
+[[B23]]
+guard = "what agents hand in is capped over all the Owner's Grants together"
+test = "edge/workers/motif-repertoire/test/propose.test.ts"
+name = "security: count over all the Owner's Grants, so a new sign-in doesn't start again"
+
+[[B23]]
+guard = "two calls at once can't both take the last place"
+test = "edge/workers/motif-repertoire/test/propose.test.ts"
+name = "security: given two calls at once for the day's last place, the agents' last open place or the queue's, then one is stored"
+
+[[B23]]
+guard = "agents at their cap leave the Owner's import its room"
+test = "edge/workers/motif-repertoire/test/propose.test.ts"
+name = "leave the Owner's imports out, both ways: they use none of the day, and one of 25 has room when agents are at the most the core allows (D-451)"
+
+[[B23]]
+guard = "without the Owner's caps agents can hand nothing in"
+test = "edge/workers/motif-repertoire/test/propose.test.ts"
+name = "security: given none in the Library config, then handing in is closed, whatever is sent, and nothing is counted"
+
+[[B23]]
+guard = "only the exact word opens handing in"
+test = "edge/workers/motif-repertoire/test/propose-security.test.ts"
+name = "given REPERTOIRE_PROPOSE is %j, then a call by name is refused as a Tool that isn't there and nothing is stored"
+
+[[B23]]
+guard = "in production a Grant without repertoire:propose is told that no such Tool exists"
+test = "edge/workers/cadence/test/env/production.test.ts"
+name = "given a reader's Grant with Repertoire's Public Scopes and not repertoire:propose, when it calls either by name, then the answer is the one for a Tool that doesn't exist"
+
+[[B23]]
+guard = "in production both Tools ask for repertoire:propose, and nothing else does"
+test = "edge/workers/cadence/test/env/production.test.ts"
+name = "Repertoire's manifest there has both Tools, and asks repertoire:propose for each and for nothing else"
+
+[[B23]]
+guard = "an agent can't choose who reads what it hands in"
+test = "edge/workers/motif-repertoire/test/propose.test.ts"
+name = "security: given it names the Audience %s, then it is refused and told to leave it out (D-465)"
+
+[[B23]]
+guard = "another Subject with the propose Scope can't hand anything in"
+test = "edge/workers/motif-repertoire/test/propose-security.test.ts"
+name = "given claims for a Subject that is not the Owner, with repertoire:propose, then it is refused before anything is read or counted"
+
+[[B23]]
+guard = "an agent's Proposal gets no form and is never published"
+test = "edge/workers/motif-repertoire/test/handed-in.test.ts"
+name = "given repertoire.approve for it, then no form is shown, no request is opened, nothing is published, and the answer says that it waits for the page"
+
+[[B23]]
+guard = "the table refuses to approve an agent's Proposal, whatever the code"
+test = "edge/workers/motif-repertoire/test/handed-in.test.ts"
+name = "given the statements an older Worker approves with, then the table aborts the whole batch and no Lesson is stored"
+
+[[B23]]
+guard = "an import of an agent's text is refused, also when the two arrive together"
+test = "edge/workers/motif-repertoire/test/handed-in.test.ts"
+name = "given an agent's Proposal that arrives after the import was checked, then the import's own batch refuses it"
+
+[[B23]]
+guard = "a Proposal turned down as not_shareable leaves no copy of its text in a form"
+test = "edge/workers/motif-repertoire/test/handed-in.test.ts"
+name = "security: given a form opened before, answered or not, then the form's copy goes too, and answering it publishes nothing"
+
+[[B23]]
+guard = "each answer about a private term costs one of the day's Proposals"
+test = "edge/workers/motif-repertoire/test/propose.test.ts"
+name = "costs one of the day's Proposals for a yes and for a no"
+
+[[B23]]
+guard = "calls sent at once learn no more about the private terms than one after another"
+test = "edge/workers/motif-repertoire/test/propose.test.ts"
+name = "learns no more from calls sent at once than from calls one after another: with one refusal a day, 5 calls tell 6 patterns apart and not 32"
+
+[[B23]]
+guard = "the agents' own list gives no words of a Proposal"
+test = "edge/workers/motif-repertoire/test/my-proposals.test.ts"
+name = "never a title, text, review note, Theme, link or Grant"
+
+[[B23]]
+guard = "another Subject with the propose Scope can't read the agents' list"
+test = "edge/workers/motif-repertoire/test/my-proposals.test.ts"
+name = "given claims for a Subject that is not the Owner, with repertoire:propose, then it is refused before anything is read"
 
 [[B23]]
 guard = "a new Evidence site needs its own tick"
@@ -1561,6 +1721,11 @@ test = "edge/workers/overture/test/compose/absence.test.ts"
 name = "then before, between and after a headline and doors, each leaves the same bytes as none (OVT-0017)"
 
 [[B25]]
+guard = "a page's head shows no trace of a Panel left out"
+test = "edge/workers/overture/test/compose/absence.test.ts"
+name = "then a Panel left out before, inside or after the opening leaves the head as it was, description included (OVT-0016)"
+
+[[B25]]
 guard = "the home page's reads have a count no other address can use up"
 test = "edge/workers/cadence/test/page_read_security.test.ts"
 name = "given the count of every other page is used up, then the home page's Panels are still read, on a count of their own"
@@ -1656,6 +1821,21 @@ rust = "crates/counterpoint/tests/calls_behaviour.rs"
 name = "an_allowed_call_always_gives_claims_that_name_it_with_the_one_scope_the_tool_requires"
 
 # ---- B26 Data Workers, the backup bucket and the recovery keys (OPS-0005, D-396 to D-399)
+
+[[B26]]
+guard = "production loads no copy but the one its approved plan named, when that one opens and can't be loaded"
+test = "development/scripts/tests/deploy/unit/approved.test.mjs"
+name = "security: given a copy that opens and can't be loaded, then production stops before it writes anything; once that copy is on the list, the next plan names the older one"
+
+[[B26]]
+guard = "a part altered at the same size after the approval stops production"
+test = "development/scripts/tests/deploy/unit/approved.test.mjs"
+name = "security: given a copy that is altered after the approval, then production stops before it writes anything, and doesn't take the older one"
+
+[[B26]]
+guard = "production stops when something was lost after the approval"
+test = "development/scripts/tests/deploy/unit/approved.test.mjs"
+name = "security: given a loss, or a newer copy, that came after the approval, then production stops"
 
 [[B26]]
 guard = "every part of a copy is sealed"
@@ -1875,12 +2055,128 @@ test = "development/scripts/tests/environments/unit/safety-log.test.mjs"
 name = "security: given any Worker but Fermata binding the safety log's bucket, in any environment, then the check refuses it and says where"
 
 [[B26]]
-guard = "a restore refuses an altered, swapped or older copy"
-unproven = "FU-977"
+guard = "a restore passes over an altered copy, and stops before it writes when there is no other"
+test = "development/scripts/tests/deploy/unit/load.test.mjs"
+name = "security: given the newest copy's part was altered, then an older copy is loaded, and with none left the deploy stops before it writes anything"
+
+[[B26]]
+guard = "a planted copy that isn't signed by its component is never restored"
+test = "development/scripts/tests/deploy/unit/losses.test.mjs"
+name = "security: given a planted copy that names the new, empty store, then a loss is still a loss"
+
+[[B26]]
+guard = "a Fugue index older than its database has seen isn't restored"
+test = "development/scripts/tests/deploy/unit/load.test.mjs"
+name = "given Fugue's bucket lost, when its database has seen a newer index than the copy's, then the deploy stops, since Fugue would serve nothing from it"
+
+[[B26]]
+guard = "a restore that stopped is finished from the same copy, and no key is made in place of an old one"
+test = "development/scripts/tests/deploy/unit/load.test.mjs"
+name = "given a restore that stops before any one of its changes, when the deploy runs again, then it ends the same, and no key is made in place of an old one"
+
+[[B26]]
+guard = "nothing is emptied once its data was compared"
+test = "development/scripts/tests/deploy/unit/load.test.mjs"
+name = "given Tonic's KV that its Worker is bound to, when its marker still reads loading, then nothing in it is emptied, put back or waited for"
+
+[[B26]]
+guard = "a job without the recovery key writes nothing for a loss"
+test = "development/scripts/tests/deploy/unit/load.test.mjs"
+name = "security: given a job that may not hold the recovery key, when stores are lost, then it names what would come back, opens nothing and writes nothing"
+
+[[B26]]
+guard = "the restored pair takes the place of another private key"
+test = "development/scripts/tests/deploy/unit/load.test.mjs"
+name = "security: given a restore of a component whose Worker already has another private key, then the copy's pair takes its place, so the data can be used"
+
+[[B26]]
+guard = "git gets none of the deploy's secrets"
+test = "development/scripts/tests/environments/unit/overture-counts.test.mjs"
+name = "security: given a deploy job's secrets in the environment, then git is started without them"
 
 [[B26]]
 guard = "a restore treats a missing safety log as the worst case"
 unproven = "FU-977"
+
+[[B26]]
+guard = "a deploy stops when a store that it can't load was lost and made again empty"
+test = "development/scripts/tests/deploy/unit/losses.test.mjs"
+name = "given Fermata's database lost and made again empty, then the deploy stops, names Cloudflare's undelete first, and what has to be built before a copy can go in"
+
+[[B26]]
+guard = "copies of the new, empty store can't make a loss look healthy"
+test = "development/scripts/tests/deploy/unit/losses.test.mjs"
+name = "given a store lost and then copied each night while it was new and empty, then it is still lost, and the copy named is the one from before"
+
+[[B26]]
+guard = "a new Worker never gets new keys over data that needs the old ones"
+test = "development/scripts/tests/deploy/unit/restore.test.mjs"
+name = "given the newest copy can't be opened, lacks a key or is sealed to another, then an older one gives the keys; with none, the deploy stops with the reasons"
+
+[[B26]]
+guard = "deleting the copies too doesn't make a loss pass for a first install"
+test = "development/scripts/tests/deploy/unit/losses.test.mjs"
+name = "given a component that has had a good copy, when no copy of it can be checked, then an empty store or a missing Worker stops the deploy"
+
+[[B26]]
+guard = "a planted copy can't make a loss look healthy"
+test = "development/scripts/tests/deploy/unit/losses.test.mjs"
+name = "security: given a planted copy that names the new, empty store, then a loss is still a loss"
+
+[[B26]]
+guard = "a bucket that lost an index stops the deploy, whatever was put in it since"
+test = "development/scripts/tests/deploy/unit/losses.test.mjs"
+name = "given a bucket with only a first Page in it and a Post floor above 0, then the Posts' index is lost, whatever a copy says, and the deploy stops"
+
+[[B26]]
+guard = "a store Cloudflare can't answer for is never taken for an empty or a healthy one"
+test = "development/scripts/tests/deploy/unit/losses.test.mjs"
+name = "security: given Cloudflare can't be read, then the deploy stops instead of taking that for an empty or a healthy store"
+
+[[B26]]
+guard = "the check for lost data names no store's id and no key"
+test = "development/scripts/tests/deploy/unit/losses.test.mjs"
+name = "security: given losses, then what the public log gets names components, stores and times, never a store's id or a key's name"
+
+[[B26]]
+guard = "a restore that stops anywhere is finished by the next run, with no new key in between"
+test = "development/scripts/tests/deploy/unit/restore.test.mjs"
+name = "given a restore that stops before any one of its changes, when the deploy runs again, then it ends the same: the old keys, no key made in their place, no marker"
+
+[[B26]]
+guard = "a component is never copied while it is being restored"
+test = "development/scripts/tests/deploy/unit/restore.test.mjs"
+name = "security: given a component with a restore marker, then its nightly copy fails, for all four"
+
+[[B26]]
+guard = "old keys come only from a copy whose sealed keys are the ones that were signed for"
+test = "development/scripts/tests/deploy/unit/restore.test.mjs"
+name = "security: given a part swapped for one of the same size after it was signed, then its keys are never used"
+
+[[B26]]
+guard = "a restore marker that doesn't fit is never followed"
+test = "development/scripts/tests/deploy/unit/restore.test.mjs"
+name = "security: given a marker that doesn't fit, then it isn't followed: a copy that is gone or unsigned, another store, or text nobody wrote"
+
+[[B26]]
+guard = "no load starts on a KV that a Worker is bound to"
+test = "development/scripts/tests/deploy/unit/restore.test.mjs"
+name = "security: given a KV that a deployed Worker is bound to, then no load of it can start, so loading beside a bound Worker always means loaded"
+
+[[B26]]
+guard = "keys given back are never shown"
+test = "development/scripts/tests/deploy/unit/restore.test.mjs"
+name = "security: given keys given back, then no line, command or marker holds one, and each is masked before a Worker is deployed"
+
+[[B26]]
+guard = "a held Worker's prepared storage is checked for a loss too"
+test = "development/scripts/tests/deploy/unit/losses.test.mjs"
+name = "security: given a held Worker whose storage this run prepares, when its database was lost, then the run stops before the migrations that would hide it"
+
+[[B26]]
+guard = "no copy is made of a bucket that lost an index"
+test = "edge/packages/backup/test/copy.test.ts"
+name = "when an index it once had is gone, by its own floor, then the copy fails, and Posts and Pages each have their own"
 
 # ---- B27 A Motif's repository → Polyphony
 

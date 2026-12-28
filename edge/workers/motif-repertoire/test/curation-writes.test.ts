@@ -77,9 +77,9 @@ describe("repertoire.decline", () => {
     const stored = row?.stored ?? "";
     const mark = await logMark();
     await DB.prepare("UPDATE proposals SET state = 'approved' WHERE reference = ?").bind(reference).run();
-    expect(await store.declineProposal(reference, stored, "wrong", WHO)).toBe("changed");
+    expect(await store.declineProposal(reference, stored, "wrong", null, WHO)).toBe("changed");
     await DB.prepare("UPDATE proposals SET state = 'open', stored = ' ' || stored WHERE reference = ?").bind(reference).run();
-    expect(await store.declineProposal(reference, stored, "wrong", WHO)).toBe("changed");
+    expect(await store.declineProposal(reference, stored, "wrong", null, WHO)).toBe("changed");
     expect(await proposalRows()).toMatchObject([{ reference, state: "open" }]);
     expect(await logSince(mark)).toEqual([]);
   });

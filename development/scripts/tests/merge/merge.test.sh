@@ -2295,5 +2295,9 @@ scenarios=(
     security_given_a_crate_in_an_unusual_shape_when_reach_is_taken_then_it_is_followed_or_refused
     security_given_main_moves_while_a_fix_pr_is_judged_when_it_is_merged_then_it_is_refused_and_can_be_run_again
 )
+if [[ "${1:-}" == --list ]]; then
+    list_scenarios "${scenarios[@]}"
+    exit
+fi
 (($# > 0)) && scenarios=("$@")
 run_suite merge "${scenarios[@]}"

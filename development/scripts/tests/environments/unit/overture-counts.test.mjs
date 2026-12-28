@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { repoCounts, siteNumbers } from "../../../environments/lib/overture.mjs";
@@ -43,5 +43,24 @@ test("given a repository, it counts squash-merged pull requests, Rust #[test] fu
     rmSync(shallow, { recursive: true, force: true });
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("security: given a deploy job's secrets in the environment, then git is started without them", () => {
+  const bin = mkdtempSync(join(tmpdir(), "git-"));
+  const before = { ...process.env };
+  try {
+    writeFileSync(join(bin, "git"), `#!/bin/sh\nenv >> "${bin}/env"\necho false\n`, { mode: 0o755 });
+    Object.assign(process.env, { PATH: `${bin}:${before.PATH}`, POLYPHONY_RECOVERY_KEY: "sentinel-recovery-key", CLOUDFLARE_API_TOKEN: "sentinel-token", GIT_CONFIG_COUNT: "0" });
+    assert.ok(repoCounts().ok);
+    const seen = readFileSync(join(bin, "env"), "utf8");
+    assert.equal(seen.match(/^GIT_CONFIG_COUNT=0$/gm).length, 2, "both git commands ran, with git's own settings");
+    assert.doesNotMatch(seen, /sentinel/);
+  } finally {
+    for (const n of ["PATH", "POLYPHONY_RECOVERY_KEY", "CLOUDFLARE_API_TOKEN", "GIT_CONFIG_COUNT"]) {
+      if (before[n] === undefined) delete process.env[n];
+      else process.env[n] = before[n];
+    }
+    rmSync(bin, { recursive: true, force: true });
   }
 });

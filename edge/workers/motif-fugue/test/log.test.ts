@@ -106,6 +106,8 @@ describe("security: given Fugue's configuration missing or refused", () => {
       const { result, line } = await callLogged(fugueWith({ POLYPHONY_ENVIRONMENT: environment }), tool, ARGS[tool]);
       expect(result).toEqual(REFUSED);
       expect(line["reason"]).toBe("environment");
+      // Every line has the counts, one for a call that reached no Tool too.
+      expect(line["counts"]).toEqual({ items: 0, hits: 0, appended: 0, synced: 0 });
     }
   });
 });

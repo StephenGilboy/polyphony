@@ -13,6 +13,7 @@ import { REFUSAL } from "@polyphony/motif/domain";
 import { checkConfig } from "@polyphony/repertoire";
 import type { Args } from "../domain/args.ts";
 import { ownerValue, parseRepertoireConfig } from "../domain/config.ts";
+import { repertoireManifest } from "../domain/manifest.ts";
 import { NO_COUNTS } from "../domain/tools.ts";
 import { repertoireDomain } from "./domain.ts";
 import { type D1Database, RepertoireStore } from "./storage.ts";
@@ -23,12 +24,14 @@ export interface Env extends MotifEnv {
   readonly REPERTOIRE_CONFIG?: string;
   /** The Owner's SubjectId, the plain deploy variable `{{owner-subject-id}}` (as Fermata reads it). */
   readonly OWNER_SUBJECT_ID?: string;
+  /** Whether the Owner's agents can hand Lessons in here (D-465): read once, when the Worker starts (index.ts). */
+  readonly REPERTOIRE_PROPOSE?: string;
   readonly DB: D1Database;
 }
 
 type State = { readonly config: string; readonly store: RepertoireStore };
 
-export const definition: MotifDefinition<Args, Env, State> = {
+const closed: MotifDefinition<Args, Env, State> = {
   ...repertoireDomain,
   environments: ["local", "staging", "production"],
   // approve and a widening audience_set ask the Owner on a form.
@@ -62,3 +65,17 @@ export const definition: MotifDefinition<Args, Env, State> = {
     return result === REFUSAL ? { refused: reason ?? "refused" } : { result, reason };
   },
 };
+
+/** The same Motif, which also lists and answers what agents hand Lessons in with. */
+const open: MotifDefinition<Args, Env, State> = { ...closed, manifest: (contract) => repertoireManifest(contract, true) };
+
+/**
+ * The Motif for this value of REPERTOIRE_PROPOSE: only the exact word `open`
+ * opens handing in (D-465). Any other value, or none, gives the Motif without
+ * it: not in the manifest, and refused by name as a Tool that doesn't exist.
+ * Two fixed definitions, never one that is changed, so that the pipeline's
+ * cache, which goes by definition, can't mix their manifests.
+ */
+export function definitionFor(setting: unknown): MotifDefinition<Args, Env, State> {
+  return setting === "open" ? open : closed;
+}

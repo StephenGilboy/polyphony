@@ -17,6 +17,8 @@ describe("Retention rules from TypeScript", () => {
   it("gives each record's cutoff, and none for what goes with its Subject", () => {
     expect(value(retentionCutoff("sign_in_link", NOW))).toBe(NOW - DAY);
     expect(value(retentionCutoff("grants_session", NOW))).toBe(NOW - DAY);
+    expect(value(retentionCutoff("owner_session", NOW))).toBe(NOW - DAY);
+    expect(value(retentionCutoff("owner_confirmation", NOW))).toBe(NOW - DAY);
     expect(value(retentionCutoff("pending_owner_grant", NOW))).toBe(NOW - DAY);
     expect(value(retentionCutoff("retired_refresh_token", NOW))).toBe(NOW - DAY);
     expect(value(retentionCutoff("audit_log", NOW))).toBe(NOW - 366 * DAY);
