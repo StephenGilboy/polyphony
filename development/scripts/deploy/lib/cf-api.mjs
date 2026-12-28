@@ -6,41 +6,77 @@
 // bucket holds; and for the deploy's own check for lost data, whether a store is there and
 // what is in it. And its few
 // writes: a batch of bound statements on a D1 database (staging's seed, REP-0007;
-// a restore marker, OPS-0005), and one KV key put or deleted (the marker's again).
+// a restore, OPS-0005), and for a restore KV keys and R2 objects too. When Cloudflare
+// says there were too many requests, it waits as long as it is told and asks again.
 // Errors carry the status and a path with the account id redacted, never the
 // token or the id.
 import { liveSourceFrom, liveTagFrom } from "./workers.mjs";
 
+/** The most keys one bulk request may hold. A copy holds 8 MB at most, far below what one may weigh. */
+const KV_AT_ONCE = 10_000;
 const BASE = "https://api.cloudflare.com/client/v4";
 
-export function cfApi({ token, accountId, fetchImpl = globalThis.fetch }) {
+/** Cloudflare blocks a token for up to five minutes; anything longer isn't its limit on requests. */
+const LONGEST_WAIT_SECONDS = 330;
+const ASKED_AT_MOST = 4;
+
+export function cfApi({ token, accountId, fetchImpl = globalThis.fetch, wait = (ms) => new Promise((done) => setTimeout(done, ms)) }) {
   if (!token || !accountId) throw new Error("the Cloudflare API needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID");
   const enc = encodeURIComponent;
-  const call = (path) => fetchImpl(`${BASE}/accounts/${enc(accountId)}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+  /** Every request. A refused one did nothing, so it is safe to send again. */
+  async function call(path, { headers, ...init } = {}) {
+    for (let asked = 1; ; asked += 1) {
+      const res = await fetchImpl(`${BASE}/accounts/${enc(accountId)}${path}`, { ...init, headers: { ...headers, Authorization: `Bearer ${token}` } });
+      if (res.status !== 429 || asked === ASKED_AT_MOST) return res;
+      const seconds = Number(res.headers?.get("retry-after"));
+      await wait(1000 * (seconds > 0 ? Math.min(seconds, LONGEST_WAIT_SECONDS) : 60));
+    }
+  }
   async function get(path) {
     const res = await call(path);
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`Cloudflare API GET /accounts/<account>${path} answered ${res.status}`);
     return res.json();
   }
-  /** The first page of a list that has anything on it: Cloudflare may give an empty page and a cursor to more. */
-  async function someOf(path) {
+  /** A list's pages. Cloudflare may give an empty one and a cursor to more. */
+  async function* pagesOf(path) {
     let cursor = "";
     for (;;) {
       const page = await get(`${path}${cursor === "" ? "" : `&cursor=${enc(cursor)}`}`);
       if (!Array.isArray(page?.result)) throw new Error(`Cloudflare API GET /accounts/<account>${path} gave no list`);
+      yield page.result;
       // R2 says when a list is complete; KV only gives no cursor.
       const next = page.result_info?.is_truncated === false ? "" : (page.result_info?.cursor ?? "");
-      if (page.result.length > 0 || next === "") return page.result;
+      if (next === "") return;
       if (next === cursor) throw new Error(`Cloudflare API GET /accounts/<account>${path} gave the same page twice`);
       cursor = next;
     }
   }
+  /** The first page of a list that has anything on it. */
+  async function someOf(path) {
+    for await (const page of pagesOf(path)) if (page.length > 0) return page;
+    return [];
+  }
+  /** Sends JSON and gives the answer's result; throws unless Cloudflare says it worked. */
+  async function send(method, path, body) {
+    const res = await call(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const answer = await res.json().catch(() => null);
+    if (!res.ok || answer?.success !== true) throw new Error(`Cloudflare API ${method} /accounts/<account>${path} answered ${res.status}`);
+    return answer.result;
+  }
+  /** Many KV keys written or deleted at once. Cloudflare may leave some out and say so; their names aren't for a log. */
+  async function kvMany(method, path, all) {
+    for (let i = 0; i < all.length; i += KV_AT_ONCE) {
+      const left = (await send(method, path, all.slice(i, i + KV_AT_ONCE)))?.unsuccessful_keys?.length ?? 0;
+      if (left > 0) throw new Error(`Cloudflare API ${method} /accounts/<account>${path} left out ${left} of the keys`);
+    }
+  }
+  const objectPath = (bucket, key) => `/r2/buckets/${enc(bucket)}/objects/${key.split("/").map(enc).join("/")}`;
   /** One KV key's value: read, put or deleted. */
   const kvValue = async (id, key, init = {}) => {
     const path = `/storage/kv/namespaces/${enc(id)}/values/${enc(key)}`;
     const method = init.method ?? "GET";
-    const res = await fetchImpl(`${BASE}/accounts/${enc(accountId)}${path}`, { ...init, headers: { Authorization: `Bearer ${token}` } });
+    const res = await call(path, init);
     if (method === "GET" && res.status === 404) return null;
     if (!res.ok) throw new Error(`Cloudflare API ${method} /accounts/<account>${path} answered ${res.status}`);
     return res.text();
@@ -48,11 +84,7 @@ export function cfApi({ token, accountId, fetchImpl = globalThis.fetch }) {
   /** Asks D1's query endpoint, and throws unless each of `count` statements succeeded. */
   async function d1Query(id, query, count) {
     const path = `/d1/database/${enc(id)}/query`;
-    const res = await fetchImpl(`${BASE}/accounts/${enc(accountId)}${path}`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify(query),
-    });
+    const res = await call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(query) });
     const body = await res.json().catch(() => null);
     const codes = (Array.isArray(body?.errors) ? body.errors : []).map((e) => e?.code).filter(Number.isInteger);
     const said = codes.length > 0 ? ` (Cloudflare error ${codes.join(", ")})` : "";
@@ -94,32 +126,37 @@ export function cfApi({ token, accountId, fetchImpl = globalThis.fetch }) {
       if (Number.isNaN(at)) throw new Error(`Cloudflare API GET /accounts/<account>/workers/scripts gave no created_on for ${script}`);
       return Math.floor(at / 1000);
     },
-    /** What a Worker's live version is bound to: each binding's type and name, and a store's id or a bucket's name. A secret's value is never in the answer. Null when there is no such Worker. */
+    /**
+     * What a Worker's live version is bound to: each binding's type and name, and a store's id or a bucket's name.
+     * A secret's value is never in the answer. Null when there is no such Worker. (The Worker's own settings hold
+     * the same, but Cloudflare calls that request deprecated.)
+     */
     async workerBindings(script) {
-      const path = `/workers/scripts/${enc(script)}/settings`;
-      const found = await get(path);
-      if (found === null) return null;
-      if (!Array.isArray(found.result?.bindings)) throw new Error(`Cloudflare API GET /accounts/<account>${path} gave no bindings`);
-      return found.result.bindings.map((b) => ({ type: b.type, name: b.name, resource: { d1: b.id ?? b.database_id, kv_namespace: b.namespace_id, r2_bucket: b.bucket_name }[b.type] }));
+      const path = `/workers/scripts/${enc(script)}`;
+      const d = await get(`${path}/deployments`);
+      if (d === null) return null;
+      const versions = await Promise.all((d.result?.deployments?.[0]?.versions ?? []).map((v) => get(`${path}/versions/${enc(v.version_id)}`)));
+      if (versions.length === 0 || versions.some((v) => !v?.result?.resources)) throw new Error(`Cloudflare API GET /accounts/<account>${path}/versions gave no live version`);
+      return versions.flatMap((v) => v.result.resources.bindings ?? []).map((b) => ({ type: b.type, name: b.name, resource: { d1: b.database_id ?? b.id, kv_namespace: b.namespace_id, r2_bucket: b.bucket_name }[b.type] }));
     },
     /** Every object under a prefix, by key, with its size. */
     async r2List(bucket, prefix) {
-      const sizes = new Map();
-      let cursor = "";
-      do {
-        const path = `/r2/buckets/${enc(bucket)}/objects?per_page=1000&prefix=${enc(prefix)}`;
-        const page = await get(`${path}${cursor === "" ? "" : `&cursor=${enc(cursor)}`}`);
-        if (!Array.isArray(page?.result)) throw new Error(`Cloudflare API GET /accounts/<account>${path} gave no list`);
-        for (const o of page.result) sizes.set(o.key, Number(o.size));
-        const next = page.result.length === 0 ? "" : (page.result_info?.cursor ?? "");
-        if (next !== "" && next === cursor) throw new Error(`Cloudflare API GET /accounts/<account>${path} gave the same page twice`);
-        cursor = next;
-      } while (cursor !== "");
-      return sizes;
+      return new Map([...(await this.r2Objects(bucket, prefix))].map(([key, o]) => [key, o.size]));
+    },
+    /** The same, each with the MD5 of its bytes as well (its etag, as everything here is written in one piece). */
+    async r2Objects(bucket, prefix) {
+      const out = new Map();
+      for await (const page of pagesOf(`/r2/buckets/${enc(bucket)}/objects?per_page=1000&prefix=${enc(prefix)}`)) for (const o of page) out.set(o.key, { size: Number(o.size), md5: o.etag });
+      return out;
+    },
+    async r2Put(bucket, key, bytes, contentType) {
+      const path = objectPath(bucket, key);
+      const res = await call(path, { method: "PUT", body: bytes, headers: contentType === undefined ? {} : { "Content-Type": contentType } });
+      if (!res.ok) throw new Error(`Cloudflare API PUT /accounts/<account>${path} answered ${res.status}`);
     },
     /** One object's bytes; null when it isn't there. */
     async r2Get(bucket, key) {
-      const path = `/r2/buckets/${enc(bucket)}/objects/${key.split("/").map(enc).join("/")}`;
+      const path = objectPath(bucket, key);
       const res = await call(path);
       if (res.status === 404) return null;
       if (!res.ok) throw new Error(`Cloudflare API GET /accounts/<account>${path} answered ${res.status}`);
@@ -143,6 +180,20 @@ export function cfApi({ token, accountId, fetchImpl = globalThis.fetch }) {
     async kvDelete(id, key) {
       await kvValue(id, key, { method: "DELETE" });
     },
+    /** Every key, with its expiry and metadata. */
+    async kvList(id) {
+      const out = [];
+      for await (const page of pagesOf(`/storage/kv/namespaces/${enc(id)}/keys?limit=1000`)) out.push(...page);
+      return out;
+    },
+    /** Up to 100 keys' values as text, null for one that isn't there. */
+    async kvGetMany(id, keys) {
+      const values = (await send("POST", `/storage/kv/namespaces/${enc(id)}/bulk/get`, { keys, type: "text" }))?.values ?? {};
+      return new Map(keys.map((k) => [k, Object.hasOwn(values, k) ? values[k] : null]));
+    },
+    /** Writes { key, value, metadata?, expiration? } entries. */
+    kvPutMany: (id, entries) => kvMany("PUT", `/storage/kv/namespaces/${enc(id)}/bulk`, entries),
+    kvDeleteMany: (id, keys) => kvMany("POST", `/storage/kv/namespaces/${enc(id)}/bulk/delete`, keys),
     /** The same for an R2 bucket's objects. */
     async r2Keys(bucket, prefix) {
       return (await someOf(`/r2/buckets/${enc(bucket)}/objects?per_page=1000&prefix=${enc(prefix)}`)).map((o) => String(o.key));
@@ -159,6 +210,10 @@ export function cfApi({ token, accountId, fetchImpl = globalThis.fetch }) {
     /** One SELECT's rows. A token that may only read is enough: Cloudflare refuses it any write here. */
     async d1Rows(id, sql) {
       return (await d1Query(id, { sql }, 1))[0].results;
+    },
+    /** Several SELECTs' rows, read as one batch. */
+    async d1Reads(id, list) {
+      return (await d1Query(id, { batch: list.map((sql) => ({ sql, params: [] })) }, list.length)).map((r) => r.results);
     },
     /**
      * Runs [sql, params] pairs on a D1 database as one batch (D1's query

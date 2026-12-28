@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { chooseCopy, decodePart, indexPath, liveEntries, open, partPath, planRestore, readD1, readKv, readR2, sha256 } from "../../../../edge/packages/backup/src/index.ts";
 import { candidatesOf } from "../lib/copies.mjs";
+import { comparable } from "../lib/load.mjs";
 import { migrationsDir } from "./site.mjs";
 import { DrillError } from "./terminal.mjs";
 
@@ -40,13 +41,6 @@ const loaders = {
   },
 };
 const readers = { d1: readD1, kv: readKv, r2: readR2 };
-
-// A copy lists keys in the store's order and schema rows by rowid, and neither is part of what was restored.
-const comparable = (part, now) => {
-  const sorted = (list) => list.map((x) => JSON.stringify(x, (_, v) => (v !== null && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).toSorted(([a], [b]) => (a < b ? -1 : 1))) : v))).toSorted();
-  if (part.kind === "d1") return [sorted(part.schema.filter((r) => !r.name.startsWith("_cf_"))), part.tables.map((t) => [t.name, t.columns, sorted(t.rows)]), part.sequence];
-  return sorted(part.kind === "kv" ? liveEntries(part, now) : part.entries);
-};
 
 /** Puts one store's part into its empty store and reads it back. Its error names the store, never what is in it. */
 export async function restoreStore(store, declared, part, now) {

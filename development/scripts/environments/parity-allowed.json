@@ -123,6 +123,12 @@
     },
     {
       "kind": "deploy-config",
+      "subject": "EXPECTED_COPIES: production only",
+      "why": "Production loads lost data only from the copies the Owner approved; nobody approves staging.",
+      "ref": "D-398"
+    },
+    {
+      "kind": "deploy-config",
       "subject": "GITHUB_TOKEN: production only",
       "why": "Production checks that a full check passed on the commit before it deploys.",
       "ref": "D-363"

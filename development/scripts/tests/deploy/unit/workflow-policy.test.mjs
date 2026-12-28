@@ -126,8 +126,8 @@ test("security: given the production job without its concurrency group, or one t
   const prod = (c) => deployYaml({ env: "production", run: "development/scripts/deploy/production.sh", job: c });
   // This one-job fixture has no full-check job before production (D-363,
   // tests/workflow-policy/full-runs.test.mjs); that refusal alone is left.
-  // Nor a production-plan job whose config fingerprint it reads (D-373, tests/workflow-policy/before-approval.test.mjs).
-  const others = (text) => problems(text).filter((x) => !/environment production needs: must name full-check|production must read needs\.production-plan\.outputs\.config/.test(x));
+  // Nor a production-plan job whose config fingerprint and copies it reads (D-373, OPS-0005, tests/workflow-policy/before-approval.test.mjs).
+  const others = (text) => problems(text).filter((x) => !/environment production needs: must name full-check|production must read needs\.production-plan\.outputs\.(config|copies)/.test(x));
   assert.deepEqual(others(prod("    concurrency:\n      group: deploy-production\n      cancel-in-progress: false\n")), []);
   refused(prod(""), /production needs concurrency/);
   refused(prod("    concurrency:\n      group: deploy-production\n      cancel-in-progress: true\n"), /cancel-in-progress: false/);

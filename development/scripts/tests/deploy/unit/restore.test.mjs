@@ -12,7 +12,7 @@ import { newIdentity, recipientEntry } from "../../../backup/lib/recovery-keys.m
 import { MARKER_KEY, MARKER_TABLE } from "../../../backup/lib/marker.mjs";
 import { newMarker, openersOf, parseMarker } from "../../../backup/lib/restore.mjs";
 import { SCHEMA_SQL, isCopied, partPath, planDump, setIdAt } from "../../../../../edge/packages/backup/src/index.ts";
-import { COMPONENTS, DAY, ENV, FULL, FUGUE, KEY, NIGHT, OLD, PEPPER, RECIPIENT, SHA, emptied, remade, sealKeys, signingKey, stored, world } from "./losses-world.mjs";
+import { COMPONENTS, DAY, ENV, FULL, FUGUE, KEY, NIGHT, OLD, PEPPER, RECIPIENT, SHA, TEXTS, emptied, remade, sealKeys, signingKey, stored, world } from "./losses-world.mjs";
 
 const SEALING = ["fermata", "motif-fugue", "motif-tonic"];
 const LAST = setIdAt(NIGHT);
@@ -35,7 +35,7 @@ test("given a Worker that is gone while its data is there, then the new one gets
     const w = await lost(component);
     const lines = await w.passes();
     isBack(w, component);
-    assert.match(lines, new RegExp(`^${component}: its Worker is gone while its data is there; the new one gets its old keys back, from the copy of 2026-12-27 08:41 UTC$`, "m"));
+    assert.match(lines, new RegExp(`^${component}: its Worker is gone while its data is there; the new one gets its old keys back, from the copy of 2026-12-27 08:41 UTC \\(20261227T084136Z\\)$`, "m"));
     assert.match(lines, new RegExp(`^${component}: deployed ${SHA.slice(0, 12)}; given back ${Object.keys(OLD[component]).join(", ")}; generated `, "m"));
     assert.match(w.seen.writes[0], component === "motif-tonic" ? /^kv put restore-marker$/ : /^d1 CREATE TABLE restore_marker$/, "the marker is written before anything else");
     assert.match(w.seen.writes.at(w.seen.writes.findLastIndex((x) => x.startsWith(`${component} deploy`)) + 1), /restore.marker/, "and comes off after the tagged deploy");
@@ -82,7 +82,7 @@ test("given a run that stopped just before the marker came off, when a row was w
   await w.copy("fermata", -1, FULL.fermata, { keys: await sealKeys({ ...OLD.fermata, OWNER_TOTP_KEY: "another" }) });
   w.stopBefore = Infinity;
   const lines = (await w.deploy()).lines.join("\n");
-  assert.match(lines, /^fermata: goes on with the restore from the copy of 2026-12-27 08:41 UTC$/m);
+  assert.match(lines, /^fermata: goes on with the restore from the copy of 2026-12-27 08:41 UTC \(20261227T084136Z\); its Worker's keys come from that copy too$/m);
   isBack(w, "fermata");
   assert.equal(w.d1.get("fermata-1").prepare("SELECT count(*) AS n FROM audit_log").get().n, 2);
 });
@@ -112,8 +112,10 @@ test("given Tonic's old Worker still bound to another KV, then \"no marker\" is 
   w.bound.set("motif-tonic", [{ type: "kv_namespace", name: "PROFILE", resource: "tonic-0" }]);
   w.answers = [null];
   await w.api.kvPut("tonic-1", MARKER_KEY, JSON.stringify(newMarker(LAST, [{ store: "profile", kind: "kv", resource: "tonic-1", workerBound: false }])));
-  assert.match(await w.stops().catch((e) => e.message), /motif-tonic: a restore from the copy of 2026-12-27 08:41 UTC stopped while its data was being loaded/);
+  assert.match(await w.passes(), /^motif-tonic: goes on with the restore from the copy of 2026-12-27 08:41 UTC \(20261227T084136Z\); its Worker's keys come from that copy too$/m);
   assert.deepEqual(w.seen.waits, [KV_SETTLES_MS]);
+  assert.ok(w.seen.writes.includes("kv empty tonic-1"), "what an unfinished load left is emptied");
+  isBack(w, "motif-tonic");
 });
 
 test("given Tonic's marker read as loading beside a Worker bound to its KV, then that is an old answer: the run goes on and empties nothing", async () => {
@@ -122,7 +124,7 @@ test("given Tonic's marker read as loading beside a Worker bound to its KV, then
   await w.api.kvPut("tonic-1", MARKER_KEY, JSON.stringify(newMarker(LAST, [{ store: "profile", kind: "kv", resource: "tonic-1", workerBound: false }])));
   await w.deploy();
   isBack(w, "motif-tonic");
-  assert.deepEqual([...w.kv.get("tonic-1")], ["profile/current", "profile/v/1"]);
+  assert.deepEqual([...w.kv.get("tonic-1").keys()], ["profile/current", "profile/v/1"]);
 });
 
 test("security: given a KV that a deployed Worker is bound to, then no load of it can start, so loading beside a bound Worker always means loaded", () => {
@@ -163,7 +165,7 @@ test("given the newest copy can't be opened, lacks a key or is sealed to another
     await w.nights(1);
     await w.copy("fermata", 0, FULL.fermata, over);
     w.loseWorker("fermata");
-    assert.match(await w.passes(), /its old keys back, from the copy of 2026-12-26 08:41 UTC/);
+    assert.match(await w.passes(), /its old keys back, from the copy of 2026-12-26 08:41 UTC \(20261226T084136Z\)/);
     isBack(w, "fermata");
     const none = world();
     await none.copy("fermata", 0, FULL.fermata, over);
@@ -181,7 +183,7 @@ test("security: given a part swapped for one of the same size after it was signe
 
 test("given a job whose recovery key is missing, damaged or another one, then a healthy environment deploys, and one with a Worker gone stops", async () => {
   for (const recoveryKey of ["", "AGE-SECRET-KEY-PQ-1NOTAKEY", KEY, stored(KEY).slice(0, -1), stored(newIdentity())]) {
-    const openers = openersOf({ recoveryKey, recipients: JSON.stringify([RECIPIENT]) });
+    const openers = openersOf({ recoveryKey, recipients: JSON.stringify([recipientEntry("owner", newIdentity()), RECIPIENT]) });
     const w = world();
     await w.nights(1, 0);
     w.openers = openers;
@@ -212,10 +214,11 @@ test("security: given a job that may not hold the recovery key, then it names th
   assert.deepEqual(w.seen.writes, []);
 });
 
-test("given a store lost together with the Worker, then the deploy stops for the store, and writes no marker", async () => {
-  const w = await lost("motif-fugue");
-  w.database("motif-fugue", "fugue-2", null);
-  assert.match(await w.stops(), /d1 store is lost: .* the old ones, once the rest is put right/);
+test("given a store that can't be loaded lost together with a Worker, then the deploy stops for the store, and writes no marker for either", async () => {
+  const w = await lost("fermata");
+  w.database("fermata", "fermata-2", null);
+  w.newKv("clients", "clients-2");
+  assert.match(await w.stops(), /d1 store is lost: /);
   const both = await lost("motif-tonic");
   both.database("fermata", "fermata-2", null);
   await both.stops();
@@ -225,7 +228,7 @@ test("given a store lost together with the Worker, then the deploy stops for the
 
 test("given data in another store than the one the copy was made of, then its keys may be the wrong ones, and the deploy stops", async () => {
   const w = await lost("motif-fugue");
-  remade(w, ["index/current", "posts/a"]);
+  remade(w, TEXTS.posts);
   assert.match(await w.stops(), /is of another posts store than the one it has now/);
   const always = await lost("motif-fugue");
   emptied(always);
@@ -244,7 +247,7 @@ test("security: given a marker that doesn't fit, then it isn't followed: a copy 
   assert.match(await mark(JSON.stringify(newMarker(setIdAt(NIGHT - 9 * DAY)))), /which can't be used: it is gone/);
   assert.match(await mark(JSON.stringify(newMarker(LAST)), (w) => w.files.set(`sets/${LAST}/fermata/index.json`, new TextEncoder().encode("{}"))), /which can't be used: /);
   assert.match(await mark(JSON.stringify({ ...newMarker(LAST), stores: [{ store: "d1", resource: "fermata-0" }] })), /names another d1 store/);
-  assert.match(await mark(JSON.stringify(newMarker(LAST, [{ store: "d1", kind: "d1", resource: "fermata-1", workerBound: true }]))), /stopped while its data was being loaded/);
+  assert.match(await mark(JSON.stringify(newMarker(LAST, [{ store: "d1", kind: "d1", resource: "fermata-1", workerBound: true }]))), /says its data was being loaded, which no deploy does before OPS-0005's PR 7/);
   for (const text of ["", "null", "{}", JSON.stringify({ ...newMarker(LAST), stage: "done" }), JSON.stringify({ ...newMarker(LAST), set: "../x" })]) {
     assert.match(await mark(text), /its restore marker can't be read/);
     assert.throws(() => parseMarker(text));

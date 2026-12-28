@@ -43,6 +43,13 @@ test("security: given a production job that doesn't read production-plan's confi
   }
 });
 
+test("security: given a production job that doesn't read the copies production-plan named, the policy refuses it", () => {
+  const line = "          EXPECTED_COPIES: ${{ needs.production-plan.outputs.copies }}\n";
+  assert.ok(TEXT.includes(line));
+  const p = problems(TEXT.replace(line, ""));
+  assert.ok(p.some((x) => /production must read needs\.production-plan\.outputs\.copies/.test(x)), p.join("\n"));
+});
+
 // PLAT-0025 PR 2 (D-428): a deploy workflow reads only the public variables.
 const LINE = "          POLYPHONY_CADENCE_GRANT_LIMIT: ${{ secrets.POLYPHONY_CADENCE_GRANT_LIMIT }}\n";
 const inEveryJob = (line) => TEXT.replaceAll(LINE, `${LINE}          X: ${line}\n`);

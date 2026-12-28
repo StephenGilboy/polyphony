@@ -59,7 +59,23 @@ const OUTPUT_ALPHABET = "ghijklmnopqrstuv";
 
 export function jobOutputDigest(hex) {
   if (typeof hex !== "string" || !/^[0-9a-f]{64}$/.test(hex)) throw new Error("not a plan digest");
-  return [...hex].map((c) => OUTPUT_ALPHABET[HEX.indexOf(c)]).join("");
+  return toOutput(hex);
+}
+const toOutput = (hex) => [...hex].map((c) => OUTPUT_ALPHABET[HEX.indexOf(c)]).join("");
+
+/** The copies production-plan named, { component: set }, as a job output: in the same letters, for the same reason, and readable back. */
+export const copiesOutput = (restores) => toOutput(Buffer.from(JSON.stringify(Object.fromEntries(restores.map((r) => [r.component, r.set])))).toString("hex"));
+
+/** What copiesOutput wrote. Throws for anything else, a missing one included: then nobody can tell what was approved. */
+export function approvedCopies(text) {
+  try {
+    if (!/^([g-v]{2})+$/.test(text)) throw new Error("other letters");
+    const found = JSON.parse(Buffer.from([...text].map((c) => HEX[OUTPUT_ALPHABET.indexOf(c)]).join(""), "hex").toString());
+    if (Object.values(found).every((set) => typeof set === "string")) return found;
+  } catch {
+    // Said below.
+  }
+  throw new Error("no list from production-plan of the copies it named");
 }
 
 // FU-665: the digest in parts, for when production's re-plan doesn't match the

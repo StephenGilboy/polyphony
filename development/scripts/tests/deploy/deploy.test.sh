@@ -363,7 +363,7 @@ workers_live() {
         fp="$(FPS="$fps" C="$c" "$REAL_NODE" -e 'process.stdout.write(JSON.parse(process.env.FPS)[process.env.C] ?? "")')"
         msg="deploy ${1:0:12}${fp:+ src:$fp}"
         out+="${out:+,}$(printf '{"url":"%s/polyphony-%s-staging/deployments$","body":{"success":true,"result":{"deployments":[{"versions":[{"version_id":"v-%s","percentage":100}]}]}}},
-      {"url":"%s/polyphony-%s-staging/versions/v-%s$","body":{"success":true,"result":{"metadata":{"annotations":{"workers/tag":"%s","workers/message":"%s"}}}}}' "$CF_SCRIPTS" "$c" "$c" "$CF_SCRIPTS" "$c" "$c" "$1" "$msg")"
+      {"url":"%s/polyphony-%s-staging/versions/v-%s$","body":{"success":true,"result":{"metadata":{"annotations":{"workers/tag":"%s","workers/message":"%s"}},"resources":{"bindings":[%s]}}}}' "$CF_SCRIPTS" "$c" "$c" "$CF_SCRIPTS" "$c" "$c" "$1" "$msg" "$(bindings_of staging)")"
     done
     # Fermata's storage, its bound D1 and KV, and Tonic's and Overture's KV: their real names (FU-450).
     printf '%s,%s' "$out" "$(fermata_storage)"
@@ -513,9 +513,8 @@ stores_well() {
     printf '{"url":"%s$","body":{"success":true,"result":[%s]}}' "$CF_SCRIPTS" "$list"
     printf ',{"method":"POST","url":"/accounts/[^/]+/d1/database/[^/]+/query$","d1Batch":true,"rows":[{"type":"table","name":"stub","sql":"CREATE TABLE stub (a)"}]}'
     printf ',{"url":"/storage/kv/namespaces/[^/]+/keys[?]","body":{"success":true,"result":[{"name":"stub"}]}}'
-    # No restore marker, and every Worker bound to its own stores.
+    # No restore marker. (workers_live says what each Worker is bound to.)
     printf ',{"url":"/storage/kv/namespaces/[^/]+/values/restore-marker$","status":404,"body":{"success":false}}'
-    printf ',{"url":"%s/[^/]+/settings$","body":{"success":true,"result":{"bindings":[%s]}}}' "$CF_SCRIPTS" "$(bindings_of "$1")"
     printf ',{"url":"/r2/buckets/[^/]+$","body":{"success":true,"result":{"creation_date":"2026-12-01T00:00:00Z"}}}'
     printf ',{"url":"/r2/buckets/[^/]+/objects[?]","body":{"success":true,"result":[{"key":"stub","size":1}]}}'
 }
@@ -538,7 +537,7 @@ fermata_gone() {
   const b = await import(repo + "/edge/packages/backup/src/index.ts");
   const read = (f) => readFileSync(`${keys}/${env}.${f}`, "utf8");
   const recipients = JSON.parse(read("recipients"));
-  const component = "fermata", set = b.setIdAt(Date.UTC(2026, 11, 27, 8, 41) / 1000);
+  const component = "fermata", set = b.setIdAt(Date.UTC(2026, 11, 27, 8, 41, 36) / 1000);
   const files = {}, parts = [];
   const add = async (store, kind, resource, count, bytes) => {
     files[b.partPath(set, component, parts.length, store)] = bytes;
@@ -760,18 +759,18 @@ security_given_a_config_gap_before_the_approval_then_production_plan_fails_namin
 }
 
 security_given_a_production_variable_changed_after_the_plan_then_production_refuses_before_any_apply_naming_it() {
-    local out digest plan_config plan_parts limit
+    local out digest plan_config plan_parts plan_copies limit
     given "the production-plan job's digest and config fingerprint"
     job_env production-plan
     api "$(plan_routes)"
     run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
     digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
-    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")"
+    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")" plan_copies="$(sed -n 's/^copies=//p' "$GITHUB_OUTPUT")"
     given "the approved production job whose Cadence server name differs from the one production-plan checked"
     job_env production
     use_fake_pnpm
     api "[$(production_routes),$(gh_routes | sed '1s/^\[//; $s/\]$//')]"
-    export EXPECTED_DIGEST="$digest" EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts"
+    export EXPECTED_DIGEST="$digest" EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts" EXPECTED_COPIES="$plan_copies"
     export POLYPHONY_MCP_SERVER_NAME=fixture-changed
     production_outputs
     when "production.sh runs"
@@ -843,12 +842,12 @@ security_given_a_plan_that_changed_after_approval_then_production_refuses_and_ap
     api "$(plan_routes)"
     run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
     digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
-    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")"
+    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")" plan_copies="$(sed -n 's/^copies=//p' "$GITHUB_OUTPUT")"
     job_env production
     api "$(gh_routes)"
     PLAN_VALUE=v2 plan_json "$STUB_DIR/production.plan.json" production
     export EXPECTED_DIGEST="$digest"
-    export EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts"
+    export EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts" EXPECTED_COPIES="$plan_copies"
     when "production.sh runs"
     if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it applied"; fi
     then_ "it refuses, asks for a re-run, prints the keyed digest parts to compare with the plan job's (FU-665), and nothing is applied"
@@ -1095,7 +1094,7 @@ security_given_a_staging_library_config_missing_or_refused_then_the_staging_job_
 }
 
 security_given_a_store_lost_with_its_data_then_staging_and_production_stop_before_a_migration_an_approval_or_an_apply() {
-    local out digest plan_config plan_parts
+    local out digest plan_config plan_parts plan_copies
     local what='motif-repertoire: its d1 store is empty, and there is no copy to compare it with, .*See development/runbooks/restore.md'
     given "staging, where Repertoire's database is new and empty although it has had copies (OPS-0005)"
     job_env staging
@@ -1124,11 +1123,11 @@ security_given_a_store_lost_with_its_data_then_staging_and_production_stop_befor
     api "$(plan_routes)"
     run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
     digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
-    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")"
+    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")" plan_copies="$(sed -n 's/^copies=//p' "$GITHUB_OUTPUT")"
     job_env production
     use_fake_pnpm
     api "[$(repertoire_lost production),$(production_routes),$(gh_routes | sed '1s/^\[//; $s/\]$//')]"
-    export EXPECTED_DIGEST="$digest" EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts"
+    export EXPECTED_DIGEST="$digest" EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts" EXPECTED_COPIES="$plan_copies"
     production_outputs
     when "production.sh runs"
     if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
@@ -1139,8 +1138,8 @@ security_given_a_store_lost_with_its_data_then_staging_and_production_stop_befor
 }
 
 security_given_fermata_s_worker_gone_and_its_data_there_then_the_plan_names_the_copy_and_the_deploy_puts_its_old_keys_back() {
-    local out
-    local what="fermata: its Worker is gone while its data is there; the new one gets its old keys back, from the copy of 2026-12-27 08:41 UTC"
+    local out rc case digest plan_config plan_parts plan_copies
+    local what="fermata: its Worker is gone while its data is there; the new one gets its old keys back, from the copy of 2026-12-27 08:41 UTC (20261227T084136Z)"
     given "production, where Fermata's Worker is gone and last night's copy is there (OPS-0005), before the approval"
     job_env production-plan
     [[ -z "${POLYPHONY_RECOVERY_KEY:-}" ]] || fail "production-plan was given the recovery key"
@@ -1151,6 +1150,41 @@ security_given_fermata_s_worker_gone_and_its_data_there_then_the_plan_names_the_
     grep -q "^dry-run: $what" <<<"$out" || { show "$out"; fail "not named"; }
     [[ ! -s "$STUB_API_LOG.d1" ]] || fail "a database was written"
     no_sentinel "$out"
+    digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")" plan_copies="$(sed -n 's/^copies=//p' "$GITHUB_OUTPUT")"
+    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")"
+    [[ "$plan_copies" =~ ^[g-v]+$ ]] || { show "$(cat "$GITHUB_OUTPUT")"; fail "the copy isn't passed on"; }
+
+    given "the approved production job: with that copy, with a list that names none, and with no list at all"
+    job_env production
+    use_fake_pnpm
+    api "[$(fermata_gone production),$(production_routes),$(gh_routes | sed '1s/^\[//; $s/\]$//')]"
+    production_outputs
+    export EXPECTED_DIGEST="$digest" EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts"
+    POLYPHONY_OWNER_TOTP_SECRET="$(printf 'A%.0s' {1..32})"
+    export POLYPHONY_OWNER_TOTP_SECRET
+    # The second is {} as production-plan writes it when nothing was lost.
+    for case in "$plan_copies" "nrnt" ""; do
+        export EXPECTED_COPIES="$case"
+        : >"$STUB_LOG"
+        : >"$STUB_API_LOG.d1"
+        when "production.sh runs"
+        rc=0
+        out="$(run "$DEPLOY/production.sh")" || rc=$?
+        if [[ "$case" == "$plan_copies" ]]; then
+            then_ "its dry run accepts the copy it was given"
+            grep -q "^dry-run: $what" <<<"$out" || { show "$out"; fail "not named"; }
+            if grep -q '^dry-run: refused: .*\(approved plan\|lost data\)' <<<"$out"; then show "$out"; fail "it refused the copy"; fi
+            grep -q 'CREATE TABLE restore_marker' "$STUB_API_LOG.d1" || { show "$out"; fail "the restore didn't start"; }
+        else
+            then_ "it stops before any apply, a database is not written, and it says why"
+            ((rc != 0)) || { show "$out"; fail "it ran"; }
+            grep -q '^dry-run: refused: .*\(the approved plan named no copy for fermata\|no list from production-plan\)' <<<"$out" || { show "$out"; fail "not named"; }
+            if grep -q '^apply ' "$STUB_LOG"; then fail "it applied"; fi
+            [[ ! -s "$STUB_API_LOG.d1" ]] || fail "a database was written"
+        fi
+        no_sentinel "$out"
+    done
+    unset EXPECTED_DIGEST EXPECTED_CONFIG EXPECTED_CONFIG_PARTS EXPECTED_COPIES
 
     given "the same on staging"
     job_env staging
@@ -1495,11 +1529,11 @@ security_given_no_proxied_host_record_or_an_unonboarded_sender_then_production_r
         api "$(plan_routes)"
         run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
         digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
-        plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")"
+        plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")" plan_copies="$(sed -n 's/^copies=//p' "$GITHUB_OUTPUT")"
         job_env production
         api "$(gh_routes)"
         export EXPECTED_DIGEST="$digest"
-        export EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts"
+        export EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts" EXPECTED_COPIES="$plan_copies"
         when "the approved production job runs"
         if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
         then_ "the pre-flight refuses after the digest matches, names every gap at once, and nothing is applied or deployed"
@@ -1523,11 +1557,11 @@ security_given_no_proxied_host_record_or_an_unonboarded_sender_then_production_r
     api "$(plan_routes)"
     run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
     digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
-    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")"
+    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")" plan_copies="$(sed -n 's/^copies=//p' "$GITHUB_OUTPUT")"
     job_env production
     api "$(gh_routes)"
     export EXPECTED_DIGEST="$digest"
-    export EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts"
+    export EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts" EXPECTED_COPIES="$plan_copies"
     when "the approved production job runs"
     if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
     then_ "it refuses rather than assume the sender is onboarded"
@@ -1543,7 +1577,7 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     api "$(plan_routes)"
     run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
     digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
-    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")"
+    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")" plan_copies="$(sed -n 's/^copies=//p' "$GITHUB_OUTPUT")"
     given "the approved production job, whose plan now also reports refresh-only drift, and the repo's edge/workers/ as released (Fugue, Repertoire, Tonic, Fermata, Cadence and Overture; Echo and mail capture staging-only)"
     job_env production
     use_fake_pnpm
@@ -1559,7 +1593,7 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     api "[$(production_routes),$(gh_routes | sed '1s/^\[//; $s/\]$//')]"
     plan_json "$STUB_DIR/production.plan.json" production "" '[{"address":"a.q","mode":"managed","change":{"actions":["update"],"after":{"v":5}}}]'
     export EXPECTED_DIGEST="$digest"
-    export EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts"
+    export EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts" EXPECTED_COPIES="$plan_copies"
     production_outputs
     when "production.sh runs"
     out="$(run "$DEPLOY/production.sh")" || { show "$out"; fail "it failed"; }
@@ -1661,13 +1695,13 @@ security_given_production_state_with_gaps_for_two_workers_then_the_approved_run_
     api "$(plan_routes)"
     run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
     digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
-    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")"
+    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")" plan_copies="$(sed -n 's/^copies=//p' "$GITHUB_OUTPUT")"
     given "the approved production job whose state has no storage ids for Fermata's D1 and KV or Tonic's or Overture's KV, which this run's plan doesn't make (a gap only production's values show, PLAT-0021)"
     job_env production
     use_fake_pnpm
     api "[$(production_routes),$(gh_routes | sed '1s/^\[//; $s/\]$//')]"
     export EXPECTED_DIGEST="$digest"
-    export EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts"
+    export EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts" EXPECTED_COPIES="$plan_copies"
     STORAGE_OUTPUT='{"sensitive":false,"value":{"d1":{},"kv":{},"r2":{},"queues":{}}}' production_outputs
     when "production.sh runs"
     if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi

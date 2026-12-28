@@ -18,7 +18,9 @@
 // was lost with its data stops the run, instead of starting again empty. A
 // Worker alone is given its old keys back from the copy (backup/lib/restore.mjs):
 // a restore marker goes into the component's storage before anything else is
-// written, and off again after the tagged deploy.
+// written, and off again after the tagged deploy. A store that was replaced by an
+// empty one is loaded from the copy in between, before its migrations
+// (backup/lib/load.mjs).
 //
 // Staging's seed (REP-0007): on staging only, a Worker with a seed gets its
 // synthetic sample rows after its migrations and storage check, before any
@@ -225,7 +227,8 @@ function call(guard, component, args, what) {
  * when the run migrates or prepares anything); checkLosses() -> { lines, problems, restores }
  * (OPS-0005, backup/lib/losses.mjs), run after it and before the first
  * migration (required when the run migrates anything): a problem stops the run,
- * and each restore's Worker is deployed with the keys from its copy;
+ * each restore's stores are loaded (its load()), and its Worker is deployed with the
+ * keys from its copy;
  * bindsElsewhere(component) -> whether its live version is bound to other
  * stores than its config (bindsOtherStores), asked before a Worker is skipped;
  * stagingOnly and held: the Workers componentsFor left out, named in the
@@ -274,6 +277,7 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
     lines.push(...found.lines);
     restores = found.restores ?? [];
     for (const r of restores) if (r.marker !== null) await markers(api).write(r.at, r.marker);
+    for (const r of restores) await r.load?.();
   }
   for (const c of targets) {
     for (const d of levelOf(configs[c], env).d1_databases ?? []) {

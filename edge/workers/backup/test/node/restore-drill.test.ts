@@ -16,13 +16,20 @@ import { askSite, copyChecks, fetchCopies, openCopies, restoreSite, signedByKeyP
 // @ts-expect-error: a plain script, with no types.
 import { HOME_WORDS, LESSON_WORDS, madeUpCopies, rehearsalSettings } from "../../../../../development/scripts/backup/drill/rehearsal.mjs";
 // @ts-expect-error: a plain script, with no types.
-import { restoreStore } from "../../../../../development/scripts/backup/drill/restore.mjs";
+import { migrate, restoreStore } from "../../../../../development/scripts/backup/drill/restore.mjs";
 // @ts-expect-error: a plain script, with no types.
-import { buildWorkers } from "../../../../../development/scripts/backup/drill/site.mjs";
+import { buildWorkers, secretsFor, settingsFor, startSite } from "../../../../../development/scripts/backup/drill/site.mjs";
 // @ts-expect-error: a plain script, with no types.
 import { DECLARATIONS } from "../../../../../development/scripts/backup/lib/copies.mjs";
 // @ts-expect-error: a plain script, with no types.
-import { componentSigningJwk, newIdentity, publicHalves } from "../../../../../development/scripts/backup/lib/recovery-keys.mjs";
+import { findLosses } from "../../../../../development/scripts/backup/lib/losses.mjs";
+// @ts-expect-error: a plain script, with no types.
+import { markers } from "../../../../../development/scripts/backup/lib/marker.mjs";
+// @ts-expect-error: a plain script, with no types.
+import { componentSigningJwk, newIdentity, publicHalves, recipientEntry } from "../../../../../development/scripts/backup/lib/recovery-keys.mjs";
+// @ts-expect-error: a plain script, with no types.
+import { cfApi } from "../../../../../development/scripts/deploy/lib/cf-api.mjs";
+import { type Stores, cloudflareApi, shelf } from "./cloudflare-api.ts";
 
 type Bucket = { list(): Promise<Map<string, number>>; get(key: string): Promise<Uint8Array | null> };
 type Check = { name: string; ok: boolean; why?: string };
@@ -31,6 +38,7 @@ type Site = {
   get(path: string, init?: object): Promise<{ status: number; text: string }>;
   call(to: string, method: string, ...args: unknown[]): Promise<string>;
   store(component: string, declared: object): Promise<{ prepare(sql: string): { all(): Promise<{ results: unknown[] }> } }>;
+  probe(): Promise<unknown>;
   stop(): Promise<void>;
 };
 type Restored = { site: Site; checks: Check[]; migrated: Record<string, string[]> };
@@ -136,6 +144,69 @@ describe("Given one night's copies of a site", () => {
       "the site can send nothing out: a request left it",
     ]);
     expect(failures(await askSite(site, { liveHome: "" }))).toEqual(["the home page's words are the live page's: the live page couldn't be read"]);
+  });
+});
+
+// What a deploy does about lost stores (OPS-0005 PR 6c), by its own code, up to the marker's removal. The rest of
+// a deploy, and a stop at every change of it, is in development/scripts/tests/deploy/unit/load.test.mjs.
+describe("Given an environment that lost its stores and its Workers, on real D1, KV and R2", () => {
+  let site: Site;
+  afterAll(async () => site?.stop());
+
+  it("when the deploy loads them from the copies, after a run that stopped half-way, then the site answers a visitor as it did", async () => {
+    const parts = (await opened()) as Record<string, Part[]>;
+    const keysOf = (c: string) => Object.assign({}, ...(parts[c] ?? []).map((p) => (p.kind === "secrets" ? p.values : {}))) as Record<string, string>;
+    const restored = Object.fromEntries(Object.keys(parts).map((c) => [c, keysOf(c)]));
+    const secrets = secretsFor({ environment, vars: settings.vars, restored, ownerEmail: settings.ownerEmail, subjectPepper: settings.subjectPepper, signingRoot: settings.root });
+    site = await startSite({ environment, bundles, dir: join(dir, "loaded"), vars: settings.vars, secrets, commit });
+
+    const config = settingsFor({ environment, vars: settings.vars, commit });
+    const made = Math.floor(Date.now() / 1000) + 60;
+    const stores: Stores = { d1: {}, kv: {}, r2: { [`polyphony-backup-${environment}`]: { bucket: shelf(files), made: 0 } } };
+    const configs: Record<string, object> = {};
+    for (const d of DECLARATIONS) {
+      const { d1_databases = [], kv_namespaces = [], r2_buckets = [] } = config[d.component];
+      // Fermata's database can't be loaded by a deploy before PR 7, so it is the one that is still there.
+      const kept = d.component === "fermata";
+      const id = (old: string) => (kept ? old : `new-${old}`);
+      for (const b of d1_databases) stores.d1[id(b.database_id)] = await site.store(d.component, { kind: "d1", binding: b.binding }) as never;
+      for (const b of kv_namespaces) stores.kv[id(b.id)] = await site.store(d.component, { kind: "kv", binding: b.binding }) as never;
+      for (const b of r2_buckets) stores.r2[b.bucket_name] = { bucket: await site.store(d.component, { kind: "r2", binding: b.binding }) as never, made };
+      configs[d.component] = { d1_databases: d1_databases.map((b: { database_id: string }) => ({ ...b, database_id: id(b.database_id) })), kv_namespaces: kv_namespaces.map((b: { id: string }) => ({ ...b, id: id(b.id) })), r2_buckets };
+    }
+    const [fermata] = DECLARATIONS.filter((d: { component: string }) => d.component === "fermata");
+    await restoreStore(await site.store("fermata", fermata.stores[0]), fermata.stores[0], parts.fermata?.find((p) => p.store === "d1"), made);
+
+    const real = cloudflareApi(stores);
+    let left = Infinity;
+    const api = cfApi({
+      token: "t",
+      accountId: "a",
+      fetchImpl: async (url: string, init: RequestInit) => {
+        if (/D1|INSERT|CREATE/.test(String(init.body)) && (left -= 1) < 0) throw new Error("the run stopped here");
+        return real(url, init);
+      },
+    });
+    const run = async () => {
+      const found = await findLosses({ environment, components: Object.keys(configs), configOf: (c: string) => configs[c], api, verifyingKeys: settings.vars.POLYPHONY_BACKUP_VERIFYING_KEYS, openers: { ids: [recipientEntry("owner", settings.recoveryKey).id], keys: [{ id: recipientEntry("owner", settings.recoveryKey).id, identity: settings.recoveryKey }] }, roster: Object.keys(configs), wait: async () => {} });
+      expect(found.problems).toEqual([]);
+      for (const r of found.restores) if (r.marker !== null) await markers(api).write(r.at, r.marker);
+      for (const r of found.restores) await r.load?.();
+      return found;
+    };
+    // Two markers and one database's rows in, and then nothing more.
+    left = 3;
+    await expect(run()).rejects.toThrow("the run stopped here");
+    left = Infinity;
+    const { restores } = await run();
+    expect(Object.fromEntries(restores.map((r: { component: string; secrets: object }) => [r.component, r.secrets]))).toEqual(restored);
+    for (const r of restores) await markers(api).remove(r.at);
+    for (const d of DECLARATIONS) for (const s of d.stores) if (s.kind === "d1") expect(await migrate(await site.store(d.component, s), d.component), d.component).toEqual([]);
+    // Nothing is lost any more, and no marker is left.
+    expect((await findLosses({ environment, components: ["motif-fugue", "motif-repertoire", "motif-tonic"], prepared: ["motif-fugue", "motif-repertoire", "motif-tonic"], configOf: (c: string) => configs[c], api, verifyingKeys: "", openers: { ids: [] }, wait: async () => {} })).restores).toEqual([]);
+    await site.probe();
+    expect(failures(await askSite(site, { liveHome }))).toEqual([]);
+    expect(await site.call("CHAT", "callTool", "repertoire.search", JSON.stringify({ words: "rehearse restore" }), crypto.randomUUID())).toContain(LESSON_WORDS);
   });
 });
 

@@ -136,6 +136,8 @@ jobs:
       # D-373: the keyed fingerprint of production's variables this job's dry run checked, and its parts.
       config: ${{ steps.plan.outputs.config }}
       config_parts: ${{ steps.plan.outputs.config_parts }}
+      # OPS-0005: the copies its dry run named for what was lost; production loads no other.
+      copies: ${{ steps.plan.outputs.copies }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -239,6 +241,7 @@ jobs:
           EXPECTED_DIGEST: ${{ needs.production-plan.outputs.digest }}
           EXPECTED_CONFIG: ${{ needs.production-plan.outputs.config }}
           EXPECTED_CONFIG_PARTS: ${{ needs.production-plan.outputs.config_parts }}
+          EXPECTED_COPIES: ${{ needs.production-plan.outputs.copies }}
           GITHUB_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
