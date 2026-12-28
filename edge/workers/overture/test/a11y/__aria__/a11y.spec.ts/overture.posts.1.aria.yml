@@ -1,0 +1,64 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: A Site From A Copy
+- main:
+  - heading "Posts" [level=1]
+  - paragraph: As of 14:05 UTC, 3 hours ago.
+  - paragraph: Posts by Example Owner, newest first.
+  - paragraph:
+    - text: "Your AI app can read these too, and so can a feed reader:"
+    - link "Atom":
+      - /url: /feed.xml
+    - text: or
+    - link "JSON Feed":
+      - /url: /feed.json
+    - text: .
+  - list:
+    - listitem:
+      - paragraph: 12 December 2026
+      - heading "A first post" [level=2]:
+        - link "A first post":
+          - /url: /posts/a-first-post
+      - paragraph: What this place is for.
+  - paragraph: These are the newest posts. Older posts keep their address.
+  - paragraph:
+    - text: "Licence:"
+    - link "An Example Licence":
+      - /url: https://example.com/licence
+    - text: (example.com). Shared under an example licence.
+  - region "Connect your AI app":
+    - heading "Connect your AI app" [level=2]
+    - paragraph: Ask from an app you already use, such as Claude. It connects through MCP, a standard way for AI apps to use other services.
+    - code: https://example.com/mcp
+    - button "Copy the address"
+    - status
+    - list:
+      - listitem: Open your app's connector settings. Some apps call them MCP settings.
+      - listitem: Add a custom connector with the address above.
+      - listitem: Sign in with your email when your app asks. There is no password.
+    - paragraph:
+      - text: No AI app?
+      - link "Ask in the chat":
+        - /url: /chat
+      - text: ": the same questions in your browser, with nothing to install."
+- contentinfo:
+  - navigation "About this site":
+    - heading "About this site" [level=2]
+    - list:
+      - listitem:
+        - link "Posts":
+          - /url: /posts
+      - listitem:
+        - link "Privacy notice":
+          - /url: /privacy
+      - listitem:
+        - link "Terms of use":
+          - /url: /terms
+  - group "Accent":
+    - paragraph: Accent
+    - button "Indigo" [pressed]
+    - button "Blue"
+    - button "Sky"
+    - button "Violet"
+    - button "Orange"

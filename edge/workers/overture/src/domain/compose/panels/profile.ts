@@ -67,6 +67,6 @@ export const profileKind = (places: readonly LinkPlace[]): PanelKind => ({
   heading: "Profile",
   motif: "Tonic",
   missing: "The profile can't be loaded right now.",
-  empty: "No profile has been published yet.",
+  empty: () => "No profile has been published yet.",
   blocks: (value) => person(fields(value)?.profile, places),
 });

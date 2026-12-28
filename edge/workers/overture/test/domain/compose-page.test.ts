@@ -100,7 +100,7 @@ describe("given Panels that show nothing", () => {
   });
 
   it("security: then a Motif's name is escaped like any other text", () => {
-    const kinds = new Map([["fugue.latest", { heading: "Latest", motif: "<b>*x*</b>", missing: "", empty: "", blocks: () => [{ kind: "paragraph", inline: [{ kind: "text", text: "w" }] } as const] }]]);
+    const kinds = new Map([["fugue.latest", { heading: "Latest", motif: "<b>*x*</b>", missing: "", empty: () => "", blocks: () => [{ kind: "paragraph", inline: [{ kind: "text", text: "w" }] } as const] }]]);
     const p = compose({ answer: planned([latest]), kinds });
     expect(p.html).toContain("From &lt;b&gt;*x*&lt;/b&gt;.");
     expect(p.md).toContain("From \\<b\\>\\*x\\*\\</b\\>.");
@@ -136,7 +136,7 @@ describe("given a Panel whose Motif didn't answer", () => {
   });
 
   it("then the note and the footer link to /status once it exists (OVT-0012)", () => {
-    const p = compose({ answer: failed, outcomeOf: always({ type: "note" }), flags: { connectPage: false, statusPage: true } });
+    const p = compose({ answer: failed, outcomeOf: always({ type: "note" }), flags: { connectPage: false, statusPage: true, postsPage: false } });
     expect(p.md).toContain("Latest can't load right now. [See status.](/status)");
     expect(p.md).toContain("- [Status](/status)");
   });
@@ -261,7 +261,7 @@ describe("security: given nobody can say what is switched off (D-395)", () => {
   });
 
   it("then the line links to /status once it exists (OVT-0012)", () => {
-    const flags = { connectPage: false, statusPage: true };
+    const flags = { connectPage: false, statusPage: true, postsPage: false };
     expect(compose({ answer: { type: "unknown" }, flags }).md).toContain(`${LINE} [See status.](/status)`);
   });
 
