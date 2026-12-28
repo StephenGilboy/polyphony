@@ -161,7 +161,7 @@ const DOCS = [["post", schema("post"), POST], ["page", schema("site_page"), PAGE
 const DRAFT = new Set(["post", "site_page"].flatMap((n) => [...fieldsOf(n)]));
 const html = (kind: "post" | "page", document: unknown) => {
   const answer = { ...shown(kind, document), slug: (document as { slug: string }).slug };
-  const { status, view } = draftPage(checkDraftAnswer(new TextEncoder().encode(JSON.stringify(answer))), { siteName: "Example Site", assets: FAKE_ASSETS });
+  const { status, view } = draftPage(checkDraftAnswer(new TextEncoder().encode(JSON.stringify(answer))), { origin: "https://site.example", siteName: "Example Site", assets: FAKE_ASSETS });
   // Without the tags' attributes: a reader doesn't see what stands only there.
   return { status, page: renderPage(view).replace(/<(\/?\w+)[^>]*>/g, "<$1>") };
 };

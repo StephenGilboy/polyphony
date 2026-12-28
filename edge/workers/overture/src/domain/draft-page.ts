@@ -174,7 +174,7 @@ export function draftPage(answer: DraftAnswer, site: { readonly origin: string; 
   const page = (status: DraftPage["status"], reason: string, sections: readonly Section[]): DraftPage => ({
     status,
     reason,
-    // No path: nothing tells a search engine or a preview what the page is, or repeats its secret address (OVT-0016).
+    // No path, so the page has no head tags (OVT-0016) and never repeats its secret address.
     view: { title: "Draft", origin: site.origin, path: null, siteName: site.siteName, accents: [], assets: site.assets, sections: [...sections, siteFooter(false)], still: true },
   });
   if (answer.draft === "shown") {
