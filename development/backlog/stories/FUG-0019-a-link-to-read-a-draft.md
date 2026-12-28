@@ -3,6 +3,7 @@ id: FUG-0019
 context: Publishing
 epic: FUG
 title: A link that opens one draft for the Owner to read
+status: done
 type: security
 wave: null   # after FUG-0018
 branch: story/FUG-0019-draft-link

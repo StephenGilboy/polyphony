@@ -372,7 +372,7 @@ Do this once, after the merge has reached staging and before you approve any pro
 3. Ask the agent to publish. The question names staging's host and the same code. Say no.
 4. Ask it to change one word. The old page, loaded again, says that the draft changed and shows none of it. The new link shows another code.
 5. Ask it to publish the new one, compare the code, and say yes. The link then shows nothing of the draft. Unpublish the Post when you are done.
-6. Ask an agent to look at the `draft_page` line in staging's Workers Logs: no field of it may hold the address you opened.
+6. Ask an agent to look at the `draft_page` line in staging's Workers Logs: no field of it may hold the address you opened. Cloudflare adds the address itself and writes `REDACTED` for the secret. About 1 link in 172 isn't masked (FU-1072).
 
 If a code or a host differs, say no and tell an agent.
 
