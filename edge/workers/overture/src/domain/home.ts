@@ -137,6 +137,14 @@ export interface HeadLink {
   readonly type?: string;
 }
 
+/** What a Post's page tells search engines and previews beside its description (OVT-0016): the title it shows, its dates as Fugue has them, and the Owner's display name. */
+export interface Article {
+  readonly headline: string;
+  readonly published: string;
+  readonly updated: string;
+  readonly author: string;
+}
+
 /** Any page as both renderers take it: its title, the site's name, the accent set, the shell's assets and its sections. */
 export interface PageView {
   readonly title: string;
@@ -147,6 +155,8 @@ export interface PageView {
   /** Says what the page is in place of its first paragraph, which is the rule. */
   readonly description?: string;
   readonly links?: readonly HeadLink[];
+  /** Only a Post's own page has it. */
+  readonly article?: Article;
   readonly siteName: string;
   readonly accents: readonly string[];
   readonly assets: PageAssets;

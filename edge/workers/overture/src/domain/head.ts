@@ -5,7 +5,7 @@
 // request's.
 import { plain } from "./compose/text.ts";
 import { attr } from "./escape.ts";
-import type { Block, HeadLink, PageView } from "./home.ts";
+import type { Article, Block, HeadLink, PageView } from "./home.ts";
 
 export interface PageHeadTags {
   readonly title: string;
@@ -18,6 +18,8 @@ export interface PageHeadTags {
   readonly links: readonly HeadLink[];
   /** The site's name and address as structured data; only the home page has them. */
   readonly website: { readonly name: string; readonly url: string } | null;
+  /** What makes the page a Post's; `home` is the site's address, which stands for its author. */
+  readonly article: (Article & { readonly home: string }) | null;
 }
 
 /** A picture's full address, and its words for people who can't see it. Every picture has PICTURE's size and type. */
@@ -48,6 +50,7 @@ export function headOf(view: PageView): PageHeadTags | null {
     picture: { address: `${view.origin}${view.assets.picture.href}`, alt: view.assets.picture.alt },
     links: view.links ?? [],
     website: view.layout === "home" ? { name: view.siteName, url: address } : null,
+    article: view.article === undefined ? null : { ...view.article, home: `${view.origin}/` },
   };
 }
 
@@ -79,17 +82,29 @@ export function dataBlock(value: unknown): string {
   return `<script type="application/ld+json">${json}</script>`;
 }
 
+/** A Post as schema.org has it. It names no picture: the page's is the site's, and a search engine wants one of the Post itself. */
+const blogPosting = ({ headline, published, updated, author, home }: NonNullable<PageHeadTags["article"]>, url: string) => ({
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  headline,
+  datePublished: published,
+  dateModified: updated,
+  author: { "@type": "Person", name: author, url: home },
+  url,
+});
+
 /** The tags as HTML, one to a line; none for a page without an address. */
 export function headTags(tags: PageHeadTags | null): string {
   if (tags === null) return "";
-  const { title, siteName, description, address, picture, links, website } = tags;
-  const og = (property: string, content: string) => `<meta property="og:${property}" content="${attr(content)}">`;
+  const { title, siteName, description, address, picture, links, website, article } = tags;
+  const property = (name: string, content: string) => `<meta property="${name}" content="${attr(content)}">`;
+  const og = (name: string, content: string) => property(`og:${name}`, content);
   return [
     ...(description === null ? [] : [`<meta name="description" content="${attr(description)}">`]),
     `<link rel="canonical" href="${attr(address)}">`,
     ...links.map((l) => `<link rel="${attr(l.rel)}" href="${attr(l.href)}"${l.type === undefined ? "" : ` type="${attr(l.type)}"`}>`),
     og("title", title),
-    og("type", "website"),
+    og("type", article === null ? "website" : "article"),
     og("url", address),
     og("site_name", siteName),
     ...(description === null ? [] : [og("description", description)]),
@@ -98,8 +113,10 @@ export function headTags(tags: PageHeadTags | null): string {
     og("image:width", String(PICTURE.width)),
     og("image:height", String(PICTURE.height)),
     og("image:alt", picture.alt),
+    ...(article === null ? [] : [property("article:published_time", article.published), property("article:modified_time", article.updated)]),
     '<meta name="twitter:card" content="summary_large_image">',
     ...(website === null ? [] : [dataBlock({ "@context": "https://schema.org", "@type": "WebSite", ...website })]),
+    ...(article === null ? [] : [dataBlock(blogPosting(article, address))]),
   ]
     .map((line) => `${line}\n`)
     .join("");
