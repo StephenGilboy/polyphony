@@ -22,10 +22,11 @@ function items(v: unknown): readonly TextItem[] | null {
   return text === null ? null : quoted(text.map(inQuote), f.attribution);
 }
 
-/** `twin` is the address of the page's Markdown twin. */
-export function postText(value: unknown, twin: string): SubjectText | null {
+/** The Post at `slug`: an answer about any other is the wrong shape, so no Post can stand under another's address. `twin` is the address of the page's Markdown twin. */
+export function postText(value: unknown, slug: string, twin: string): SubjectText | null {
   const answer = fields(value);
   const body = fields(answer?.body);
+  if (body?.slug !== slug) return null;
   const [title, summary, when, tags] = [line(body?.title), line(body?.summary), dates(body?.published, body?.updated), each(body?.tags, line)];
   const [blocks, terms] = [each(body?.blocks, items), licence(answer?.licence, LINKS)];
   if (title === null || summary === null || when === null || tags === null || blocks === null || terms === null) return null;
@@ -47,7 +48,7 @@ export function postText(value: unknown, twin: string): SubjectText | null {
 export function postSubject(origin: string, slug: string): Subject {
   const address = `${origin}${POSTS_PREFIX}${slug}`;
   return {
-    read: (value) => postText(value, `${address}.md`),
+    read: (value) => postText(value, slug, `${address}.md`),
     missing: "This post can't be loaded right now.",
     ask: `Read the post at ${address} and tell me what I could use.`,
   };

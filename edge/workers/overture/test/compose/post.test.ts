@@ -174,6 +174,29 @@ describe("given what becomes of a Post's Copy (D-402)", () => {
   });
 });
 
+describe("security: given Fugue answering with another Post than the one asked for", () => {
+  const OTHER = readPost([{ kind: "text", text: { nodes: [paragraph("Another's words.")] } }], { slug: "another-post", title: "Another" });
+
+  it("then it is a failed read: never shown under this address, nor kept, and a Copy of the right one shows", async () => {
+    const w = world();
+    w.got = found(OTHER);
+    const got = await w.ask();
+    expect([got.status, /Another/.test(got.body)]).toEqual([503, false]);
+    expect(await w.copy()).toBeUndefined();
+    await w.keep(600);
+    const later = await w.ask();
+    expect([later.status, later.body.includes(SUMMARY), /Another/.test(later.body)]).toEqual([200, true, false]);
+  });
+
+  it("then a Copy that holds another Post is no Copy", async () => {
+    const w = world();
+    w.got = failed("transport");
+    await w.keep(10, OTHER);
+    const got = await w.ask();
+    expect([got.status, /Another/.test(got.body)]).toEqual([503, false]);
+  });
+});
+
 describe("security: given what a Post's page asks", () => {
   it("then it is one Panel, fugue.read with the slug, in the count of the pages with an address (D-442)", async () => {
     const w = world();

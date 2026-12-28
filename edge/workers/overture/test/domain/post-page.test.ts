@@ -144,6 +144,8 @@ describe("given a Post that can't be shown", () => {
     ["the not-found answer", { ...readPost([]), body: { message: "Nothing is published here." } }],
     ["an unknown Block", readPost([{ kind: "html", html: "<script>" } as never])],
     ["tags that aren't text", readPost([], { tags: [7] as never })],
+    ["another Post", readPost([], { slug: "another-post" })],
+    ["no slug", readPost([], { slug: undefined as never })],
     ["no title", readPost([], { title: " " })],
     ["a day that isn't one", readPost([], { updated: "yesterday" })],
     ["a quote by nobody", readPost([{ kind: "quote", attribution: " ", text: { nodes: [paragraph("q")] } }])],
