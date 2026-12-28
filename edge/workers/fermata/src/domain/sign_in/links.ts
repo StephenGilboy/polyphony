@@ -73,11 +73,11 @@ export function sameOrigin(origin: string, originHeader: string | null, fetchSit
 }
 
 /**
- * What a consent form says. An approval carries the page it came from, null
- * when the form doesn't say, and the Owner's code as typed, "" when there is
- * none (FER-0026).
+ * What a consent form says. An approval carries the page it came from and the
+ * Scopes that page showed, each null when the form doesn't say, and the
+ * Owner's code as typed, "" when there is none (FER-0026).
  */
-export type ConsentAnswer = { readonly kind: "deny" } | { readonly kind: "approve"; readonly page: ScreenKind | null; readonly code: string };
+export type ConsentAnswer = { readonly kind: "deny" } | { readonly kind: "approve"; readonly page: ScreenKind | null; readonly shown: string | null; readonly code: string };
 
 const PAGES: readonly string[] = ["agents", "private", "plain"] satisfies ScreenKind[];
 const isPage = (page: string): page is ScreenKind => PAGES.includes(page);
@@ -85,7 +85,8 @@ const isPage = (page: string): page is ScreenKind => PAGES.includes(page);
 /**
  * The one reading of a consent form, or null when it says nothing usable: a
  * repeated field or an unknown value. Deny needs nothing else, because it
- * can only refuse. A Scope in the form is never read.
+ * can only refuse. `shown` is only compared with what the request gets now
+ * (`fitsScreen`): nothing is ever granted from the form.
  */
 export function consentOf(form: string): ConsentAnswer | null {
   const fields = new URLSearchParams(form);
@@ -93,9 +94,25 @@ export function consentOf(form: string): ConsentAnswer | null {
   if (moreDecisions.length > 0) return null;
   if (decision === "deny") return { kind: "deny" };
   const pages = fields.getAll("page");
+  const shown = fields.getAll("shown");
   const codes = fields.getAll("code");
-  if (decision !== "approve" || pages.length > 1 || codes.length > 1) return null;
+  if (decision !== "approve" || pages.length > 1 || shown.length > 1 || codes.length > 1) return null;
   const [page = null] = pages;
   if (page !== null && !isPage(page)) return null;
-  return { kind: "approve", page, code: codes[0] ?? "" };
+  return { kind: "approve", page, shown: shown[0] ?? null, code: codes[0] ?? "" };
+}
+
+/** The Scopes a screen speaks of, as its form names them. */
+export const shownScopes = (scopes: readonly string[]): string => scopes.join(" ");
+
+/**
+ * Whether an approval came from the screen that its request gets now. The
+ * Owner's has to name the same kind and exactly the same Scopes: a release can
+ * change the agents' set while a screen is open, and "agents" alone would then
+ * give more than it showed. What the form names is only ever compared, never
+ * granted. A Visitor's page lists its Scopes and names its kind alone.
+ */
+export function fitsScreen(answer: { readonly page: ScreenKind | null; readonly shown: string | null }, now: { readonly screen?: ScreenKind; readonly scopes: readonly string[] }): boolean {
+  if (now.screen === undefined) return answer.page === "plain";
+  return answer.page === now.screen && answer.shown === shownScopes(now.scopes);
 }

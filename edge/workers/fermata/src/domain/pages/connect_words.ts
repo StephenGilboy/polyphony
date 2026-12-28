@@ -14,16 +14,17 @@ function named(label: string): string {
 /** What each Private Scope allows, after "<App> can". `app` is the name as the sentence shows it. A test fails for a Private Scope without one. */
 export const PRIVATE_PHRASES: Readonly<Record<string, (app: string) => string>> = Object.freeze({
   "antiphon:read_private": () => "read the messages people send you",
-  "antiphon:write": () => "sort those messages and change your contact form's public words without asking you first",
+  "antiphon:write": () => "sort the messages people send you, block who sent them, and change your contact form's public words, all without asking you first",
   "arpeggio:read_private": () => "read your private Boards",
   "arpeggio:write": () => "change and publish your Boards without asking you first",
   "cadence:read_private": () => "see how every part of this site is running",
   "fugue:read_private": () => "read your blog's drafts and what readers send you",
   "repertoire:shelf": () => "keep notes",
   "repertoire:propose": () => "propose Lessons",
-  "repertoire:curate": () => "read and publish your Lessons",
+  // Repertoire asks before a Lesson is published, and not before one is withdrawn, which deletes its text for good.
+  "repertoire:curate": () => "read and publish your Lessons, and take them down without asking you first",
   "tonic:write": () => "change your profile without asking you first",
-  // Fugue asks the app, and the app answers (D-462): so never that the Owner is sure to be asked. Last, because it has its own comma.
+  // Fugue asks the app, and the app answers (D-462): so never that the Owner is sure to be asked
   "fugue:write": (app) => `write on your blog, and publish there once ${app} says you agreed`,
 });
 
@@ -40,6 +41,12 @@ function listed(parts: readonly string[]): string {
   return `${parts.slice(0, -1).join(", ")}${parts.length > 2 ? "," : ""} and ${parts.at(-1) ?? ""}`;
 }
 
+/** The same, set apart by semicolons where a part has a comma of its own. */
+function phrased(parts: readonly string[]): string {
+  if (parts.length < 2 || !parts.some((p) => p.includes(","))) return listed(parts);
+  return `${parts.slice(0, -1).join("; ")}; and ${parts.at(-1) ?? ""}`;
+}
+
 /** The agents' set in words, or null when it holds a Scope these words don't speak of: the screen then falls back to the phrases. */
 function setWords(app: string, scopes: readonly string[]): string | null {
   const parts = SET_PARTS.filter((p) => p.scopes.every((s) => scopes.includes(s)));
@@ -51,7 +58,7 @@ function setWords(app: string, scopes: readonly string[]): string | null {
 
 function privateWords(app: string, scopes: readonly string[]): string {
   const phrases = Object.entries(PRIVATE_PHRASES).flatMap(([scope, says]) => (scopes.includes(scope) ? [says(app)] : []));
-  return `${app} can ${listed(phrases)}. Connect only apps you trust.`;
+  return `${app} can ${phrased(phrases)}. Connect only apps you trust.`;
 }
 
 /** The sentences for `scopes`, as HTML: the app's name is escaped here. */

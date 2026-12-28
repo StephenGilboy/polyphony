@@ -101,7 +101,11 @@ mod owner_agents {
 
     #[test]
     fn a_motif_without_a_list_of_tools_that_ask_is_found_out() {
-        for source in ["", "const DOES_NOT_ASK: [&str; 1] = [\"a.b\"];", "\nconst ASKS: [&str; 0] = [];"] {
+        for source in [
+            "",
+            "const DOES_NOT_ASK: [&str; 1] = [\"a.b\"];",
+            "\nconst ASKS: [&str; 0] = [];",
+        ] {
             assert!(tools_that_ask(source).is_empty(), "{source}");
         }
     }

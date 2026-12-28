@@ -7,11 +7,11 @@ import { publicScopes } from "@polyphony/counterpoint";
 import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
 import { describe, expect, it, vi } from "vitest";
 import { GRANTS_COOKIE, grantsSessionHashInput } from "../../src/domain/grants_view/grants_view.ts";
-import { OWNER_GRANT_COOKIE } from "../../src/domain/owner_grant/pending.ts";
+import { OWNER_GRANT_COOKIE, ownerGrantHashInput } from "../../src/domain/owner_grant/pending.ts";
 import { BROWSER_COOKIE } from "../../src/domain/sign_in/links.ts";
 import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_grant/totp.ts";
 import { keyedHash, pagesFor } from "../../src/shell/pages.ts";
-import { insertGrantsSession, insertSignInLinkRequest } from "../../src/shell/storage/index.ts";
+import { holdPendingOwnerGrant, insertGrantsSession, insertSignInLinkRequest } from "../../src/shell/storage/index.ts";
 import { LIVE_COMPONENTS, identityOf } from "../fixtures/config.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
 import { VISITOR_EMAIL, db, fermataFor, holdClockPerTest, registered, rows } from "./harness.ts";
@@ -37,7 +37,7 @@ const PUBLIC = (() => {
 })();
 
 type F = ReturnType<typeof fermataFor>;
-type Link = { readonly path: string; readonly cookie: string; readonly clientId: string; readonly verifier: string; readonly redirectUri: string };
+type Link = { readonly path: string; readonly cookie: string; readonly clientId: string; readonly verifier: string; readonly redirectUri: string; readonly query: string };
 type Pair = { readonly access_token: string; readonly refresh_token: string; readonly scope: string };
 
 /** Fermata with an authenticator and every Motif live, unless `over` says otherwise. */
@@ -81,7 +81,7 @@ async function linkFor(f: F, ask: Ask = {}): Promise<Link> {
     { authQuery: url.search.slice(1), browserHash: await keyedHash(pages.key, browser) },
   );
   if (!made.ok) throw new Error(made.error.code);
-  return { path: `/oauth/link/${token}`, cookie: `${BROWSER_COOKIE}=${browser}`, clientId, verifier, redirectUri };
+  return { path: `/oauth/link/${token}`, cookie: `${BROWSER_COOKIE}=${browser}`, clientId, verifier, redirectUri, query: url.search.slice(1) };
 }
 
 const open = (f: F, l: Link) => f.send(new Request(`${f.origin}${l.path}`, { headers: { cookie: l.cookie }, redirect: "manual" }));
@@ -487,12 +487,29 @@ describe("security: given an approval from a screen that isn't the screen any mo
   it("for a request held before the set grew, then a right code gives what it was held with, whatever the form says", async () => {
     const f = fermata();
     const l = await linkFor(f, { scope: PUBLIC });
-    const cookie = heldCookie(await answer(f, l, approve("agents", WRONG)));
-    await db.prepare("UPDATE pending_owner_grants SET scopes = ?1").bind(BEFORE).run();
-    const again = await enter(f, cookie, approve("agents", WRONG));
-    const page = await again.text();
+    const pages = await pagesFor(f.env);
+    if (pages === null) throw new Error("pages unconfigured");
+    const value = random32();
+    const made = await holdPendingOwnerGrant(
+      db,
+      {
+        cookieHash: await keyedHash(pages.key, ownerGrantHashInput(value)),
+        ownerSubject: OWNER,
+        authQuery: l.query,
+        clientId: l.clientId,
+        clientName: "Fixture Client",
+        redirectHost: "claude.ai",
+        scopes: BEFORE,
+        createdAt: Math.floor(Date.now() / 1000),
+        lockdownMark: 0,
+      },
+      600,
+    );
+    expect(made.ok && made.value.held).toBe(true);
+    const cookie = `${OWNER_GRANT_COOKIE}=${value}`;
+    const page = await (await enter(f, cookie, approve("agents", WRONG))).text();
     expect(page).toContain(`name="shown" value="${BEFORE}"`);
-    expect(page).not.toContain("your blog");
+    expect(page).toContain("can keep notes and propose Lessons. Connect only apps you trust.");
     expect(sorted((await tokensFrom(f, l, await enter(f, cookie, approve("agents", await codeNow())))).scope)).toBe(BEFORE);
   });
 
