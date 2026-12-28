@@ -89,14 +89,16 @@ const HASH = /^[0-9a-f]{64}$/;
  * owner_verified set, then the old row deleted only if the new one is
  * there. For commitOwnerCode's batch, so the step, the reservation and the
  * new session hold together or not at all. Never extends the session's
- * life: the start is copied, not renewed. Null for a malformed hash.
+ * life: the start is copied, not renewed. from is what the old row must
+ * be: unverified at the step, or verified already when a code starts an
+ * Owner session later (FER-0013). Null for a malformed hash.
  */
-export function ownerVerifiedSession(db: D1Database, oldHash: string, newHash: string): readonly D1PreparedStatement[] | null {
+export function ownerVerifiedSession(db: D1Database, oldHash: string, newHash: string, from: "unverified" | "verified"): readonly D1PreparedStatement[] | null {
   if (!HASH.test(oldHash) || !HASH.test(newHash) || oldHash === newHash) return null;
   return [
     db
-      .prepare("INSERT INTO grants_sessions (session_hash, subject_id, created_at, owner_verified) SELECT ?2, subject_id, created_at, 1 FROM grants_sessions WHERE session_hash = ?1 AND owner_verified = 0")
-      .bind(oldHash, newHash),
+      .prepare("INSERT INTO grants_sessions (session_hash, subject_id, created_at, owner_verified) SELECT ?2, subject_id, created_at, 1 FROM grants_sessions WHERE session_hash = ?1 AND owner_verified = ?3")
+      .bind(oldHash, newHash, from === "verified" ? 1 : 0),
     db.prepare("DELETE FROM grants_sessions WHERE session_hash = ?1 AND EXISTS (SELECT 1 FROM grants_sessions WHERE session_hash = ?2)").bind(oldHash, newHash),
   ];
 }

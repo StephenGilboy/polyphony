@@ -130,7 +130,7 @@ export const fermataSite = {
     ],
     "/oauth/grants/owner": [{ ...shell, rows: [], status: null, more: false, owner: { kind: "step" as const } }, { ...longShell, rows: [], status: null, more: false, owner: { kind: "step" as const, pages: { state: "signed_out" as const, life: OWNER_PAGES_LIFE } } }],
     "/oauth/grants/backup-codes": [
-      { ...shell, rows: [], status: null, more: false, owner: { kind: "all" as const, others: [], more: false, backup: { live: false, unspent: 0 }, authenticator: { source: "deploy" as const, since: null } } },
+      { ...shell, rows: [], status: null, more: false, owner: { kind: "all" as const, others: [], more: false, backup: { live: false, unspent: 0 }, authenticator: { source: "deploy" as const, since: null }, pages: { state: "signed_out" as const, life: OWNER_PAGES_LIFE } } },
       // The verified view always carries the backup section, so the all-Grants sample lives here.
       {
         ...longShell,

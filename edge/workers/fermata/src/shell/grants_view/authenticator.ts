@@ -7,7 +7,8 @@
 // unsealed and its key checks the code through checkOwnerCode, so one
 // hourly budget, one lockout and the step's spend cover it too; a code
 // that releases replaces the Live enrolment, confirms this one, ends every
-// other Grants session of the Owner's (FU-775), writes owner_totp_enrolled
+// other Grants session of the Owner's (FU-775) and every other Owner
+// session (FER-0013, D-426, whatever their switch says), writes owner_totp_enrolled
 // and owner_sessions_ended and, when it began with a backup code, replaces
 // the backup set, all in one batch. Both stay open during Lockdown (D-374 rule
 // 5): they issue no Grant or token. The secret, its text and its URI are
@@ -19,7 +20,7 @@ import { grantsSessionIsOwner, mustWaitForNextStep, pendingTimedOut, totpSource 
 import { type OwnerStepError, renderAuthenticatorDone, renderAuthenticatorSetup } from "../../domain/pages/grants.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
 import { sameOrigin } from "../../domain/sign_in/links.ts";
-import { type GrantsSession, auditStatement, commitOwnerCode, confirmEnrolment, endOtherGrantsSessions, lastUsedStep, insertPendingEnrolment, readPendingEnrolment, replaceBackupSet } from "../storage/index.ts";
+import { type GrantsSession, auditStatement, commitOwnerCode, confirmEnrolment, endOtherGrantsSessions, endOtherOwnerSessions, lastUsedStep, insertPendingEnrolment, readPendingEnrolment, replaceBackupSet } from "../storage/index.ts";
 import { drawBackupSet, ownerBackupKeyFrom } from "../owner_grant/backup.ts";
 import { checkOwnerCode } from "../owner_grant/check.ts";
 import { ownerTotpSealKeyFrom, sealOwnerTotp, unsealOwnerTotp } from "../owner_grant/sealed.ts";
@@ -30,6 +31,7 @@ import { unavailableNow } from "../oauth/respond.ts";
 import { record, spendFacts } from "../safety_log/index.ts";
 import type { Pages } from "../pages.ts";
 import type { GrantsContext } from "./page.ts";
+import { ownerSessionHashOf } from "./owner_session.ts";
 import { setupQr } from "./qr.ts";
 import { hexId, sessionHashOf, sessionOf } from "./session.ts";
 
@@ -161,13 +163,15 @@ export async function confirmEnrolmentRoute(request: Request, c: GrantsContext, 
   const confirm = confirmEnrolment(c.db, { owner, enrolmentId: row.enrolmentId, now });
   // Every other Grants session of the Owner's ends with the old authenticator; this one stays (FU-775).
   const signOut = sessionRef === null ? null : endOtherGrantsSessions(c.db, owner, sessionRef);
+  // So does every Owner session but this browser's own (FER-0013), also while the switch is off, so none comes back with it.
+  const closePages = endOtherOwnerSessions(c.db, owner, await ownerSessionHashOf(request.headers.get("cookie"), p));
   const entries = [
     makeAuditEntry({ event: "owner_totp_enrolled", subjectId: owner }),
     makeAuditEntry({ event: "owner_sessions_ended", subjectId: owner }),
     ...(replaceSet ? [makeAuditEntry({ event: "owner_backup_set_made", subjectId: owner })] : []),
   ];
   const recorded = entries.map((e) => (e.ok ? auditStatement(c.db, e.value) : null));
-  if (confirm === null || signOut === null || recorded.some((s) => s === null) || (replaceSet && newSet === null)) {
+  if (confirm === null || signOut === null || closePages === null || recorded.some((s) => s === null) || (replaceSet && newSet === null)) {
     logFermata(c.fermata.log, "grants_authenticator_failed");
     return unavailableNow();
   }
@@ -190,7 +194,7 @@ export async function confirmEnrolmentRoute(request: Request, c: GrantsContext, 
   if (outcome.kind !== "Release") return unavailableNow();
 
   if (!(await record(c.env, c.fermata.log, [{ kind: "authenticator", at: now, id: row.enrolmentId, replacesFp: row.replacesFp }, ...(replaceSet ? [{ kind: "backup-set" as const, at: now, id: setId }] : [])]))) return unavailableNow();
-  const statements = [...confirm, signOut, ...(newSet ?? []), ...recorded.filter((s) => s !== null)];
+  const statements = [...confirm, signOut, closePages, ...(newSet ?? []), ...recorded.filter((s) => s !== null)];
   const committed = await commitOwnerCode(c.db, { owner, guessId, spend: outcome.spend }, statements);
   if (!committed.ok || !committed.value) {
     // A racing confirm or code took this step, or D1 refused the batch: nothing changed, the old authenticator still works and this guess stays counted.
@@ -201,7 +205,7 @@ export async function confirmEnrolmentRoute(request: Request, c: GrantsContext, 
   alert("totp_enrolled", replaceSet);
   logFermata(c.fermata.log, "grants_authenticator_enrolled");
   const codes = replaceSet && drawn !== null && drawn.ok && drawn.value !== null ? { codes: drawn.value.shown } : {};
-  return new Response(renderAuthenticatorDone({ ...p.shell, ...codes }), { status: 200, headers: pageHeaders(p.config.hsts) });
+  return new Response(renderAuthenticatorDone({ ...p.shell, ownPages: c.fermata.ownerPages, ...codes }), { status: 200, headers: pageHeaders(p.config.hsts) });
 }
 
 type Outcome = Awaited<ReturnType<typeof checkOwnerCode>>;
