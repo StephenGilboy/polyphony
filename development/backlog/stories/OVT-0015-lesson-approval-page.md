@@ -68,6 +68,7 @@ acceptance:
   - "Given a Proposal that would Supersede a published Lesson, when it is open, and again on the last list, then the page names the older Lesson by its title and says that it will be marked as replaced"
   - "Given an Evidence site that is new, or on no public Lesson yet, then the page shows that site's own box, by name, beside the publish buttons, off at the start, and the last list shows which were ticked (D-451)"
   - "Given this story is released, then the Owner's session works on production: OWNER_PAGES is on there, its parity-allowed.json entry is gone and the live check no longer expects a 404 at /oauth/confirm, unless an earlier story did this"
+  - "Given staging, when the Owner confirms a real list with a fresh code, then the page comes back confirmed, the Confirmation is used once, and a reload shows the result without using it again; the result is in the PR notes before OWNER_PAGES goes on in production"
   - "Your Lessons and Connections share one line of links at the top, only in the Owner's view; Your Motifs joins it with the plug-in page"
 security:
   - "Given an agent's Proposal before the PR that allows approving, when a Yes is posted for it, then no choice is kept, and the page offered none; it can still be read and turned down"
