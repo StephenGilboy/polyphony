@@ -27,8 +27,7 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 7 | ACC-0005 The accessibility page (layout B, picked) | round 3 | #520 | D-427, FU-925 | OVT-0002 PR 1 | eb9796e2 |
 | 8 | REP-0016 Search Lessons by meaning (also writes REP-0017 and REP-0018, which have no plan of their own yet) | round 3 | #526 | D-411, D-412, FU-920 | nothing for PR 1 (FU-894 merged in #529); OPS-0008's limits, and Stephen's spend cap for `repertoire-search`, for PR 2 | eb9796e2 |
 | 9 | FER-0018 Every app the Owner connects waits for a code (chosen by Stephen) | round 3 | #531 | D-443, closes OQ-25 | FER-0019, being built; FER-0026; its plan read again and reviewed, below | eb9796e2 |
-| 10 | CAD-0014 The Tools the Owner's own pages may use | round 4 | #509 | D-429 | nothing. **(coming off, #750)** | 920e5034 |
-| 11 | REP-0015 Repertoire keeps the Owner's review and publishes the confirmed list | round 3 | #509 | D-435 | CAD-0014, and a short plan review for its label and site boxes, three refusals without a result, and what OVT-0015's approved plan needs from it (notes 5 to 9 of its plan) | eb9796e2 |
+| 11 | REP-0015 Repertoire keeps the Owner's review and publishes the confirmed list | round 3 | #509 | D-435 | CAD-0014 (its plan is on `main`, #750), and a short plan review for its label and site boxes, three refusals without a result, and what OVT-0015's approved plan needs from it (notes 5 to 9 of its plan) | eb9796e2 |
 | 12 | OVT-0015 Your Lessons, the approval page (design picked) | round 5 | #509 | D-436 | REP-0015, and what its plan review settles. Then, PR by PR: 6b waits for the Owner's pass on staging and for FER-0019 live on production; 8a needs only REP-0015; 8b waits for PRs 7 and 8a live on production, a live report from REP-0006's harness that is current that day and whose cost the Owner has agreed to, and the Owner's choice below | 920e5034 |
 | 13 | CTR-0012 The rules for approving a Motif from another repository | round 3 | #528 | D-416 to D-418 | a short plan review of three lines, below; KIT-0001 and CTR-0011 are done | eb9796e2 |
 | 14 | FER-0020 Your Motifs: look one up and approve one version | round 2 | #528 | D-414, D-415, FU-914, FU-916, FU-917 | CTR-0012 (FER-0013 is done) | eb9796e2 |
@@ -74,14 +73,12 @@ Nothing here starts until Stephen has chosen.
 - **#694 (FUG-0018, FUG-0019, FER-0026; D-462 to D-464) changed four stories here on 2026-12-26**, each in a commit of its own. No review has seen the new texts. Each plan says at its top, or in the lines themselves, what changed:
   - **FER-0023 needs a new plan round before it comes off.** FER-0026 takes away the question its ticks stood under. Its Notes list what the round settles.
   - **FER-0018 needs its plan read again, with a review, before it comes off.** It now follows FER-0026, and keeps the code for Public Scopes only, the refusal without an authenticator, and its alert rule.
-  - **CAD-0014** shares the Reach `Page` with FUG-0019. A `Page` Scope proves nothing about who is looking, so each call also needs the Owner's verified Subject. Two new security lines, for a short plan review. The plan text now has both.
   - **REP-0008:** the accepted-risk text must say that a stolen agents' token can publish on the blog, by answering Fugue's question itself. Read in the same short review as its other change.
   - **FER-0013 and OVT-0015** were checked and need no change.
 - **The sweep of 2026-12-28** read every story here against `main` at eb9796e2. The fixes are in each story, in a commit of its own, and no review has seen them:
   - **FER-0013 came off** (#720) and is done (#743). OVT-0015 and CAD-0014 have the lines that follow from it.
   - **OVT-0004:** nobody's agent can hold a `Page` Scope (D-463), so the page must not list one, and Cadence's own Tools (CAD-0008) belong in its list. That touches PRs 1 and 2, so all of it waits for one short plan review.
   - **OVT-0002's PR 4** must put the mark that keeps a Page off the list into the question Fugue asks before publishing (D-462).
-  - **CAD-0014** was read again at 920e5034, once FER-0013 was done, and corrected in place. Most of its PR 1 was already on `main` with FUG-0019, and its PR 5 also gives Cadence its binding to `OwnerPages`.
   - **REP-0015 and OVT-0015** were compared with REP-0021's code. Both have a line for the site boxes now. REP-0015's six results lack three refusals that the form names today.
   - **OPS-0008** needs a price for DeepSeek V4.1 Flash, the chat's second model (D-454).
   - **FUG-0017** has no plan yet. When it gets one, keeping a Post off the lists goes through the question of D-462 too.
@@ -100,7 +97,7 @@ Nothing here starts until Stephen has chosen.
 - **REP-0016's PR 2** must settle one point from the last review: a Lesson that always errors, alone in its run, becomes words-only after five runs. The code review treats the rule and its test as required.
 - **OVT-0016 came off** (#731) and is being built. Its PRs 3 and 4b wait for FUG-0010 PR 1.
 - **OVT-0004's builder reads D-455 (on `main`) first:** the home page will say "AI app" where OVT-0004's plan says "agent".
-- **FUG-0010 came off** (#739) and **FER-0019** too (#740), both on 2026-12-28. Both are being built.
+- **FUG-0010 came off** (#739) and **FER-0019** too (#740), both on 2026-12-28. Both are being built. **CAD-0014** came off the same day (#750).
 - **FUG-0017** (keep a published Post off the lists) has a story but no plan. It must be on production before FUG-0010's PR 4 opens the routes, and FU-935 holds that gate. It changes the same Fugue code as OVT-0002's PRs 3 and 4, so one builder at a time. **FUG-0016** (answer a Post on its page) also has no plan yet.
 - **ACC-0004** has two commits here: #520's, and one that names FUG-0010's PR 4, not its PR 5, as the PR that opens `/posts`.
 - **FER-0018 was chosen by Stephen on 2026-12-23.** D-443 records it, with the accepted costs, and closes OQ-25 when the story's PR lands. No review has seen D-443's text, so that PR's review reads it.
@@ -109,10 +106,9 @@ Nothing here starts until Stephen has chosen.
 - **FER-0015 (passkeys) waits for** the choice in FER-0011, FU-939, and FER-0018 being built. FER-0018 no longer waits for a choice.
 - **FU-939 comes before FER-0015.** A passkey is tied to the host it was made on, so whether sign-in steps get a host of their own must be decided before FER-0015 starts. Moving later means making every passkey again.
 - **FER-0011's texts say "emailed link"** for what FER-0019 asks. That became a code sent by mail, never a link. Correct FER-0011's plan, FER-0015 and D-410 when they come off.
-- **#509's three stories left here** (CAD-0014, REP-0015, OVT-0015) share one commit with FER-0013 and FER-0019, which are on `main`, and build in the order listed. Stephen merges CAD-0014's PR 5, REP-0015's PR 2 and OVT-0015's PRs 6a, 6b, 8a and 8b. The page's design and one code for a whole list are already Stephen's choice.
+- **#509's two stories left here** (REP-0015, OVT-0015) share one commit with FER-0013, FER-0019 and CAD-0014, which are on `main`, and build in the order listed. Stephen merges REP-0015's PR 2 and OVT-0015's PRs 6a, 6b, 8a and 8b. The page's design and one code for a whole list are already Stephen's choice.
 - **What Stephen accepts by merging #509's plans:**
   - *D-426:* a taken-over Overture could show one list while a code confirms another.
-  - *D-429:* a closed list of Tools that the Owner's own pages may use.
   - *D-435:* one code publishes a list of up to 50 Lessons (amends D-345).
   - *D-436:* the Owner's own pages live under `/your/` (adds to D-44), and stay closed in each environment until `YOUR_PAGES` is `on` there. Production waits for the Owner's pass on staging.
 - **OVT-0015's plan was changed and approved on 2026-12-28** (rounds 4 and 5). What the Owner accepts by merging it is listed in those rounds. *One choice is the Owner's, needed only before PR 8b:* whether readers see that an agent handed a Lesson in, or only the Owner does.
@@ -122,7 +118,7 @@ Nothing here starts until Stephen has chosen.
   - **OVT-0015** shows that box beside the publish buttons. The picked design doesn't have it. Its plan has it since round 5.
 - **New evidence sites (REP-0021, D-451)** touch the same stories. The story is done. Both were compared with its code on 2026-12-28:
   - **REP-0015** and **OVT-0015**: one box for each new site, up to five, kept with the rest of the choice, each with the site's name and its kind (new, or not public yet). OVT-0015's plan has it since round 5. REP-0015's note 7 says how there; no review has seen it.
-- **REP-0018 and CAD-0015** wait for #509's stories: once those are on `main`, REP-0018 gains REP-0015 in `depends_on`, and CAD-0015 gains FER-0013 and CAD-0014.
+- **REP-0018** waits for REP-0015: once that is on `main`, REP-0018 gains it in `depends_on`. CAD-0015 can gain FER-0013 and CAD-0014 now, since both are there.
 - **#509's commit** adds lines beside other shelved plans' lines in the CAD, FER, OVT and REP epic pages and in D-345. Coming off before those plans, it shows small conflicts there. Take only its own lines.
 - **FER-0023 needs an answer from Stephen first.** Nothing starts ticked when an app connects. The picked board page (3A) showed a Motif's read ticked already. Its next plan round asks Stephen about that difference, together with where the choice stands now.
 - **What Stephen accepts by merging #528's plans.** D-414's six page picks are already Stephen's choice. The rest is proposed:
