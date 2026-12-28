@@ -2,9 +2,9 @@
 // A request begins open in a verified session, only its counts rise, and it
 // ends once. Raw SQL here is the SQL a stray change or an attacker with D1
 // access would issue.
-import { MAX_INBOX_TRIES, heldRequestState } from "@polyphony/counterpoint";
+import { MAX_INBOX_MAILS, MAX_INBOX_TRIES, heldRequestState } from "@polyphony/counterpoint";
 import { beforeEach, describe, expect, it } from "vitest";
-import { type NewHeldRequest, countInboxTry, endHeldRequest, finishHeldRequest, holdRequest, readHeldRequest } from "../../src/shell/storage/owner_held_requests.ts";
+import { type NewHeldRequest, countInboxMail, countInboxTry, endHeldRequest, finishHeldRequest, holdRequest, readHeldRequest } from "../../src/shell/storage/owner_held_requests.ts";
 import { d1Now, db, freshStorePerTest, refusal, rows, subjectId, tokenHash } from "./fixtures.ts";
 
 freshStorePerTest();
@@ -158,12 +158,35 @@ describe("security: given the statement that counts a try", () => {
     await session(OTHER);
     await hold();
     expect(await countInboxTry(db, { ...KEY, sessionHash: OTHER }, MAX_INBOX_TRIES)).toEqual({ ok: true, value: null });
-    expect(await endHeldRequest(db, { ...KEY, sessionHash: OTHER }, 1005)).toEqual({ ok: true, value: null });
+    expect(await endHeldRequest(db, { ...KEY, sessionHash: OTHER }, 1005)).toEqual({ ok: true, value: false });
     expect(await countInboxTry(db, KEY, MAX_INBOX_TRIES)).toEqual({ ok: true, value: { tries: 1, codeHash: CODE } });
-    expect(await endHeldRequest(db, KEY, 1010)).toEqual({ ok: true, value: null });
+    expect(await endHeldRequest(db, KEY, 1010)).toEqual({ ok: true, value: true });
     expect(await countInboxTry(db, KEY, MAX_INBOX_TRIES)).toEqual({ ok: true, value: null });
-    expect(await endHeldRequest(db, KEY, 1011)).toEqual({ ok: true, value: null });
+    expect(await endHeldRequest(db, KEY, 1011)).toEqual({ ok: true, value: false });
     expect(await rows("owner_held_requests")).toMatchObject([{ tries: 1, used_at: 1010 }]);
+  });
+});
+
+describe("security: given the statement that counts another mail", () => {
+  it("when ten come at once, then two are counted beside the first mail, the code is the last one's, and the time and the tries stay", async () => {
+    await hold();
+    await countInboxTry(db, KEY, MAX_INBOX_TRIES);
+    const all = await Promise.all(Array.from({ length: 10 }, (_, i) => countInboxMail(db, KEY, tokenHash(60 + i), MAX_INBOX_MAILS)));
+    expect(all.filter((r) => r.ok && r.value)).toHaveLength(2);
+    expect(all.every((r) => r.ok)).toBe(true);
+    const [row] = await rows("owner_held_requests");
+    expect(row).toMatchObject({ mails: 3, tries: 1, created_at: 1000, used_at: null });
+    expect(all.flatMap((r, i) => (r.ok && r.value ? [tokenHash(60 + i)] : []))).toContain(row?.["code_hash"]);
+  });
+
+  it("when it is asked from another session, the request has ended, or a value is malformed, then nothing is counted and the code stays", async () => {
+    await session(OTHER);
+    await hold();
+    expect(await countInboxMail(db, { ...KEY, sessionHash: OTHER }, tokenHash(51), MAX_INBOX_MAILS)).toEqual({ ok: true, value: false });
+    for (const bad of [await countInboxMail(db, KEY, "ABCD2345", MAX_INBOX_MAILS), await countInboxMail(db, KEY, tokenHash(51), 0), await countInboxMail(db, { ...KEY, id: "raw" }, tokenHash(51), MAX_INBOX_MAILS)]) expect(bad).toEqual({ ok: false, error: { code: "invalid" } });
+    await endHeldRequest(db, KEY, 1010);
+    expect(await countInboxMail(db, KEY, tokenHash(51), MAX_INBOX_MAILS)).toEqual({ ok: true, value: false });
+    expect(await rows("owner_held_requests")).toMatchObject([{ mails: 1, code_hash: CODE }]);
   });
 });
 

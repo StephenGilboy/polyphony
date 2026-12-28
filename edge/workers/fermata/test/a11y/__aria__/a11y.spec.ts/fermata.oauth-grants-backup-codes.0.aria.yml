@@ -10,7 +10,7 @@
     - paragraph: "You have no backup codes yet. Make a set and keep it offline: it lets you in if you lose your authenticator app."
     - form "Make new backup codes":
       - text: Code from your authenticator app or a backup code
-      - paragraph: A new set of ten replaces the old one. The codes are shown once.
+      - paragraph: Making new codes takes a fresh code, and then one we email you. The new set of ten replaces the old one and is shown once.
       - textbox "Code from your authenticator app or a backup code"
       - button "Make new backup codes"
   - region "Authenticator":

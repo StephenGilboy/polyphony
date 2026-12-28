@@ -147,7 +147,9 @@ const CHANGES = [
     logged: ["backup-set", "backup-spent"],
     async act(f: F) {
       await liveSet();
-      return post(f, "/oauth/grants/backup-codes", await session(f), { code: CODE });
+      const cookie = await session(f);
+      const asked = await post(f, "/oauth/grants/backup-codes", cookie, { code: CODE });
+      return asked.status === 303 ? post(f, "/oauth/grants/inbox-code", cookie, { purpose: "backup_codes", code: mailedCode(f) }) : asked;
     },
     changed: async () => (await rows("owner_backup_sets")).length === 2 || (await spent()) === 1,
   },

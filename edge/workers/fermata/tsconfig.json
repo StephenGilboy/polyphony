@@ -7,5 +7,5 @@
     "resolveJsonModule": true
   },
   "include": ["src", "test", "vitest.config.ts"],
-  "exclude": ["test/a11y"]
+  "exclude": ["test/a11y", "test/takeover"]
 }

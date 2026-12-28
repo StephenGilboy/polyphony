@@ -94,7 +94,7 @@ function respondBackup(_path: string, body: URLSearchParams): string {
 
 /** The mailed code's form on the verified view (FER-0019): another shape shows the error summary and keeps what was typed. */
 function respondInboxCode(_path: string, body: URLSearchParams): string {
-  return renderGrants({ ...shell, rows: [], status: null, more: false, owner: { kind: "all", others: [], more: false, inbox: { purpose: "authenticator", beganWith: "totp", problem: { kind: "shape" }, typed: body.get("code") ?? "" } } });
+  return renderGrants({ ...shell, rows: [], status: null, more: false, owner: { kind: "all", others: [], more: false, inbox: { purpose: "authenticator", beganWith: "totp", mails: { used: 1, most: 3 }, problem: { kind: "shape" }, typed: body.get("code") ?? "" } } });
 }
 
 /** The confirm form on a new authenticator's setup page (FER-0012): a wrong code shows the error summary and the form alone. */
@@ -172,7 +172,9 @@ export const fermataSite = {
     "/oauth/grants/authenticator": [{ ...shell, secret: "A".repeat(32), qr: setupQr("Example Site", "A".repeat(32)) }, { ...longShell }],
     "/oauth/grants/authenticator/confirm": [{ ...shell }, { ...longShell, codes: Array.from({ length: 10 }, (_, i) => ["WXYZ", "2345", "67AB", `CDE${"ABCDEFGHJK"[i] ?? "A"}`].join("-")) }],
     // The verified view while a new authenticator waits for the mailed code (FER-0019), begun with a backup code; and the page for a code that can't be used.
-    "/oauth/grants/inbox-code": [{ ...shell, rows: [], status: null, more: false, owner: { kind: "all" as const, others: [], more: false, backup: { live: true, unspent: 9 }, authenticator: { source: "deploy" as const, since: null }, inbox: { purpose: "authenticator" as const, beganWith: "backup" as const } } }],
+    "/oauth/grants/inbox-code": [{ ...shell, rows: [], status: null, more: false, owner: { kind: "all" as const, others: [], more: false, backup: { live: true, unspent: 9 }, authenticator: { source: "deploy" as const, since: null }, inbox: { purpose: "authenticator" as const, beganWith: "backup" as const, mails: { used: 2, most: 3 } } } },
+      // Backup codes, with all three mails used and Lockdown on. The unsent mail's notice is left out: it takes focus on load (FU-803).
+      { ...longShell, rows: [], status: null, more: false, owner: { kind: "all" as const, others: [], more: false, backup: { live: true, unspent: 2 }, lockdown: { on: true, since: T }, inbox: { purpose: "backup_codes" as const, beganWith: "totp" as const, mails: { used: 3, most: 3 } } } }],
     "/oauth/grants/inbox-code/ended": [{ ...shell }],
     "/oauth/link/open-grants": [{ ...shell, action: "/oauth/link/sample" }],
     "/oauth/confirm": [{ ...shell, ...confirm }, { ...longShell, ...confirm, sentence: "Publish 999 Lessons, 998 of them for everyone. Turn down 999." }],
