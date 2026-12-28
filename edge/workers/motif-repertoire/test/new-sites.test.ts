@@ -13,7 +13,7 @@ import { FIXES, type Rule } from "../src/domain/refusals.ts";
 import { publishRefused } from "../src/domain/approval.ts";
 import { type D1Database, RepertoireStore, USED_SITES_CAP } from "../src/shell/storage.ts";
 import { TEST_CONFIG } from "./fixtures/config.ts";
-import { type AnyResult, DB, ENVIRONMENT, FORM_META, body, curate, curateWith, importText, lesson, openWithLinks, proposalRows, reset, store, textOf, withdrawn } from "./fixtures/world.ts";
+import { type AnyResult, DB, ENVIRONMENT, FORM_META, body, curate, curateWith, importText, lesson, openWithLinks, proposalRows, reset, store, textOf, withdrawn, wordsOf } from "./fixtures/world.ts";
 
 beforeEach(reset);
 
@@ -406,7 +406,7 @@ describe("importing a Lesson with a link to a new site (D-451)", () => {
       { position: 3, close_to: [] },
     ]);
     expect(b?.new_sites).toEqual([{ position: 1, close_to: ["github.com"] }]);
-    for (const words of ["githib", "reef", "harborlog", "zq"]) expect(textOf(r)).not.toContain(words);
+    for (const words of ["githib", "reef", "harborlog", "zq"]) expect(wordsOf(r)).not.toContain(words);
   });
 
   it("security: given a site in another script's spelling, on a private network or too long for its box, then the import is refused by place, holds none of the name, and nothing is stored", async () => {

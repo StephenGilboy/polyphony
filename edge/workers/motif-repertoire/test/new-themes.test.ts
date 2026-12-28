@@ -4,7 +4,7 @@
 // name in the form and the framed Proposal. On real D1, through the Tools.
 import { beforeEach, describe, expect, it } from "vitest";
 import { TOOL_APPROVE, TOOL_AUDIENCE_SET, TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS, TOOL_SEARCH, TOOL_THEMES, TOOL_WITHDRAW } from "../src/domain/manifest.ts";
-import { type AnyResult, CHAT, FORM_META, OWNER, VISITOR, body, call, curate, curateWith, importText, lesson, proposalRows, reset, textOf } from "./fixtures/world.ts";
+import { type AnyResult, CHAT, FORM_META, OWNER, VISITOR, body, call, curate, curateWith, importText, lesson, proposalRows, reset, wordsOf } from "./fixtures/world.ts";
 
 beforeEach(reset);
 
@@ -42,7 +42,7 @@ describe("the lists (D-345, D-401)", () => {
     expect(by.get(a)).toMatchObject({ themes: ["testing"], new_themes: [{ position: 2, close_to: ["gates"], also_new_on: [b], also_new_on_more: 0 }] });
     expect(by.get(b)).toMatchObject({ themes: [], new_themes: [{ position: 1, also_new_on: [a], also_new_on_more: 0 }] });
     expect(by.get(c)).toMatchObject({ themes: [], new_themes: [{ position: 1, close_to: [], also_new_on: [], also_new_on_more: 0 }] });
-    for (const words of ["zebra", "hosting"]) expect(textOf(r)).not.toContain(words);
+    for (const words of ["zebra", "hosting"]) expect(wordsOf(r)).not.toContain(words);
   });
 
   it("security: given an import with new Themes, then its answer gives their places and what is close, and never their words", async () => {
@@ -52,7 +52,7 @@ describe("the lists (D-345, D-401)", () => {
     expect(a).toMatchObject({ themes: ["testing"], new_themes: [{ position: 2, close_to: ["gates"], also_new_on: [b?.reference], also_new_on_more: 0 }] });
     expect(b).toMatchObject({ themes: [], new_themes: [{ position: 1, also_new_on: [a?.reference], also_new_on_more: 0 }] });
     expect(c).toMatchObject({ themes: [], new_themes: [{ position: 1, close_to: [], also_new_on: [], also_new_on_more: 0 }] });
-    for (const words of ["zebra", "hosting"]) expect(textOf(r)).not.toContain(words);
+    for (const words of ["zebra", "hosting"]) expect(wordsOf(r)).not.toContain(words);
   });
 
   it("given a Theme already on a published Lesson, then an import and the framed Proposal with it don't call it new", async () => {

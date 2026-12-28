@@ -1,7 +1,11 @@
-//! The Owner's browser session (FER-0013, D-426) across WASM. A time or mark
-//! that isn't a whole number in range ends the session.
+//! The Owner's browser session and Confirmations (FER-0013, D-426) across
+//! WASM. A time or mark that isn't a whole number in range ends the session,
+//! and refuses the Confirmation; so does a kind the list doesn't hold.
 
-use counterpoint::{CounterpointError, OwnerSession, UnixSeconds};
+use counterpoint::{
+    ConfirmationEvent, ConfirmationKind, ConfirmationPage, ConfirmationState, ConfirmationStep,
+    ConfirmationTimes, CounterpointError, OwnerSession, UnixSeconds,
+};
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::envelope::{answer, unix_seconds};
@@ -47,4 +51,71 @@ pub fn last_seen_due(last_seen: f64, now: f64) -> String {
         unix_seconds(last_seen)
             .and_then(|seen| Ok(counterpoint::last_seen_due(seen, unix_seconds(now)?))),
     )
+}
+
+/// What a Confirmation opened with these says and where it returns to, or
+/// why it can't be opened. The counts are a JSON object's text.
+#[wasm_bindgen]
+pub fn check_confirmation(kind: &str, digest: &str, counts_json: &str) -> String {
+    answer::<ConfirmationPage>(counterpoint::check_confirmation(kind, digest, counts_json))
+}
+
+/// Where the Confirmation with these times stands; a broken one has ended.
+fn standing(
+    opened_at: f64,
+    confirmed_at: Option<f64>,
+    used_at: Option<f64>,
+    session_alive: bool,
+    now: f64,
+) -> ConfirmationState {
+    let read = || -> Result<ConfirmationState, CounterpointError> {
+        let times = ConfirmationTimes {
+            opened_at: unix_seconds(opened_at)?,
+            confirmed_at: confirmed_at.map(unix_seconds).transpose()?,
+            used_at: used_at.map(unix_seconds).transpose()?,
+        };
+        Ok(counterpoint::confirmation_state(
+            &times,
+            session_alive,
+            unix_seconds(now)?,
+        ))
+    };
+    read().unwrap_or(ConfirmationState::Ended)
+}
+
+fn step(kind: &str, state: ConfirmationState, event: ConfirmationEvent) -> String {
+    answer::<ConfirmationStep>(Ok(ConfirmationKind::try_from(kind)
+        .map_or(ConfirmationStep::Refused, |kind| {
+            counterpoint::confirmation_step(kind, state, event)
+        })))
+}
+
+/// What sending the confirm form does to a stored Confirmation of `kind`.
+#[wasm_bindgen]
+pub fn confirm_step(
+    kind: &str,
+    opened_at: f64,
+    confirmed_at: Option<f64>,
+    used_at: Option<f64>,
+    session_alive: bool,
+    now: f64,
+) -> String {
+    let state = standing(opened_at, confirmed_at, used_at, session_alive, now);
+    step(kind, state, ConfirmationEvent::Confirm)
+}
+
+/// What using a stored Confirmation of `kind` as `asked` does.
+#[wasm_bindgen]
+pub fn use_step(
+    kind: &str,
+    asked: &str,
+    opened_at: f64,
+    confirmed_at: Option<f64>,
+    used_at: Option<f64>,
+    session_alive: bool,
+    now: f64,
+) -> String {
+    let state = standing(opened_at, confirmed_at, used_at, session_alive, now);
+    let asked = ConfirmationKind::try_from(asked).ok();
+    step(kind, state, ConfirmationEvent::Use(asked))
 }
