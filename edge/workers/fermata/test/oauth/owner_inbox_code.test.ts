@@ -489,18 +489,22 @@ describe("security: the mailed code", () => {
         codes.push(mailedCode(f));
         const sent = await post(f, AGAIN, cookie, { purpose });
         codes.push(mailedCode(f));
+        // A binding that fails after it was handed the mail: the answer that says so holds no code either.
+        const lost = await post({ ...f, send: owner({ SIGN_IN_MAIL: { send: (m: (typeof f.mail.sent)[number]) => (f.mail.sent.push(m), Promise.reject(new Error("no answer"))) } }, f.clock.now).send }, AGAIN, cookie, { purpose });
+        expect(lost.status).toBe(503);
+        codes.push(mailedCode(f));
         const waits = await page(f, cookie);
-        const code = codes[1] ?? "";
+        const code = codes[2] ?? "";
         const wrong = await type(f, cookie, other(code), purpose);
         const right = await type(f, cookie, code, purpose);
         const again = await type(f, cookie, code, purpose);
-        for (const r of [asked, sent, wrong, right, again]) seen.push(r.headers.get("location") ?? "", JSON.stringify([...r.headers]));
-        seen.push(waits, await right.text(), await again.text());
+        for (const r of [asked, sent, lost, wrong, right, again]) seen.push(r.headers.get("location") ?? "", JSON.stringify([...r.headers]));
+        seen.push(waits, await lost.text(), await right.text(), await again.text());
         expect(right.status).toBe(200);
       });
       seen.push(JSON.stringify(lines));
       for (const table of ["owner_held_requests", "audit_log", "owner_totp_enrolments", "owner_backup_sets", "owner_backup_codes", "owner_alerts"] as const) seen.push(JSON.stringify(await rows(table)));
-      expect(new Set(codes).size).toBe(2);
+      expect(new Set(codes).size).toBe(3);
       for (const text of seen)
         for (const code of codes) {
           expect(text).not.toContain(code);
@@ -641,7 +645,7 @@ describe("Send it again", () => {
       expect(second).not.toBe(first);
       expect(await mine()).toEqual({ ...before, mails: 2, code_hash: expect.not.stringMatching(String(before?.["code_hash"])) as unknown });
       expect(f.mail.sent.at(-1)?.text).toContain("The code in an earlier email no longer works.");
-      const times = f.mail.sent.map((m) => [/^ {2}When: .+$/m.exec(m.text)?.[0], /It works until [^,]+/.exec(m.text)?.[0]]);
+      const times = f.mail.sent.map((m) => [/^ {2}(?:When|First asked): (.+)$/m.exec(m.text)?.[1], /It works until [^,]+/.exec(m.text)?.[0]]);
       expect(times[0]).not.toContain(undefined);
       expect(times[1]).toEqual(times[0]);
       expect(await page(f, cookie)).toContain("You have used 2 of 3 emails. Only the code in the newest one works.");
@@ -687,6 +691,32 @@ describe("Send it again", () => {
     expect(r.status).not.toBe(200);
     expect((await type(f, cookie, code)).status).not.toBe(200);
     expect(await made()).toBe(0);
+  });
+
+  it("Given another browser presses Send it again, then the second mail says where the button was pressed, never that the request came from there", async () => {
+    const f = owner();
+    const { cookie } = await session(f);
+    const from = (path: string, agent: string, country: string, body: Record<string, string>) =>
+      f.send(new Request(`${f.origin}${path}`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", cookie, origin: f.origin, "user-agent": agent }, cf: { country }, body: new URLSearchParams(body).toString() } as RequestInit));
+    await from(ASK, "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0", "NL", { code: await totp(f) });
+    f.clock.now += 120;
+    await from(AGAIN, "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", "US", { purpose: "authenticator" });
+    const [first, second] = f.mail.sent.map((m) => m.text);
+    expect(first).toContain("  From: Firefox, country NL");
+    expect(second).toContain("  Send it again was pressed from: Safari, country US");
+    expect(second).toContain("The first request may have come from another browser.");
+    expect(second).not.toMatch(/^ {2}(From|When):/m);
+  });
+
+  it("Given a setup begun with a backup code, then each of its mails says that the old backup codes stop working", async () => {
+    await backupSet();
+    const f = owner();
+    const { cookie } = await session(f);
+    await ask(f, cookie, OLD_BACKUP);
+    await again(f, cookie, "authenticator");
+    const mails = f.mail.sent.filter((m) => m.subject === SUBJECT);
+    expect(mails).toHaveLength(2);
+    for (const m of mails) expect(m.text).toContain("your old backup codes stop working");
   });
 
   it("Given a mail that can't be sent again, then the page says so and the request stays open; the older code no longer works, and the next mail's does", async () => {
