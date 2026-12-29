@@ -182,7 +182,7 @@ describe("security: given a flood, when it is mailed", () => {
     expect(textOf(posts(NOTICE_MAX_LINES))).not.toContain(" more: ");
     const text = textOf(posts(NOTICE_MAX_LINES + 1));
     expect(text.match(/The Post "/g)).toHaveLength(NOTICE_MAX_LINES);
-    expect(text).toContain("\nand 1 more: 1 publish. To see what is public now, ask for fugue.latest and fugue.pages. A Post kept off the lists isn't in them.\n");
+    expect(text).toContain("\nand 1 more: 1 publish. To see what is public now, ask for fugue.posts and fugue.pages.\n");
   });
 
   it("then one deletion under many publishes is still the first line, and what doesn't fit is counted by kind", () => {

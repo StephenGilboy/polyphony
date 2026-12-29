@@ -87,7 +87,7 @@ const COUNTED: Readonly<Record<NoticeKind, readonly [string, string]>> = Object.
 function moreOf(rest: readonly Line[]): string[] {
   if (rest.length === 0) return [];
   const byKind = NOTICE_KINDS.map((k) => [rest.filter((l) => kindOf(l.tool) === k).length, COUNTED[k]] as const).filter(([n]) => n > 0);
-  return [`and ${rest.length} more: ${byKind.map(([n, [one, many]]) => `${n} ${n === 1 ? one : many}`).join(", ")}. To see what is public now, ask for fugue.latest and fugue.pages. A Post kept off the lists isn't in them.`, ""];
+  return [`and ${rest.length} more: ${byKind.map(([n, [one, many]]) => `${n} ${n === 1 ? one : many}`).join(", ")}. To see what is public now, ask for fugue.posts and fugue.pages.`, ""];
 }
 
 /** How to put each kind right: one sentence or two for each that is there. */

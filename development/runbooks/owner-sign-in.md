@@ -149,7 +149,7 @@ No Lesson that such a connection handed in was published. It could read your Les
 
 **If the page listed `fugue:write` for it, look at the blog too.** Whoever holds such a connection can answer the blog's question themselves, so they could change drafts, publish, and take down. In a session of your own, right after step 1:
 
-1. Go through the emails about the blog since the connection may have been misused, and ask for `fugue.latest` and `fugue.pages`. Take down what you didn't publish (`fugue.unpublish_post`, `fugue.unpublish_page`). For a Post that was taken down or changed, ask for its versions and restore the last one you know, which may not be the last one there is: that one can be the stranger's. Deleted versions can't be restored with a Tool.
+1. Go through the emails about the blog since the connection may have been misused, and ask for `fugue.posts` and `fugue.pages`. Take down what you didn't publish (`fugue.unpublish_post`, `fugue.unpublish_page`). For a Post that was taken down or changed, ask for its versions and restore the last one you know, which may not be the last one there is: that one can be the stranger's. Deleted versions can't be restored with a Tool.
 2. Ask for `fugue.drafts`, and `fugue.pages` for the Pages' drafts. Read each one before you publish it, or discard it. Do that in a session with nothing else in it, because the text may be written to steer your agent.
 
 If something bad is public right now, [Disable Fugue](motif-switch.md) first.
