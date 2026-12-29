@@ -23,6 +23,7 @@ const OWNER_TOOLS = [
   "fugue.drafts",
   "fugue.pages",
   "fugue.post_versions",
+  "fugue.posts",
   "fugue.publish_page",
   "fugue.publish_post",
   "fugue.restore_version",
