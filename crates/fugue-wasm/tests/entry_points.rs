@@ -1315,6 +1315,50 @@ mod security {
         );
     }
 
+    /// The trap in FUG-0017's plan: the shell sends the log's line of every
+    /// published Post, so a line of one turned off must not refuse the append.
+    #[test]
+    fn given_the_log_holds_a_post_now_off_when_another_is_published_then_the_new_one_is_still_appended()
+     {
+        let marked = |slug: &str, on: bool| {
+            let mut e = listed(&post_text_at(slug, 1), slug, 1);
+            if !on {
+                e["discoverable"] = json!(false);
+            }
+            e
+        };
+        let i = Index::new(
+            &index_json(
+                "staging",
+                3,
+                &[
+                    marked("quiet-post", false),
+                    marked("never-shown", false),
+                    marked("new-post", true),
+                ],
+                &[],
+            ),
+            "staging",
+        );
+        let quiet = json!({"slug": "quiet-post", "feed_revision": 1});
+        let out = value(&feed_append(
+            &i,
+            &list(&[quiet.clone()]),
+            "[]",
+            "[]",
+            None,
+            NOW,
+        ));
+        assert_eq!(post_slugs(&out), vec!["new-post"]);
+        // Its line may still come only once, and only at its own feed revision.
+        for logged in [
+            list(&[quiet.clone(), quiet]),
+            list(&[json!({"slug": "quiet-post", "feed_revision": 2})]),
+        ] {
+            shape_path(&feed_append(&i, &logged, "[]", "[]", None, NOW));
+        }
+    }
+
     #[test]
     fn given_a_logged_pair_the_index_does_not_hold_or_twice_then_refused() {
         let i = index();

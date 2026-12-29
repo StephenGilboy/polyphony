@@ -140,7 +140,7 @@ export async function sha256(text: string): Promise<string> {
   return [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export type Listed = { slug: string; version: string; revision: number; feed_revision: number; feed_at: string };
+export type Listed = { slug: string; version: string; revision: number; feed_revision: number; feed_at: string; discoverable?: false };
 
 /** An index entry for `text`, listed under `slug`. */
 export async function listed(text: string, slug: string, revision: number, feedRevision = revision, feedAt = "2027-01-02T09:30:00Z"): Promise<Listed> {
@@ -180,17 +180,18 @@ export async function putIndex(signed: string): Promise<void> {
   await POSTS.put("index/current", signed);
 }
 
-/** Stores the Posts and an index of them, signed, at `generation`. Gives the signed text. */
+/** Stores the Posts and an index of them, signed, at `generation`; `off` marks one kept off the lists (FUG-0017). Gives the signed text. */
 export async function publish(
   generation: number,
-  posts: { text: string; slug: string; revision: number; feedRevision?: number; feedAt?: string }[],
+  posts: { text: string; slug: string; revision: number; feedRevision?: number; feedAt?: string; off?: boolean }[],
   unpublished: unknown[] = [],
   environment = "staging",
 ): Promise<string> {
   const entries: Listed[] = [];
   for (const p of posts) {
     await putPost(p.text);
-    entries.push(await listed(p.text, p.slug, p.revision, p.feedRevision ?? p.revision, p.feedAt));
+    const entry = await listed(p.text, p.slug, p.revision, p.feedRevision ?? p.revision, p.feedAt);
+    entries.push(p.off ? { ...entry, discoverable: false } : entry);
   }
   const signed = await signIndex(indexJson(generation, entries, unpublished, environment));
   await putIndex(signed);
