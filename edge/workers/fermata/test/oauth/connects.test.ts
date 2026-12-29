@@ -12,7 +12,7 @@ import { identityOf, oauthOf } from "../fixtures/config.ts";
 import { PRIVATE_SCOPES } from "../fixtures/policy.ts";
 
 const CLAUDE = "https://claude.ai/api/mcp/auth_callback";
-const AGENTS = ["fugue:read", "repertoire:propose", "repertoire:read", "repertoire:shelf", "tonic:read"];
+const AGENTS = ["fugue:read", "fugue:read_private", "fugue:write", "repertoire:propose", "repertoire:read", "repertoire:shelf", "tonic:read"];
 const PUBLIC = (() => {
   const p = publicScopes();
   if (!p.ok) throw new Error("no public scopes");
@@ -81,7 +81,7 @@ describe("security: who gets the agents' Scopes", () => {
       for (const authenticator of [true, false]) {
         for (const scope of [undefined, PUBLIC.join(" "), "repertoire:shelf", "fugue:write tonic:read", "arpeggio:write tonic:read"]) {
           const got = connects(ownerSubject, asks(scope), here(live), authenticator);
-          const all = authenticator && NEEDED.every((m) => live.includes(m)) && (scope === undefined || !/:write/.test(scope));
+          const all = authenticator && NEEDED.every((m) => live.includes(m)) && (scope === undefined || !/arpeggio:write/.test(scope));
           expect(got, `${live.join()} ${authenticator} ${scope}`).toEqual(all ? HELD : asked(scope, live));
         }
       }

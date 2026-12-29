@@ -4,7 +4,7 @@ context: Gateway
 epic: CAD
 title: The Owner switches a Motif from a page, with a fresh code
 type: security
-wave: null   # after CAD-0008, FER-0013 and CAD-0014 (both planned in #509)
+wave: null   # after CAD-0008, FER-0013 and CAD-0014
 branch: story/CAD-0015-owner-switch-page
 model_tier: top
 paths:
@@ -19,7 +19,7 @@ paths:
   - development/review/abuse-cases.md
   - development/runbooks/motif-switch.md
   - GLOSSARY.md
-depends_on: [CAD-0008, FER-0012]
+depends_on: [CAD-0008, FER-0012, FER-0013, CAD-0014]
 decisions: [D-433, D-61, D-34, D-37, D-60, D-160, D-24, D-30, D-32, D-35, D-42]
 blocked_by_oq: []
 acceptance:
@@ -47,7 +47,7 @@ The Owner can switch one Motif off or on from a phone, where there is no termina
 
 ## Notes
 - From CAD-0008's plan review (round 1, option C) and FU-065. CAD-0008 ships the command first.
-- FER-0013 brings the Owner's browser session and a fresh code that confirms exactly what was shown; CAD-0014 brings Cadence's closed list of calls the Owner's pages may make. Both are only planned (#509): add them to `depends_on` once their stories are on `main`, and don't plan this story before then.
+- FER-0013 brings the Owner's browser session and a fresh code that confirms exactly what was shown; CAD-0014 brings Cadence's closed list of calls the Owner's pages may make. Both stories are on `main`.
 - The plan settles where the page lives, how the registry records that a change came from a page (`via` has only Tool and CommandLine today), and whether Disable needs the code as Enable does.
 
 ## Out of scope

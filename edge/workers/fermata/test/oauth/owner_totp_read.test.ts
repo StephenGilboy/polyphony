@@ -14,7 +14,7 @@ import { insertSignInLinkRequest } from "../../src/shell/storage/index.ts";
 import { identityOf } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { VISITOR_EMAIL, db, fermataFor, holdClockPerTest, registered, rows } from "./harness.ts";
+import { VISITOR_EMAIL, db, fermataFor, holdClockPerTest, registered, rows, waitingForm } from "./harness.ts";
 
 freshStorePerTest();
 holdClockPerTest();
@@ -95,7 +95,7 @@ const open = (f: F, l: Link) => f.send(new Request(`${f.origin}${l.path}`, { hea
 const form = (f: F, path: string, cookie: string, body: string) =>
   f.send(new Request(`${f.origin}${path}`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", origin: f.origin, cookie }, body }));
 /** The Owner's approval from the screen for a Private Scope, with a code that is wrong, so what is held stays held. */
-const answer = (f: F, l: Link, decision: "approve" | "deny", page = "page=private&code=12") => form(f, l.path, l.cookie, `${page}&decision=${decision}`);
+const answer = (f: F, l: Link, decision: "approve" | "deny", page = "page=private&shown=fugue%3Awrite&code=12") => form(f, l.path, l.cookie, `${page}&decision=${decision}`);
 const PLAIN = "page=plain";
 const errorOf = (r: Response) => new URL(r.headers.get("location") ?? "https://none.example.test").searchParams.get("error");
 const spent = async () => (await rows("sign_in_links")).filter((r) => r["used_at"] !== null).length;
@@ -204,7 +204,7 @@ describe("security: given a request waiting for the Owner's code, when the authe
     if (cookie === null) throw new Error("not held");
     const bytes = decodeOwnerTotpSecret(SECRET);
     if (bytes === null) throw new Error("fixture secret");
-    const code = `code=${await codeAt(await totpKey(bytes), Math.floor(Date.now() / 30_000))}`;
+    const code = await waitingForm(f, cookie, await codeAt(await totpKey(bytes), Math.floor(Date.now() / 30_000)));
     fail();
     const { result, lines } = await captured(() => form(f, "/oauth/owner-grant", cookie, code));
     await expectTryAgain(result);

@@ -158,7 +158,7 @@ function grantPanel(r: GrantRow, n: number, o: { readonly id?: string; readonly 
   const confirm = o.id === undefined ? `confirm-${n}` : `confirm-${o.id}`;
   const what = html(o.email === undefined ? r.client : `${r.client} for ${o.email}`);
   const scopes = r.scopes.map((s) => `<li><code>${html(s)}</code></li>`).join("\n");
-  const forAgents = r.forAgents === true ? "\n<p>For your agents: can't publish</p>" : "";
+  const forAgents = r.forAgents === true ? "\n<p>For your agents: can write drafts for your blog, and publish there once the app says you agreed</p>" : "";
   const revoke =
     r.state !== "active"
       ? ""

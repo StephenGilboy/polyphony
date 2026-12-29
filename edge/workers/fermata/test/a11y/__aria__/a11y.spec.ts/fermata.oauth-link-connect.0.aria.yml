@@ -16,7 +16,9 @@
       - text: .
     - paragraph:
       - strong: Fixture Client
-      - text: and your agents can read your profile, blog and Lessons, keep notes, and propose Lessons.
+      - text: and your agents can read your profile, blog and Lessons, write drafts for your blog, keep notes, and propose Lessons. Your blog asks before anything goes public, and
+      - strong: Fixture Client
+      - text: shows you the question.
     - paragraph: Didn't start this? Choose Cancel. Nothing is granted.
     - form "Connect":
       - text: Code from your authenticator app or a backup code

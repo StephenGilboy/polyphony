@@ -12,7 +12,7 @@ import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_gr
 import { identityOf } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { db, fermataFor, holdClockPerTest, registered, rows } from "./harness.ts";
+import { db, fermataFor, holdClockPerTest, registered, rows, waitingForm } from "./harness.ts";
 
 freshStorePerTest();
 afterEach(() => {
@@ -52,13 +52,13 @@ async function owner(): Promise<{ f: F; clientId: string }> {
   return { f, clientId: await registered(f) };
 }
 
-function post(f: F, cookie: string | null, code: string, headers: Record<string, string> = { origin: f.origin }): Promise<Response> {
+async function post(f: F, cookie: string | null, code: string, headers: Record<string, string> = { origin: f.origin }): Promise<Response> {
   return f.send(
     new Request(`${f.origin}/oauth/owner-grant`, {
       method: "POST",
       redirect: "manual",
       headers: { "content-type": "application/x-www-form-urlencoded", ...(cookie === null ? {} : { cookie: `${OWNER_GRANT_COOKIE}=${cookie}` }), ...headers },
-      body: new URLSearchParams({ code }).toString(),
+      body: cookie === null ? new URLSearchParams({ code }).toString() : await waitingForm(f, cookie, code),
     }),
   );
 }
