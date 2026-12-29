@@ -11,7 +11,8 @@
     "manifest": "node scripts/manifest.ts",
     "preview": "node scripts/preview.ts",
     "glyphs": "node scripts/glyphs.ts",
-    "evals": "node --import ./evals/wasm-hooks.ts evals/run.ts"
+    "evals": "node --import ./evals/wasm-hooks.ts evals/run.ts",
+    "evals:compare": "node --import ./evals/sonometer/no-network.ts --import ./evals/wasm-hooks.ts evals/sonometer/run.ts"
   },
   "dependencies": {
     "@polyphony/counterpoint": "workspace:*",

@@ -158,7 +158,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | OVT-0016 Every public page says what it is to search engines and link previews | OVT-0010 merged | no |
 | unplaced | OVT-0017 The home page welcomes newcomers, with three ways in | OVT-0010 and FUG-0014 merged | yes |
 | unplaced | OVT-0018 Visitors find every page from a plain menu, and see what is new | OVT-0002, OVT-0017 and FUG-0010 merged | no |
-| unplaced | OVT-0019 The chat's planted-text attacks as a Sonometer eval, compared with our own harness | OVT-0014 merged | no |
+| unplaced | OVT-0019 The chat's planted-text attacks as a Sonometer eval, compared with our own harness | OVT-0014 merged | yes |
 | unplaced | PLAT-0006 Hosts and the Owner's identity are deploy config, and a check keeps them out of code | INFRA-0003, INFRA-0004 and INFRA-0005 merged | yes |
 | unplaced | PLAT-0007 Dependency advisories fail the gate | ACC-0001 merged | yes |
 | unplaced | PLAT-0024 Each trust boundary names the tests and config that prove its guards | PLAT-0003, PLAT-0022 and PLAT-0023 merged | no |

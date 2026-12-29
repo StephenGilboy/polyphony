@@ -4,6 +4,7 @@ context: Site
 epic: OVT
 title: The chat's planted-text attacks as a Sonometer eval, compared with our own harness
 type: edge
+status: done
 wave: null   # after OVT-0014
 branch: story/OVT-0019-chat-attacks-in-sonometer
 model_tier: top

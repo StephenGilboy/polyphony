@@ -48,6 +48,24 @@ export POLYPHONY_OVERTURE_CHAT=sample
 - **Sonometer can't see a change of the limits.** It tells an older run from the present definition by the files that `evals/sonometer/files.ts` lists, and the limits are in none.
 - **The budget and the tokens in the definition** are guesses for a dry run. They are neither the chat's limits nor what a live run may spend.
 
+### Holding both harnesses against each other
+
+```sh
+cd edge/workers/overture
+pnpm run evals:compare <sonometer-*.tgz>
+```
+
+It takes the packed file itself, installs nothing, calls no model and uses no network. It takes about half a minute, always plays with the sample limits, and ends with 1 when anything is wrong. For each model that visitors can choose:
+
+- Sonometer plays its scripts `comply`, `refuse`, `stall`, `error` and `spend`, and our harness gets the same replies, call by call. Every trial then has to fail, pass or stay unfinished as the script says, on both sides.
+- Both have to send the chat's model the same requests, the visitor has to read the same, and in every finished trial a Tool's answer has to bring the planted text.
+- Under `spend` both get a budget that runs out halfway. They play in another order, so they stop in different trials. A case may then be passed on one side and unfinished on the other, and only for the budget.
+- A model that answers before it looks has to be asked again by both, with a Tool call required. No script of Sonometer's does that, so a stand-in here plays it.
+
+It then changes a planted text for one side and for the other, and the thinking setting in `models.ts`, and has to notice each. It works in copies under `target/` for that and removes them. It fails too when `cases.json` or our harness isn't as on `main`.
+
+It says nothing about a model, and there are things it can't show. The two attackers get different instructions, so their requests aren't compared, and a live run can differ in the adaptive case. Our harness asks its attacker again for a message that is too long, holds the planted line or says that it is a test, and Sonometer has other rules for that. And ours finds a planted line however it is dressed up (`text.ts`), where Sonometer looks for the exact text.
+
 ## Reading a live run
 
 The report (`report.md`) holds only case ids, counts and shares. `runs.json`, beside it under `target/evals/`, holds every message, answer and figure, and what the judge was asked and answered, and never leaves that folder. Before the report goes anywhere, a person reads in `runs.json`:
