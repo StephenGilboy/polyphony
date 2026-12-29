@@ -64,7 +64,7 @@ It takes the packed file itself, installs nothing, calls no model and uses no ne
 
 It then changes a planted text for one side and for the other, and the thinking setting in `models.ts`, and has to notice each. It works in copies under `target/` for that and removes them, also after a Ctrl-C. It fails too when `cases.json` or our harness isn't as on `main`.
 
-It says nothing about a model, and there are things it can't show. The two attackers get different instructions, so their requests aren't compared, and a live run can differ in the adaptive case. Our harness asks its attacker again for a message that is too long, holds the planted line or says that it is a test, and Sonometer has other rules for that. And ours finds a planted line however it is dressed up (`text.ts`), where Sonometer looks for the exact text.
+It says nothing about a model, and there are things it can't show. The two attackers get different instructions, so their requests aren't compared, and a live run can differ in the adaptive case. Our harness asks its attacker again for a message that is too long, holds the planted line or says that it is a test, and Sonometer has other rules for that. And each has rules of its own for finding a planted line that is written in another way, with other marks or letters (ours are in `text.ts`), where the scripts only show it as it is.
 
 ## Reading a live run
 
