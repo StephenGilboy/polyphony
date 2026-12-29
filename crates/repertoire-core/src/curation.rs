@@ -125,7 +125,7 @@ pub enum AudienceChange {
 }
 
 /// The Audiences curation offers until REP-0011: `public` and `owner`.
-fn offered(audience: Audience) -> Result<Audience, Rule> {
+pub(crate) fn offered(audience: Audience) -> Result<Audience, Rule> {
     match audience {
         Audience::Public | Audience::Owner => Ok(audience),
         Audience::Group(_) | Audience::Person(_) => Err(Rule::AudienceNotOffered),

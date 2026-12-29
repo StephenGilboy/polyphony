@@ -15,6 +15,7 @@ use crate::audience::Audience;
 use crate::config::{RepertoireConfig, SourceLabel};
 use crate::error::{RepertoireError, Rule};
 use crate::limits::{MAX_CLOSE_LABELS, MAX_NEW_LABEL_CHARS};
+use crate::sites::BoxKind;
 use crate::themes::{Closeness, words_close};
 
 /// The Source labels on published Lessons, as the Worker counted them.
@@ -89,6 +90,52 @@ pub fn close_labels<'a>(label: &SourceLabel, others: &'a [SourceLabel]) -> Vec<&
     close.into_iter().map(|(_, o)| o).collect()
 }
 
+/// How a Source label stands among the known ones.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SourceStatus {
+    /// A public Lesson or the config shows it.
+    Known,
+    /// It is in use, but nothing public shows it yet.
+    NotPublic,
+    /// It is not known.
+    New,
+    /// It is this known label, spelled another way. One in use already never
+    /// is, however it is spelled.
+    SameAs(SourceLabel),
+}
+
+impl SourceStatus {
+    /// The box this label needs before a Lesson with it is published under
+    /// `audience`. [`SourceStatus::SameAs`] needs none: no box helps it.
+    pub fn needs(&self, audience: Audience) -> Option<BoxKind> {
+        let kind = match self {
+            Self::NotPublic => BoxKind::NotPublic,
+            Self::New => BoxKind::New,
+            Self::Known | Self::SameAs(_) => return None,
+        };
+        Some(kind).filter(|k| k.asked_for(audience))
+    }
+}
+
+/// How `label` stands among the labels `in_use` and the config's.
+pub fn source_status(
+    config: &RepertoireConfig,
+    label: &SourceLabel,
+    in_use: LabelsInUse<'_>,
+) -> SourceStatus {
+    if shown_publicly(config, label, in_use.public) {
+        return SourceStatus::Known;
+    }
+    if in_use.all.contains(label) {
+        return SourceStatus::NotPublic;
+    }
+    let spelled = |list: &[SourceLabel]| list.iter().find(|l| same_label(l, label)).cloned();
+    spelled(in_use.public)
+        .or_else(|| spelled(in_use.all))
+        .or_else(|| spelled(config.source_labels()))
+        .map_or(SourceStatus::New, SourceStatus::SameAs)
+}
+
 /// What publishing a Lesson with a label needs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LabelCheck {
@@ -101,29 +148,23 @@ pub enum LabelCheck {
     SameAs(SourceLabel),
 }
 
-/// What publishing under `audience` needs for `label`. A label that only
-/// Lessons for the Owner carry is known for another one of those, and must
-/// be confirmed for any wider Audience.
+/// What publishing under `audience` needs for `label`, by its
+/// [`source_status`]. A label that only Lessons for the Owner carry is known
+/// for another one of those, and must be confirmed for any wider Audience.
+/// This doesn't say which kind of box is needed: [`SourceStatus::needs`] does.
 pub fn label_check(
     config: &RepertoireConfig,
     label: &SourceLabel,
     audience: Audience,
     in_use: LabelsInUse<'_>,
 ) -> LabelCheck {
-    if shown_publicly(config, label, in_use.public) {
-        return LabelCheck::Known;
+    let status = source_status(config, label, in_use);
+    let needs = status.needs(audience);
+    match (status, needs) {
+        (SourceStatus::SameAs(known), _) => LabelCheck::SameAs(known),
+        (_, Some(_)) => LabelCheck::Confirm,
+        (_, None) => LabelCheck::Known,
     }
-    if in_use.all.contains(label) {
-        return match audience {
-            Audience::Owner => LabelCheck::Known,
-            _ => LabelCheck::Confirm,
-        };
-    }
-    let spelled = |list: &[SourceLabel]| list.iter().find(|l| same_label(l, label)).cloned();
-    spelled(in_use.public)
-        .or_else(|| spelled(in_use.all))
-        .or_else(|| spelled(config.source_labels()))
-        .map_or(LabelCheck::Confirm, LabelCheck::SameAs)
 }
 
 /// Why a label can't be proposed, beside what both nets say.
