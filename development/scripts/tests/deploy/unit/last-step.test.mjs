@@ -103,6 +103,18 @@ test("security: given someone who used Forget me since the copy, then they don't
   }
 });
 
+test("security: given very many people who used Forget me since the copy, then every one of them is removed", async () => {
+  const many = Array.from({ length: 230 }, (_, i) => `${String(i).padStart(4, "0")}${"m".repeat(38)}A`);
+  const { state: now } = await restored({ rows: many.map((who) => person(who, NIGHT - DAY)), since: logged(...many.map((who, i) => was.forgotten(who, NIGHT + HOUR + i))) });
+  assert.deepEqual(now, UNCHANGED);
+});
+
+test("security: given a new entry in the log of which Cloudflare doesn't say when it came, then it counts", async () => {
+  const f = was.authenticator(id("3"), NIGHT + HOUR);
+  const { state: now } = await restored({ since: (w) => (w.log(f), w.r2.get(FERMATA).arrived.delete(`log/authenticator/${f.id}.json`)) });
+  assert.deepEqual(now, { ...UNCHANGED, authenticator: "closed" });
+});
+
 test("security: given the authenticator was changed since the copy, then the old one doesn't come back and Fermata can't fall back to the starting secret, whether or not the copy had one", async () => {
   const none = START.filter((x) => !x.includes("owner_totp"));
   for (const start of [START, none]) {
@@ -253,9 +265,41 @@ test("security: given a run that stopped after Fermata's Worker was deployed, wh
   w.d1.get("fermata-2").exec(`${pressed("off")}; ${enrolled(id("8"), later)}; ${madeCodes(id("9"), later)}`);
   const said = await w.passes();
   assert.doesNotMatch(said, /after that and before its Worker is deployed/);
-  // The run that did the step never got to say so.
+  // Said again, since the marker still holds it.
   assert.match(said, /^fermata: its safety log can't tell what else changed since the copy: it isn't there\. .* only then turn Lockdown off\. See/m);
   assert.deepEqual(state(w), { people: EVERYONE, authenticator: "another", codes: true, lockdown: "on off" });
+});
+
+test("security: given a deploy that fails at any point after the last step, a later Worker's included, then what is left for the Owner has been said, at the end of that run's log or by the next run", async () => {
+  const since = (v) => (v.log(was.forgotten(LEAVER, NIGHT + HOUR)), v.r2.delete(FERMATA));
+  const whole = await lost({ since });
+  const lines = await whole.passes();
+  const left = whatIsLeft({ gone: "missing", authenticator: true, backupCodes: true });
+  assert.equal(left.length, 2);
+  for (const l of left) assert.equal(lines.split("\n").filter((x) => x === l).length, 1);
+  assert.deepEqual(whole.seen.said, left);
+  const { writes } = whole.seen;
+  const settled = writes.findLastIndex((x) => /^d1 UPDATE restore_marker/.test(x));
+  const removed = writes.findIndex((x) => /^d1 DROP TABLE restore_marker/.test(x));
+  assert.ok(settled < removed && writes.slice(removed).some((x) => / deploy/.test(x)), "a Worker is deployed after the marker is gone");
+  for (let n = settled; n < writes.length; n += 1) {
+    const w = await lost({ since });
+    await stopAt(w, n);
+    // Once when it was done, and again beside the error.
+    assert.deepEqual(w.seen.said, n === settled ? [] : [...left, ...left], `stopped before ${n} (${writes[n]})`);
+    const next = (await w.deploy()).lines;
+    assert.deepEqual(next.filter((l) => left.includes(l)), n <= removed ? left : [], `the run after ${n} (${writes[n]})`);
+  }
+});
+
+test("given no other place to say it, then what is left for the Owner goes to the run's log, before the first Worker is deployed", async (t) => {
+  const w = await lost();
+  const log = t.mock.method(console, "log", () => assert.ok(!w.seen.writes.some((x) => / deploy| secret/.test(x))));
+  w.say = undefined;
+  const { lines } = await w.deploy();
+  const left = lines.filter((l) => l.startsWith("fermata: whoever its safety log says used Forget me since the copy was removed again"));
+  assert.equal(left.length, 1);
+  assert.deepEqual(log.mock.calls.map((c) => c.arguments), left.map((l) => [`workers: ${l}`]));
 });
 
 test("security: given the plan before an approval, then it names the copy and what the last step does, reads nothing it can't open, and the job then loads that copy", async () => {

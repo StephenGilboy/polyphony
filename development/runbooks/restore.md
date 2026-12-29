@@ -99,7 +99,11 @@ If the log was lost too, or can't tell, the run takes the worst as true: the aut
 | `backup codes were made or used since the copy` | sign in to the Grants page with your authenticator and make a new set |
 | `its safety log can't tell what else changed since the copy` | in this order: the reset, as above; new backup codes; then turn Lockdown off |
 
+**If the job failed after Fermata's data was back,** those lines stand just above the error. Read them in the log of the run that restored: the run after it may say nothing of them.
+
 **Expect an alarming email.** Within about an hour of the restore, Fermata writes to you that Lockdown was turned on from the terminal, and that someone holds your second factor or your Cloudflare account if you didn't do it. After a restore, it was the deploy. Check that the time in the email is the time of that deploy's job; then it needs nothing, no new key either. If the time is another one, take the email at its word and follow the [Lockdown runbook](lockdown.md). None comes if Lockdown was already on in the copy. Turning Lockdown off sends an email too.
+
+**Don't revert this part of the deploy while a restore isn't finished.** An older deploy would finish it without the step above, and what was ended since the copy would be back. Run the deploy again until it passes.
 
 Three things nobody can bring back or keep:
 

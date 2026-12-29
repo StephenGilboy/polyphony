@@ -234,6 +234,8 @@ function call(guard, component, args, what) {
  * keys from its copy;
  * bindsElsewhere(component) -> whether its live version is bound to other
  * stores than its config (bindsOtherStores), asked before a Worker is skipped;
+ * say(line) prints a line that can't wait for the end of the run: what a finish()
+ * leaves for the Owner, at once and again if a deploy after it fails;
  * stagingOnly and held: the Workers componentsFor left out, named in the
  * lines (held first); prepare: held Workers whose storage this run prepares
  * (FER-0004), with configs (each Worker's parsed wrangler.jsonc, for the
@@ -249,7 +251,7 @@ function call(guard, component, args, what) {
  * staging seed, and seedStorage(component) -> how many sample Lessons it
  * wrote, or a throw (REP-0007); a list for any other environment is refused.
  */
-export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets, repertoireConfig, backupSigningRoot, backupOutsideKey, checkNames, checkLosses, bindsElsewhere = async () => false, stagingOnly = [], held = [], prepare = [], configs = {}, checkStorage, storageChecked = [], seeded = [], seedStorage, mask = () => {} }) {
+export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets, repertoireConfig, backupSigningRoot, backupOutsideKey, checkNames, checkLosses, bindsElsewhere = async () => false, stagingOnly = [], held = [], prepare = [], configs = {}, checkStorage, storageChecked = [], seeded = [], seedStorage, mask = () => {}, say = (l) => console.log(`workers: ${l}`) }) {
   if (seeded.length && env !== "staging") throw new Error(`staging seed: refused for ${env}: only staging is seeded`);
   const lines = [
     ...held.map((c) => (prepare.includes(c) ? `${c}: held; storage prepared (migrations applied, storage check passed); not deployed to ${env}` : `${c}: held (FU-360); not deployed to ${env}`)),
@@ -329,9 +331,13 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
   for (const fp of Object.values(plan.source)) mask(fp);
   for (const v of plan.masks ?? []) mask(v);
   // Fermata's last step (OPS-0005): the last thing before any Worker is deployed, so none ever serves a database it hasn't been over.
+  const left = [];
   if (restores.some((r) => r.finish !== undefined)) {
     const owner = { owner: subjectIdOf(parsePepper(subjectPepper), ownerEmail), totpSecret: ownerTotpSecret };
-    for (const r of restores) if (r.finish !== undefined) lines.push(...(await r.finish(owner)));
+    for (const r of restores) if (r.finish !== undefined) left.push(...(await r.finish(owner)));
+    // Said at once: the marker that would let a later run say it goes with Fermata's own deploy, and what follows that can still fail.
+    for (const l of left) say(l);
+    lines.push(...left);
   }
   const deployed = [];
   const skipped = [];
@@ -344,14 +350,14 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
   // between the two leaves it untagged, and a re-run of the same commit writes them
   // (and staging's claims pair to every holder and verifier) again.
   const deployUntagged = (c) => call(guard, c, ["deploy", "--env", env, "--message", `deploy ${short} (before its secrets)`], "deploy");
-  for (const c of components) {
+  const deployOne = async (c) => {
     const put = plan.put[c] ?? {};
     const names = Object.keys(put);
     const restore = restores.find((r) => r.component === c);
     if (tags[c] === sha && names.length === 0 && restore === undefined && !(await bindsElsewhere(c))) {
       skipped.push(c);
       lines.push(`${c}: live version already tagged ${short}; skipped`);
-      continue;
+      return;
     }
     if (names.length === 0) deploy(c);
     else {
@@ -372,6 +378,13 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
     const old = Object.keys(restore?.secrets ?? {});
     const made = names.filter((n) => !old.includes(n));
     lines.push(`${c}: deployed ${short}${old.length ? `; given back ${old.join(", ")}` : ""}${made.length ? `; generated ${made.join(", ")}` : ""}`);
+  };
+  try {
+    for (const c of components) await deployOne(c);
+  } catch (e) {
+    // Again, beside the error, where whoever reads why the run failed will look.
+    for (const l of left) say(l);
+    throw e;
   }
   return { deployed, skipped, lines };
 }

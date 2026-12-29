@@ -96,14 +96,14 @@ export function world() {
   const workers = new Set(COMPONENTS.map((c) => `polyphony-${c}-production`));
   const files = new Map();
   const sealed = new Map();
-  const seen = { copies: 0, waits: [], calls: [], writes: [], masked: new Set() };
+  const seen = { copies: 0, waits: [], calls: [], writes: [], said: [], masked: new Set() };
   /** What Cloudflare holds of each Worker: its secrets by name, its tag, and what it is bound to. */
   const held = new Map(COMPONENTS.map((c) => [c, Object.fromEntries(manifest.workers[c].map((r) => [r.name, OLD[c]?.[r.name] ?? "there"]))]));
   const tags = new Map(COMPONENTS.map((c) => [c, "b".repeat(40)]));
   const bound = new Map();
   // `beside` is what an object has besides its bytes, by its key; `arrived` when a copy's file was put there, if not on its own night;
   // `outside` how the job reaches Backblaze (findLosses).
-  const w = { d1, kv, r2, ids, workers, files, seen, roster: COMPONENTS, keys: VERIFYING, held, tags, bound, answers: [], beside: new Map(), arrived: new Map(), outside: undefined, openers: openersOf({ recoveryKey: stored(KEY) }), components: COMPONENTS, prepared: [], stopBefore: Infinity, totp: TOTP, now: NIGHT + DAY / 2 };
+  const w = { d1, kv, r2, ids, workers, files, seen, roster: COMPONENTS, keys: VERIFYING, held, tags, bound, answers: [], beside: new Map(), arrived: new Map(), outside: undefined, openers: openersOf({ recoveryKey: stored(KEY) }), components: COMPONENTS, prepared: [], stopBefore: Infinity, totp: TOTP, now: NIGHT + DAY / 2, say: (l) => seen.said.push(l) };
   /** Every change to Cloudflare passes here, so that a test can stop a run before any of them. */
   const write = (what) => {
     if (seen.writes.length === w.stopBefore) throw new Error("the run stopped here");
@@ -268,11 +268,12 @@ export function world() {
     };
     seen.calls = [];
     seen.writes = [];
+    seen.said = [];
     return deployWorkers({
       components: w.components, held: w.prepared, prepare: w.prepared, checkStorage: async () => [], env: ENV, sha: SHA, guard, api: w.api, manifest, checkNames: async () => [], checkLosses: w.losses, configs,
       bindsElsewhere: async (c) => bindsOtherStores(configOf(c), await w.api.workerBindings(`polyphony-${c}-production`)),
       claimsSeed: randomBytes(32).toString("base64url"), subjectPepper: PEPPER, ownerEmail: EMAIL, ownerTotpSecret: w.totp, repertoireConfig: { ok: true, value: "{}" }, backupSigningRoot: ROOT,
-      turnstileSecrets: { fermata: `0x4${"A".repeat(32)}` }, mask: (v) => seen.masked.add(v),
+      turnstileSecrets: { fermata: `0x4${"A".repeat(32)}` }, mask: (v) => seen.masked.add(v), say: w.say,
     });
   };
   w.passes = async () => {
