@@ -2,6 +2,7 @@
 // under their real ids and Tool names, each call recorded and answered as
 // the test says, in a registry of the test's own; and a Page's Blocks.
 import type { MotifState, PagePlan, ReadResult } from "@polyphony/counterpoint";
+import { vi } from "vitest";
 import { type PublicChatCore, createPublicChat } from "../src/shell/public_chat.ts";
 import { type Step, answered, envWith, manifestOf, probe, registryWith } from "./registry/states.ts";
 
@@ -42,6 +43,24 @@ export function motif() {
 }
 
 export const after = (ms: number, text: string): Promise<string> => new Promise((r) => setTimeout(() => r(text), ms));
+
+/** Asks with timers that run by hand, once each of `motifs` is called: what counts is the time given, not how fast this machine is (FU-1055). */
+export async function askByHand<T>(motifs: readonly { answer: Answer }[], ask: () => Promise<T>): Promise<{ got: T; tookMs: number }> {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  try {
+    const reached = motifs.map((m) => {
+      const { answer } = m;
+      return new Promise<void>((r) => (m.answer = (...call) => (r(), answer(...call))));
+    });
+    const from = Date.now();
+    const asked = ask().then((got) => ({ got, tookMs: Date.now() - from }));
+    await Promise.all(reached);
+    await vi.runAllTimersAsync();
+    return await asked;
+  } finally {
+    vi.useRealTimers();
+  }
+}
 
 export const MANIFESTS = {
   MOTIF_ECHO: answered(manifestOf("echo", ["echo.say"])),

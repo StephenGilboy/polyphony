@@ -5,8 +5,9 @@
 // own picture, with its name, answers at its bare address too, or is a 404
 // where no page names it: a name the letters can't draw. Each twin names its
 // page. Once /posts is open, the list and its newest Post are read too, and
-// the Post says that it is an article, with its dates and structured data;
-// while it is a 404, neither is.
+// the Post says that it is an article, with its dates and structured data,
+// which name a picture only if it is the Post's own; while /posts is a 404,
+// neither is read.
 // Read-only, on staging and production. The result never says what a tag
 // held. overture.test.mjs holds the shapes to what Overture's renderer writes.
 import { fail, pass } from "../fermata/scenarios.mjs";
@@ -70,6 +71,10 @@ function readArticle(body, address) {
     // Not JSON: no data.
   }
   if (data?.["@type"] !== "BlogPosting" || data.url !== address) bad.push("no structured data of its own");
+  // At the Post's own address with .png, unless its title has a letter that can't be drawn: then the page names the site's.
+  const picture = pictureIn(body, address);
+  const own = picture !== null && picture.split("?")[0] === `${address}.png` ? picture : undefined;
+  if (data !== null && data.image !== own) bad.push("structured data with another picture than the post's own");
   return bad;
 }
 

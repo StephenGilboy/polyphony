@@ -145,6 +145,12 @@ export interface Article {
   readonly author: string;
 }
 
+/** What a Post's or Page's own picture says beside the site's host (OVT-0016): the title the page shows, and one small line. */
+export interface Pictured {
+  readonly title: string;
+  readonly small: string;
+}
+
 /** Any page as both renderers take it: its title, the site's name, the accent set, the shell's assets and its sections. */
 export interface PageView {
   readonly title: string;
@@ -157,6 +163,10 @@ export interface PageView {
   readonly links?: readonly HeadLink[];
   /** Only a Post's own page has it. */
   readonly article?: Article;
+  /** Set only where a Post's or Page's title shows (OVT-0016): what its own picture says. */
+  readonly pictured?: Pictured;
+  /** The page's own picture for shared links, in place of the site's: like `assets.picture`. The shell names it, once it knows that the words can be drawn. */
+  readonly picture?: PageAssets["picture"];
   readonly siteName: string;
   readonly accents: readonly string[];
   readonly assets: PageAssets;
@@ -178,6 +188,7 @@ export function homeInput(model: HomePage): Omit<PageInput, "answer" | "kinds" |
     origin: model.origin,
     path: "/",
     siteName: model.siteName,
+    ownerName: model.ownerName,
     mcpUrl: model.mcpUrl,
     accents: model.accents,
     assets: model.assets,

@@ -1016,6 +1016,11 @@ rust = "crates/fugue-wasm/tests/entry_points.rs"
 name = "given_a_post_unpublished_in_a_newer_index_then_every_post_call_refuses_its_stale_text"
 
 [[B16]]
+guard = "a Post that is off is in no answer of fugue.latest or fugue.search, planted rows included"
+test = "edge/workers/motif-fugue/test/discoverable.test.ts"
+name = "then no answer of fugue.latest or fugue.search shows it, planted rows included, and fugue.read still gives it"
+
+[[B16]]
 guard = "a Response is featured only with its sender's consent"
 rust = "crates/fugue-core/tests/readers.rs"
 name = "given_the_consent_and_disposition_matrix_when_feature_is_checked_then_only_a_person_made_consent_on_collected_or_held_is_allowed"
@@ -1774,6 +1779,16 @@ name = "then before, between and after a headline and doors, each leaves the sam
 guard = "a page's head shows no trace of a Panel left out"
 test = "edge/workers/overture/test/compose/absence.test.ts"
 name = "then a Panel left out before, inside or after the opening leaves the head as it was, description included (OVT-0016)"
+
+[[B25]]
+guard = "no picture with a Post's or Page's title under Lockdown or a Disable"
+test = "edge/workers/overture/test/compose/page-picture.test.ts"
+name = "then under /%s/, with Lockdown on or unknown or Fugue Disabled, no Copy however fresh gives its picture"
+
+[[B25]]
+guard = "a picture never shows a title its page doesn't"
+test = "edge/workers/overture/test/compose/page-picture.test.ts"
+name = "then under /%s/, when %s, the picture has the page's %i, kept by nobody, with nothing of the title, drawn or already kept"
 
 [[B25]]
 guard = "the home page's reads have a count no other address can use up"
