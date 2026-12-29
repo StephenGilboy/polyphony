@@ -72,7 +72,7 @@ const fixedWords = (e) => (e instanceof LiveCheckError ? e.message : `the reques
 /**
  * Runs the selection, one at a time. ctx.has(need) says whether a need is
  * met; ctx.host is the environment's host (null: not configured).
- * Returns one { id, title, ok, detail } per scenario.
+ * Returns one { id, title, ok, detail } per scenario, with final: true on a failure that says so.
  */
 export async function runScenarios(scenarios, ctx, { deadlineMs = SUITE_DEADLINE_MS, now = () => Date.now() } = {}) {
   const end = now() + deadlineMs;
@@ -81,7 +81,7 @@ export async function runScenarios(scenarios, ctx, { deadlineMs = SUITE_DEADLINE
   // reads next: a timer can fire a millisecond before Date.now() reaches `end`.
   let cutOff = false;
   for (const s of scenarios) {
-    const r = (ok, detail) => results.push({ id: s.id, title: s.title, ok, detail });
+    const r = (ok, detail, final = false) => results.push({ id: s.id, title: s.title, ok, detail, ...(final ? { final } : {}) });
     if (cutOff || now() >= end) {
       r(false, "not run: the suite's deadline passed");
       continue;
@@ -112,7 +112,7 @@ export async function runScenarios(scenarios, ctx, { deadlineMs = SUITE_DEADLINE
         cutOff = true;
         r(false, "the suite's deadline passed");
       }
-      else r(out?.ok === true, typeof out?.detail === "string" ? out.detail : "no detail");
+      else r(out?.ok === true, typeof out?.detail === "string" ? out.detail : "no detail", out?.ok !== true && out?.final === true);
     } catch (e) {
       r(false, fixedWords(e));
     }

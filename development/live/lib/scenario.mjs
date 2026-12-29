@@ -9,7 +9,10 @@
 //   targets(ctx)  optional: what it would check; [] means nothing is
 //                 deployed to check, reported "none deployed" before needs
 //   run(ctx)      resolves { ok, detail }: detail is status codes, header
-//                 names and fixed words only, never a body or header value
+//                 names and fixed words only, never a body or header value.
+//                 A failure may add final: true: the version
+//                 before a deploy doesn't explain it, so it is never asked
+//                 again (settle.mjs)
 export const NEEDS = ["access", "workers-dev", "production-host"];
 export const ENVIRONMENTS = ["staging", "production"];
 const ID = /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.([a-z0-9]+(?:-[a-z0-9]+)*)$/;

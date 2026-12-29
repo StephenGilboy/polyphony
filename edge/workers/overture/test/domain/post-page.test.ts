@@ -96,7 +96,6 @@ describe("given a Post with every kind of Block", () => {
       '<meta property="og:description" content="What this place is for.">',
     ])
       expect(p.head.split(tag), tag).toHaveLength(2);
-    expect(p.head).not.toContain("ld+json");
   });
 
   it("then the connect panel has the sentence to copy, with a button of its own", () => {

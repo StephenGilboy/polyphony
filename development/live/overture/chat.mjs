@@ -18,7 +18,7 @@
 // error event mid-answer) is staging working as configured, not a fault.
 // The Tool question then passes with a WARNING naming the capped model, and
 // fails only for anything else (FU-846).
-import { TURNSTILE_DUMMY_TOKEN, fail, guarded, jsonOf, pass, send } from "../fermata/scenarios.mjs";
+import { TURNSTILE_DUMMY_TOKEN, fail, failForGood, guarded, jsonOf, pass, send } from "../fermata/scenarios.mjs";
 
 /** Cloudflare's always-pass test sitekey, the only one staging's chat takes (D-267). */
 export const STAGING_SITEKEY = "1x00000000000000000000AA";
@@ -116,7 +116,9 @@ export const chatScenarios = [
       if (!/<textarea id="chat-question"/.test(res.body)) problems.push("no question box");
       if (!res.body.includes(`data-sitekey="${STAGING_SITEKEY}"`)) problems.push("not the test sitekey");
       if (!/script-src [^;]*https:\/\/challenges\.cloudflare\.com/.test(res.header("content-security-policy") ?? "")) problems.push("its CSP doesn't allow Turnstile's script");
-      if (/<script(?![^>]*\bsrc=)[^>]*>/i.test(res.body)) problems.push("an inline script");
+      const inline = /<script(?![^>]*\bsrc=)[^>]*>/i.test(res.body);
+      if (inline) problems.push("an inline script");
+      if (inline) return failForGood(`/chat: ${problems.join("; ")}`);
       return problems.length ? fail(`/chat: ${problems.join("; ")}`) : pass("/chat answered 200 with the question box, the test sitekey and the chat CSP, no inline script");
     }),
   },

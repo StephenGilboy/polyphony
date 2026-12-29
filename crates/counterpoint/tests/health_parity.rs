@@ -24,9 +24,9 @@ mod health_parity {
         BoundMotifs, CONTRACT_VERSION, CallContext, CallFailure, CallGate, CallTexts,
         CounterpointError, GrantId, HealthEvent, HealthPolicy, HealthPolicyFields, IsolateBreakers,
         Issuer, LockdownGate, ManifestDigest, MotifHealth, MotifId, OwnTools, OwnerAction,
-        OwnerVia, ProbeAnswer, ProbeOutcome, Reason, Registry, RequestId, Scope, ScopeSet,
-        SubjectId, ToolManifest, ToolName, UnixSeconds, fold, judge_probe, motif_status_for,
-        snapshot_use, visible_tools_available,
+        OwnerPageCall, OwnerSubject, OwnerVia, ProbeAnswer, ProbeOutcome, Reason, Registry,
+        RequestId, Scope, ScopeSet, Subject, SubjectId, ToolManifest, ToolName, UnixSeconds, fold,
+        judge_probe, motif_status_for, snapshot_use, visible_tools_available,
     };
     use serde::Serialize;
     use serde_json::{Value, json};
@@ -461,6 +461,128 @@ mod health_parity {
         .collect()
     }
 
+    /// The Owner page calls (CAD-0014, D-429): whether one could be made, and
+    /// each way to make one, for the Owner, a Visitor, the chat Subject and no
+    /// configured Owner, in each state of the Motif.
+    fn owner_page_cases() -> [Vec<Value>; 3] {
+        const VISITOR: &str = "VisitorMarkerVisitorMarkerVisitorMarkerVisA";
+        let text = manifest_json(
+            "repertoire",
+            &[
+                ("repertoire.review_carry_out", "repertoire:confirmed"),
+                ("repertoire.review_continue", "repertoire:review"),
+                ("repertoire.review_pile", "repertoire:review"),
+            ],
+        );
+        let id = motif("repertoire");
+        let probe = HealthEvent::Probe(ProbeOutcome::Accepted {
+            digest: ManifestDigest::of(&parsed(&text)),
+            latency_ms: 10,
+        });
+        let off = HealthEvent::Owner {
+            action: OwnerAction::Disable,
+            via: OwnerVia::Tool,
+        };
+        let step = |r: &Registry, e: &HealthEvent| r.apply(&id, e, secs(NOW), &policy()).unwrap().0;
+        let up = step(&Registry::new(), &probe);
+        let disabled = step(&up, &off);
+        let mut motifs = BoundMotifs::new();
+        motifs.accept_manifest(id.clone(), parsed(&text)).unwrap();
+        let breakers = IsolateBreakers::default();
+        let texts = CallTexts {
+            arguments: "{}",
+            capabilities: None,
+            request_state: None,
+            input_responses: None,
+        };
+        let used = json!({"ok": true, "kind": "lessons_review", "digest": "a".repeat(64)});
+        let refused = json!({"ok": false});
+        let mut out = [Vec::new(), Vec::new(), Vec::new()];
+        for (subject, owner, call, used, registry, locked) in [
+            (SUBJECT, Some(SUBJECT), "lessons_pile", &used, &up, false),
+            (
+                SUBJECT,
+                Some(SUBJECT),
+                "lessons_continue",
+                &used,
+                &up,
+                false,
+            ),
+            (
+                SUBJECT,
+                Some(SUBJECT),
+                "lessons_carry_out",
+                &refused,
+                &up,
+                false,
+            ),
+            (SUBJECT, Some(SUBJECT), "lessons_fix", &used, &up, false),
+            (SUBJECT, Some(SUBJECT), "lessons", &used, &up, false),
+            (
+                SUBJECT,
+                Some(SUBJECT),
+                "lessons_pile",
+                &used,
+                &disabled,
+                false,
+            ),
+            (SUBJECT, Some(SUBJECT), "lessons_pile", &used, &up, true),
+            (VISITOR, Some(SUBJECT), "lessons_pile", &used, &up, false),
+            ("chat", Some(SUBJECT), "lessons_pile", &used, &up, false),
+            (SUBJECT, None, "lessons_pile", &used, &up, false),
+            (SUBJECT, Some("chat"), "lessons_pile", &used, &up, false),
+        ] {
+            let gate = CallGate {
+                lockdown: if locked {
+                    LockdownGate::LockedDown
+                } else {
+                    LockdownGate::Open
+                },
+                snapshot: Some((registry, secs(NOW))),
+                breakers: &breakers,
+            };
+            let now = secs(NOW + 1);
+            let listed = OwnerPageCall::try_from(call);
+            let issuer = || Issuer::try_from(ISSUER).unwrap();
+            let request = || RequestId::try_from("req-1").unwrap();
+            let who = Subject::try_from(subject).unwrap();
+            let configured = owner.map(OwnerSubject::try_from).transpose();
+            let could = listed
+                .clone()
+                .map(|call| motifs.could_call(&gate, call, now, &policy()));
+            let asked = listed.and_then(|call| {
+                let owner = configured.clone()?;
+                let ctx = CallContext::owner_page(issuer(), &who, owner.as_ref(), call, request())?;
+                let allowed = motifs.check_call(&gate, &ctx, &call.tool()?, now, &policy())?;
+                allowed.claims_for(&texts)
+            });
+            let carried = configured.and_then(|owner| {
+                let answer = used.to_string();
+                let made =
+                    CallContext::carry_out(issuer(), &who, owner.as_ref(), &answer, request())?;
+                let tool = made.call.tool()?;
+                let allowed = motifs.check_call(&gate, &made.context, &tool, now, &policy())?;
+                let texts = CallTexts {
+                    arguments: &made.arguments,
+                    ..texts
+                };
+                Ok(json!({"args": made.arguments, "claims": allowed.claims_for(&texts)?}))
+            });
+            let case = json!({"manifests": [text], "call": call, "used": used, "now": NOW + 1,
+                "ctx": {"issuer": ISSUER, "subject": subject, "owner": owner, "request": "req-1"},
+                "gate": {"locked_down": locked,
+                    "snapshot": {"registry": registry, "read_at": NOW}, "breakers": breakers},
+                "policy": fields()});
+            let answers = [envelope(could), envelope(asked), envelope(carried)];
+            for (list, answer) in out.iter_mut().zip(answers) {
+                let mut case = case.clone();
+                case["out"] = answer;
+                list.push(case);
+            }
+        }
+        out
+    }
+
     fn list_cases() -> (Vec<Value>, Vec<Value>) {
         let r = registry();
         let manifests = [
@@ -630,6 +752,7 @@ mod health_parity {
     }
 
     fn fixtures() -> String {
+        let [could_call, owner_page_check_call, carry_out_check_call] = owner_page_cases();
         let (steps, allows) = breaker_cases();
         let (visible, status) = list_cases();
         let (own_visible, own_calls) = own_cases();
@@ -641,6 +764,9 @@ mod health_parity {
             "breaker_allows": allows,
             "check_call": check_cases(),
             "page_check_call": page_check_cases(),
+            "could_call": could_call,
+            "owner_page_check_call": owner_page_check_call,
+            "carry_out_check_call": carry_out_check_call,
             "visible_tools_available": visible,
             "motif_status_for": status,
             "snapshot_use": snapshot_use_cases(),

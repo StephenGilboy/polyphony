@@ -482,6 +482,848 @@
       "version": 4
     }
   ],
+  "carry_out_check_call": [
+    {
+      "call": "lessons_pile",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": {
+          "args": "{\"digest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+          "claims": {
+            "audience": "repertoire",
+            "call": {
+              "sha256": "af6f8ff46cebe7822d971114301800b2603e33025bd446344fb9b5b14af9d110",
+              "tool": "repertoire.review_carry_out"
+            },
+            "expires_at": 1765000031,
+            "grant": "owner-page",
+            "issued_at": 1765000001,
+            "issuer": "https://cadence.example.test/mcp",
+            "request": "req-1",
+            "scopes": [
+              "repertoire:confirmed"
+            ],
+            "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          }
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_continue",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": {
+          "args": "{\"digest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+          "claims": {
+            "audience": "repertoire",
+            "call": {
+              "sha256": "af6f8ff46cebe7822d971114301800b2603e33025bd446344fb9b5b14af9d110",
+              "tool": "repertoire.review_carry_out"
+            },
+            "expires_at": 1765000031,
+            "grant": "owner-page",
+            "issued_at": 1765000001,
+            "issuer": "https://cadence.example.test/mcp",
+            "request": "req-1",
+            "scopes": [
+              "repertoire:confirmed"
+            ],
+            "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          }
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_carry_out",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "detail": "the answer is not that of a used one",
+          "type": "InvalidConfirmation"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "ok": false
+      }
+    },
+    {
+      "call": "lessons_fix",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": {
+          "args": "{\"digest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+          "claims": {
+            "audience": "repertoire",
+            "call": {
+              "sha256": "af6f8ff46cebe7822d971114301800b2603e33025bd446344fb9b5b14af9d110",
+              "tool": "repertoire.review_carry_out"
+            },
+            "expires_at": 1765000031,
+            "grant": "owner-page",
+            "issued_at": 1765000001,
+            "issuer": "https://cadence.example.test/mcp",
+            "request": "req-1",
+            "scopes": [
+              "repertoire:confirmed"
+            ],
+            "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          }
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": {
+          "args": "{\"digest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+          "claims": {
+            "audience": "repertoire",
+            "call": {
+              "sha256": "af6f8ff46cebe7822d971114301800b2603e33025bd446344fb9b5b14af9d110",
+              "tool": "repertoire.review_carry_out"
+            },
+            "expires_at": 1765000031,
+            "grant": "owner-page",
+            "issued_at": 1765000001,
+            "issuer": "https://cadence.example.test/mcp",
+            "request": "req-1",
+            "scopes": [
+              "repertoire:confirmed"
+            ],
+            "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          }
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_pile",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              },
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Degraded",
+                  "manifest_changed": false,
+                  "reason": "OwnerDisabled",
+                  "to": "Disabled",
+                  "via": "Tool"
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "OwnerDisabled",
+                "state": "Disabled",
+                "successes": 0
+              }
+            },
+            "version": 2
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "type": "MotifUnavailable"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_pile",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": true,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "type": "LockedDown"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_pile",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "VisitorMarkerVisitorMarkerVisitorMarkerVisA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "detail": "repertoire:confirmed",
+          "type": "ScopesNotGrantable"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_pile",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "chat"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "detail": "repertoire:confirmed",
+          "type": "ScopesNotGrantable"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_pile",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": null,
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "detail": "repertoire:confirmed",
+          "type": "ScopesNotGrantable"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_pile",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "chat",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "detail": {
+            "kind": "OwnerSubject",
+            "len": 4
+          },
+          "type": "InvalidOpaqueId"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    }
+  ],
   "check_call": [
     {
       "chat": false,
@@ -1596,6 +2438,760 @@
         "requestState": ""
       },
       "tool": "echo.say"
+    }
+  ],
+  "could_call": [
+    {
+      "call": "lessons_pile",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": "yes"
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_continue",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": "yes"
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_carry_out",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": "yes"
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "ok": false
+      }
+    },
+    {
+      "call": "lessons_fix",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": "unavailable"
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "detail": {
+            "kind": "OwnerPageCall",
+            "value": "lessons"
+          },
+          "type": "InvalidName"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_pile",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              },
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Degraded",
+                  "manifest_changed": false,
+                  "reason": "OwnerDisabled",
+                  "to": "Disabled",
+                  "via": "Tool"
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "OwnerDisabled",
+                "state": "Disabled",
+                "successes": 0
+              }
+            },
+            "version": 2
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": "disabled"
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_pile",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": true,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": "locked_down"
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_pile",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "VisitorMarkerVisitorMarkerVisitorMarkerVisA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": "yes"
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_pile",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "chat"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": "yes"
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_pile",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": null,
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": "yes"
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_pile",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "chat",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": "yes"
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
     }
   ],
   "fold": [
@@ -3414,6 +5010,815 @@
         "ok": false
       },
       "scopes": "Cadence:read"
+    }
+  ],
+  "owner_page_check_call": [
+    {
+      "call": "lessons_pile",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": {
+          "audience": "repertoire",
+          "call": {
+            "sha256": "98ee13bce9750b748b4eaaab06540232aa660a25a3115128502d235c3b05ef85",
+            "tool": "repertoire.review_pile"
+          },
+          "expires_at": 1765000031,
+          "grant": "owner-page",
+          "issued_at": 1765000001,
+          "issuer": "https://cadence.example.test/mcp",
+          "request": "req-1",
+          "scopes": [
+            "repertoire:review"
+          ],
+          "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_continue",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": {
+          "audience": "repertoire",
+          "call": {
+            "sha256": "98ee13bce9750b748b4eaaab06540232aa660a25a3115128502d235c3b05ef85",
+            "tool": "repertoire.review_continue"
+          },
+          "expires_at": 1765000031,
+          "grant": "owner-page",
+          "issued_at": 1765000001,
+          "issuer": "https://cadence.example.test/mcp",
+          "request": "req-1",
+          "scopes": [
+            "repertoire:review"
+          ],
+          "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_carry_out",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "detail": "repertoire:confirmed",
+          "type": "ScopesNotGrantable"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "ok": false
+      }
+    },
+    {
+      "call": "lessons_fix",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "detail": "repertoire.review_fix",
+          "type": "UnknownTool"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "detail": {
+            "kind": "OwnerPageCall",
+            "value": "lessons"
+          },
+          "type": "InvalidName"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_pile",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              },
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Degraded",
+                  "manifest_changed": false,
+                  "reason": "OwnerDisabled",
+                  "to": "Disabled",
+                  "via": "Tool"
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "OwnerDisabled",
+                "state": "Disabled",
+                "successes": 0
+              }
+            },
+            "version": 2
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "type": "MotifUnavailable"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_pile",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": true,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "type": "LockedDown"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_pile",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "VisitorMarkerVisitorMarkerVisitorMarkerVisA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "detail": "repertoire:review",
+          "type": "ScopesNotGrantable"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_pile",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "request": "req-1",
+        "subject": "chat"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "detail": "repertoire:review",
+          "type": "ScopesNotGrantable"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_pile",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": null,
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "detail": "repertoire:review",
+          "type": "ScopesNotGrantable"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
+    },
+    {
+      "call": "lessons_pile",
+      "ctx": {
+        "issuer": "https://cadence.example.test/mcp",
+        "owner": "chat",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "repertoire",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "repertoire": {
+                "digest": "6c105d28aea74adee773c80d01fcce0b4ecf8995f4d119a50097c70a1a002c66",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.2.5\",\"motif\":\"repertoire\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_carry_out\",\"required_scope\":\"repertoire:confirmed\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_continue\",\"required_scope\":\"repertoire:review\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"repertoire.review_pile\",\"required_scope\":\"repertoire:review\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "detail": {
+            "kind": "OwnerSubject",
+            "len": 4
+          },
+          "type": "InvalidOpaqueId"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "used": {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "lessons_review",
+        "ok": true
+      }
     }
   ],
   "page_check_call": [

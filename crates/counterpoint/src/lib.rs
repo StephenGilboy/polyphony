@@ -17,7 +17,8 @@
 //! the input-required Tool result: form elicitation requests and their
 //! checks (CTR-0010), and Cadence's own Tools (CAD-0008), and the Release
 //! file of a Motif from another repository (KIT-0001), and the Owner's
-//! browser session and Confirmations (FER-0013).
+//! browser session and Confirmations (FER-0013), and the closed list of calls
+//! the Owner's pages may make (CAD-0014).
 //! Every function is pure: no IO, no clock, no randomness. Nothing is
 //! normalised: a look-alike name is refused, never quietly fixed. The one
 //! exception is an email address, trimmed and ASCII lower-cased (D-197).
@@ -37,6 +38,7 @@ mod lockdown;
 mod manifest;
 mod own_tools;
 mod owner_backup;
+mod owner_page;
 mod owner_session;
 mod owner_totp;
 mod panels;
@@ -103,6 +105,10 @@ pub use own_tools::OwnTools;
 pub use owner_backup::{
     BACKUP_CODE_CHARS, BACKUP_SET_SIZE, BackupCode, BackupDecision, BackupFound, OwnerCodeKind,
     accept_backup, display_backup_code, normalise_backup_code, owner_code_kind,
+};
+pub use owner_page::{
+    ConfirmationWanted, ConfirmedCall, CouldCall, OwnerPageCall, OwnerPageCallFacts, OwnerPageDoes,
+    confirmation_wanted,
 };
 pub use owner_session::{
     ConfirmationEvent, ConfirmationKind, ConfirmationPage, ConfirmationState, ConfirmationStep,
