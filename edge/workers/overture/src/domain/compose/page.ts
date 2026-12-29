@@ -87,6 +87,8 @@ export interface PageInput {
   readonly origin: string;
   readonly path: string;
   readonly siteName: string;
+  /** The Owner's display name. */
+  readonly ownerName: string;
   readonly mcpUrl: string;
   readonly accents: readonly string[];
   readonly assets: PageAssets;
@@ -171,6 +173,8 @@ export function composePage(input: PageInput): ComposedPage {
       assets: input.assets,
       sections: [first, ...rest, siteFooter(flags)],
       ...(input.place === "home" ? { layout: "home" as const, links: feedLinks(input.origin, flags) } : {}),
+      // Only here is it known that the page goes out as a 200 with its own title on it.
+      ...(input.place === "path" && status === 200 && head.origin === "motif" ? { pictured: { title: head.heading, small: input.ownerName } } : {}),
     },
   };
 }

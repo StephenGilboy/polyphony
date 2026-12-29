@@ -1776,6 +1776,16 @@ test = "edge/workers/overture/test/compose/absence.test.ts"
 name = "then a Panel left out before, inside or after the opening leaves the head as it was, description included (OVT-0016)"
 
 [[B25]]
+guard = "no picture with a Post's or Page's title under Lockdown or a Disable"
+test = "edge/workers/overture/test/compose/page-picture.test.ts"
+name = "then under /%s/, with Lockdown on or unknown or Fugue Disabled, no Copy however fresh gives its picture"
+
+[[B25]]
+guard = "a picture never shows a title its page doesn't"
+test = "edge/workers/overture/test/compose/page-picture.test.ts"
+name = "then under /%s/, when %s, the picture has the page's %i, kept by nobody, with nothing of the title, drawn or already kept"
+
+[[B25]]
 guard = "the home page's reads have a count no other address can use up"
 test = "edge/workers/cadence/test/page_read_security.test.ts"
 name = "given the count of every other page is used up, then the home page's Panels are still read, on a count of their own"

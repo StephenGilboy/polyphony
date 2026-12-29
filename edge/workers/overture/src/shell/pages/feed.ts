@@ -6,7 +6,7 @@ import type { PageBlock } from "@polyphony/counterpoint";
 import { type FeedSite, feedModel, printFeed } from "../../domain/compose/feed.ts";
 import { subjectKind } from "../../domain/compose/post.ts";
 import { subjectSeen } from "../../domain/compose/subject.ts";
-import { feedHeaders, feedUnavailableHeaders } from "../../domain/headers.ts";
+import { feedHeaders, namesTag, unavailableHeaders } from "../../domain/headers.ts";
 import { FEED_TYPES, type FeedFormat } from "../../domain/posts.ts";
 import { outcomesUnder } from "./outcomes.ts";
 import { askPanels } from "./panels.ts";
@@ -39,11 +39,11 @@ export async function serveFeed(publicChat: unknown, asked: FeedAsked, log: Page
   if (seen.shows === "not_found") return null;
   if (seen.shows === "missing") {
     visit.answered({ page: read.answer.type === "paused" ? "paused" : "ok", degraded: true, status: 503, reasons: seen.why === null ? [] : [seen.why] }, read.reason);
-    return { status: 503, body: null, headers: feedUnavailableHeaders(hsts, pages.retrySecs) };
+    return { status: 503, body: null, headers: unavailableHeaders(hsts, pages.retrySecs) };
   }
   const body = printFeed(feed, seen.value, seen.readAt);
   const etag = await etagOf(body);
-  const status = has(asked.ifNoneMatch, etag) ? 304 : 200;
+  const status = namesTag(asked.ifNoneMatch, etag) ? 304 : 200;
   visit.answered({ page: "ok", degraded: false, status, reasons: [] }, read.reason);
   return { status, body: status === 304 ? null : body, headers: feedHeaders(FEED_TYPES[feed], hsts, etag) };
 }
@@ -52,6 +52,3 @@ async function etagOf(body: string): Promise<string> {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
   return `"${Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("")}"`;
 }
-
-/** Whether If-None-Match names `etag`. The comparison is the weak one (RFC 9110, 13.1.2): an edge that compresses the feed marks its tag weak. */
-const has = (ifNoneMatch: string | null, etag: string): boolean => ifNoneMatch !== null && (ifNoneMatch.trim() === "*" || ifNoneMatch.split(",").some((t) => t.trim().replace(/^W\//, "") === etag));
