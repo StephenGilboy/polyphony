@@ -37,6 +37,7 @@ paths:
   - development/runbooks/README.md
   - development/runbooks/bootstrap.md
   - development/runbooks/deploy.md
+  - development/runbooks/lockdown.md
   - development/runbooks/repertoire-restore.md
   - development/runbooks/restore.md
   - development/runbooks/secret-rotation.md
