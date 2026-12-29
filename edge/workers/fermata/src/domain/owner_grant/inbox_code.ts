@@ -58,6 +58,7 @@ export interface InboxMailFacts {
   readonly at: number;
   /** Send it again asked for this mail. */
   readonly again: boolean;
+  /** Where this mail was asked for from: for another mail, not necessarily where the request was. */
   readonly country: string | null;
   readonly browser: string;
   /** Lockdown is on already, so the mail doesn't say to press it. */
@@ -75,8 +76,9 @@ export function inboxCodeMail(m: { readonly to: string; readonly from: string; r
   const text = [
     `Someone asked for ${what} on your connections page on ${site}, with one of your codes${f.again ? ", and then for this email" : ""}.`,
     "",
-    `  When: ${dateInWords(f.at)}`,
-    `  From: ${f.browser}, country ${f.country ?? "unknown"}`,
+    ...(f.again
+      ? [`  First asked: ${dateInWords(f.at)}`, `  Send it again was pressed from: ${f.browser}, country ${f.country ?? "unknown"}`, "", "The first request may have come from another browser. If you pressed Send it again, that line is you, not whoever asked first."]
+      : [`  When: ${dateInWords(f.at)}`, `  From: ${f.browser}, country ${f.country ?? "unknown"}`]),
     "",
     `If you didn't ask for this, don't type this code anywhere. Someone has used one of your codes. ${
       f.lockdownOn
