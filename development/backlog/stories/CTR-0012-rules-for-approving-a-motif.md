@@ -60,12 +60,16 @@ security:
   - "Given an Installed Scope held under an earlier installation id, when it is checked, then it is not live"
   - "Given a built-in Motif with the same id, when Scopes are judged, then the added one's holders get nothing: a Scope held under an installation id is never judged by the policy table"
   - "Given an Installed Scope whose effect, title or sentence differs from what was ticked, when it is checked, then it is not live"
+  - "Given an approved release that today's rules refuse, when its Motif, its Scopes or its updates are judged, then it isn't running, no Scope of it is live and nothing installs, and the answer names the broken rule and its place"
+  - "Given that approved release, when a newer version is compared with it, then the version asks for more; and when the Motif was paused for it, then reading the file again doesn't start it: only a code does"
   - "Given an approval's digest, when any part of what was fixed as the page was made differs, the installation id included, then the digest differs"
   - "Given a wait that isn't one of those offered, when it is posted, then it is refused"
 tasks:
-  - "PR 1: the comparison and the source rules"
-  - "PR 2: the approval's states, the wait and the digest"
-  - "PR 3: Installed Scopes, and the Worker package's functions"
+  - "PR 1: names, a Scope's words and numbers as written, in the Release file's judge"
+  - "PR 2: the comparison and the source rules"
+  - "PR 3: the approval's states, updates, and an approved release that today's rules refuse"
+  - "PR 4: the page's rows, the wait and the digest"
+  - "PR 5: Installed Scopes, and the Worker package's functions"
 ---
 
 ## Intent
@@ -77,14 +81,15 @@ compare(approved, candidate)        -> Update { more: [Ask], same, less, changed
 judge_updates(motif, versions, now, lockdown) -> { install: version | none, each: [version, state] }
 approval_step(state, event)         -> state | refused        Running, Paused, Removed
 review_digest(action, motif, source, version, fingerprint, approved_fingerprint, installation)
-describe(release)                   -> rows for the page: Polyphony's words, and the author's marked as such
+describe(release)                   -> rows for the page, in pieces: Polyphony's words, the author's, or an address
 installed_scopes(approvals)         -> Installed Scopes with their effect and words
 ```
 
 ## Notes
-- **The line about addresses as pieces of their own came after the plan's approval** (2026-12-26, #685's review). In the plan's step 5 each piece of text is `Ours` or `Authors`; an address needs a third kind. Whoever takes this off the shelf has it read with the plan.
-- **The line about 1.0.0 and 1.0.0+x came after the plan's approval too** (2026-12-26, from the review of KIT-0001's PR 3, #688). npm's `semver` treats a version with and without its build part (what follows `+`) as equal. The Release file may list both, and `describe` folds them. The plan says what an update from one to the other shows, since the files can differ. Tests: both forms, two different build parts, the same build part on two versions, and pre-releases, which are versions of their own. Whoever takes this off the shelf has it read with the plan.
-- **The line about comparing in Rust came after the plan's approval too** (2026-12-26, from the review of KIT-0001's last PR, #689). `checkRelease`'s answer is JSON, and JavaScript rounds the large numbers in it, so a change could go unseen. The Worker package's `compare` takes the bytes of both files. Tests, through the Worker package and in Rust: the pair in the line; two integers too large for 64 bits; two decimals that differ only past the digits a double keeps. The last two are there because a JSON reader in Rust can round as well. Whoever takes this off the shelf has it read with the plan.
+- **The line about addresses as pieces of their own came after the plan's approval** (2026-12-26, #685's review). The plan's step 5 answers it since 2026-12-29, with a third kind of piece.
+- **The line about 1.0.0 and 1.0.0+x came after the plan's approval too** (2026-12-26, from the review of KIT-0001's PR 3, #688). npm's `semver` treats a version with and without its build part (what follows `+`) as equal. The Release file may list both, and `describe` folds them. The plan's step 5 says what an update from one to the other shows, since the files can differ. Tests: both forms, two different build parts, the same build part on two versions, and pre-releases, which are versions of their own.
+- **The line about comparing in Rust came after the plan's approval too** (2026-12-26, from the review of KIT-0001's last PR, #689). `checkRelease`'s answer is JSON, and JavaScript rounds the large numbers in it, so a change could go unseen. The Worker package's `compare` takes the bytes of both files. Tests, through the Worker package and in Rust: the pair in the line; two integers too large for 64 bits; two decimals that differ only past the digits a double keeps. The last two are there because a JSON reader in Rust can round as well, and on `main` it does (the plan's State of the world, and its step 0).
+- **An approved release that a later rule refuses** was KIT-0001's question. The plan's step 8 and D-419 answer it: the Motif stops until a version that keeps the rule is allowed. FER-0021 (the row that says why) and FER-0022 (the hourly pause, and whether an email says so) take their part when their own plans change.
 - KIT-0001 checks that a Scope's effect agrees with its Tools' read-only marks. Whether the code keeps to it is the author's word until hosting enforces it (FU-916), and `describe` says so.
 - CTR-0011 edits the same Counterpoint files. Its PR 3 on `main` is enough if PR 4 leaves them alone.
 
