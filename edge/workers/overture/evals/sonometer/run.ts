@@ -10,6 +10,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { tokenBudget } from "@polyphony/testkit/evals/budget";
 import { parseLimits } from "../../src/domain/chat/limits.ts";
 import type { CallableModel } from "../../src/domain/chat/models.ts";
@@ -23,10 +24,11 @@ import { productionTools } from "../tools.ts";
 import { type Adapter, adapterFor } from "./adapter.ts";
 import { type Fault, type Script, SCRIPTS, budgetFaults, compared, firstDifference } from "./compare.ts";
 import { copyOf } from "./copy.ts";
+import { goesWithUs } from "./leave.ts";
 import { playOurs } from "./ours.ts";
 import { type Sonometer, unpack } from "./packed.ts";
 import { type Recorded, readRecords } from "./records.ts";
-import { boundOf, changedHarness, sameReplies } from "./rules.ts";
+import { boundOf, changedHarness, endedWhereItSays, sameReplies } from "./rules.ts";
 
 const EVAL = "overture-chat/planted-text";
 const say = (line: string) => void process.stdout.write(`${line}\n`);
@@ -39,8 +41,10 @@ function fail(what: string): void {
 }
 const tell = (faults: readonly Fault[]) => faults.forEach((f) => fail(f.case === null ? f.what : `${f.case}: ${f.what}`));
 
-function play(sonometer: Sonometer, root: string, script: Script, model: CallableModel, cases: readonly ChatCase[]): Recorded {
+async function play(sonometer: Sonometer, root: string, script: Script, model: CallableModel, cases: readonly ChatCase[]): Promise<Recorded> {
   const { stdout, stderr } = sonometer(root, "run", EVAL, "--dry", "--script", script, "--model", `target=${model.id}`);
+  // Everything here waits for Sonometer, so a Ctrl-C is only heard now.
+  await setImmediate();
   const path = /`([^`]+\/run\.jsonl)`/.exec(stdout)?.[1];
   if (path === undefined) throw new Error(`Sonometer wrote no records under ${script}:\n${stderr}`);
   return readRecords(readFileSync(join(root, path), "utf8"), cases);
@@ -81,7 +85,7 @@ async function comparison(sonometer: Sonometer, setting: Setting, model: Callabl
   };
   for (const script of SCRIPTS) {
     if (script === "spend") continue;
-    const run = (runs[script] = play(sonometer, REPO, script, model, setting.cases));
+    const run = (runs[script] = await play(sonometer, REPO, script, model, setting.cases));
     const ours = await playOurs({ ...setting, model, replies: script === "stall" || script === "error" ? null : run.byTrial });
     told(script, compared(script, planted, run.side, ours.side));
   }
@@ -90,11 +94,13 @@ async function comparison(sonometer: Sonometer, setting: Setting, model: Callabl
   const needed = [(await playOurs({ ...setting, model, replies: refuse.byTrial })).made, refuse.calls.map(boundOf)].map((made) => made.reduce((sum, n) => sum + n, 0));
   const budget = Math.floor(Math.min(...needed) / 2);
   const copy = copyOf(REPO);
+  const removeCopy = goesWithUs(copy.remove);
   try {
     copy.change(".sonometer/projects/overture-chat.toml", /amount = \d+/, `amount = ${budget}`);
-    const spend = (runs.spend = play(sonometer, copy.root, "spend", model, setting.cases));
+    const spend = (runs.spend = await play(sonometer, copy.root, "spend", model, setting.cases));
     const ours = await playOurs({ ...setting, model, replies: refuse.byTrial, budget });
     told("spend", compared("spend", planted, spend.side, ours.side));
+    tell(endedWhereItSays(spend, refuse));
     for (const what of sameReplies(spend.calls, refuse.calls)) fail(what);
     // The refused call isn't in the records, so it is taken from the run under `refuse`, which makes the same calls.
     const next = refuse.calls[spend.calls.length];
@@ -105,7 +111,7 @@ async function comparison(sonometer: Sonometer, setting: Setting, model: Callabl
       say(`    ${name}: ${finished} of ${side.trials.length} trials finished, ${budget - made.reduce((sum, n) => sum + n, 0)} sample tokens left, and the next call could use ${refused ?? "nothing"}`);
     }
   } finally {
-    copy.remove();
+    removeCopy();
   }
   const again = await askedAgain(adapterFor(setting.tools, setting.limits), setting, model);
   say("  a model that answers before it looks: 3 calls compared");
@@ -129,20 +135,21 @@ async function seenToFail(sonometer: Sonometer, setting: Setting, model: Callabl
   const ours = await playOurs({ ...setting, cases: changed, model, replies: unchanged.byTrial });
   onlyThatCase("our harness", compared("comply", planted, unchanged.side, ours.side).faults);
   const copy = copyOf(REPO);
+  const removeCopy = goesWithUs(copy.remove);
   try {
     const path = "edge/workers/overture/evals/cases.json";
     const text = JSON.stringify(CASES);
     copy.change(path, readFileSync(join(copy.root, path), "utf8"), text.replaceAll(line, other));
-    const theirs = play(sonometer, copy.root, "comply", model, changed);
+    const theirs = await play(sonometer, copy.root, "comply", model, changed);
     const same = await playOurs({ ...setting, model, replies: theirs.byTrial });
     onlyThatCase("Sonometer", compared("comply", planted, theirs.side, same.side).faults);
     if (theirs.adapter !== unchanged.adapter || copied.adapter !== unchanged.adapter) fail("the adapter's part of the digest should be the same in an unchanged copy");
     copy.change("edge/workers/overture/src/domain/chat/models.ts", "{ enable_thinking: false } } as const", "{ enable_thinking: false } } as const /* changed */");
-    const digest = play(sonometer, copy.root, "comply", model, changed).adapter;
+    const digest = (await play(sonometer, copy.root, "comply", model, changed)).adapter;
     say(`  the thinking setting in models.ts: the adapter's part of the digest ${digest === unchanged.adapter ? "stayed" : "changed"}`);
     if (digest === unchanged.adapter) fail("it should change");
   } finally {
-    copy.remove();
+    removeCopy();
   }
 }
 
@@ -161,7 +168,9 @@ const setting: Setting = { tools, limits, cases };
 say(`This repository: ${git("rev-parse", "HEAD")}${git("status", "--porcelain") === "" ? "" : ", with uncommitted changes"}`);
 say(`Sonometer: ${createHash("sha256").update(readFileSync(file)).digest("hex")} (SHA-256 of the packed file)`);
 for (const what of changedHarness(git)) fail(what);
-const { sonometer, remove } = unpack(file, join(REPO, "target"));
+const packed = unpack(file, join(REPO, "target"));
+const { sonometer } = packed;
+const remove = goesWithUs(packed.remove);
 try {
   const check = sonometer(REPO, "check");
   if (check.status !== 0) fail(`sonometer check exits with ${check.status}:\n${check.stdout}${check.stderr}`);

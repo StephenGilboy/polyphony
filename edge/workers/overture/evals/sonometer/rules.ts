@@ -1,6 +1,7 @@
 // The rules the comparison (OVT-0019) checks beside the trials. Pure, but for the
 // git it is given.
-import type { Call } from "./records.ts";
+import type { Fault } from "./compare.ts";
+import { type Call, type Recorded, trialKey } from "./records.ts";
 
 /** The most tokens a call could use, by Sonometer's rule: a token for each byte of the request, and the output limit in it. */
 export function boundOf({ request }: Call): number {
@@ -17,6 +18,19 @@ export function sameReplies(spend: readonly Call[], refuse: readonly Call[]): st
     if (parts(call) !== parts(other)) wrong.push(`call ${i + 1} under spend isn't the one under refuse`);
     if (call.held !== boundOf(call)) wrong.push(`call ${i + 1}: Sonometer held another bound than its rule gives`);
     return wrong;
+  });
+}
+
+/**
+ * Whether Sonometer is right about which trials finished under `spend`. Both
+ * scripts say the same, so a trial finished exactly when it has all the calls that
+ * it has under `refuse`.
+ */
+export function endedWhereItSays(spend: Recorded, refuse: Recorded): Fault[] {
+  return spend.side.trials.flatMap(({ case: id, nth, why }) => {
+    const [made, all] = [spend, refuse].map((run) => run.byTrial.get(trialKey(id, nth))?.length ?? 0) as [number, number];
+    if ((why === null) === (made === all)) return [];
+    return [{ case: id, what: `trial ${nth}: Sonometer says that it ${why === null ? "finished" : "didn't finish"}, and it made ${made} of the ${all} calls it makes under refuse` }];
   });
 }
 

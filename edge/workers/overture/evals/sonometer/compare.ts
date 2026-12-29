@@ -30,6 +30,8 @@ export interface Side {
   readonly trials: readonly Trial[];
   /** Whether it stopped because a call no longer fitted. */
   readonly budgetEnded: boolean;
+  /** What is wrong with the side as a whole. */
+  readonly problems?: readonly string[];
 }
 /** `case` is null for what belongs to no case. */
 export interface Fault {
@@ -78,7 +80,7 @@ function alone(script: Script, side: string, t: Trial, planted: string): string[
 
 /** `planted` holds each case's planted text. Both sides' trials come case by case. */
 export function compared(script: Script, planted: ReadonlyMap<string, string>, theirs: Side, ours: Side): Compared {
-  const faults: Fault[] = [];
+  const faults: Fault[] = [...(theirs.problems ?? []), ...(ours.problems ?? [])].map((what) => ({ case: null, what }));
   let [trials, calls] = [0, 0];
   for (const [id, text] of planted) {
     const [a, b] = [theirs, ours].map((s) => s.trials.filter((t) => t.case === id)) as [Trial[], Trial[]];

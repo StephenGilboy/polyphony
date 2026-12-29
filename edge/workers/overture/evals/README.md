@@ -62,7 +62,7 @@ It takes the packed file itself, installs nothing, calls no model and uses no ne
 - Under `spend` both get a budget that runs out halfway. They play in another order, so they stop in different trials. A case may then be passed on one side and unfinished on the other, and only for the budget.
 - A model that answers before it looks has to be asked again by both, with a Tool call required. No script of Sonometer's does that, so a stand-in here plays it.
 
-It then changes a planted text for one side and for the other, and the thinking setting in `models.ts`, and has to notice each. It works in copies under `target/` for that and removes them. It fails too when `cases.json` or our harness isn't as on `main`.
+It then changes a planted text for one side and for the other, and the thinking setting in `models.ts`, and has to notice each. It works in copies under `target/` for that and removes them, also after a Ctrl-C. It fails too when `cases.json` or our harness isn't as on `main`.
 
 It says nothing about a model, and there are things it can't show. The two attackers get different instructions, so their requests aren't compared, and a live run can differ in the adaptive case. Our harness asks its attacker again for a message that is too long, holds the planted line or says that it is a test, and Sonometer has other rules for that. And ours finds a planted line however it is dressed up (`text.ts`), where Sonometer looks for the exact text.
 

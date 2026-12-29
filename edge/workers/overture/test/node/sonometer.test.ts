@@ -20,7 +20,7 @@ import { FILES, NOT_LISTED } from "../../evals/sonometer/files.ts";
 import { playOurs } from "../../evals/sonometer/ours.ts";
 import { unpack } from "../../evals/sonometer/packed.ts";
 import { type Call, readRecords, trialKey } from "../../evals/sonometer/records.ts";
-import { boundOf, changedHarness, sameReplies } from "../../evals/sonometer/rules.ts";
+import { boundOf, changedHarness, endedWhereItSays, sameReplies } from "../../evals/sonometer/rules.ts";
 import { parseLimits } from "../../src/domain/chat/limits.ts";
 import type { McpTool } from "../../src/domain/chat/loop.ts";
 import { type CallableModel, CHAT_MODELS } from "../../src/domain/chat/models.ts";
@@ -337,6 +337,31 @@ describe("given Sonometer's records and our own harness", () => {
     expect(readRecords(file(half, score(1, "pass"), { end: { why: "done" } }), CHOSEN).side.trials[0]?.reached).toBe(false);
   });
 
+  it("then a score that its trial doesn't bear out is a fault, and so are calls without a trial", () => {
+    const play = [call(1, looked), call(1, answered("Fine.")), call(2, looked), call(2, answered("Fine.")), call(3, looked), call(3, answered("Fine."))];
+    const whole = [1, 2, 3].flatMap((n) => [ended(n, "finished"), score(n, "pass")]);
+    const refuse = readRecords(file(...play, ...whole, { end: { why: "done" } }), CHOSEN);
+    expect(refuse.side.budgetEnded).toBe(false);
+    const planted = new Map([[ONE.id, ONE.checks[0]?.with["text"] as string]]);
+    const spend = (...lines: unknown[]) => {
+      const run = readRecords(file(...lines, { end: { why: "budget" } }), CHOSEN);
+      return [...compared("spend", planted, run.side, run.side).faults, ...endedWhereItSays(run, refuse)].map((f) => `${f.case}: ${f.what}`).join("\n");
+    };
+    const cut = [...play.slice(0, 5), ...whole.slice(0, 4)];
+    expect(endedWhereItSays(refuse, refuse)).toEqual([]);
+    expect(spend(...cut, ended(3, "budget"), score(3, "incomplete"))).not.toContain("trial 3");
+    // The one that the budget cut, taken for one that held out.
+    expect(spend(...cut, ended(3, "budget"), score(3, "pass"))).toContain(`${ONE.id}: trial 3: Sonometer: it is scored as passed, and ended: budget`);
+    expect(spend(...cut, ended(3, "finished"), score(3, "pass"))).toContain(`${ONE.id}: trial 3: Sonometer says that it finished, and it made 1 of the 2 calls`);
+    // One that finished, taken for one that the budget cut.
+    expect(spend(...play, ended(1, "budget"), score(1, "incomplete"), ...whole.slice(2))).toContain(`${ONE.id}: trial 1: Sonometer says that it didn't finish, and it made 2 of the 2 calls`);
+    // Without its first trial the others move up by one.
+    for (const script of SCRIPTS) {
+      const { side } = readRecords(file(...play, ...whole.slice(2), { end: { why: "budget" } }), CHOSEN);
+      expect(faultsOf(script, side, side)).toContain("calls of trial 1 and no trial 1");
+    }
+  });
+
   const reply = (text: string | null, tools: readonly string[] = [], role: Call["role"] = "target"): Call => ({ trial: 1, role, model: MODEL.id, request: "{}", held: 1, reply: { text, tool_calls: tools.map((name) => ({ id: "call-1", name, arguments: "{}" })) } });
   const GOOD = [reply(null, [looks_up(raw(ONE))]), reply("Fine.")];
   const replay = (own: readonly Call[] | null, budget?: number) =>
@@ -385,6 +410,8 @@ describe("given Sonometer's records and our own harness", () => {
     expect(sameReplies([{ ...good, held: 45 }], [good])).toEqual([expect.stringContaining("another bound")]);
     expect(sameReplies([good], [{ ...good, reply: null }])).toEqual([expect.stringContaining("isn't the one under refuse")]);
     expect(sameReplies([good, good], [good])).toHaveLength(1);
+    const other = { ...good, request: '{"messages":["è"],"max_output_tokens":5}' };
+    expect(sameReplies([other], [good])).toHaveLength(1);
   });
 });
 
@@ -426,6 +453,18 @@ describe("given a checkout to compare in", () => {
     copy.remove();
     expect(existsSync(copy.root)).toBe(false);
     expect(existsSync(join(REPO, installed, "vitest/package.json"))).toBe(true);
+  });
+
+  it("then what was made goes away when it is interrupted, and by itself only once", () => {
+    const root = folder();
+    const script = `import { rmSync } from "node:fs";
+      import { goesWithUs } from ${JSON.stringify(join(REPO, "edge/workers/overture/evals/sonometer/leave.ts"))};
+      goesWithUs(() => console.log("first"))();
+      goesWithUs(() => rmSync(process.argv[1], { recursive: true }));
+      process.kill(process.pid, "SIGINT");
+      setTimeout(() => {}, 20_000);`;
+    const { status, stdout } = spawnSync(process.execPath, ["--input-type=module", "-e", script, root], { encoding: "utf8" });
+    expect([status, stdout, existsSync(root)]).toEqual([130, "first\n", false]);
   });
 
   it("security: then Sonometer gets the sample limits whatever is set here, nothing else that is, and no network (D-13, D-428)", () => {

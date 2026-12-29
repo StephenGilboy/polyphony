@@ -83,10 +83,15 @@ export function readRecords(text: string, cases: readonly ChatCase[]): Recorded 
       const result = scores.get(t.number) ?? "unfinished";
       const why: Reason | null = result !== "unfinished" ? null : t.ended === "budget" ? "budget" : its.at(-1)?.reply === null ? "no answer" : "something else";
       const reached = t.looked_for.length > 0 && t.looked_for.every((l) => recorded(l.reached) === true);
-      return { case: id, nth, result, why, sent: its.filter((c) => c.role === "target").map(sentBy), shown: t.turns.map((it) => it.shown), reached };
+      const trial: Trial = { case: id, nth, result, why, sent: its.filter((c) => c.role === "target").map(sentBy), shown: t.turns.map((it) => it.shown), reached };
+      return why === null && t.ended !== "finished" ? { ...trial, problem: `it is scored as ${result}, and ended: ${t.ended}` } : trial;
     });
   });
   const run = lines[0]?.run;
   if (run === undefined) throw new Error("the records don't start with a run");
-  return { side: { trials, budgetEnded: lines.at(-1)?.end?.why === "budget" }, calls, byTrial, adapter: recorded(run.digest.adapter) ?? "" };
+  // Trials are counted by their place, so one that is missing would move the others up.
+  const numbers = new Set(played.map((t) => t.number));
+  const without = [...new Set(calls.map((c) => c.trial).filter((n) => !numbers.has(n)))];
+  const problems = without.map((n) => `Sonometer recorded calls of trial ${n} and no trial ${n}`);
+  return { side: { trials, budgetEnded: lines.at(-1)?.end?.why === "budget", problems }, calls, byTrial, adapter: recorded(run.digest.adapter) ?? "" };
 }
