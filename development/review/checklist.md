@@ -15,7 +15,7 @@ BLOCKING if any of these fail:
 11. PR notes include a Surprises section (D-19).
 12. Domain modules are pure and import nothing from the shell, `cloudflare:*` or an SDK; the shell makes no decisions (D-30).
 13. Code, tests and story words match the Glossary for the story's bounded context (D-31).
-14. Each test names the behaviour it pins down, in domain words (D-32).
+14. Each test names the behaviour it pins down, in domain words (D-32), and can't fail by chance (`development/implementer-brief.md`).
 15. A non-Cloudflare service or tool not already listed in D-33 has its own decision (D-33).
 16. A story at a trust boundary has a `security:` list; walk `development/review/abuse-cases.md` against the diff, and any family that applies without a scenario and a passing test is BLOCKING (D-35).
 17. `development/backlog/plans/<ID>.md` exists and ends with a Plan review of APPROVE dated before the first test commit (D-41).

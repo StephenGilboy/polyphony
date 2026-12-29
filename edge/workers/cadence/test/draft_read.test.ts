@@ -17,7 +17,7 @@ import { PublicChat } from "../src/index.ts";
 import { createPublicChat } from "../src/shell/public_chat.ts";
 import { type Harness, connect, freshEnv, harness, logsOf, modernCall, post } from "./helpers.ts";
 import { rpcAnswer } from "./elicitation/form_motif.ts";
-import { MANIFESTS, ONLINE, RID, SECRET as MOTIF_TEXT, type World, after, err, ok, world } from "./page_read_world.ts";
+import { MANIFESTS, ONLINE, RID, SECRET as MOTIF_TEXT, type World, after, askByHand, err, ok, world } from "./page_read_world.ts";
 import { TEST_HEALTH_POLICY } from "./registry/fixtures.ts";
 import { type Step, answered, disable, manifestOf, probe, resetClock } from "./registry/states.ts";
 
@@ -195,9 +195,9 @@ describe("given a slow or failing Fugue", () => {
   it("when it is slower than the deadline, then the draft is unavailable in time, and no breaker opens", async () => {
     const w = await drafts();
     w.fugue.answer = () => after(400, ok(SHOWN));
-    const started = Date.now();
-    expect(await read(w, LINK, 100)).toEqual(UNAVAILABLE);
-    expect(Date.now() - started).toBeLessThan(390);
+    const { got, tookMs } = await askByHand([w.fugue], () => read(w, LINK, 100));
+    expect(got).toEqual(UNAVAILABLE);
+    expect(tookMs).toBeLessThanOrEqual(100);
     for (let i = 0; i < TEST_HEALTH_POLICY.isolate_open_after * 2; i++) await read(w, LINK, 20);
     w.fugue.answer = () => ok(SHOWN);
     expect(await read(w)).toMatchObject({ draft: "shown" });
