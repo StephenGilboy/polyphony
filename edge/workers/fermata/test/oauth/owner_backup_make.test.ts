@@ -14,7 +14,7 @@ import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_gr
 import { identityOf } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { db, fermataFor, holdClockPerTest, registered, rows } from "./harness.ts";
+import { db, fermataFor, holdClockPerTest, registered, rows, waitingForm } from "./harness.ts";
 
 freshStorePerTest();
 holdClockPerTest();
@@ -78,7 +78,7 @@ async function releases(f: F, code: string): Promise<boolean> {
   const { challenge } = await pkce();
   const r = await f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge, scope: "fugue:write" });
   const cookie = (r.headers.getSetCookie().find((s) => s.startsWith(`${OWNER_GRANT_COOKIE}=`)) ?? "").split(";")[0] ?? "";
-  const answer = await f.send(new Request(`${f.origin}/oauth/owner-grant`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", origin: f.origin, cookie }, body: new URLSearchParams({ code }).toString() }));
+  const answer = await f.send(new Request(`${f.origin}/oauth/owner-grant`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", origin: f.origin, cookie }, body: await waitingForm(f, cookie, code) }));
   return f.client.codeFrom(answer) !== null;
 }
 

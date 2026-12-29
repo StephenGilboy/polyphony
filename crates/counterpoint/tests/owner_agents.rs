@@ -1,6 +1,6 @@
-//! The agents' Scopes (FER-0017, FER-0025, D-345, D-449, D-461): the one set the Owner can
-//! give an app his agents use, exact membership of it, and which Scopes can
-//! publish. Security scenarios first (D-35).
+//! The agents' Scopes (FER-0017, FER-0025, FER-0026, D-345, D-461, D-464): the
+//! one set an agent app gets, exact membership of it, which Scopes can publish,
+//! and which of those ask the Owner first. Security scenarios first (D-35).
 
 #[cfg(test)]
 mod owner_agents {
@@ -16,11 +16,22 @@ mod owner_agents {
 
     const AGENTS: &[&str] = &[
         "fugue:read",
+        "fugue:read_private",
+        "fugue:write",
         "repertoire:propose",
         "repertoire:read",
         "repertoire:shelf",
         "tonic:read",
     ];
+
+    /// The publishing Scopes the agents' set may hold (D-464), each with the
+    /// source that lists the Tools of its Motif that ask the Owner first
+    /// (D-462). Pinned here: a new one is a decision, and its Motif's question
+    /// is on production before it goes in.
+    const ASKS_FIRST: &[(&str, &str)] = &[(
+        "fugue:write",
+        include_str!("../../fugue-core/src/question.rs"),
+    )];
 
     /// The write Scopes that can publish in the Owner's name.
     const PUBLISHES: &[&str] = &[
@@ -51,19 +62,79 @@ mod owner_agents {
 
     // ------------------------------------------------------------- security
 
-    #[test]
-    fn the_agents_set_never_holds_curate_and_can_never_publish() {
-        let set = ScopeSet::owner_agents();
-        assert!(!set.allows(&scope("repertoire:curate")));
-        assert!(!set.can_publish());
+    /// The Tools named in the list `const ASKS` of a Motif's source, or none
+    /// when it has no such list.
+    fn tools_that_ask(source: &str) -> Vec<&str> {
+        let Some((_, after)) = source.split_once("\nconst ASKS: ") else {
+            return Vec::new();
+        };
+        let list = after.split_once("];").map_or("", |(list, _)| list);
+        list.split('"').skip(1).step_by(2).collect()
     }
 
     #[test]
-    fn the_agents_sets_only_writes_are_shelf_and_propose_and_the_rest_are_public_reads() {
+    fn every_scope_in_the_agents_set_that_can_publish_asks_the_owner_first_and_that_is_fugue_write_alone()
+     {
+        let publishing: Vec<String> = ScopeSet::owner_agents()
+            .iter()
+            .filter(|s| PUBLISHES.contains(&s.as_str()))
+            .map(|s| s.as_str().to_owned())
+            .collect();
+        assert_eq!(publishing, ["fugue:write"]);
+        for s in &publishing {
+            assert!(ScopeSet::asks_first().allows(&scope(s)), "{s}");
+        }
+    }
+
+    #[test]
+    fn the_scopes_that_ask_first_are_pinned_publish_and_belong_to_a_motif_with_tools_that_ask() {
+        let pinned: Vec<&str> = ASKS_FIRST.iter().map(|(s, _)| *s).collect();
+        assert_eq!(ScopeSet::asks_first(), scopes(&pinned));
+        for (name, source) in ASKS_FIRST {
+            assert!(PUBLISHES.contains(name), "{name}");
+            let motif = name.split(':').next().unwrap();
+            let tools = tools_that_ask(source);
+            assert!(!tools.is_empty(), "{motif} has no Tool that asks");
+            for tool in tools {
+                assert!(tool.starts_with(&format!("{motif}.")), "{tool}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_motif_without_a_list_of_tools_that_ask_is_found_out() {
+        for source in [
+            "",
+            "const DOES_NOT_ASK: [&str; 1] = [\"a.b\"];",
+            "\nconst ASKS: [&str; 0] = [];",
+        ] {
+            assert!(tools_that_ask(source).is_empty(), "{source}");
+        }
+    }
+
+    #[test]
+    fn the_agents_set_never_holds_curate_the_profile_or_visitors_messages() {
+        let set = ScopeSet::owner_agents();
+        for name in [
+            "repertoire:curate",
+            "tonic:write",
+            "antiphon:read_private",
+            "antiphon:write",
+        ] {
+            assert!(!set.allows(&scope(name)), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_agents_sets_private_scopes_are_the_blogs_two_shelf_and_propose_and_the_rest_are_public_reads()
+     {
         let set = ScopeSet::owner_agents();
         for s in set.iter() {
             let want = match s.as_str() {
-                "repertoire:shelf" | "repertoire:propose" => (Reach::Private, Effect::Write),
+                "fugue:write" | "repertoire:shelf" | "repertoire:propose" => {
+                    (Reach::Private, Effect::Write)
+                }
+                "fugue:read_private" => (Reach::Private, Effect::Read),
                 _ => (Reach::Public, Effect::Read),
             };
             assert_eq!(scope_policy(s), Some(want), "{s}");
@@ -84,7 +155,7 @@ mod owner_agents {
     // ----------------------------------------------------------- acceptance
 
     #[test]
-    fn the_agents_set_is_exactly_shelf_propose_and_the_reads_of_lessons_profile_and_blog() {
+    fn the_agents_set_is_exactly_the_blogs_drafts_shelf_propose_and_the_public_reads() {
         assert_eq!(ScopeSet::owner_agents(), scopes(AGENTS));
     }
 

@@ -85,7 +85,7 @@ export async function holdOwnerGrant(h: HoldRequest): Promise<Response> {
   await audit(h.db, h.f.log, "owner_grant_requested", h.owner, { id: h.client.id, name: h.client.label }, scopes);
   logFermata(h.f.log, "owner_grant_held");
   alertOwner({ env: h.env, f: h.f, db: h.db, waitUntil: h.waitUntil, request: h.posted?.request ?? h.request, siteName: p.shell.siteName, kind: "held", owner: h.owner, now: h.now, pending });
-  const answer = h.posted === undefined ? waitingScreen(p, pending) : await enterCode({ env: h.env, f: h.f, api: h.api, db: h.db, waitUntil: h.waitUntil, request: h.posted.request, p, totp: h.totp, cookieHash, typed: h.posted.code });
+  const answer = h.posted === undefined ? await waitingScreen(p, pending) : await enterCode({ env: h.env, f: h.f, api: h.api, db: h.db, waitUntil: h.waitUntil, request: h.posted.request, p, totp: h.totp, cookieHash, typed: h.posted.code });
   // An answer that ended the request clears the cookie itself. After any other the hold still waits, in this browser.
   if (answer.headers.has("set-cookie")) return answer;
   const headers = new Headers(answer.headers);

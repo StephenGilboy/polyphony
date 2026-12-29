@@ -40,16 +40,16 @@ describe("given a link's path", () => {
 });
 
 describe("security: what a consent form says (FER-0017, FER-0026)", () => {
-  it("then an approval carries the page it came from and the code as typed, and Deny needs neither", () => {
-    expect(consentOf("page=agents&code=123456&decision=approve")).toEqual({ kind: "approve", page: "agents", code: "123456" });
-    expect(consentOf("page=private&code=&decision=approve")).toEqual({ kind: "approve", page: "private", code: "" });
-    expect(consentOf("page=plain&decision=approve")).toEqual({ kind: "approve", page: "plain", code: "" });
-    expect(consentOf("decision=approve")).toEqual({ kind: "approve", page: null, code: "" });
+  it("then an approval carries the page it came from, the Scopes that page showed and the code as typed, and Deny needs none of them", () => {
+    expect(consentOf("page=agents&shown=fugue%3Aread+tonic%3Aread&code=123456&decision=approve")).toEqual({ kind: "approve", page: "agents", shown: "fugue:read tonic:read", code: "123456" });
+    expect(consentOf("page=private&code=&decision=approve")).toEqual({ kind: "approve", page: "private", shown: null, code: "" });
+    expect(consentOf("page=plain&decision=approve")).toEqual({ kind: "approve", page: "plain", shown: null, code: "" });
+    expect(consentOf("decision=approve")).toEqual({ kind: "approve", page: null, shown: null, code: "" });
     for (const deny of ["decision=deny", "page=private&code=1&code=2&decision=deny"]) expect(consentOf(deny), deny).toEqual({ kind: "deny" });
   });
 
-  it("then a Scope in the form is never read", () => {
-    expect(consentOf("page=plain&decision=approve&scope=fugue%3Awrite&scopes=fugue%3Awrite")).toEqual({ kind: "approve", page: "plain", code: "" });
+  it("then a Scope in any other field is never read", () => {
+    expect(consentOf("page=plain&decision=approve&scope=fugue%3Awrite&scopes=fugue%3Awrite")).toEqual({ kind: "approve", page: "plain", shown: null, code: "" });
   });
 
   it("then a repeated field or an unknown value says nothing", () => {
@@ -60,6 +60,7 @@ describe("security: what a consent form says (FER-0017, FER-0026)", () => {
       "decision=approve&decision=approve",
       "decision=approve&decision=deny",
       "page=private&code=123456&code=123456&decision=approve",
+      "page=agents&shown=tonic%3Aread&shown=tonic%3Aread&code=123456&decision=approve",
       "page=question&agents=yes&decision=approve",
       "page=Agents&decision=approve",
       "page=plain&page=plain&decision=approve",

@@ -19,7 +19,7 @@ mod table;
 pub use email::{MAX_EMAIL_BYTES, NormalisedEmail, normalise_email};
 pub use request::{MAX_SCOPE_REQUEST_BYTES, OAUTH_LEVEL_TOKENS, ScopeRequest, split_scope_request};
 pub use table::SCOPE_POLICY;
-use table::{OWNER_AGENT_SCOPES, PUBLISHING_SCOPES};
+use table::{ASKS_FIRST, OWNER_AGENT_SCOPES, PUBLISHING_SCOPES};
 
 use std::fmt;
 
@@ -140,11 +140,22 @@ impl ScopeSet {
     }
 
     /// The Scopes the Owner's agents hold: exactly `fugue:read`,
-    /// `repertoire:propose`, `repertoire:read`, `repertoire:shelf` and
-    /// `tonic:read` (D-345, D-449, D-461). Never `repertoire:curate` or
-    /// another Scope that publishes, so they can propose and not publish.
+    /// `fugue:read_private`, `fugue:write`, `repertoire:propose`,
+    /// `repertoire:read`, `repertoire:shelf` and `tonic:read` (D-345, D-461,
+    /// D-464). Of the Scopes that publish it holds only one whose Motif asks
+    /// the Owner first ([`ScopeSet::asks_first`]), never `repertoire:curate`.
     pub fn owner_agents() -> ScopeSet {
         OWNER_AGENT_SCOPES
+            .iter()
+            .filter_map(|name| Scope::try_from(*name).ok())
+            .collect()
+    }
+
+    /// The Scopes that can publish and whose Motif asks the Owner first, in
+    /// the connected app (D-462, D-464): the only publishing ones the agents'
+    /// set may hold.
+    pub fn asks_first() -> ScopeSet {
+        ASKS_FIRST
             .iter()
             .filter_map(|name| Scope::try_from(*name).ok())
             .collect()
