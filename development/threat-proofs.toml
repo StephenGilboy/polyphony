@@ -411,6 +411,21 @@ guard = "Cadence reads Fermata's own refusals as refusals"
 test = "edge/workers/cadence/test/auth/fermata-contract.test.ts"
 name = "each of Fermata's refusals reads as refused, never ill-shaped (which Cadence would answer 503)"
 
+[[B4]]
+guard = "no notice, no call"
+test = "edge/workers/cadence/test/owner_notice.test.ts"
+name = "given a Fermata that %s, then none of the five reaches Fugue, the answer says so, and the notice is settled as nothing"
+
+[[B4]]
+guard = "a notice is stored before the blog can change"
+test = "edge/workers/cadence/test/owner_notice.test.ts"
+name = "given %s, when it is called, then a notice is stored first, then Fugue is called, then the notice is settled"
+
+[[B4]]
+guard = "a notice is opened and settled only by Cadence"
+test = "edge/workers/fermata/test/node/repo.test.ts"
+name = "given every Worker's wrangler.jsonc, then none but Cadence's binds Fermata or one of its entrypoints for Cadence, except the backup Worker's, which binds only Backup (OPS-0005)"
+
 # ---- B5 Chat model ↔ Tools
 
 [[B5]]
@@ -982,6 +997,31 @@ name = "given a Page draft swapped after the question, then the yes publishes ne
 guard = "every Tool that needs fugue:write is in the list that asks or the list that doesn't"
 test = "edge/workers/motif-fugue/test/asking.test.ts"
 name = "given the manifest, then each Tool that needs fugue:write asks or doesn't, and none is in neither"
+
+[[B15]]
+guard = "every Tool that asks gives the Owner notice"
+test = "edge/workers/motif-fugue/test/owner_notice.test.ts"
+name = "then every Tool that asks the Owner first is one that Cadence gives notice of and Fermata has words for, and no other is"
+
+[[B15]]
+guard = "a flood of changes is at most two mails an hour"
+test = "edge/workers/fermata/test/oauth/owner_notice.test.ts"
+name = "security: a change every few minutes for five hours makes at most two mails in any hour, and leaves none untold"
+
+[[B15]]
+guard = "and at most two tries an hour while sends fail"
+test = "edge/workers/fermata/test/oauth/owner_notice.test.ts"
+name = "security: twenty changes while sends fail are one try at once, and with the hourly runs never more than two tries in an hour"
+
+[[B15]]
+guard = "of a caller's text only a slug of the right shape reaches the mail"
+test = "edge/workers/fermata/test/oauth/owner_notice_mail.test.ts"
+name = "then nothing outside that shape reaches the mail (seeded)"
+
+[[B15]]
+guard = "an app's own name can't pass for the mail's words"
+test = "edge/workers/fermata/test/oauth/owner_notice_mail.test.ts"
+name = "then a name can't close its quotes, start a line, or be made a link or an address"
 
 # ---- B16 Fugue → every Visitor (Posts, Notes, featured Responses, pages, feeds)
 
