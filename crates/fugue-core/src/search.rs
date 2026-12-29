@@ -273,7 +273,7 @@ fn diff(
 /// `after` (key order, `LIMIT batch`). A full read (`batch` rows) ends the
 /// window at its last slug; a short one runs it to the end. Rows not listed
 /// at that version are removed; listed Posts not stored at their version are
-/// added, at most `batch`.
+/// added, at most `batch`. A Post that is off counts as not listed.
 pub fn search_sync(
     index: &PostIndex,
     after: Option<&PostSlug>,
@@ -286,7 +286,7 @@ pub fn search_sync(
     let target: BTreeMap<String, String> = index
         .posts()
         .iter()
-        .filter(|e| in_window(e.slug()))
+        .filter(|e| e.discoverable() && in_window(e.slug()))
         .map(|e| {
             (
                 e.slug().as_str().to_owned(),
@@ -404,7 +404,9 @@ impl SearchPage {
 
 /// The search page from the matched rows, in rank order, at most the page
 /// size: a Post hit only if `index` (the one being served) lists that slug
-/// at that version and its Post is in `posts` at the listed revision; a Note
+/// at that version, discoverable (the sync works in windows, so the row of a
+/// Post just turned off can still be there), and its Post is in `posts` at
+/// the listed revision; a Note
 /// hit only if its row is published, hashes to what it was indexed at and
 /// passes [`check_note`]. Every other hit, and a key already shown, is dropped.
 pub fn search_page(
@@ -428,7 +430,7 @@ pub fn search_page(
                 let Some(entry) = index.and_then(|i| i.entry(slug)) else {
                     continue;
                 };
-                if entry.version() != version {
+                if entry.version() != version || !entry.discoverable() {
                     continue;
                 }
                 let Some(post) = posts

@@ -54,7 +54,7 @@ describe("given a Visitor's Grants, when the page renders (acceptance 1 and 5)",
   });
 
   it("then a Grant for the Owner's agents says so under its Scopes, and no other does (FER-0017)", () => {
-    expect(page([{ ...active, forAgents: true }])).toContain("</ul>\n<p>For your agents: can't publish</p></dd>");
+    expect(page([{ ...active, forAgents: true }])).toContain("</ul>\n<p>For your agents: can write drafts for your blog, and publish there once the app says you agreed</p></dd>");
     for (const row of [active, { ...active, forAgents: false }]) expect(page([row])).not.toContain("For your agents");
   });
 

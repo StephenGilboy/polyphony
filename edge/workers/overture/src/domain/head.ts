@@ -26,6 +26,8 @@ export interface PageHeadTags {
 export interface HeadPicture {
   readonly address: string;
   readonly alt: string;
+  /** Set on a picture that shows the page's own title, not the site's name. */
+  readonly own?: true;
 }
 
 export const PICTURE = { width: 1200, height: 630, type: "image/png" } as const;
@@ -47,12 +49,19 @@ export function headOf(view: PageView): PageHeadTags | null {
     siteName: view.siteName,
     description: descriptionOf(view),
     address,
-    picture: { address: `${view.origin}${view.assets.picture.href}`, alt: view.assets.picture.alt },
+    picture: view.picture === undefined ? { address: `${view.origin}${view.assets.picture.href}`, alt: view.assets.picture.alt } : { address: `${view.origin}${view.picture.href}`, alt: view.picture.alt, own: true },
     links: view.links ?? [],
     website: view.layout === "home" ? { name: view.siteName, url: address } : null,
     article: view.article === undefined ? null : { ...view.article, home: `${view.origin}/` },
   };
 }
+
+/** What a page's own picture adds to the page's address. */
+const PICTURE_FORM = ".png";
+
+/** The page, naming its own picture. The home Page read at its slug keeps the site's: its one address is `/`, whose picture that is. */
+export const withPicture = (view: PageView, picture: { readonly version: string; readonly alt: string }): PageView =>
+  view.path === null || view.path === "/" ? view : { ...view, picture: { href: `${view.path}${PICTURE_FORM}?v=${picture.version}`, alt: picture.alt } };
 
 function descriptionOf(view: PageView): string | null {
   const intro = view.sections.find((s) => s.level === 1)?.blocks ?? [];
@@ -82,8 +91,8 @@ export function dataBlock(value: unknown): string {
   return `<script type="application/ld+json">${json}</script>`;
 }
 
-/** A Post as schema.org has it. It names no picture: the page's is the site's, and a search engine wants one of the Post itself. */
-const blogPosting = ({ headline, published, updated, author, home }: NonNullable<PageHeadTags["article"]>, url: string) => ({
+/** A Post as schema.org has it. It names only a picture that shows the Post's title: a search engine wants one of the Post itself, not the site's. */
+const blogPosting = ({ headline, published, updated, author, home }: NonNullable<PageHeadTags["article"]>, url: string, picture: HeadPicture) => ({
   "@context": "https://schema.org",
   "@type": "BlogPosting",
   headline,
@@ -91,6 +100,7 @@ const blogPosting = ({ headline, published, updated, author, home }: NonNullable
   dateModified: updated,
   author: { "@type": "Person", name: author, url: home },
   url,
+  ...(picture.own === true ? { image: picture.address } : {}),
 });
 
 /** The tags as HTML, one to a line; none for a page without an address. */
@@ -116,7 +126,7 @@ export function headTags(tags: PageHeadTags | null): string {
     ...(article === null ? [] : [property("article:published_time", article.published), property("article:modified_time", article.updated)]),
     '<meta name="twitter:card" content="summary_large_image">',
     ...(website === null ? [] : [dataBlock({ "@context": "https://schema.org", "@type": "WebSite", ...website })]),
-    ...(article === null ? [] : [dataBlock(blogPosting(article, address))]),
+    ...(article === null ? [] : [dataBlock(blogPosting(article, address, picture))]),
   ]
     .map((line) => `${line}\n`)
     .join("");

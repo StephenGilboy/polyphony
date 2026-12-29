@@ -8,7 +8,7 @@ import { CHAT_PATHS, OWNED_EXACT, OWNED_PREFIXES } from "../../src/domain/routes
 const UNDER: Readonly<Record<keyof typeof OWNED_PREFIXES, readonly [string, ...string[]]>> = {
   "/connect/assets/": ["/connect/assets/tokens.css", "/connect/assets/site-preview.png"],
   "/draft/": [`/draft/${"A".repeat(43)}`],
-  "/pages/": ["/pages/home", "/pages/home.md"],
+  "/pages/": ["/pages/home", "/pages/home.md", "/pages/home.png"],
 };
 
 export const OWNED_PATHS: readonly string[] = [...Object.keys(OWNED_EXACT), ...Object.keys(CHAT_PATHS), ...Object.values(UNDER).flat()];

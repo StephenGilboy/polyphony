@@ -80,7 +80,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | CAD-0012 Cadence passes MCP elicitation through - the input-required answer and the retried call | CAD-0007, CTR-0010 and CAD-0003 merged | yes |
 | unplaced | CAD-0013 A write that runs past Cadence's wait finishes, and the client is told to check before trying again | CAD-0007, CAD-0012 and FER-0009 merged | yes |
 | unplaced | CAD-0014 Cadence's Owner page calls - a closed list of Tools the Owner's own pages may use | FER-0013, CAD-0011, CAD-0013 and CTR-0011 merged | no |
-| unplaced | CAD-0015 The Owner switches a Motif from a page, with a fresh code | CAD-0008 and FER-0012 merged | no |
+| unplaced | CAD-0015 The Owner switches a Motif from a page, with a fresh code | CAD-0008, FER-0012, FER-0013 and CAD-0014 merged | no |
 | unplaced | CAD-0016 Cadence lists and calls the added Motifs behind Segue, each with its own state | FER-0023 and KIT-0011 merged | no |
 | unplaced | CTR-0007 Motif health rules - states, circuit breaker and what is routable | CTR-0004 and CTR-0005 merged | yes |
 | unplaced | CTR-0008 Contract for Motif views - UI resources, _meta.ui and their checks | CTR-0004, CTR-0005 and CTR-0007 merged | yes |
@@ -97,7 +97,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FER-0010 Visitor data retention and Forget me | FER-0002, FER-0005 and FER-0009 merged | yes |
 | unplaced | FER-0011 Spike - passkeys (WebAuthn) as an Owner factor, for Touch ID and password managers | CAD-0005, FER-0007 and FER-0008 merged | no |
 | unplaced | FER-0012 The Owner re-enrols the authenticator in Fermata after recovering with a backup code | CAD-0005, FER-0007, FER-0008 and FER-0009 merged | yes |
-| unplaced | FER-0013 The Owner's browser session, and a fresh code that confirms exactly what was shown | FER-0005, FER-0007, FER-0008, FER-0009, FER-0010 and FER-0012 merged | no |
+| unplaced | FER-0013 The Owner's browser session, and a fresh code that confirms exactly what was shown | FER-0005, FER-0007, FER-0008, FER-0009, FER-0010 and FER-0012 merged | yes |
 | unplaced | FER-0014 Consent pages say where an app's name comes from and warn when access goes to this device; Fermata checks staging's Access | FER-0004, FER-0007 and CAD-0002 merged | yes |
 | unplaced | FER-0015 The Owner adds a passkey and uses it for Owner steps | FER-0011, FER-0012 and FER-0018 merged | no |
 | unplaced | FER-0016 The Owner switches authenticator codes off once a passkey works | FER-0015 merged | no |

@@ -9,7 +9,7 @@
 // Nothing here logs the token, the cookie, the email or the stored query.
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { signInLinkState } from "@polyphony/counterpoint";
-import { type LinkView, browserTokenOf, consentOf, linkTokenOf, linkView, sameOrigin } from "../../domain/sign_in/links.ts";
+import { type LinkView, browserTokenOf, consentOf, fitsScreen, linkTokenOf, linkView, sameOrigin } from "../../domain/sign_in/links.ts";
 import { clientIdentity } from "../../domain/oauth/client_identity.ts";
 import { type ConnectProblem, renderConnect } from "../../domain/pages/connect.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
@@ -175,7 +175,7 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
         return { kind: "Response", response: html(body, p, status) };
       };
       if (answered === null) return showPage(200);
-      if (answered.page !== (now.screen ?? "plain")) return showPage(409, "changed");
+      if (!fitsScreen(answered, now)) return showPage(409, "changed");
       if (now.kind === "Held" && !/\S/.test(answered.code)) return showPage(400, "code-missing");
       const email = await spend();
       if (email instanceof Response) return { kind: "Response", response: email };

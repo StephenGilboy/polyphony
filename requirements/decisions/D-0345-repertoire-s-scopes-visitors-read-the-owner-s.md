@@ -30,3 +30,4 @@ group: "2026-12-13 Repertoire"
 *Amended 2026-12-26 by D-465:* a Proposal an agent handed in can't be approved, nor imported instead, until the Owner can read all of it on a page of ours and a current live report exists; and an agent can't choose an Audience.
 *Amended 2026-12-26 by D-461:* the Agent Grant also holds `tonic:read` and `fugue:read`.
 *Amended 2026-12-26 by D-464 (PROPOSED):* from FER-0026 it also holds `fugue:read_private` and `fugue:write`. The last can publish, but only after Fugue has asked in the app (D-462).
+*Amended 2026-12-23 by D-435:* on the Owner's own page, one code approves a list of up to 50, and titles and full text show there, since no model reads it. Over MCP nothing changes.
