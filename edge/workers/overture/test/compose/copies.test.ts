@@ -98,7 +98,7 @@ function world(blocks: readonly PageBlock[] = [LATEST]) {
   return w;
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => (vi.useRealTimers(), void vi.restoreAllMocks()));
 
 describe("given a Panel with no Copy", () => {
   it("then its good answer is stored after the response, with when it was made", async () => {
@@ -533,9 +533,14 @@ describe("given the Cache API itself in trouble", () => {
   it("then a lookup that never ends counts as no Copy, inside the page's deadline", async () => {
     const w = world();
     vi.spyOn(caches, "open").mockImplementation(never);
+    // Timers that run by hand: what counts is the time given, not how fast this machine is.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const from = Date.now();
-    expect((await w.ask(true)).body).toContain("post one");
-    expect(Date.now() - from).toBeLessThan(1_000);
+    const asked = w.ask(true).then(({ body }) => ({ body, tookMs: Date.now() - from }));
+    await vi.runAllTimersAsync();
+    const { body, tookMs } = await asked;
+    expect(body).toContain("post one");
+    expect(tookMs).toBeLessThan(PAGES.pageDeadlineMs);
   });
 
   it("then a lookup or a store that fails still leaves a whole page, and the log says a store failed and nothing more", async () => {

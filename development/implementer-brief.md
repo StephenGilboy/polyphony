@@ -9,4 +9,5 @@ You are building one story in Polyphony. Read `AGENTS.md` (Implementer section) 
 - In a Worker, decisions go in `src/domain/` as pure functions; `src/shell/` only reads, calls the domain and writes (D-30).
 - If your story has a `security:` list, those tests come first too; think like the attacker and add scenarios you find (D-35).
 - Name tests for behaviours, Given/When/Then where it fits (D-32).
+- A test can't fail by chance: hold the clock still, wait for the thing itself instead of sleeping, and never look for short text inside something random. If one does, write down the cause and look for its siblings before you move on; a green re-run explains nothing.
 - Anything you learn that surprised you goes under Surprises in your PR notes, even if small.
