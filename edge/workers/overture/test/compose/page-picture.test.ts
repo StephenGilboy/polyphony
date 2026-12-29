@@ -137,6 +137,7 @@ describe.each(KINDS)("given a published title under /%s/", (kind) => {
         for (const has of [`"other", W/${etag}`, "*"]) {
           const same = await picture(at, kind, { headers: { "if-none-match": has } });
           expect([same.status, same.file.length, same.headers["cache-control"]]).toEqual([304, 0, REVALIDATE]);
+          expect(same.logged.map(({ reason, status }) => [reason, status])).toEqual([["picture_unsent", 304]]);
         }
       }),
     ).toBe(false);
