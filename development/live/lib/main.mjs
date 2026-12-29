@@ -14,12 +14,14 @@ import { repoComponentsFor } from "../../scripts/deploy/lib/workers.mjs";
 import { createHttp } from "./http.mjs";
 import { createOutput } from "./report.mjs";
 import { LiveCheckError } from "./scenario.mjs";
-import { LIVE_DIR, discover as discoverAll, parseSelector, runScenarios, select } from "./runner.mjs";
+import { LIVE_DIR, discover as discoverAll, parseSelector, select } from "./runner.mjs";
+import { runSettling } from "./settle.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 /**
  * How long a run may spend, in all, asking again when no Worker answers (FU-989): a new route was missing on some
  * servers 6 s after a deploy and there on all of them under 4 minutes later. Well inside the suite's deadline.
+ * Checks asked again because the old version may have answered (settle.mjs, FU-1073) spend from it too.
  */
 export const SETTLE_MS = 120_000;
 const SETTLE_EVERY_MS = 3_000;
@@ -122,13 +124,31 @@ export async function runLive({ argv, vars, fetch, io, components, liveDir = LIV
     }
     out.selected(env, selectorText, chosen);
     const ctx = buildContext({ env, vars, fetch, components: components ?? repoComponentsFor(REPO, env), addSecret: out.addSecret, settle });
-    const results = await runScenarios(chosen, ctx, deadlineMs === undefined ? {} : { deadlineMs });
+    const clock = { ...CLOCK, ...settle };
+    const { results, late, unproven, waitedMs } = await runSettling(chosen, ctx, {
+      ...(deadlineMs === undefined ? {} : { deadlineMs }),
+      ...clock,
+      // One allowance for both waits: what http.mjs spent is gone, and from here on both end at the same time.
+      repeatUntil: () => {
+        const until = clock.now() + (ctx.runKind === "deploy" ? SETTLE_MS - ctx.http.waited().ms : 0);
+        ctx.http.stopWaitingAt(until);
+        return until;
+      },
+      say: (r) => out.line(`live-check: asking again ${r.id}: ${r.detail}`),
+    });
     const waited = ctx.http.waited();
     if (waited.requests > 0) {
       // A warning and a summary line, not only a log line: on a passing run it is the only sign of a 522 that went away.
       const text = `waited ${Math.ceil(waited.ms / 1000)} s in all for a Worker to answer ${waited.requests} request${waited.requests === 1 ? "" : "s"}: no route took them at first (522 or 523)`;
       out.line(`live-check: ${text}`);
       out.line(`::warning title=Live checks waited::${text}`);
+      out.summary(`${text}\n\n`);
+    }
+    if (waitedMs > 0) {
+      const failing = results.filter((r) => !r.ok).map((r) => r.id);
+      const text = `asked again for ${Math.ceil(waitedMs / 1000)} s, in case Cloudflare still served the version before the deploy: ${[late.length ? `${late.join(", ")} failed at first and passed later` : "", failing.length ? `${failing.join(", ")} failed at the end` : "", unproven.length ? `asked only once, so they may have met the old version: ${unproven.join(", ")}` : ""].filter(Boolean).join("; ")}`;
+      out.line(`live-check: ${text}`);
+      out.line(`::warning title=Live checks asked again::${text}`);
       out.summary(`${text}\n\n`);
     }
     out.results(env, selectorText, results);

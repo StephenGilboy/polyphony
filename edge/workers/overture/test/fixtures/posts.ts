@@ -19,7 +19,7 @@ const ORIGIN = "https://example.com";
 const answered = { type: "answered", items: 1 } as const satisfies ReadResult;
 
 export const composePost = (value: unknown, over: Partial<SubjectInput> = {}): ComposedPage =>
-  composeSubject({ ...pageInput({ path: POST_PATH, outcomeOf: (i) => ({ type: i.read.type === "answered" ? "fresh" : "note" }) }), subject: postSubject(ORIGIN, SLUG), answer: planned([{ kind: "fugue.read", read: answered, value }]), ...over });
+  composeSubject({ ...pageInput({ path: POST_PATH, outcomeOf: (i) => ({ type: i.read.type === "answered" ? "fresh" : "note" }) }), subject: postSubject(ORIGIN, SLUG, "Example Owner"), answer: planned([{ kind: "fugue.read", read: answered, value }]), ...over });
 
 /** What the page is about, shown from a Copy made `age` seconds ago. */
 export const fromCopy = (value: unknown, age: number, kind = "fugue.read"): Partial<SubjectInput> => ({

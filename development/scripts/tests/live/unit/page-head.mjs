@@ -11,6 +11,8 @@ export const PICTURE_PATH = SITE_PICTURE;
 export const PICTURE_FILE = readFileSync(new URL(`../../../../../edge/workers/overture/public/connect/assets/preview.png`, import.meta.url));
 export const pictureAnswer = (headers = {}) => new Response(PICTURE_FILE, { status: 200, headers: { "content-type": "image/png", ...headers } });
 
-export const headFor = (host, path) => `<head>\n${headTags({ title: "A page", siteName: "Example Site", description: null, address: `https://${host}${path}`, picture: { address: `https://${host}${PICTURE_PATH}?v=1`, alt: "A picture" }, links: [], website: null })}</head>`;
+/** What a Post's head has beside every page's (PR 3). */
+const ARTICLE = { headline: "A post", author: "Example Owner", published: "2026-12-12T09:30:00Z", updated: "2026-12-14T10:00:00Z" };
+export const headFor = (host, path) => `<head>\n${headTags({ title: "A page", siteName: "Example Site", description: null, address: `https://${host}${path}`, picture: { address: `https://${host}${PICTURE_PATH}?v=1`, alt: "A picture" }, links: [], website: null, article: path.startsWith("/posts/") ? { ...ARTICLE, home: `https://${host}/` } : null })}</head>`;
 /** A twin's own header; none for any other path. */
 export const linkFor = (host, path) => (Object.hasOwn(TWINS, path) ? canonicalLink("markdown", `https://${host}${TWINS[path]}`) : {});

@@ -3,7 +3,7 @@
 // the page is a 503, where a composed page would leave a note and stay 200;
 // and Fugue's not-found is the site's 404. Which of the answer and its Copy
 // shows is Counterpoint's to say, as for every Panel.
-import type { Block, HeadLink, Section } from "../home.ts";
+import type { Article, Block, HeadLink, Section } from "../home.ts";
 import { asOf } from "./as-of.ts";
 import { type ComposedPage, GENERAL_LINE, type PageInput, missing, panelSeen } from "./page.ts";
 import { cut } from "./sections.ts";
@@ -18,6 +18,9 @@ export interface SubjectText {
   /** Its text, cut into sections at its level 2 headings. */
   readonly items: readonly TextItem[];
   readonly links: readonly HeadLink[];
+  /** A Post's summary, and what else its head tells; the list of Posts has neither. */
+  readonly description?: string;
+  readonly article?: Article;
 }
 
 export interface Subject {
@@ -58,7 +61,7 @@ export function composeSubject(input: SubjectInput): ComposedPage {
     status: 200,
     bare: false,
     reasons: [],
-    view: { ...frame(input), title: `${text.title} - ${input.siteName}`, path: input.path, links: text.links, sections: [first, ...sections, ...(connect === null ? [] : [connect]), siteFooter(flags)] },
+    view: { ...frame(input), title: `${text.title} - ${input.siteName}`, path: input.path, links: text.links, ...(text.description === undefined ? {} : { description: text.description }), ...(text.article === undefined ? {} : { article: text.article }), sections: [first, ...sections, ...(connect === null ? [] : [connect]), siteFooter(flags)] },
   };
 }
 

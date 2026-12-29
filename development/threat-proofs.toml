@@ -1041,6 +1041,11 @@ test = "edge/workers/overture/test/compose/head.test.ts"
 name = "then the head has the same tags as with plain words, each holds the words as text, and the description is a prefix of the paragraph"
 
 [[B16]]
+guard = "no title or summary of a Post adds a tag to its page's head or ends its structured data"
+test = "edge/workers/overture/test/compose/head.test.ts"
+name = "then the head has the same tags as with plain words, and the structured data holds the title the page shows, as text"
+
+[[B16]]
 guard = "every page and feed escapes a Post's text"
 unproven = "FU-209"
 

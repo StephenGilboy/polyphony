@@ -6,6 +6,8 @@ import { MAX_DESCRIPTION } from "../../src/domain/head.ts";
 import type { PageView } from "../../src/domain/home.ts";
 import { renderPage } from "../../src/domain/render-html.ts";
 import { hostileStrings } from "../domain/generate.ts";
+import { readPost } from "../fixtures/fugue.ts";
+import { postPage } from "../fixtures/posts.ts";
 import { FAKE_ASSETS, HOSTILE } from "../fixtures/site.ts";
 
 const view = (text: string): PageView => ({
@@ -57,6 +59,24 @@ describe("security: given any words as a page's title, site name and first parag
       expect(metas.get("og:description")).toBe(description);
       expect([...description].length).toBeLessThanOrEqual(MAX_DESCRIPTION);
       expect(said.startsWith(description) || said.startsWith(description.replace(/…$/, "")), text).toBe(true);
+    }
+  });
+});
+
+describe("security: given any words as a Post's title and summary", () => {
+  it("then the head has the same tags as with plain words, and the structured data holds the title the page shows, as text", async () => {
+    const plain = (await parsed(postPage(readPost([], { title: "Words", summary: "Words" })).page)).tags;
+    expect(plain.filter((t) => t === "script type")).toHaveLength(1);
+    for (const text of [...NASTY, ...hostileStrings(300)]) {
+      // "t" and "s" keep a title of only white space from being no title.
+      const { page, view } = postPage(readPost([], { title: `t${text}`, summary: `s${text}` }));
+      const { tags, metas, data } = await parsed(page);
+      expect(tags, text).toEqual(plain);
+      const shown = view.sections[0]?.heading;
+      expect(JSON.parse(data), text).toMatchObject({ "@type": "BlogPosting", headline: shown, url: view.origin + (view.path ?? "") });
+      expect(metas.get("og:title"), text).toBe(`${shown} - Example Site`);
+      const summary = (view.description ?? "").replace(/\s+/g, " ").trim();
+      expect(summary.startsWith((metas.get("description") ?? "?").replace(/…$/, "")), text).toBe(true);
     }
   });
 });
