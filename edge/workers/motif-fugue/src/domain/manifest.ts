@@ -68,7 +68,8 @@ const GIVE_LINK = " If the answer holds a link, give it to the Owner to read the
 /** The same, where a draft is published. */
 const LINK_FIRST = " If you have a link to the draft, give it to the Owner first, so they can read it before they answer.";
 /** The same for a Page that is public now: an address in the app's question can't be clicked. "If": a site may have none. */
-const PAGE_FIRST = " Before you call this, look the Page up in fugue.pages, and if it has a url there, give that to the Owner, so they can open the page before they answer. Never write one yourself.";
+const PAGE_FIRST =
+  " Before you call this, look the Page up in fugue.pages. If it has a url there, first write the Owner a message with that whole url in it, so they can click it and read the page before they answer. Saying that there is a link isn't enough: the address in the app's question can't be clicked. Never write one yourself.";
 /** Posts have no page of their own until FUG-0010 opens them (FU-1077). */
 const NO_POST_PAGE = " Posts have no page on the site yet, so tell the Owner the Post's title, and never write an address for it.";
 

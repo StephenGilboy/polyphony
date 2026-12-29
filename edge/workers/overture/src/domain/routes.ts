@@ -3,7 +3,7 @@
 // Overture by mistake serves nothing. Plain HTTP is redirected for GET and
 // HEAD on an owned path, to the configured origin, never the request's host.
 import { isPageSlug } from "./compose/slug.ts";
-import { POSTS_LIVE, POSTS_PATH, POSTS_PREFIX } from "./posts.ts";
+import { ATOM_PATH, type FeedFormat, JSON_FEED_PATH, POSTS_LIVE, POSTS_PATH, POSTS_PREFIX } from "./posts.ts";
 
 /** The page shell's assets, served at /connect/assets/<name> (D-261); the manifest in @polyphony/site-shell names the same. */
 export const ASSET_NAMES = ["tokens.css", "overture.css", "accent.js", "page.js", "chat.js", "favicon.svg", "preview.png"] as const;
@@ -26,9 +26,9 @@ export interface DraftRoute {
   readonly secret: string;
 }
 
-/** A Post's own page by its slug, or its Markdown twin (FUG-0010, D-438). */
+/** A Post's own page by its slug, its Markdown twin (FUG-0010, D-438) or its picture for shared links (OVT-0016). */
 export interface PostRoute {
-  readonly kind: "post" | "post-twin";
+  readonly kind: "post" | "post-twin" | "post-picture";
   readonly slug: string;
 }
 
@@ -37,8 +37,15 @@ export interface PostsRoute {
   readonly kind: "posts" | "posts-twin";
 }
 
+/** A feed of the newest Posts; it has no Markdown twin (FUG-0010, D-438). */
+export interface FeedRoute {
+  readonly kind: "feed";
+  readonly feed: FeedFormat;
+}
+
 export type Route =
   | DraftRoute
+  | FeedRoute
   | PostRoute
   | PostsRoute
   | { readonly kind: "home" }
@@ -61,14 +68,15 @@ export type Route =
 export const CHAT_PATHS = { "/chat/session": "session", "/chat/turn": "turn" } as const;
 export type ChatRouteName = (typeof CHAT_PATHS)[keyof typeof CHAT_PATHS];
 
-/** A Fugue Page by its slug, or its Markdown twin (OVT-0011, D-383). Whether there is such a Page is Fugue's to say. */
+/** A Fugue Page by its slug, its Markdown twin (OVT-0011, D-383) or its picture for shared links (OVT-0016). Whether there is such a Page is Fugue's to say. */
 export interface PageRoute {
-  readonly kind: "page" | "page-twin";
+  readonly kind: "page" | "page-twin" | "page-picture";
   readonly slug: string;
 }
 
 type Owned =
   | DraftRoute
+  | FeedRoute
   | PostRoute
   | PostsRoute
   | { readonly kind: "home" }
@@ -113,10 +121,12 @@ export const OWNED_PREFIXES = {
   [DRAFT_PREFIX]: (secret: string): DraftRoute => ({ kind: "draft", secret }),
 } as const satisfies Readonly<Record<string, (rest: string) => Owned | null>>;
 
-/** The reading pages (FUG-0010), owned only while `postsLive`: PR 4 moves them into the tables above, with their route rows. */
+/** The reading pages and feeds (FUG-0010), owned only while `postsLive`: PR 4 moves them into the tables above, with their route rows. */
 export const POSTS_EXACT = {
   [POSTS_PATH]: { kind: "posts" },
   [`${POSTS_PATH}.md`]: { kind: "posts-twin" },
+  [ATOM_PATH]: { kind: "feed", feed: "atom" },
+  [JSON_FEED_PATH]: { kind: "feed", feed: "json" },
 } as const satisfies Readonly<Record<string, Owned>>;
 export const POSTS_PREFIXES = { [POSTS_PREFIX]: post } as const satisfies Readonly<Record<string, (rest: string) => Owned | null>>;
 
@@ -133,21 +143,25 @@ function asset(rest: string): Owned | null {
   return name === undefined ? null : { kind: "asset", name };
 }
 
-/** Nothing is decoded: a slug has none of the characters an address would encode, nor the twin's dot. Posts and Pages have the same form. */
-function slugged(name: string): { readonly slug: string; readonly twin: boolean } | null {
-  const twin = name.endsWith(".md");
-  const slug = twin ? name.slice(0, -3) : name;
-  return isPageSlug(slug) ? { slug, twin } : null;
+/** What a page answers as beside its HTML, by the end of its address. */
+const FORMS = { ".md": "-twin", ".png": "-picture" } as const;
+type Form = "" | (typeof FORMS)[keyof typeof FORMS];
+
+/** Nothing is decoded: a slug has none of the characters an address would encode, nor a form's dot. Posts and Pages have the same form. */
+function slugged(name: string): { readonly slug: string; readonly form: Form } | null {
+  const [end, form] = Object.entries(FORMS).find(([e]) => name.endsWith(e)) ?? ["", "" as const];
+  const slug = name.slice(0, name.length - end.length);
+  return isPageSlug(slug) ? { slug, form } : null;
 }
 
 function fuguePage(name: string): PageRoute | null {
   const at = slugged(name);
-  return at === null ? null : { kind: at.twin ? "page-twin" : "page", slug: at.slug };
+  return at === null ? null : { kind: `page${at.form}`, slug: at.slug };
 }
 
 function post(name: string): PostRoute | null {
   const at = slugged(name);
-  return at === null ? null : { kind: at.twin ? "post-twin" : "post", slug: at.slug };
+  return at === null ? null : { kind: `post${at.form}`, slug: at.slug };
 }
 
 /**

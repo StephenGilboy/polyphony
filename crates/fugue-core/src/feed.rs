@@ -158,13 +158,15 @@ impl FeedCandidate {
     }
 }
 
-/// Every listed Post's feed candidate: slug, feed revision, feed time and the
-/// index's generation. The shell appends those whose `(slug, feed_revision)`
-/// is not in the log yet.
+/// The feed candidate of every listed Post that is discoverable: slug, feed
+/// revision, feed time and the index's generation. The shell appends those
+/// whose `(slug, feed_revision)` is not in the log yet. A Post that is off
+/// has none, so it enters the Feed when it is first turned on (D-466).
 pub fn feed_candidates(index: &PostIndex) -> Vec<FeedCandidate> {
     index
         .posts()
         .iter()
+        .filter(|e| e.discoverable())
         .map(|e| FeedCandidate {
             item: FeedItem::Post {
                 slug: e.slug().clone(),
@@ -529,8 +531,9 @@ fn decode(cursor: &str, keys: &FeedCursorKeys) -> Option<ReadCursor> {
     })
 }
 
-/// Whether a Post entry is served (`true`), passed over (`false`), or the
-/// index can't say (an error).
+/// Whether a Post entry is served (`true`), passed over (`false`: replaced
+/// by a newer one, unpublished, or turned off), or the index can't say (an
+/// error).
 fn post_entry_current(
     slug: &PostSlug,
     feed_revision: Revision,
@@ -540,10 +543,11 @@ fn post_entry_current(
     if generation > index.generation() {
         return Err(shell(Rule::StaleIndex));
     }
-    let listed = index.entry(slug).map(|e| e.feed_revision());
+    let entry = index.entry(slug);
+    let listed = entry.map(|e| e.feed_revision());
     let unpublished = index.unpublished_entry(slug).map(|e| e.feed_revision());
     match (listed, unpublished) {
-        (Some(f), _) if f == feed_revision => Ok(true),
+        (Some(f), _) if f == feed_revision => Ok(entry.is_some_and(|e| e.discoverable())),
         (Some(f), _) | (None, Some(f)) if f > feed_revision => Ok(false),
         (None, Some(f)) if f == feed_revision => Ok(false),
         _ => Err(shell(Rule::IndexWentBack)),

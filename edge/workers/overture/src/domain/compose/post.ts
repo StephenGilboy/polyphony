@@ -56,5 +56,5 @@ export function postSubject(origin: string, slug: string, ownerName: string): Su
   };
 }
 
-/** The subject as the Copies' rules see it: only whether an answer has its shape matters to them. */
-export const subjectKind = ({ read, missing }: Subject): PanelKind => ({ heading: "", motif: "Fugue", missing, empty: () => "", blocks: (value) => (read(value) === null ? null : []) });
+/** The subject, or a feed, as the Copies' rules see it: only whether an answer has its shape matters to them. */
+export const subjectKind = (read: (value: unknown) => unknown): PanelKind => ({ heading: "", motif: "Fugue", missing: "", empty: () => "", blocks: (value) => (read(value) === null ? null : []) });

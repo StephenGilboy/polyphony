@@ -67,11 +67,20 @@ export function pageHeaders(format: Format, hsts: boolean, page: "chat" | "page"
 export const HOME_SOURCE_HEADER = "polyphony-home-source";
 export type HomeSource = "page" | "config";
 
-/** A composed page's headers (OVT-0010, D-384): one that shows less than it should is never kept, so the next request gets the whole page as soon as it can. */
-export function composedHeaders(format: Format, hsts: boolean, page: { readonly page: "ok" | "paused"; readonly degraded: boolean; readonly status: 200 | 503 }, retrySecs: number, homeSource?: HomeSource): Record<string, string> {
+interface Composed {
+  readonly page: "ok" | "paused";
+  readonly degraded: boolean;
+  readonly status: 200 | 503;
+}
+
+/** One that shows less than it should is never kept, so the next request gets the whole page as soon as it can. */
+const unkept = (page: Composed): Record<string, string> => (page.page === "paused" || page.degraded || page.status === 503 ? { "cache-control": "no-store" } : {});
+
+/** A composed page's headers (OVT-0010, D-384). */
+export function composedHeaders(format: Format, hsts: boolean, page: Composed, retrySecs: number, homeSource?: HomeSource): Record<string, string> {
   return {
     ...pageHeaders(format, hsts),
-    ...(page.page === "paused" || page.degraded || page.status === 503 ? { "cache-control": "no-store" } : {}),
+    ...unkept(page),
     ...(page.status === 503 ? { "retry-after": String(retrySecs) } : {}),
     ...(homeSource === undefined ? {} : { [HOME_SOURCE_HEADER]: homeSource }),
   };
@@ -103,6 +112,18 @@ export function canonicalLink(format: Format, address: string | null): Record<st
 export function assetHeaders(contentType: string, hsts: boolean): Record<string, string> {
   return { ...securityHeaders(hsts), "content-type": contentType, "cache-control": REVALIDATE };
 }
+
+/** A Post's or Page's own picture (OVT-0016): asked for again each time, or a cache would go on showing its title after an unpublish; and kept by nobody where its page isn't. */
+export const pictureHeaders = (contentType: string, hsts: boolean, page: Composed, etag: string): Record<string, string> => ({ ...assetHeaders(contentType, hsts), ...unkept(page), etag });
+
+/** A feed's headers (FUG-0010): it asks again each time, as a page does, and `etag` makes that cheap. */
+export const feedHeaders = (contentType: string, hsts: boolean, etag: string): Record<string, string> => ({ ...assetHeaders(`${contentType}; charset=utf-8`, hsts), etag });
+
+/** For a feed or a picture that can't be shown now: nothing in the answer may be taken for one, or kept. */
+export const unavailableHeaders = (hsts: boolean, retrySecs: number): Record<string, string> => ({ ...errorHeaders(hsts), "retry-after": String(retrySecs) });
+
+/** Whether If-None-Match names `etag`. The comparison is the weak one (RFC 9110, 13.1.2): an edge that compresses a file marks its tag weak. */
+export const namesTag = (ifNoneMatch: string | null, etag: string): boolean => ifNoneMatch !== null && (ifNoneMatch.trim() === "*" || ifNoneMatch.split(",").some((t) => t.trim().replace(/^W\//, "") === etag));
 
 export function errorHeaders(hsts: boolean): Record<string, string> {
   return { ...securityHeaders(hsts), "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" };

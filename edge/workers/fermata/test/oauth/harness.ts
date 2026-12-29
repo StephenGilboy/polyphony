@@ -7,8 +7,12 @@ import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test"
 import { env as workerEnv } from "cloudflare:workers";
 import { testClient } from "@polyphony/testkit/fermata/client";
 import { testSignIn } from "@polyphony/testkit/fermata/sign-in";
+import { screenKind } from "../../src/domain/oauth/connects.ts";
+import { OWNER_GRANT_COOKIE, ownerGrantHashInput, ownerGrantMarkInput } from "../../src/domain/owner_grant/pending.ts";
 import { fermataApp } from "../../src/shell/oauth/app.ts";
 import { TokenAuthority } from "../../src/shell/oauth/authority.ts";
+import { keyedHash, pagesFor } from "../../src/shell/pages.ts";
+import { readPendingOwnerGrant } from "../../src/shell/storage/index.ts";
 import { type Env, oauthOf } from "../fixtures/config.ts";
 import { accessRunKey, arriving, envWith } from "../helpers.ts";
 import { db, rows } from "../storage/fixtures.ts";
@@ -116,6 +120,25 @@ export async function registered(f: ReturnType<typeof fermataFor>, metadata: Rec
   const r = await f.client.register(metadata);
   if (r.clientId === null) throw new Error(`registration failed: ${r.response.status}`);
   return r.clientId;
+}
+
+/**
+ * The waiting screen's form with `code` in it, as a browser that holds
+ * `cookie` (its value, or the whole pair) posts it: which screen, the Scopes
+ * it showed and its request's mark. connect.test.ts posts what the page
+ * itself holds; this is for the tests of what comes after. A cookie that
+ * names no request posts the code alone.
+ */
+export async function waitingForm(f: { readonly env: Readonly<Record<string, unknown>> }, cookie: string, code: string): Promise<string> {
+  const pages = await pagesFor(f.env);
+  if (pages === null) return new URLSearchParams({ code }).toString();
+  const value = cookie.startsWith(`${OWNER_GRANT_COOKIE}=`) ? cookie.slice(OWNER_GRANT_COOKIE.length + 1) : cookie;
+  const cookieHash = await keyedHash(pages.key, ownerGrantHashInput(value));
+  const read = await readPendingOwnerGrant(db, cookieHash);
+  if (!read.ok || read.value === null) return new URLSearchParams({ code }).toString();
+  const { scopes, authQuery } = read.value;
+  const page = screenKind(scopes.split(" "), new URLSearchParams(authQuery).get("redirect_uri"));
+  return new URLSearchParams({ page, shown: scopes, request: await keyedHash(pages.key, ownerGrantMarkInput(cookieHash)), code, decision: "approve" }).toString();
 }
 
 /** The Audit log's entries for a Grant, oldest first. */

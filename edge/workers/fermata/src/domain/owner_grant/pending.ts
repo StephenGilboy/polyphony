@@ -35,3 +35,8 @@ export function ownerGrantCookieOf(cookieHeader: string | null): string | null {
 export function ownerGrantHashInput(value: string): string {
   return `owner-grant:${value}`;
 }
+
+/** What is hashed to name a request in its own form: its stored hash under another label, so the page holds neither the cookie nor the stored hash. */
+export function ownerGrantMarkInput(cookieHash: string): string {
+  return `owner-grant-screen:${cookieHash}`;
+}

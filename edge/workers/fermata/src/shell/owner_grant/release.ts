@@ -4,8 +4,8 @@
 // from the browser holding the pending's own cookie. Both go through
 // enterCode, the one path that checks a code. The cheap checks come first
 // (same origin, the cookie, a live and unexpired pending, the configured Owner, Scopes
-// Counterpoint still grants), so a request that fails them spends none of
-// the Owner's hourly budget. Then checkOwnerCode decides, and a release is
+// Counterpoint still grants, a form that names the request that waits), so a
+// request that fails them spends none of the Owner's hourly budget. Then checkOwnerCode decides, and a release is
 // one batch that ends the pending and consumes the step (only one racing
 // request wins). The winner completes the authorization with exactly the
 // stored Scopes; existing Grants are never touched. The code and the secret
@@ -19,11 +19,11 @@ import { clientIdentity } from "../../domain/oauth/client_identity.ts";
 import { screenKind } from "../../domain/oauth/connects.ts";
 import { clientLabel, grantProps, releasableScopes } from "../../domain/oauth/index.ts";
 import { pendingTimedOut } from "../../domain/owner_grant/code.ts";
-import { PENDING_LIFETIME_SECS, ownerGrantCookieClear, ownerGrantCookieOf, ownerGrantHashInput } from "../../domain/owner_grant/pending.ts";
+import { PENDING_LIFETIME_SECS, ownerGrantCookieClear, ownerGrantCookieOf, ownerGrantHashInput, ownerGrantMarkInput } from "../../domain/owner_grant/pending.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
 import { type ConnectProblem, renderConnect } from "../../domain/pages/connect.ts";
 import { OWNER_CODE_ACTION, type OwnerEndedReason, renderOwnerEnded } from "../../domain/pages/owner_code.ts";
-import { sameOrigin } from "../../domain/sign_in/links.ts";
+import { type WaitingScreen, fitsWaiting, sameOrigin, waitingScreenOf } from "../../domain/sign_in/links.ts";
 import { nowSeconds } from "../oauth/clock.ts";
 import { formOf } from "../oauth/link.ts";
 import { type Pages, keyedHash, pagesFor } from "../pages.ts";
@@ -48,23 +48,32 @@ function ended(p: Pages, reason: OwnerEndedReason): Response {
   return new Response(renderOwnerEnded({ ...p.shell, reason }), { status: ENDED_STATUS[reason], headers });
 }
 
-type Waiting = Pick<StoredPendingOwnerGrant, "authQuery" | "clientId" | "clientName" | "redirectHost" | "scopes">;
+type Waiting = Pick<StoredPendingOwnerGrant, "authQuery" | "clientId" | "clientName" | "cookieHash" | "redirectHost" | "scopes">;
+
+/** What the screen of a waiting request speaks of, and the mark that names the request. */
+async function screenOf(p: Pages, pending: Waiting) {
+  const scopes = pending.scopes.split(" ");
+  return { scopes, screen: screenKind(scopes, new URLSearchParams(pending.authQuery).get("redirect_uri")), request: await keyedHash(p.key, ownerGrantMarkInput(pending.cookieHash)) };
+}
+
+const WAITING_STATUS: Partial<Record<ConnectProblem, number>> = { changed: 409, locked: 429 };
 
 /** The screen for a request that waits: the one that was approved, posting to this route from now on. */
-export function waitingScreen(p: Pages, pending: Waiting, wrong?: { readonly problem: ConnectProblem; readonly typed: string }): Response {
-  const scopes = pending.scopes.split(" ");
+export async function waitingScreen(p: Pages, pending: Waiting, wrong?: { readonly problem: ConnectProblem; readonly typed?: string }): Promise<Response> {
+  const { scopes, screen, request } = await screenOf(p, pending);
   const body = renderConnect({
     ...p.shell,
     clientLabel: pending.clientName,
     redirectHost: pending.redirectHost,
     identity: clientIdentity(pending.clientId, pending.redirectHost),
-    kind: screenKind(scopes, new URLSearchParams(pending.authQuery).get("redirect_uri")),
+    kind: screen,
     scopes,
+    request,
     action: OWNER_CODE_ACTION,
     waits: PENDING_LIFETIME_SECS,
     ...wrong,
   });
-  return new Response(body, { status: wrong === undefined ? 200 : wrong.problem === "locked" ? 429 : 400, headers: pageHeaders(p.config.hsts) });
+  return new Response(body, { status: wrong === undefined ? 200 : (WAITING_STATUS[wrong.problem] ?? 400), headers: pageHeaders(p.config.hsts) });
 }
 
 async function audit(
@@ -120,7 +129,7 @@ export async function ownerGrant(request: Request, env: Readonly<Record<string, 
   const form = new URLSearchParams((await formOf(request, MAX_FORM_BYTES)) ?? "");
   const cancelled = form.getAll("decision").includes("deny");
   const code = form.getAll("code");
-  return enterCode({ env, f, api, db, waitUntil, request, p, totp, cookieHash, typed: cancelled ? null : code.length === 1 ? (code[0] ?? "") : "" });
+  return enterCode({ env, f, api, db, waitUntil, request, p, totp, cookieHash, typed: cancelled ? null : code.length === 1 ? (code[0] ?? "") : "", typedOn: waitingScreenOf(form) });
 }
 
 export interface Entry {
@@ -137,10 +146,12 @@ export interface Entry {
   readonly cookieHash: string;
   /** The code as typed, or null for Cancel. */
   readonly typed: string | null;
+  /** The screen a later code was typed on, as its form names it. Absent for the code that came with the approval, which link.ts has compared. */
+  readonly typedOn?: WaitingScreen;
 }
 
 /** One code, or Cancel, for one Pending owner grant. An answer that ended the request clears its cookie; any other leaves it waiting. */
-export async function enterCode({ env, f, api, db, waitUntil, request, p, totp, cookieHash, typed }: Entry): Promise<Response> {
+export async function enterCode({ env, f, api, db, waitUntil, request, p, totp, cookieHash, typed, typedOn }: Entry): Promise<Response> {
   if (totp.kind !== "Ready") return ended(p, "gone");
   const { origin } = new URL(request.url);
   const read = await readPendingOwnerGrant(db, cookieHash);
@@ -177,6 +188,12 @@ export async function enterCode({ env, f, api, db, waitUntil, request, p, totp, 
   if (verdict === null || !verdict.ok || verdict.value !== "Allow") {
     logFermata(f.log, "owner_grant_locked");
     return unavailableNow();
+  }
+
+  // Another tab's screen, or one from before a release: the request that waits is shown, for a new answer.
+  if (typedOn !== undefined && !fitsWaiting(typedOn, await screenOf(p, pending))) {
+    logFermata(f.log, "owner_grant_other_screen");
+    return waitingScreen(p, pending, { problem: "changed" });
   }
 
   const id = guessId();

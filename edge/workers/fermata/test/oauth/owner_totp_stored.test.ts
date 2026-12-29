@@ -13,7 +13,7 @@ import { deployFingerprint, ownerTotpSealKeyFrom, sealOwnerTotp, unsealOwnerTotp
 import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_grant/totp.ts";
 import { identityOf } from "../fixtures/config.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { db, fermataFor, holdClockPerTest, registered, rows } from "./harness.ts";
+import { db, fermataFor, holdClockPerTest, registered, rows, waitingForm } from "./harness.ts";
 
 freshStorePerTest();
 holdClockPerTest();
@@ -75,13 +75,13 @@ async function ask(f: F): Promise<{ r: Response; cookie: string | null }> {
   return { r, cookie: cookieValue(r) };
 }
 
-function post(f: F, cookie: string, code: string): Promise<Response> {
+async function post(f: F, cookie: string, code: string): Promise<Response> {
   return f.send(
     new Request(`${f.origin}/oauth/owner-grant`, {
       method: "POST",
       redirect: "manual",
       headers: { "content-type": "application/x-www-form-urlencoded", cookie: `${OWNER_GRANT_COOKIE}=${cookie}`, origin: f.origin },
-      body: new URLSearchParams({ code }).toString(),
+      body: await waitingForm(f, cookie, code),
     }),
   );
 }

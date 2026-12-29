@@ -19,17 +19,19 @@ import { termsPage, termsView } from "../domain/legal/terms.ts";
 import { type Format, preferredFormat } from "../domain/negotiate.ts";
 import { renderPage } from "../domain/render-html.ts";
 import { renderMarkdownPage } from "../domain/render-markdown.ts";
-import { POSTS_LIVE, postsOffered } from "../domain/posts.ts";
-import { ROBOTS_TEXT } from "../domain/robots.ts";
+import { ATOM_PATH, POSTS_LIVE, postsOffered } from "../domain/posts.ts";
+import { robotsText } from "../domain/robots.ts";
 import { route, type AssetName } from "../domain/routes.ts";
 import { ASSET_TYPES, PAGE_ASSETS } from "./assets.ts";
 import { type ChatDeps, chatConfigOf } from "./chat/respond.ts";
 import { serveChat } from "./chat/serve.ts";
 import { siteverifyWith } from "./chat/siteverify.ts";
 import { serveDraft } from "./pages/draft.ts";
+import { serveFeed } from "./pages/feed.ts";
 import { serveFuguePage } from "./pages/fugue.ts";
 import { servePost, servePosts } from "./pages/post.ts";
-import { PAGE_OUTCOMES, type PageLog } from "./pages/visit.ts";
+import { type Asked, PAGE_OUTCOMES, type PageLog, type ServedPage } from "./pages/visit.ts";
+import { pictureAsk } from "./picture/file.ts";
 import { serveSitePicture, siteAssets } from "./picture/site.ts";
 import { RETENTION } from "./retention.ts";
 
@@ -70,15 +72,25 @@ function configOf(env: Env): Configured {
   return configured;
 }
 
-function answer(status: number, body: string | null, headers: Record<string, string>, head: boolean): Response {
-  return new Response(head ? null : body, { status, headers });
+function answer(status: number, body: string | Uint8Array | null, headers: Record<string, string>, head: boolean): Response {
+  return new Response(head ? null : (body as string | Uint8Array<ArrayBuffer> | null), { status, headers });
+}
+
+/** A page read from Cadence, its twin or its picture; null is the site's ordinary 404. */
+const served = (page: ServedPage | null, hsts: boolean, head: boolean) =>
+  page === null ? answer(404, "Not found.\n", errorHeaders(hsts), head) : answer(page.status, page.file === undefined ? page.body : page.file, page.headers, head);
+
+/** What a composed page is asked as: by the form its address names, or else by Accept. */
+function formatOf(kind: string, request: Request): Asked["format"] {
+  if (kind.endsWith("-picture")) return pictureAsk(request);
+  return kind.endsWith("-twin") ? "markdown" : preferredFormat(request.headers.get("accept"));
 }
 
 /** A page as HTML or as its twin, which names the page. */
 const pageAnswer = (view: PageView, format: Format, hsts: boolean, head: boolean) =>
   answer(200, format === "markdown" ? renderMarkdownPage(view) : renderPage(view), { ...pageHeaders(format, hsts), ...canonicalLink(format, addressOf(view)) }, head);
 
-const robots = (hsts: boolean, head: boolean) => answer(200, ROBOTS_TEXT, assetHeaders("text/plain; charset=utf-8", hsts), head);
+const robots = (sitemap: string | null, hsts: boolean, head: boolean) => answer(200, robotsText(sitemap), assetHeaders("text/plain; charset=utf-8", hsts), head);
 
 async function asset(env: Env, name: AssetName, request: Request, hsts: boolean, head: boolean): Promise<Response> {
   const forwarded = new Headers();
@@ -108,7 +120,7 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
     // "stay away from the whole site" (RFC 9309).
     const r = route(request.method, new URL(request.url), "");
     if (r.kind === "asset") return asset(env, r.name, request, false, head);
-    if (r.kind === "robots") return robots(false, head);
+    if (r.kind === "robots") return robots(null, false, head);
     return answer(503, "This site is not configured yet.\n", errorHeaders(false), head);
   }
   const { hsts } = config.config;
@@ -124,7 +136,7 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
     case "redirect":
       return answer(301, null, { ...errorHeaders(hsts), location: r.location }, true);
     case "robots":
-      return robots(hsts, head);
+      return robots(postsPage ? `${config.config.origin}${ATOM_PATH}` : null, hsts, head);
     case "asset":
       return asset(env, r.name, request, hsts, head);
     case "site-picture":
@@ -144,29 +156,38 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
     case "posts":
     case "posts-twin":
     case "post":
-    case "post-twin": {
+    case "post-twin":
+    case "post-picture": {
       if (pages === null || !postsPage) return answer(404, "Not found.\n", errorHeaders(hsts), head);
-      const format = r.kind.endsWith("-twin") ? "markdown" : preferredFormat(request.headers.get("accept"));
+      const format = formatOf(r.kind, request);
       const asked = { frame: homeInput(await model()), ownerName: config.config.ownerName, pages, environment: String(env["POLYPHONY_ENVIRONMENT"]), origin: config.config.origin, format, hsts, startedMs };
       const log: PageLog = (outcome, line) => logFor(env).event(outcome, line);
       const deps = { waitUntil: chatDeps.waitUntil };
       const page = await ("slug" in r ? servePost(env["PUBLIC_CHAT"], { ...asked, slug: r.slug }, log, deps) : servePosts(env["PUBLIC_CHAT"], asked, log, deps));
-      return page === null ? answer(404, "Not found.\n", errorHeaders(hsts), head) : answer(page.status, page.body, page.headers, head);
+      return served(page, hsts, head);
+    }
+    case "feed": {
+      if (pages === null || !postsPage) return answer(404, "Not found.\n", errorHeaders(hsts), head);
+      const { origin, siteName, ownerName } = config.config;
+      const asked = { feed: r.feed, site: { origin, siteName, ownerName }, ifNoneMatch: request.headers.get("if-none-match"), pages, environment: String(env["POLYPHONY_ENVIRONMENT"]), origin, hsts, startedMs };
+      const feed = await serveFeed(env["PUBLIC_CHAT"], asked, (outcome, line) => logFor(env).event(outcome, line), { waitUntil: chatDeps.waitUntil });
+      return feed === null ? answer(404, "Not found.\n", errorHeaders(hsts), head) : answer(feed.status, feed.body, feed.headers, head);
     }
     case "home":
     case "home-twin":
     case "page":
-    case "page-twin": {
-      const format = r.kind.endsWith("-twin") ? "markdown" : preferredFormat(request.headers.get("accept"));
+    case "page-twin":
+    case "page-picture": {
       if (pages !== null) {
         const places = linkPlaces(config.config);
         const name: PageName = "slug" in r ? { slug: r.slug } : { slot: "home" };
         const home = { ...homeInput(await model()), numbers, kinds: panelKinds(places, postsPage) };
-        const page = await serveFuguePage(env["PUBLIC_CHAT"], { name, home, places, homeCopy: env["HOME_COPY"], pages, environment: String(env["POLYPHONY_ENVIRONMENT"]), origin: config.config.origin, format, hsts, startedMs }, (outcome, line) => logFor(env).event(outcome, line), { waitUntil: chatDeps.waitUntil });
-        return page === null ? answer(404, "Not found.\n", errorHeaders(hsts), head) : answer(page.status, page.body, page.headers, head);
+        const page = await serveFuguePage(env["PUBLIC_CHAT"], { name, home, places, homeCopy: env["HOME_COPY"], pages, environment: String(env["POLYPHONY_ENVIRONMENT"]), origin: config.config.origin, format: formatOf(r.kind, request), hsts, startedMs }, (outcome, line) => logFor(env).event(outcome, line), { waitUntil: chatDeps.waitUntil });
+        return served(page, hsts, head);
       }
       // A Page is Fugue's, so while composed pages are off there is none.
       if ("slug" in r) return answer(404, "Not found.\n", errorHeaders(hsts), head);
+      const format = r.kind === "home-twin" ? "markdown" : preferredFormat(request.headers.get("accept"));
       return pageAnswer(homeView(await model()), format, hsts, head);
     }
     case "privacy":

@@ -83,6 +83,10 @@
         - listitem:
           - code: fugue:read
         - listitem:
+          - code: fugue:read_private
+        - listitem:
+          - code: fugue:write
+        - listitem:
           - code: repertoire:propose
         - listitem:
           - code: repertoire:read
@@ -90,7 +94,7 @@
           - code: repertoire:shelf
         - listitem:
           - code: tonic:read
-      - paragraph: "For your agents: can't publish"
+      - paragraph: "For your agents: can write drafts for your blog, and publish there once the app says you agreed"
     - term: Connected
     - definition:
       - time: 14 January 2027 at 08:00 UTC

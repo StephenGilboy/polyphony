@@ -4,6 +4,17 @@
   "description": "One Post in the index: its slug, the hash of its current version's bytes,\nthat version's revision, and the revision and time at which it last\nentered the Feed.",
   "type": "object",
   "properties": {
+    "discoverable": {
+      "description": "Whether the blog's lists, feeds and search show it (FUG-0017).\nWritten only as `false`; an entry without it is discoverable.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NotDiscoverable"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "feed_at": {
       "description": "When it last entered the Feed: that revision's published or updated\ntime.",
       "$ref": "#/$defs/Timestamp"
@@ -38,6 +49,10 @@
       "maxLength": 64,
       "minLength": 64,
       "pattern": "^[0-9a-f]{64}$"
+    },
+    "NotDiscoverable": {
+      "type": "boolean",
+      "const": false
     },
     "PostSlug": {
       "type": "string",
