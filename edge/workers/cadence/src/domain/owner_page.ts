@@ -16,7 +16,9 @@ export const OWNER_PAGE_COUNT = "owner-page";
  * - `signed_out`: not signed in, or it couldn't be checked;
  * - `refused`, `busy`, `disabled`, `offline`, `unavailable`, `slow`: nothing was changed;
  * - `maybe_done`: a write was sent, and how it ended isn't known;
- * - `failed`: the Motif's answer can't be used, or a read broke.
+ * - `failed`: the Motif's answer can't be used, or a read broke. After a
+ *   write it doesn't say that nothing changed: the Motif may have done it and
+ *   then answered something unreadable, so the page tells the Owner to look.
  */
 export type OwnerPageAnswer =
   | { readonly answer: "ok"; readonly content: McpCallResult["content"] }

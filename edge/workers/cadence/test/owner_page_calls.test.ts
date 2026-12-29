@@ -143,8 +143,7 @@ describe("security: no live Owner session, one answer, and nothing learnt of any
     ["answers a Visitor's Subject", () => session(TEST_SUBJECT)],
     ["answers the chat Subject", () => session("chat")],
     ["answers no SubjectId", () => session("owner")],
-    ["doesn't answer in time", () => after(1_000, "")],
-  ])("given Fermata %s, then it is signed_out, the same bytes for a Motif that is Disabled", async (_, answer) => {
+  ])("given Fermata %s, then it is signed_out, the same bytes for a Motif that is Disabled, and no Motif is contacted", async (_, answer) => {
     for (const steps of [ON, [...ON, disable("repertoire")]]) {
       const w = await world({}, ...steps);
       w.fermata.answer = answer;
@@ -271,7 +270,6 @@ describe("what the page is told of a Motif that can't be called", () => {
     ["Health policy", { CADENCE_HEALTH_POLICY: undefined }],
     ["limiter", { GRANT_LIMIT: undefined }],
     ["limiter's answer", { GRANT_LIMIT: { limit: async () => ({ success: "yes" }) } }],
-    ["limiter's answer in time", { GRANT_LIMIT: { limit: () => after(1_000, "") } }],
   ])("given no usable %s, then unavailable, and no Motif is called", async (_, overrides) => {
     const w = await world(overrides);
     expect((await call(w, { deadlineMs: 200 })).answer).toBe("unavailable");
@@ -284,6 +282,35 @@ describe("what the page is told of a Motif that can't be called", () => {
     expect(await callText(w)).toBe('{"answer":"busy"}');
     expect(await callText(w, { name: "lessons_choose" })).toBe('{"answer":"busy"}');
     expect([keys, w.reg.reads.count, w.repertoire.calls]).toEqual([["grant:owner-page", "grant:owner-page"], 0, []]);
+  });
+});
+
+describe("the page's deadline holds each wait before the Motif", () => {
+  const DEADLINE_MS = 150;
+  const LATE_MS = 1_200;
+  const late = <T>(value: T): Promise<T> => new Promise((r) => setTimeout(() => r(value), LATE_MS));
+  const never = () => new Promise<never>(() => undefined);
+
+  // A late answer is a good one, so only the clock can refuse it.
+  const WAITS: [string, string, (w: World, silent: boolean) => void][] = [
+    ["Fermata's session", "signed_out", (w, silent) => (w.fermata.answer = () => (silent ? never() : late(session())))],
+    ["the limiter", "unavailable", (w, silent) => (w.env["GRANT_LIMIT"] = { limit: () => (silent ? never() : late({ success: true })) })],
+    ["the registry", "unavailable", (w, silent) => {
+      const { ns } = w.reg;
+      w.env["REGISTRY"] = { getByName: () => ({ snapshot: async () => (silent ? never() : late(await ns.getByName("x").snapshot())) }) };
+    }],
+  ];
+  const CASES = WAITS.flatMap(([what, answer, arrange]) => [true, false].flatMap((silent) => ["lessons_pile", "lessons_choose"].map((name) => [what, silent ? "never answers" : "answers well but too late", name, answer, (w: World) => arrange(w, silent)] as const)));
+
+  it.each(CASES)("given %s %s, when a page asks for %s, then it is told %s in time, and no Motif is contacted", async (_what, _how, name, answer, arrange) => {
+    const w = await world();
+    arrange(w);
+    const started = Date.now();
+    expect(await callText(w, { name, deadlineMs: DEADLINE_MS })).toBe(JSON.stringify({ answer }));
+    const took = Date.now() - started;
+    expect(took).toBeGreaterThanOrEqual(DEADLINE_MS - 5);
+    expect(took).toBeLessThan(LATE_MS / 2);
+    expect(w.repertoire.calls).toEqual([]);
   });
 });
 
