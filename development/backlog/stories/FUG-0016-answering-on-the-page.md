@@ -30,6 +30,7 @@ Make answering a Post one step into an agent or the chat, never a comment box.
 ## Notes
 - Split from FUG-0010 on 2026-12-23. The lines on Post pages, buttons and clicks moved word for word.
 - FU-171 (Overture's side of the click-only path) and FU-772 (Fugue's side of chat sends) come first or with it.
+- 2026-12-28 (FUG-0017): a Post can be published and kept off the lists. A featured Response to such a Post would name it in a list, so this story's plan says what `/notes` and the feeds do with one.
 
 ## Out of scope
 The chat's send card form for Responses.
