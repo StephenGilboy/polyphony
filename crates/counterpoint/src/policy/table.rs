@@ -64,8 +64,10 @@ pub const SCOPE_POLICY: &[(&str, Reach, Effect)] = &[
 
 /// The Scopes the Owner's agents hold (D-345, D-461), the one set an
 /// app can get in place of what it asked for (D-464). They read the
-/// Owner's public profile, blog and Lessons, keep Sketches and propose
-/// Lessons; none can publish.
+/// Owner's public profile, blog and Lessons, read and write the blog's
+/// drafts, keep Sketches and propose Lessons. One can publish: `fugue:write`,
+/// whose Motif asks first ([`ASKS_FIRST`]). No other Scope that can publish
+/// belongs here.
 ///
 /// Changing this list is a decision. An Agent Grant is known by holding
 /// exactly this set, so on the day a release changes it every older one stops
@@ -85,6 +87,8 @@ pub const SCOPE_POLICY: &[(&str, Reach, Effect)] = &[
 /// holding back or rolling back one ends the agents' connection.
 pub(super) const OWNER_AGENT_SCOPES: &[&str] = &[
     "fugue:read",
+    "fugue:read_private",
+    "fugue:write",
     "repertoire:propose",
     "repertoire:read",
     "repertoire:shelf",
@@ -105,3 +109,14 @@ pub(super) const PUBLISHING_SCOPES: &[&str] = &[
     "repertoire:review",
     "tonic:write",
 ];
+
+/// The publishing Scopes whose Motif asks the Owner, in the connected app,
+/// before the public sees a change (D-462): the only ones the agents' set may
+/// hold (D-464). Each further one is a decision. A Scope goes in only once its
+/// Motif's question is on production, and comes out, with the agents' set,
+/// before a release that takes the question away (`development/runbooks/deploy.md`,
+/// "Rolling Fugue back past FUG-0018").
+///
+/// The Motif asks the app, and the app answers, so this never says that the
+/// Owner is sure to be asked.
+pub(super) const ASKS_FIRST: &[&str] = &["fugue:write"];

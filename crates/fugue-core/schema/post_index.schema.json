@@ -71,6 +71,17 @@
       "description": "One Post in the index: its slug, the hash of its current version's bytes,\nthat version's revision, and the revision and time at which it last\nentered the Feed.",
       "type": "object",
       "properties": {
+        "discoverable": {
+          "description": "Whether the blog's lists, feeds and search show it (FUG-0017).\nWritten only as `false`; an entry without it is discoverable.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NotDiscoverable"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "feed_at": {
           "description": "When it last entered the Feed: that revision's published or updated\ntime.",
           "$ref": "#/$defs/Timestamp"
@@ -100,6 +111,10 @@
         "feed_at"
       ]
     },
+    "NotDiscoverable": {
+      "type": "boolean",
+      "const": false
+    },
     "PostSlug": {
       "type": "string",
       "maxLength": 64,
@@ -120,9 +135,20 @@
       "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
     },
     "UnpublishedEntry": {
-      "description": "What the index keeps of an unpublished Post: its last revision, feed\nrevision and feed time; no version and no content.",
+      "description": "What the index keeps of an unpublished Post: its last revision, feed\nrevision, feed time and mark; no version and no content.",
       "type": "object",
       "properties": {
+        "discoverable": {
+          "description": "Whether it is discoverable when published again (FUG-0017). Written\nonly as `false`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NotDiscoverable"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "feed_at": {
           "description": "When it last entered the Feed.",
           "$ref": "#/$defs/Timestamp"

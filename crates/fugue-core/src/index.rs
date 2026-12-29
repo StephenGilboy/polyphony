@@ -4,10 +4,11 @@
 //! index: generations, unpublished records, feed revisions and feed times
 //! (D-132).
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
-use schemars::JsonSchema;
-use serde::Serialize;
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
+use serde::{Serialize, Serializer};
 
 use crate::config::FeedConfig;
 use crate::error::{FugueError, Problems, Rule, field, index};
@@ -18,6 +19,30 @@ use crate::limits::{
     MAX_REVISION,
 };
 use crate::post::{Post, check_post};
+
+/// The member of an entry that says a Post is off the lists (FUG-0017).
+const MARK: &str = "discoverable";
+
+/// The mark of a Post that is off (FUG-0017). It has one value, written
+/// `false`, so an index with nothing turned off keeps the bytes it always
+/// had.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct NotDiscoverable;
+
+impl Serialize for NotDiscoverable {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_bool(false)
+    }
+}
+
+impl JsonSchema for NotDiscoverable {
+    fn schema_name() -> Cow<'static, str> {
+        Cow::Borrowed("NotDiscoverable")
+    }
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({"type": "boolean", "const": false})
+    }
+}
 
 /// The list of current Posts and their versions, for one environment. Only
 /// [`accept_post_index`] makes one.
@@ -50,10 +75,14 @@ pub struct IndexEntry {
     /// When it last entered the Feed: that revision's published or updated
     /// time.
     feed_at: Timestamp,
+    /// Whether the blog's lists, feeds and search show it (FUG-0017).
+    /// Written only as `false`; an entry without it is discoverable.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    discoverable: Option<NotDiscoverable>,
 }
 
 /// What the index keeps of an unpublished Post: its last revision, feed
-/// revision and feed time; no version and no content.
+/// revision, feed time and mark; no version and no content.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct UnpublishedEntry {
     /// The slug.
@@ -64,6 +93,10 @@ pub struct UnpublishedEntry {
     feed_revision: Revision,
     /// When it last entered the Feed.
     feed_at: Timestamp,
+    /// Whether it is discoverable when published again (FUG-0017). Written
+    /// only as `false`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    discoverable: Option<NotDiscoverable>,
 }
 
 impl UnpublishedEntry {
@@ -82,6 +115,10 @@ impl UnpublishedEntry {
     /// When it last entered the Feed.
     pub fn feed_at(&self) -> &Timestamp {
         &self.feed_at
+    }
+    /// Whether it is discoverable when published again.
+    pub fn discoverable(&self) -> bool {
+        self.discoverable.is_none()
     }
 }
 
@@ -178,6 +215,10 @@ impl IndexEntry {
     pub fn feed_at(&self) -> &Timestamp {
         &self.feed_at
     }
+    /// Whether the blog's lists, feeds and search show it.
+    pub fn discoverable(&self) -> bool {
+        self.discoverable.is_none()
+    }
 }
 
 /// The generation of the next index to sign: 1 with no previous index, the
@@ -198,6 +239,7 @@ pub fn unpublish_entry(entry: &IndexEntry) -> UnpublishedEntry {
         revision: entry.revision,
         feed_revision: entry.feed_revision,
         feed_at: entry.feed_at.clone(),
+        discoverable: entry.discoverable,
     }
 }
 
@@ -206,7 +248,8 @@ pub fn unpublish_entry(entry: &IndexEntry) -> UnpublishedEntry {
 /// published before enters the Feed at its published time; the same
 /// revision keeps its feed revision and time; a higher revision re-enters at
 /// its updated time only when push resolves true; a lower one is
-/// `revision_went_back`.
+/// `revision_went_back`. A Post keeps the mark it had, listed or
+/// unpublished; one never published before is discoverable (FUG-0017).
 pub fn index_entry(
     previous: Option<PreviousEntry<'_>>,
     slug: &PostSlug,
@@ -223,12 +266,18 @@ pub fn index_entry(
         ));
     }
     let revision = post.revision();
+    let discoverable = match previous {
+        None => None,
+        Some(PreviousEntry::Listed(e)) => e.discoverable,
+        Some(PreviousEntry::Unpublished(e)) => e.discoverable,
+    };
     let entered = |feed_revision, feed_at| IndexEntry {
         slug: slug.clone(),
         version: version.clone(),
         revision,
         feed_revision,
         feed_at,
+        discoverable,
     };
     let Some(previous) = previous else {
         return Ok(entered(revision, post.published().clone()));
@@ -259,7 +308,9 @@ pub fn index_entry(
 /// Accepts a Post index whose signature the shell has already verified:
 /// `{"environment", "generation", "posts": [{"slug", "version", "revision",
 /// "feed_revision", "feed_at"}], "unpublished": [{"slug", "revision",
-/// "feed_revision", "feed_at"}]}`, read as strictly as a Post. An index for
+/// "feed_revision", "feed_at"}]}`, read as strictly as a Post. An entry in
+/// either list may also hold `"discoverable": false` (FUG-0017), and no
+/// other value there (`wrong_type`). An index for
 /// any environment but `expected` is `wrong_environment`; a slug twice in
 /// either list or in both is `duplicate_id`; a feed revision after its
 /// revision is `feed_revision_ahead`.
@@ -370,6 +421,20 @@ fn feed_fields(
     (feed_revision, feed_at)
 }
 
+/// An entry's mark: discoverable without one, off with `false`. `true` is
+/// refused with every other value, so that each index has one form. `None`
+/// is a refused mark.
+fn mark_field(p: &mut Problems, o: &Obj<'_>, at: &str) -> Option<Option<NotDiscoverable>> {
+    match o.get(MARK) {
+        None => Some(None),
+        Some(J::Bool(false)) => Some(Some(NotDiscoverable)),
+        Some(_) => {
+            p.push(FugueError::new(field(at, MARK), Rule::WrongType));
+            None
+        }
+    }
+}
+
 fn unpublished(p: &mut Problems, v: &J) -> Option<Vec<UnpublishedEntry>> {
     let items = json::array(p, v, "$.unpublished", MAX_INDEX_UNPUBLISHED)?;
     let before = p.seen();
@@ -382,7 +447,7 @@ fn unpublished(p: &mut Problems, v: &J) -> Option<Vec<UnpublishedEntry>> {
             item,
             &at,
             &["slug", "revision", "feed_revision", "feed_at"],
-            &[],
+            &[MARK],
         ) else {
             continue;
         };
@@ -393,6 +458,7 @@ fn unpublished(p: &mut Problems, v: &J) -> Option<Vec<UnpublishedEntry>> {
         });
         let revision = revision_field(p, &o, &at, "revision");
         let (feed_revision, feed_at) = feed_fields(p, &o, &at, revision);
+        let discoverable = mark_field(p, &o, &at);
         if let Some(slug) = &slug
             && !seen.insert(slug.clone())
         {
@@ -402,14 +468,20 @@ fn unpublished(p: &mut Problems, v: &J) -> Option<Vec<UnpublishedEntry>> {
                 slug.as_str(),
             ));
         }
-        if let (Some(slug), Some(revision), Some(feed_revision), Some(feed_at)) =
-            (slug, revision, feed_revision, feed_at)
+        if let (
+            Some(slug),
+            Some(revision),
+            Some(feed_revision),
+            Some(feed_at),
+            Some(discoverable),
+        ) = (slug, revision, feed_revision, feed_at, discoverable)
         {
             out.push(UnpublishedEntry {
                 slug,
                 revision,
                 feed_revision,
                 feed_at,
+                discoverable,
             });
         }
     }
@@ -428,7 +500,7 @@ fn entries(p: &mut Problems, v: &J) -> Option<Vec<IndexEntry>> {
             item,
             &at,
             &["slug", "version", "revision", "feed_revision", "feed_at"],
-            &[],
+            &[MARK],
         ) else {
             continue;
         };
@@ -444,6 +516,7 @@ fn entries(p: &mut Problems, v: &J) -> Option<Vec<IndexEntry>> {
         });
         let revision = revision_field(p, &o, &at, "revision");
         let (feed_revision, feed_at) = feed_fields(p, &o, &at, revision);
+        let discoverable = mark_field(p, &o, &at);
         if let Some(slug) = &slug
             && !seen.insert(slug.clone())
         {
@@ -453,15 +526,28 @@ fn entries(p: &mut Problems, v: &J) -> Option<Vec<IndexEntry>> {
                 slug.as_str(),
             ));
         }
-        if let (Some(slug), Some(version), Some(revision), Some(feed_revision), Some(feed_at)) =
-            (slug, version, revision, feed_revision, feed_at)
-        {
+        if let (
+            Some(slug),
+            Some(version),
+            Some(revision),
+            Some(feed_revision),
+            Some(feed_at),
+            Some(discoverable),
+        ) = (
+            slug,
+            version,
+            revision,
+            feed_revision,
+            feed_at,
+            discoverable,
+        ) {
             out.push(IndexEntry {
                 slug,
                 version,
                 revision,
                 feed_revision,
                 feed_at,
+                discoverable,
             });
         }
     }

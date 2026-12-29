@@ -1,7 +1,7 @@
 // `fugue.latest`'s answer (OVT-0010): Fugue's newest Posts and Notes. Pure.
 // As the home page's Panel, and as the Posts alone for the list at /posts
-// (posts.ts). Both hold the items to one shape, since they share a
-// Copy. A featured Response comes with only its id, so it isn't shown.
+// (posts.ts) and the feeds (feed.ts). All hold the items to one shape, since
+// they share a Copy. A featured Response comes with only its id, so it isn't shown.
 import type { LinkPlace } from "../../chat/places.ts";
 import type { Block } from "../../home.ts";
 import { POSTS_PATH, POSTS_PREFIX } from "../../posts.ts";
@@ -14,14 +14,15 @@ export interface LatestPost {
   readonly path: string;
   readonly title: string;
   readonly summary: string;
-  /** When it was last announced, in words. */
+  /** When it was last announced: as Fugue wrote it, `2026-12-12T09:30:00Z`, and in words. */
+  readonly announced: string;
   readonly day: string;
 }
 
 function post(f: Fields): LatestPost | null {
   const [title, summary, on] = [line(f.title), line(f.summary), day(f.feed_at)];
-  if (title === null || summary === null || on === null || typeof f.slug !== "string" || !isPageSlug(f.slug)) return null;
-  return { path: `${POSTS_PREFIX}${f.slug}`, title, summary, day: on };
+  if (title === null || summary === null || on === null || typeof f.feed_at !== "string" || typeof f.slug !== "string" || !isPageSlug(f.slug)) return null;
+  return { path: `${POSTS_PREFIX}${f.slug}`, title, summary, announced: f.feed_at, day: on };
 }
 
 type Item = { readonly post: LatestPost } | { readonly blocks: readonly Block[] };

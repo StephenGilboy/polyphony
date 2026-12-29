@@ -1218,10 +1218,10 @@ export function latestPage(
 }
 
 /**
- * The entries to append to the feed log after `tail`: the index's Posts
- * whose `(slug, feed_revision)` isn't in `logged` (the pairs the log already
- * holds for this index's own Posts), and the Notes and featured Responses
- * given. Without an index, `logged` must be empty. See the README for the
+ * The entries to append to the feed log after `tail`: the index's
+ * discoverable Posts whose `(slug, feed_revision)` isn't in `logged` (the
+ * pairs the log already holds for this index's own Posts, those that are off
+ * included), and the Notes and featured Responses given. Without an index, `logged` must be empty. See the README for the
  * batch order.
  */
 export function feedAppend(

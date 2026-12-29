@@ -174,7 +174,14 @@ describe("given a Page's address (OVT-0011, D-383)", () => {
     expect(at("/pages/a", "GET", "http:")).toEqual({ kind: "redirect", location: "https://example.com/pages/a" });
   });
 
-  it.each(["/pages", "/pages/", "/pages/.md", "/pages/A", "/pages/a.html", "/pages/a.md.md", "/pages/a.MD", "/pages/a/b", "/pages/a%2Fb", "/pages/%61", "/pages/a/", "/Pages/a", "/pages//a", "/pages/a_b", "/pagesa"])("security: then %s names none, whatever the method", (path) => {
+  it("then /pages/<slug>.png is its picture (OVT-0016)", () => {
+    expect(at("/pages/how-it-works.png?v=1")).toEqual({ kind: "page-picture", slug: "how-it-works" });
+    expect(at("/pages/png", "HEAD")).toEqual({ kind: "page", slug: "png" });
+    expect(at("/pages/a.png", "POST")).toEqual({ kind: "method-not-allowed" });
+    expect(at("/pages/a.png", "GET", "http:")).toEqual({ kind: "redirect", location: "https://example.com/pages/a.png" });
+  });
+
+  it.each(["/pages", "/pages/", "/pages/.md", "/pages/.png", "/pages/a.PNG", "/pages/a.png.png", "/pages/a.png.md", "/pages/a.md.png", "/pages/a.jpg", "/pages/A", "/pages/a.html", "/pages/a.md.md", "/pages/a.MD", "/pages/a/b", "/pages/a%2Fb", "/pages/%61", "/pages/a/", "/Pages/a", "/pages//a", "/pages/a_b", "/pagesa"])("security: then %s names none, whatever the method", (path) => {
     for (const m of ["GET", "POST"]) expect(at(path, m), m).toEqual({ kind: "not-found" });
     expect(at(path, "GET", "http:")).toEqual({ kind: "not-found" });
   });
@@ -206,6 +213,12 @@ describe("given the reading pages' addresses", () => {
     expect(open("/pages/a")).toEqual({ kind: "page", slug: "a" });
   });
 
+  it("then /posts/<slug>.png is its picture, and while they are closed there is none (OVT-0016)", () => {
+    expect(open("/posts/a.png?v=1", "HEAD")).toEqual({ kind: "post-picture", slug: "a" });
+    expect(open("/posts.png")).toEqual({ kind: "not-found" });
+    expect(route("GET", url("/posts/a.png"), ORIGIN, false)).toEqual({ kind: "not-found" });
+  });
+
   it("then /posts is the list and /posts.md its twin", () => {
     expect(open("/posts")).toEqual({ kind: "posts" });
     expect(open("/posts.md?x=1", "HEAD")).toEqual({ kind: "posts-twin" });
@@ -213,12 +226,19 @@ describe("given the reading pages' addresses", () => {
     expect(open("/posts", "GET", "http:")).toEqual({ kind: "redirect", location: "https://example.com/posts" });
   });
 
-  it.each(["/posts/", "/Posts", "/posts.html", "/posts.md.md", "/posts.MD", "/posts/.md", "/posts/A", "/posts/a.html", "/posts/a.md.md", "/posts/a/b", "/posts/%61", "/posts/a/", "/Posts/a", "/posts//a", "/posts/a_b", "/postsa"])("security: then %s names none, whatever the method", (path) => {
+  it("then /feed.xml and /feed.json are the feeds, with no twin", () => {
+    expect(open("/feed.xml")).toEqual({ kind: "feed", feed: "atom" });
+    expect(open("/feed.json?x=1", "HEAD")).toEqual({ kind: "feed", feed: "json" });
+    expect(open("/feed.xml", "POST")).toEqual({ kind: "method-not-allowed" });
+    expect(open("/feed.json", "GET", "http:")).toEqual({ kind: "redirect", location: "https://example.com/feed.json" });
+  });
+
+  it.each(["/feed", "/feed/", "/feed.xml/", "/feed.xml.md", "/feed.md", "/Feed.xml", "/feed.XML", "/feed%2Exml", "/feeds.json", "/feed.jsonx", "/posts/", "/Posts", "/posts.html", "/posts.md.md", "/posts.MD", "/posts/.md", "/posts/A", "/posts/a.html", "/posts/a.md.md", "/posts/a/b", "/posts/%61", "/posts/a/", "/Posts/a", "/posts//a", "/posts/a_b", "/postsa"])("security: then %s names none, whatever the method", (path) => {
     for (const m of ["GET", "POST"]) expect(open(path, m), m).toEqual({ kind: "not-found" });
     expect(open(path, "GET", "http:")).toEqual({ kind: "not-found" });
   });
 
   it("security: then as deployed none of it is a route, so none has a row yet (PR 4)", () => {
-    for (const path of ["/posts", "/posts.md", "/posts/a-first-post", "/posts/a-first-post.md"]) for (const m of ["GET", "POST"]) expect(at(path, m), m).toEqual({ kind: "not-found" });
+    for (const path of ["/posts", "/posts.md", "/posts/a-first-post", "/posts/a-first-post.md", "/feed.xml", "/feed.json"]) for (const m of ["GET", "POST"]) expect(at(path, m), m).toEqual({ kind: "not-found" });
   });
 });

@@ -3,6 +3,7 @@ id: FER-0013
 context: Access
 epic: FER
 title: The Owner's browser session, and a fresh code that confirms exactly what was shown
+status: done
 type: security
 wave: null   # after FER-0012; before CAD-0014, OVT-0013 and any page where the Owner approves something
 branch: story/FER-0013-owner-browser-session
