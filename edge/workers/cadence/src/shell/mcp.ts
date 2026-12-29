@@ -40,7 +40,8 @@
 //      (CAD-0012), every other caller gets a plain refusal. The call of a
 //      Tool that may write is held to its end, for as long as its claims
 //      live, and its timeout says the change may have gone through
-//      (CAD-0013, D-404).
+//      (CAD-0013, D-404). A Tool that can change the public blog is called
+//      only once Fermata has stored an Owner notice (FER-0027, D-467).
 // Every answer carries nosniff; every answer but the metadata is no-store
 // (D-290, FU-462).
 import { type FetchCerts, accessGate, fetchTeamCerts } from "@polyphony/access-gate";
@@ -78,6 +79,8 @@ export type CadenceOptions = {
   readonly motifTimeoutMs?: number;
   /** How long a write's call is held from its start (tests shorten it); until its claims expire otherwise. */
   readonly writeHoldMs?: number;
+  /** How long Fermata has to store an Owner notice or take its end (tests shorten it); AUTHORITY_TIMEOUT_MS otherwise. */
+  readonly noticeTimeoutMs?: number;
   /** The clock for last-used, in Unix seconds (tests move it); the Worker's otherwise. */
   readonly nowSeconds?: () => number;
 };
@@ -296,7 +299,8 @@ export function createCadence(options: CadenceOptions): Cadence {
     }
 
     const signer = keys.signer;
-    const holdWith = execution === undefined ? null : { execution, holdMs: options.writeHoldMs };
+    const notice = { grant: who.grant, keeper: options.authority, waitMs: options.noticeTimeoutMs };
+    const holdWith = execution === undefined ? null : { execution, holdMs: options.writeHoldMs, notice };
     const factory = () => {
       // D-367: the name the Owner's MCP client shows, per environment.
       const server = new Server({ name: config.value.serverName, version: "0.0.0" }, { capabilities: { tools: {} }, cacheHints: { "tools/list": TOOLS_LIST_CACHE } });

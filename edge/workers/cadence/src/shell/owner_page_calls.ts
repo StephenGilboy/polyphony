@@ -143,7 +143,7 @@ export function createOwnerPageCalls(options: OwnerPageCallsOptions = {}): Owner
     const late = (e: LateEnd) => writeLateLine(env, log, e.ended === "answered" ? mapAnswer(e.text, false).outcome : e.ended, Date.now() - sentAt);
     sent(facts);
     const got = await sendCall(env, binding, allowed.value, args, keys.signer, time, null, null, null, facts.writes ? { execution: ctx, late } : null);
-    if (got.got === "not_sendable" || got.got === "not_signed") return end("unavailable", got.got, "internal");
+    if (got.got === "not_sendable" || got.got === "not_signed" || got.got === "not_noticed") return end("unavailable", got.got, "internal");
     const record = (failure: CallFailure | null) => recordCall(env, facts.motif, failure, Math.floor(Date.now() / 1000), snapshot.registry.version, policy);
     if (got.got === "failure") {
       if (got.failure === "Transport") record("Transport");

@@ -29,6 +29,12 @@ export const WRITE_TIMED_OUT: McpCallResult = {
   isError: true,
 };
 
+/** What a client is told when no Owner notice could be stored, so that the blog wasn't touched (D-467). */
+export const NO_NOTICE: McpCallResult = {
+  content: [{ type: "text", text: "Nothing was changed: a note for the Owner about this change couldn't be stored. Try again in a few minutes." }],
+  isError: true,
+};
+
 /** A Motif's ToolResult JSON text as an MCP call result. */
 export function mapMotifAnswer(text: unknown): Mapped {
   let v: unknown;
