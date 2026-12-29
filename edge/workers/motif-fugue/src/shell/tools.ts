@@ -16,6 +16,7 @@ import {
   TOOL_DRAFT_POST,
   TOOL_LATEST,
   TOOL_MY_RESPONSES,
+  TOOL_POSTS,
   TOOL_POST_VERSIONS,
   TOOL_PUBLISH_POST,
   TOOL_REACT,
@@ -35,7 +36,7 @@ import type { OwnerAnswer } from "../domain/owner.ts";
 import { NO_COUNTS, type ToolOutcome, outcome } from "../domain/tools.ts";
 import { discardDraft, draftLink, draftPost, drafts, showDraft } from "./drafts.ts";
 import { discardPageDraft, draftPage, pages, publishPage, showPageDraft, unpublishPage } from "./page-tools.ts";
-import { postVersions, publishPost, restoreVersion, unpublishPost, withdrawVersion } from "./publishing.ts";
+import { postVersions, posts, publishPost, restoreVersion, unpublishPost, withdrawVersion } from "./publishing.ts";
 import { type ToolContext, latest, read, readPage, search, storageFailure } from "./reading.ts";
 import { respond } from "./responding.ts";
 import { myResponses, withdraw } from "./listing.ts";
@@ -88,6 +89,8 @@ export async function runTool(args: Args, ctx: ToolContext): Promise<ToolOutcome
         return owned(await restoreVersion(ctx, args.slug, args.version));
       case TOOL_POST_VERSIONS:
         return owned(await postVersions(ctx, args.slug));
+      case TOOL_POSTS:
+        return owned(await posts(ctx));
       case TOOL_WITHDRAW_VERSION:
         return owned(await withdrawVersion(ctx, args.slug, args.version));
       case TOOL_DRAFT_PAGE:

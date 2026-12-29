@@ -21,6 +21,7 @@ import {
   TOOL_UNPUBLISH_PAGE,
   TOOL_DRAFTS,
   TOOL_DRAFT_POST,
+  TOOL_POSTS,
   TOOL_POST_VERSIONS,
   TOOL_PUBLISH_POST,
   TOOL_RESTORE_VERSION,
@@ -43,7 +44,7 @@ export function isOwnerTool(tool: unknown): boolean {
 export type OwnerArgs =
   /** `text`: the Post document, serialised once for the core (never parsed here). */
   | { readonly tool: typeof TOOL_DRAFT_POST; readonly text: string }
-  | { readonly tool: typeof TOOL_DRAFTS }
+  | { readonly tool: typeof TOOL_DRAFTS | typeof TOOL_POSTS | typeof TOOL_PAGES }
   | { readonly tool: typeof TOOL_SHOW_DRAFT | typeof TOOL_DISCARD_DRAFT | typeof TOOL_POST_VERSIONS; readonly slug: string }
   /** `kind`: a Post and a Page can have one slug, each with its own draft. */
   | { readonly tool: typeof TOOL_DRAFT_LINK; readonly slug: string; readonly kind: "post" | "page" }
@@ -52,7 +53,6 @@ export type OwnerArgs =
   | { readonly tool: typeof TOOL_RESTORE_VERSION | typeof TOOL_WITHDRAW_VERSION; readonly slug: string; readonly version: string }
   /** `text`: the Page document, serialised once for the core (never parsed here), as fugue.draft_post's. */
   | { readonly tool: typeof TOOL_DRAFT_PAGE; readonly text: string }
-  | { readonly tool: typeof TOOL_PAGES }
   | { readonly tool: typeof TOOL_DISCARD_PAGE_DRAFT; readonly slug: string }
   /** `slot`: undefined keeps the Page's Slot (no argument). */
   | { readonly tool: typeof TOOL_SHOW_PAGE_DRAFT; readonly slug: string; readonly slot: SlotWord | undefined }
@@ -105,6 +105,8 @@ export function parseOwnerArgs(tool: string, argsJson: string, slugCap: number |
       return { ok: true, value: { tool, text: JSON.stringify(post) } };
     }
     case TOOL_DRAFTS:
+    case TOOL_POSTS:
+    case TOOL_PAGES:
       return only(args, []) ? { ok: true, value: { tool } } : { ok: false };
     case TOOL_SHOW_DRAFT:
     case TOOL_DISCARD_DRAFT:
@@ -138,8 +140,6 @@ export function parseOwnerArgs(tool: string, argsJson: string, slugCap: number |
       if (!only(args, ["page"]) || !plainObject(page)) return { ok: false };
       return { ok: true, value: { tool, text: JSON.stringify(page) } };
     }
-    case TOOL_PAGES:
-      return only(args, []) ? { ok: true, value: { tool } } : { ok: false };
     case TOOL_DISCARD_PAGE_DRAFT: {
       const slug = args["slug"];
       return only(args, ["slug"]) && slugFits(slug, slugCap) ? { ok: true, value: { tool, slug } } : { ok: false };
@@ -221,14 +221,22 @@ export type OwnerAnswer = { readonly result: AnyToolResult; readonly reason: str
 
 const NOT_FOUND_ANSWER = okAnswer({ done: false, refusal: "not_found" });
 
-/** The diff, or null with `served_unavailable` when the published Post couldn't be read to diff against. */
-function against(diff: PostDiff | PageDiff | null): { diff: PostDiff | PageDiff | null; served_unavailable?: true } {
-  return diff === null ? { diff: null, served_unavailable: true } : { diff };
+/**
+ * A draft held against what is published: its diff, or null with the reason,
+ * for the log. For a Post also whether the lists will show it once this
+ * draft is published, null when the index can't be read (FUG-0017); a Page
+ * has no such member.
+ */
+export type Against = { readonly diff: PostDiff | PageDiff | null; readonly reason: string | null; readonly discoverable?: boolean | null };
+
+/** `against` as an answer holds it: `served_unavailable` when the published version couldn't be read to diff against. */
+function shown({ diff, discoverable }: Against): Record<string, unknown> {
+  return { diff, ...(diff === null && { served_unavailable: true }), ...(discoverable !== undefined && { discoverable }) };
 }
 
-/** fugue.draft_post: stored, with its diff (`reason` says why there is none, for the log) and a link to read it, where drafts can be read (FUG-0019). */
-export function draftAnswer(draft: CheckedDraft, diff: PostDiff | PageDiff | null, reason: string | null, link: DraftLink | undefined): OwnerAnswer {
-  return { result: okAnswer({ stored: true, slug: draft.slug, version: draft.version, ...against(diff), ...(link && { link }) }), reason };
+/** fugue.draft_post: stored, with what `shown` gives and a link to read it, where drafts can be read (FUG-0019). */
+export function draftAnswer(draft: CheckedDraft, against: Against, link: DraftLink | undefined): OwnerAnswer {
+  return { result: okAnswer({ stored: true, slug: draft.slug, version: draft.version, ...shown(against), ...(link && { link }) }), reason: against.reason };
 }
 
 /** fugue.draft_link: the new link, and the version it opens. */
@@ -275,9 +283,9 @@ export function draftsAnswer(rows: readonly DraftRow[], more: boolean): OwnerAns
   return { result: okAnswer(more ? { drafts, more: true } : { drafts }), reason: null };
 }
 
-/** fugue.show_draft: the draft checked again, with its diff. */
-export function showDraftAnswer(draft: CheckedDraft, diff: PostDiff | PageDiff | null, reason: string | null): OwnerAnswer {
-  return { result: okAnswer({ slug: draft.slug, version: draft.version, ...against(diff) }), reason };
+/** fugue.show_draft: the draft checked again, with what `shown` gives. */
+export function showDraftAnswer(draft: CheckedDraft, against: Against): OwnerAnswer {
+  return { result: okAnswer({ slug: draft.slug, version: draft.version, ...shown(against) }), reason: against.reason };
 }
 
 /** A slug with no draft. */

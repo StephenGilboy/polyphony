@@ -23,6 +23,7 @@ export const TOOL_PUBLISH_POST = "fugue.publish_post";
 export const TOOL_UNPUBLISH_POST = "fugue.unpublish_post";
 export const TOOL_RESTORE_VERSION = "fugue.restore_version";
 export const TOOL_POST_VERSIONS = "fugue.post_versions";
+export const TOOL_POSTS = "fugue.posts";
 export const TOOL_WITHDRAW_VERSION = "fugue.withdraw_version";
 export const TOOL_DRAFT_PAGE = "fugue.draft_page";
 export const TOOL_SHOW_PAGE_DRAFT = "fugue.show_page_draft";
@@ -47,7 +48,7 @@ const VERSION = { type: "string", description: "A Post version: the SHA-256 of i
 const REPLACES = {
   type: "integer",
   minimum: 0,
-  description: "The generation of the index you read (from the last publish's answer, or 0 if nothing was ever published). Refused as replaces_stale if anything was published since.",
+  description: "The generation of the index you read (from fugue.posts or the last publish's answer, or 0 if nothing was ever published). Refused as replaces_stale if anything was published since.",
 };
 
 const PAGE_SLUG = { type: "string", description: "The Page's slug." };
@@ -70,6 +71,8 @@ const LINK_FIRST = " If you have a link to the draft, give it to the Owner first
 /** The same for a Page that is public now: an address in the app's question can't be clicked. "If": a site may have none. */
 const PAGE_FIRST =
   " Before you call this, look the Page up in fugue.pages. If it has a url there, first write the Owner a message with that whole url in it, so they can click it and read the page before they answer. Saying that there is a link isn't enough: the address in the app's question can't be clicked. Never write one yourself.";
+/** What a Post draft's answers say about the lists (FUG-0017). */
+const SAYS_DISCOVERABLE = " discoverable says whether the blog's lists, feeds and search will show the Post once this draft is published; null: that can't be told now.";
 /** Posts have no page of their own until FUG-0010 opens them (FU-1077). */
 const NO_POST_PAGE = " Posts have no page on the site yet, so tell the Owner the Post's title, and never write an address for it.";
 
@@ -202,7 +205,7 @@ export function fugueManifest(contract: string): ToolManifest {
       {
         name: TOOL_DRAFT_POST,
         description:
-          "Owner only. Stores a Post document as its slug's draft (replacing any earlier draft) once every check passes, and answers its version, whether it is new, a revision or the same as published, and what it changes. A refused draft lists each finding by path and rule and stores nothing. Nothing is published." + GIVE_LINK,
+          "Owner only. Stores a Post document as its slug's draft (replacing any earlier draft) once every check passes, and answers its version, whether it is new, a revision or the same as published, and what it changes. A refused draft lists each finding by path and rule and stores nothing. Nothing is published." + SAYS_DISCOVERABLE + GIVE_LINK,
         input_schema: {
           type: "object",
           properties: {
@@ -226,7 +229,7 @@ export function fugueManifest(contract: string): ToolManifest {
       },
       {
         name: TOOL_SHOW_DRAFT,
-        description: "Owner only. One draft, checked again: its version and what it changes against the published Post.",
+        description: "Owner only. One draft, checked again: its version and what it changes against the published Post." + SAYS_DISCOVERABLE,
         input_schema: { type: "object", properties: { slug: SLUG }, required: ["slug"], additionalProperties: false },
         required_scope: "fugue:read_private",
         annotations: READ_ONLY,
@@ -304,6 +307,14 @@ export function fugueManifest(contract: string): ToolManifest {
         name: TOOL_POST_VERSIONS,
         description: "Owner only. A Post's stored versions, newest first, the one listed now marked from the signed index. The rest is unsigned history.",
         input_schema: { type: "object", properties: { slug: SLUG }, required: ["slug"], additionalProperties: false },
+        required_scope: "fugue:read_private",
+        annotations: READ_ONLY,
+      },
+      {
+        name: TOOL_POSTS,
+        description:
+          "Owner only. The published Posts (slug, version, revision, and discoverable: whether the blog's lists, feeds and search show it) from the signed Post index with its generation: first those that are off the lists, which anyone who has their address or slug can still read, then the newest. unpublished_off: the slugs of unpublished Posts that would be off the lists if published again. At most 100 of each; more and more_unpublished say that there are others.",
+        input_schema: { type: "object", properties: {}, additionalProperties: false },
         required_scope: "fugue:read_private",
         annotations: READ_ONLY,
       },

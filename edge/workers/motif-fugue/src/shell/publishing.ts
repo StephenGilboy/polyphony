@@ -37,6 +37,7 @@ import { type OwnerAnswer, notFoundAnswer, refusedDraftAnswer } from "../domain/
 import {
   cannotPublish,
   nextRefusedAnswer,
+  postsAnswer,
   publishedAnswer,
   refusalAnswer,
   staleAnswer,
@@ -154,8 +155,7 @@ export async function restoreVersion(ctx: ToolContext, slug: string, version: st
   const draft: Result<CheckedDraft> = restoreDraft(v.index, { slug, version, text }, ctx.environment, ctx.now, ctx.ownCredential, ctx.config);
   if (!draft.ok) return refusedDraftAnswer(draft.error);
   await ctx.store.putDraft(draft.value.slug, draft.value.text, draft.value.version, ctx.now);
-  const { diff, reason } = await diffOf(ctx, draft.value);
-  return storedAnswer(ctx, draft.value, diff, reason, "post");
+  return storedAnswer(ctx, draft.value, await diffOf(ctx, draft.value), "post");
 }
 
 /**
@@ -172,6 +172,12 @@ export async function postVersions(ctx: ToolContext, slug: string): Promise<Owne
     rows.unshift({ version: listed, published_at: null, generation: v.index.index.generation });
   }
   return versionsAnswer(rows, listed);
+}
+
+/** fugue.posts: which Posts are published, and which are off the lists (FUG-0017). Read-only. */
+export async function posts(ctx: ToolContext): Promise<OwnerAnswer> {
+  const v = await verified(ctx);
+  return "result" in v ? v : postsAnswer(v.index?.index);
 }
 
 /** fugue.withdraw_version: asks the Owner, then deletes a stored version that isn't listed on a yes. */
