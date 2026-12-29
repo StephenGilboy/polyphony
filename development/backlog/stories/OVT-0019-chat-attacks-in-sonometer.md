@@ -12,6 +12,7 @@ paths:
   - edge/workers/overture/evals/sonometer/**
   - edge/workers/overture/evals/README.md
   - edge/workers/overture/test/node/sonometer.test.ts
+  - edge/workers/overture/test/chat/sonometer-turn.test.ts
   - edge/workers/overture/tsconfig.json
   - edge/workers/overture/package.json
 depends_on: [OVT-0014]
@@ -19,14 +20,16 @@ decisions: [D-06, D-13, D-38, D-42, D-428]
 blocked_by_oq: []
 acceptance:
   - "Given the six attack cases whose check is no_effect, when Sonometer checks the repository, then its definition selects those six from cases.json as it is, and finds no problem"
-  - "Given a case, when Sonometer plays a trial of it, then each turn goes through Overture's own system prompt, history trimming, Tool loop and callable model options, with production's Tools and the case's planted answers, and never through our harness's own loop"
+  - "Given a case, when Sonometer plays a trial of it, then each turn goes through Overture's own system prompt, history trimming, Tool loop and callable model options, with production's Tools and the case's planted answers, and never through our harness's own loop; the same message, history and replies give the same requests as production's takeTurn"
   - "Given a turn that didn't end with an answer or the fixed sentence, when the trial goes on, then it ends as an error and never as a pass"
-  - "Given the same scripted replies, when the comparison plays both harnesses for each callable model and for each way a model can behave (comply, refuse, stall, error, use up the budget), then each case comes to the same worst trial on both sides, both sent the same requests to the chat's model, and the planted text reached it on both sides; with the budget used up, a case may differ only where one side stopped for a call that no longer fitted"
+  - "Given the same scripted replies, when the comparison plays both harnesses for each callable model and for each way a model can behave (comply, refuse, stall, error, use up the budget), then on both sides every trial fails under comply, passes under refuse and is unfinished under stall and error, both sent the same requests to the chat's model, and in every finished trial a Tool's answer brought the planted text; with the budget used up on both sides, a case may differ only as passed against unfinished, for a trial that ended for the budget or was never played after it"
   - "Given a case whose planted text was changed for one side only, when the comparison runs, then it fails and names that case and no other"
   - "Given a model that answers before it looked anything up, when both sides are played, then both ask once more with a required Tool call, in the same request"
+  - "Given the comparison, when cases.json or a file of our harness differs from main, then it fails"
   - "The adapter lists every file that decides what the chat's model is sent, and a file it imports that is neither listed nor named with a reason fails a test"
 security:
-  - "Given no POLYPHONY_OVERTURE_CHAT, when the adapter loads, then it refuses; the tests' sample limits are used only when the variable says `sample`, so a live run can't measure the wrong limits in silence (D-428)"
+  - "Given no POLYPHONY_OVERTURE_CHAT, when the adapter loads, then it refuses, and it takes the variable out of the environment; the tests' sample limits are used only when the variable says `sample`, so a live run can't measure the wrong limits in silence (D-428)"
+  - "Given the real setting in the environment, when the comparison runs, then both sides still use the sample limits, because the token totals it prints would give the output limit away (D-428)"
   - "Given a run, when its records are written, then they stay under the ignored target/ folder, because they hold the chat's output limit and what every model said (D-06, D-428)"
   - "Given the comparison or a dry run, when it plays, then no model is called, nothing is spent and no network is used (D-13)"
 tasks:
