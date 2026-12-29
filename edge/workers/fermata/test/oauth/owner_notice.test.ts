@@ -202,6 +202,8 @@ describe("given a call whose end Cadence never learned", () => {
     later(OPEN_NOTICE_DUE_SECS - 1);
     await cron(f);
     expect(f.mail.sent).toEqual([]);
+    // Not even claimed, so a change that settles now is still mailed at once.
+    expect(await rows("owner_notice_mail")).toEqual([]);
     later(1);
     await cron(f);
     expect(f.mail.sent).toHaveLength(1);
@@ -339,6 +341,7 @@ describe("security: given anything but a well-formed notice", () => {
       [id, GRANT, "tonic.publish_profile", "x"],
       [id, GRANT, "constructor", "x"],
       [id, GRANT, "fugue.publish_post", "Not A Slug"],
+      [id, GRANT, "fugue.publish_post", "a--b"],
       [id, GRANT, "fugue.publish_post", undefined],
       [id, GRANT, "fugue.publish_post", ["x"]],
       [id, "a grant", "fugue.publish_post", "x"],
