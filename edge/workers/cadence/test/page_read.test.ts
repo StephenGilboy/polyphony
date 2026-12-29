@@ -12,7 +12,7 @@ import { PublicChat } from "../src/index.ts";
 import { createPublicChat } from "../src/shell/public_chat.ts";
 import { logsOf } from "./helpers.ts";
 import { answered, disable, manifestOf, probe, resetClock } from "./registry/states.ts";
-import { GOOD, LATEST, MANIFESTS, ONLINE, PROFILE, RID, SECRET, SLUG, after, ends, err, ok, own, page, panel, post, read, world } from "./page_read_world.ts";
+import { GOOD, LATEST, MANIFESTS, ONLINE, PROFILE, RID, SECRET, SLUG, after, askByHand, ends, err, ok, own, page, panel, post, read, world } from "./page_read_world.ts";
 
 afterEach(resetClock);
 
@@ -58,10 +58,9 @@ describe("given a Page with Panels of two Motifs", () => {
   it("when one Motif is slow, then the other Panel is answered and the page is back by its deadline", async () => {
     const w = await world();
     w.fugue.answer = () => after(1_500, ok(GOOD["fugue.latest"]));
-    const started = Date.now();
-    const a = await read(w, page(LATEST, PROFILE), 200);
-    expect(Date.now() - started).toBeLessThan(700);
-    expect(ends(a)).toEqual(["failed:deadline", "answered:ok"]);
+    const { got, tookMs } = await askByHand([w.fugue, w.tonic], () => read(w, page(LATEST, PROFILE), 200));
+    expect(tookMs).toBeLessThanOrEqual(200);
+    expect(ends(got)).toEqual(["failed:deadline", "answered:ok"]);
   });
 
   it("when several slow reads come before a fast one, then the fast one isn't held up", async () => {
@@ -74,10 +73,9 @@ describe("given a Page with Panels of two Motifs", () => {
   it("when the deadline is longer than any Motif call may take, then Cadence's own ceiling holds", async () => {
     const w = await world();
     w.tonic.answer = () => after(1_500, ok(GOOD["tonic.profile"]));
-    const started = Date.now();
-    const a = await read(w, page(PROFILE), 60_000, [], createPublicChat({ motifTimeoutMs: 150 }));
-    expect(Date.now() - started).toBeLessThan(700);
-    expect(ends(a)).toEqual(["failed:deadline"]);
+    const { got, tookMs } = await askByHand([w.tonic], () => read(w, page(PROFILE), 60_000, [], createPublicChat({ motifTimeoutMs: 150 })));
+    expect(tookMs).toBeLessThanOrEqual(150);
+    expect(ends(got)).toEqual(["failed:deadline"]);
     expect(MOTIF_TIMEOUT_MS).toBe(10_000);
   });
 });

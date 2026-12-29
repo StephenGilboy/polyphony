@@ -4,7 +4,7 @@
 // what writes it and what removes it.
 import { env } from "cloudflare:workers";
 import type { MotifState } from "@polyphony/counterpoint";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PagesConfig } from "../../src/domain/compose/config.ts";
 import { restingTables } from "../../src/domain/compose/resting.ts";
 import type { PageName } from "../../src/domain/compose/source.ts";
@@ -24,7 +24,6 @@ const pageOf = (words: string) => pageAnswer([textItem(p(words))], { title: "Hom
 const [KEPT, NEW, CONFIG] = ["Kept words", "New words", "Words of config."];
 
 const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const never = () => new Promise<never>(() => undefined);
 const failed = (code: string) => ({ read: { type: "failed" }, code });
 const refused = (code: string) => ({ read: { type: "refused" }, code });
@@ -86,6 +85,35 @@ function world() {
 }
 
 beforeEach(() => KV.delete(HOME_COPY_KEY));
+afterEach(() => void vi.useRealTimers());
+
+type World = ReturnType<typeof world>;
+/** Timers that run by hand, so that how fast this machine is uses up none of the page's time (FU-1055). */
+const timersByHand = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+
+/** Asks for the page and lets time pass only once KV is asked, for which `get` stands in. */
+async function askOnceKvIsAsked(w: World, get: () => Promise<unknown>) {
+  timersByHand();
+  const reached = new Promise<void>((r) => w.counted({ get: () => (r(), get()) }));
+  const from = Date.now();
+  const asked = w.ask().then((got) => ({ ...got, tookMs: Date.now() - from }));
+  await reached;
+  await vi.runAllTimersAsync();
+  return asked;
+}
+
+/** Asks for the page with a KV that answers `text` only after the page is served. No time passes: a page that waited for KV would never be served. */
+async function askBeforeKvAnswers(w: World, text: string | null) {
+  timersByHand();
+  let answer: () => void = () => undefined;
+  w.counted({ get: () => new Promise((r) => (answer = () => r(text))) });
+  const push = w.logged.push.bind(w.logged);
+  const served = new Promise<void>((r) => (w.logged.push = (...l) => (r(), push(...l))));
+  const asked = w.ask();
+  await served;
+  answer();
+  return asked;
+}
 
 describe("given a data centre with no Copy of the home Page (OVT-0011)", () => {
   it.each(["transport", "deadline", "limited"])("then while Fugue's read fails as %s, KV's Copy shows, marked 'as of'", async (code) => {
@@ -119,8 +147,9 @@ describe("given a data centre with no Copy of the home Page (OVT-0011)", () => {
     const w = world();
     await keep(600);
     const text = await KV.get(HOME_COPY_KEY);
-    w.counted({ get: async () => (await sleep(200), text) });
-    expect((await w.ask()).body).toContain(KEPT);
+    const got = await askOnceKvIsAsked(w, () => new Promise((r) => setTimeout(() => r(text), 200)));
+    expect(got.body).toContain(KEPT);
+    expect(got.tookMs).toBe(200);
   });
 
   it.each<[string, () => Promise<unknown>]>([
@@ -129,25 +158,17 @@ describe("given a data centre with no Copy of the home Page (OVT-0011)", () => {
     ["throws at once", () => { throw new Error("down"); }],
   ])("then a KV that %s costs only its Copy, and no more than half the reads' time", async (_, get) => {
     const w = world();
-    w.counted({ get });
-    const from = Date.now();
-    const got = await Promise.race([w.ask(), sleep(PAGES.readDeadlineMs / 2 + 300)]);
+    const got = await askOnceKvIsAsked(w, get);
     expect(got).toMatchObject({ status: 200, source: "config" });
-    expect(Date.now() - from).toBeLessThan(PAGES.readDeadlineMs / 2 + 300);
+    expect(got.tookMs).toBeLessThanOrEqual(PAGES.readDeadlineMs / 2);
   });
 
   it("then nothing waits for KV when no Copy could show", async () => {
     for (const [answer, source] of [[{ lockdown: "on" }, {}], [null, refused("not_offered")], [null, found(pageOf(NEW))]] as const) {
       const w = world();
       Object.assign(w, { answer, source });
-      w.counted({ get: async () => (await sleep(400), null) });
-      const line = w.ask.bind(w);
-      const from = Date.now();
-      let served = 0;
-      const push = w.logged.push.bind(w.logged);
-      w.logged.push = (...l) => ((served ||= Date.now()), push(...l));
-      await line();
-      expect(served - from).toBeLessThan(300);
+      await askBeforeKvAnswers(w, null);
+      expect(w.calls[0]).toBe("get");
     }
   });
 
@@ -156,9 +177,7 @@ describe("given a data centre with no Copy of the home Page (OVT-0011)", () => {
     w.source = found(pageOf(NEW));
     await keep(10);
     const text = await KV.get(HOME_COPY_KEY);
-    w.counted({ get: async () => (await sleep(50), text) });
-    await w.ask();
-    await sleep(80);
+    await askBeforeKvAnswers(w, text);
     expect(w.pages).toBe(1);
   });
 

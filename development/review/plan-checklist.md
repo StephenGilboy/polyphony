@@ -27,5 +27,6 @@ CHANGES if any of these fail:
 21. **Release gate.** A story that first puts a part in production has a `## Release gate` section naming `development/scripts/numbers.sh index followups --open --release <ID>` as its gate (D-371). Skim the open follow-ups touching the released parts and ask for `release: <ID>` on any the release needs; the plan PR adds those tags itself.
 22. Your verdict ends with a `#### Not checked` list: what you took on trust from the plan or couldn't verify yourself, or `nothing` (D-324).
 23. A plan that changes a trust boundary's guard says which entries of `development/threat-proofs.toml` change, and lists the file in the story's `paths:` (PLAT-0024).
+24. A plan for a new or redesigned page names the version Stephen picked from two or three with the real words, seen on a wide screen and a phone.
 
 Also suggest improvements even when you APPROVE: a better name, a test you'd add, a follow-up worth filing.
