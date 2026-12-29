@@ -10,6 +10,7 @@ model_tier: top
 paths:
   - crates/counterpoint/src/lockdown.rs
   - crates/counterpoint/src/owner_session.rs
+  - crates/counterpoint/src/owner_totp.rs
   - crates/counterpoint/tests/**
   - crates/counterpoint/schema/**
   - crates/counterpoint-wasm/**
@@ -20,6 +21,7 @@ paths:
   - development/runbooks/incidents/outside-motif-turned-hostile.md
   - development/runbooks/restore.md
   - development/threat-model.md
+  - development/threat-proofs.toml
   - development/review/abuse-cases.md
 depends_on: [FER-0020]
 decisions: [D-34, D-37, D-414, D-419]

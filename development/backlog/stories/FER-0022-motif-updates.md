@@ -9,6 +9,7 @@ branch: story/FER-0022-motif-updates
 model_tier: top
 paths:
   - crates/counterpoint/src/owner_session.rs
+  - crates/counterpoint/src/owner_totp.rs
   - crates/counterpoint/tests/**
   - crates/counterpoint/schema/**
   - crates/counterpoint-wasm/**
@@ -18,6 +19,7 @@ paths:
   - development/runbooks/incidents/outside-motif-turned-hostile.md
   - development/runbooks/alerts.md
   - development/threat-model.md
+  - development/threat-proofs.toml
   - development/review/abuse-cases.md
   - GLOSSARY.md
 depends_on: [FER-0021]

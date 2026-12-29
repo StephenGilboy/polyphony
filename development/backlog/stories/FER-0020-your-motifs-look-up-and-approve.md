@@ -9,6 +9,7 @@ branch: story/FER-0020-your-motifs-look-up-and-approve
 model_tier: top
 paths:
   - crates/counterpoint/src/owner_session.rs
+  - crates/counterpoint/src/owner_totp.rs
   - crates/counterpoint/tests/**
   - crates/counterpoint/schema/**
   - crates/counterpoint-wasm/**
@@ -27,6 +28,7 @@ paths:
   - development/runbooks/retention.md
   - development/self-hosting.md
   - development/threat-model.md
+  - development/threat-proofs.toml
   - development/review/abuse-cases.md
   - GLOSSARY.md
 depends_on: [FER-0013, CTR-0012]
