@@ -44,6 +44,7 @@ const OWNERS: Record<string, unknown> = {
   "fugue.unpublish_post": { ...SLUG, replaces: 0 },
   "fugue.restore_version": { ...SLUG, version: HASH },
   "fugue.post_versions": SLUG,
+  "fugue.posts": {},
   "fugue.withdraw_version": { ...SLUG, version: HASH },
   "fugue.draft_page": { page: {} },
   "fugue.show_page_draft": SLUG,

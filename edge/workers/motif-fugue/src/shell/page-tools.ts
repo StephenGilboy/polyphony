@@ -87,8 +87,7 @@ export async function draftPage(ctx: ToolContext, text: string): Promise<OwnerAn
   const checked = checkPageDraft(text, ctx.environment, ctx.now, ctx.ownCredential, ctx.config);
   if (!checked.ok) return refusedDraftAnswer(checked.error);
   await ctx.store.putDraft(checked.value.slug, checked.value.text, checked.value.version, ctx.now, "page");
-  const { diff, reason } = await pageDiffOf(ctx, checked.value, undefined);
-  return storedAnswer(ctx, checked.value, diff, reason, "page");
+  return storedAnswer(ctx, checked.value, await pageDiffOf(ctx, checked.value, undefined), "page");
 }
 
 /** fugue.show_page_draft: the stored Page draft checked again, with its diff and the Slot changes `slot` would make; a row the core refuses is never echoed. */
@@ -98,8 +97,7 @@ export async function showPageDraft(ctx: ToolContext, slug: string, slot: SlotWo
   const checked = checkPageDraft(text, ctx.environment, ctx.now, ctx.ownCredential, ctx.config);
   if (!checked.ok) return unavailableAnswer(`draft:${reasonOf(checked.error)}`);
   if (checked.value.slug !== slug || checked.value.text !== text) return unavailableAnswer("draft-not-canonical");
-  const { diff, reason } = await pageDiffOf(ctx, checked.value, slot);
-  return showDraftAnswer(checked.value, diff, reason);
+  return showDraftAnswer(checked.value, await pageDiffOf(ctx, checked.value, slot));
 }
 
 /** fugue.discard_page_draft: deletes the slug's Page draft; the published Page is untouched. */

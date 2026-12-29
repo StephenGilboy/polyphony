@@ -79,6 +79,7 @@ const NEW_TOOLS: [string, unknown][] = [
   ["fugue.unpublish_post", { slug: "first-post", replaces: 0 }],
   ["fugue.restore_version", { slug: "first-post", version: "a".repeat(64) }],
   ["fugue.post_versions", { slug: "first-post" }],
+  ["fugue.posts", {}],
   ["fugue.withdraw_version", { slug: "first-post", version: "a".repeat(64) }],
   ["fugue.draft_link", { slug: "first-post", kind: "post" }],
 ];

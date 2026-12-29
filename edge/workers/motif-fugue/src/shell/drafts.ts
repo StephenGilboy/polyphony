@@ -4,10 +4,11 @@
 // every answer is built by domain/owner.ts. The flows are reached only after
 // Counterpoint granted the Tool's Scope and the core named the claims'
 // Subject the Owner; `diffOf` also serves a page's call (shared-draft.ts).
-import { type CheckedDraft, type DraftPage, type PageDiff, type PostDiff, type Result, checkDraft, postDiff } from "@polyphony/fugue";
+import { type CheckedDraft, type DraftPage, type PostDiff, type Result, checkDraft, postDiff } from "@polyphony/fugue";
 import { ENDED_SWEEP } from "../domain/asking.ts";
 import { type DraftLink, LINKS_PER_DRAFT, LINK_SECS, draftUrl, newSecret } from "../domain/draft-link.ts";
 import {
+  type Against,
   type OwnerAnswer,
   discardedAnswer,
   draftAnswer,
@@ -19,6 +20,7 @@ import {
   showDraftAnswer,
   unavailableAnswer,
 } from "../domain/owner.ts";
+import { willBeDiscoverable } from "../domain/publishing.ts";
 import { reasonOf } from "../domain/tools.ts";
 import { sha256 } from "./asking.ts";
 import type { ToolContext } from "./reading.ts";
@@ -33,21 +35,23 @@ export const MAX_DRAFTS_LISTED = 100;
  * nothing. An index that can't be served (unreadable floor, bad signature,
  * gone back), or a listed version whose text is missing or changed: no diff,
  * said so (`served_unavailable`), since a diff against the wrong thing is
- * worse than none.
+ * worse than none. `discoverable` comes from the same read of the index, so
+ * it is null only without one (FUG-0017).
  */
-export async function diffOf(ctx: ToolContext, draft: CheckedDraft): Promise<{ diff: PostDiff | null; reason: string | null }> {
+export async function diffOf(ctx: ToolContext, draft: CheckedDraft): Promise<{ diff: PostDiff | null; reason: string | null; discoverable: boolean | null }> {
   const index = await ctx.store.currentIndex(ctx.indexKeys, ctx.environment);
-  if (index.kind === "unavailable" || index.kind === "refused") return { diff: null, reason: index.reason };
+  if (index.kind === "unavailable" || index.kind === "refused") return { diff: null, reason: index.reason, discoverable: null };
   const args = [draft.text, ctx.environment, ctx.now, ctx.ownCredential, ctx.config] as const;
-  if (index.kind === "none") return settled(postDiff(undefined, "", ...args));
+  if (index.kind === "none") return { ...settled(postDiff(undefined, "", ...args)), discoverable: true };
+  const discoverable = willBeDiscoverable(index.index.index, draft.slug);
   const version = index.index.index.posts.find((p) => p.slug === draft.slug)?.version;
   let served = "";
   if (version !== undefined) {
     const text = await ctx.store.postText(version);
-    if (text === undefined) return { diff: null, reason: "version-missing" };
+    if (text === undefined) return { diff: null, reason: "version-missing", discoverable };
     served = text;
   }
-  return settled(postDiff(index.index, served, ...args));
+  return { ...settled(postDiff(index.index, served, ...args)), discoverable };
 }
 
 function settled(r: Result<PostDiff>): { diff: PostDiff | null; reason: string | null } {
@@ -59,8 +63,7 @@ export async function draftPost(ctx: ToolContext, text: string): Promise<OwnerAn
   const checked = checkDraft(text, ctx.environment, ctx.now, ctx.ownCredential, ctx.config);
   if (!checked.ok) return refusedDraftAnswer(checked.error);
   await ctx.store.putDraft(checked.value.slug, checked.value.text, checked.value.version, ctx.now);
-  const { diff, reason } = await diffOf(ctx, checked.value);
-  return storedAnswer(ctx, checked.value, diff, reason, "post");
+  return storedAnswer(ctx, checked.value, await diffOf(ctx, checked.value), "post");
 }
 
 /** fugue.drafts: the stored drafts, by slug, at most MAX_DRAFTS_LISTED. */
@@ -77,8 +80,7 @@ export async function showDraft(ctx: ToolContext, slug: string): Promise<OwnerAn
   // Planted, changed, under another slug, or refused by rules that moved.
   if (!checked.ok) return unavailableAnswer(`draft:${reasonOf(checked.error)}`);
   if (checked.value.slug !== slug || checked.value.text !== text) return unavailableAnswer("draft-not-canonical");
-  const { diff, reason } = await diffOf(ctx, checked.value);
-  return showDraftAnswer(checked.value, diff, reason);
+  return showDraftAnswer(checked.value, await diffOf(ctx, checked.value));
 }
 
 /**
@@ -129,12 +131,12 @@ async function linkTo(ctx: ToolContext, origin: string, slug: string, w: Writing
  * since. A link that can't be made leaves the answer without one (the log
  * says so): the draft is stored, and the agent must not think otherwise.
  */
-export async function storedAnswer(ctx: ToolContext, draft: CheckedDraft, diff: PostDiff | PageDiff | null, reason: string | null, w: Writing): Promise<OwnerAnswer> {
-  if (ctx.siteOrigin === undefined) return draftAnswer(draft, diff, reason, undefined);
+export async function storedAnswer(ctx: ToolContext, draft: CheckedDraft, against: Against, w: Writing): Promise<OwnerAnswer> {
+  if (ctx.siteOrigin === undefined) return draftAnswer(draft, against, undefined);
   try {
-    return draftAnswer(draft, diff, reason, (await linkTo(ctx, ctx.siteOrigin, draft.slug, w, draft.version))?.link);
+    return draftAnswer(draft, against, (await linkTo(ctx, ctx.siteOrigin, draft.slug, w, draft.version))?.link);
   } catch {
-    return draftAnswer(draft, diff, reason === null ? "link-failed" : `${reason}:link-failed`, undefined);
+    return draftAnswer(draft, { ...against, reason: against.reason === null ? "link-failed" : `${against.reason}:link-failed` }, undefined);
   }
 }
 
