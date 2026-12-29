@@ -148,8 +148,8 @@ test("given staging's composed home page, the check passes on the first answers,
   for (const [name, how] of [[FRESH, "its content"], ["A page from copies", "its content"], [NOTED, "its note"]]) {
     const w = homeWorld([{ name }]);
     const r = await checkHome(ctxOf(w), clock());
-    assert.deepEqual(r, { ok: true, detail: `/ came from the home Page, a Panel with ${how}; /index.md came from the home Page, a Panel with ${how}; a page nobody published answered 404` }, name);
-    assert.deepEqual(w.seen.map((s) => s.path), ["/", "/index.md", NO_SUCH_PAGE]);
+    assert.deepEqual(r, { ok: true, detail: `a page nobody published answered 404; / came from the home Page, a Panel with ${how}; /index.md came from the home Page, a Panel with ${how}` }, name);
+    assert.deepEqual(w.seen.map((s) => s.path), [NO_SUCH_PAGE, "/", "/index.md"]);
     for (const s of w.seen) assert.ok(Object.keys(s.headers).some((h) => h.toLowerCase().startsWith("cf-access-client")), s.path);
   }
 });
@@ -195,13 +195,22 @@ test("given what no wait would mend, the check fails at once and never says what
     const c = clock();
     const w = homeWorld([answer]);
     assert.deepEqual(await checkHome(ctxOf(w), c), { ok: false, detail: why });
-    assert.deepEqual([w.seen.length, c.now()], [1, 0], why);
+    assert.deepEqual([w.seen.length, c.now()], [2, 0], why);
   }
-  for (const status of [200, 500]) {
-    const c = clock();
-    assert.deepEqual(await checkHome(ctxOf(homeWorld([{}], [status])), c), { ok: false, detail: `a page nobody published answered ${status}` });
-    assert.equal(c.now(), 0);
+  const c = clock();
+  assert.deepEqual(await checkHome(ctxOf(homeWorld([{}], [500])), c), { ok: false, detail: "a page nobody published answered 500" });
+  assert.equal(c.now(), 0);
+});
+
+test("security: given a page nobody published that is served or redirects, the failure is final, whatever else is wrong", async () => {
+  for (const status of [200, 302]) {
+    for (const answer of [{}, { status: 503 }]) {
+      const c = clock();
+      assert.deepEqual(await checkHome(ctxOf(homeWorld([answer], [status])), c), { ok: false, detail: `a page nobody published answered ${status}`, final: true });
+      assert.equal(c.now(), 0);
+    }
   }
+  assert.equal((await checkHome(ctxOf(homeWorld([{}], [503, 200])), clock())).final, true, "served after a wait");
 });
 
 test("given only the twin wrong, the check reads the twin by itself", () => {
@@ -508,6 +517,15 @@ test("given staging misbehaving one way, the chat check that covers it fails say
   }
 });
 
+test("security: given an inline script on the chat page, the failure is final; a page that only lacks something may be asked again (FU-1073)", async () => {
+  const page = (body) => ({ fetch: async () => new Response(body, { status: 200 }) });
+  const scripted = await chat("overture.chat-page").run(ctxOf(page("<script>alert(1)</script>")));
+  assert.match(scripted.detail, /an inline script$/);
+  assert.equal(scripted.final, true);
+  const old = await chat("overture.chat-page").run(ctxOf(page('<script src="/connect/assets/old.js"></script>')));
+  assert.deepEqual([old.ok, old.final], [false, undefined]);
+});
+
 // FU-846: staging's small daily caps get used up on a busy day; a capped model is a WARNING, not a failure.
 test("given a model whose daily cap is used up (429 cap or a cap event mid-answer), the Tool question passes with a WARNING naming it", async () => {
   for (const [misbehave, why] of [
@@ -596,13 +614,18 @@ test("security: given a draft page that is kept, indexed, framed, scripted or no
   ]) {
     const c = clock();
     const r = await checkDraft(ctxOf(draftWorld(() => draftAnswerOf(NO_LINK, headers))), {}, c);
-    assert.deepEqual([r.ok, c.now()], [false, 0], JSON.stringify(headers));
+    assert.deepEqual([r.ok, r.final, c.now()], [false, true, 0], JSON.stringify(headers));
     assert.match(r.detail, why);
   }
   // Closed, as before FUG-0019's last pull request: an unknown path's 404.
   const closed = await checkDraft(ctxOf(draftWorld(() => new Response("Not found.\n", { status: 404 }))), {}, clock());
   assert.deepEqual(closed, { ok: false, detail: "a draft link that nobody made answered 404, but not with the draft page's own words" });
-  for (const status of [200, 302, 410, 522]) assert.match((await checkDraft(ctxOf(draftWorld(() => new Response(null, { status }))), {}, clock())).detail, new RegExp(`answered ${status}$`));
+  // Something served where a 404 belongs is final (FU-1073); no page at all may be asked again.
+  for (const [status, final] of [[200, true], [302, true], [410, undefined], [522, undefined]]) {
+    const r = await checkDraft(ctxOf(draftWorld(() => new Response(null, { status }))), {}, clock());
+    assert.match(r.detail, new RegExp(`answered ${status}$`));
+    assert.equal(r.final, final, String(status));
+  }
 });
 
 test("given a Fugue that was asleep, the check asks again until its time is up; while the site is paused it passes at once and says so", async () => {

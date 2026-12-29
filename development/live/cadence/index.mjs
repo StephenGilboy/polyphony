@@ -13,7 +13,7 @@
 // through Fermata once (shared with fermata.sign-in-replay, so one mail a
 // run) and calls Echo with the real token. The same sign-in asks
 // cadence.motifs for the Motifs' status (CAD-0008, FU-816).
-import { livePublicScopes, sameScopes, signInOnce } from "../fermata/scenarios.mjs";
+import { livePublicScopes, offersPrivate, sameScopes, signInOnce } from "../fermata/scenarios.mjs";
 import { refusedBy, workerReason } from "../lib/http.mjs";
 
 const JSON_TYPE = { "content-type": "application/json", accept: "application/json, text/event-stream" };
@@ -141,7 +141,11 @@ export const scenarios = [
       { ok: sameScopes(doc?.scopes_supported, livePublicScopes(ctx.components.deployed)), detail: "scopes_supported is exactly the deployed Motifs' and Cadence's own Public scopes" },
       { ok: JSON.stringify(doc?.bearer_methods_supported) === '["header"]', detail: "bearer_methods_supported is header only" },
     ];
-    return expect(checks);
+    // Only a missing document or an old list of live Scopes can be the version before a deploy (FU-1073).
+    const [served, resource, servers, , , methods] = checks;
+    const came = served.ok && doc !== null && typeof doc === "object";
+    const final = came && (offersPrivate(doc.scopes_supported) || [resource, servers, methods].some((c) => !c.ok));
+    return { ...expect(checks), ...(final ? { final } : {}) };
   }),
   scenario("path-variants", "Given staging, when a request names /mcpx, /mcp/x or a variant of the metadata's path, then Cadence answers 404 (only /mcp and the metadata path exactly are served)", async (ctx) => {
     const checks = [];
