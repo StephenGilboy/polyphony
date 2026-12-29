@@ -14,6 +14,7 @@ paths:
   - development/scripts/tests/live/**
   - development/runbooks/alerts.md
   - development/threat-model.md
+  - development/threat-proofs.toml
   - GLOSSARY.md
   - requirements/decisions/D-0423-tonic-reads-the-owner-s-chosen-public-repositories-from-github.md
   - development/backlog/pr-notes/TON-0006.md
