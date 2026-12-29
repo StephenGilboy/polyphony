@@ -41,3 +41,9 @@ export const MAX_PAGE_ANSWER_BYTES = 24 * 1024 * 1024;
 
 /** How long a client may cache a tools/list answer (2026-07-28 `ttlMs`); always `private`, since the list depends on the token. */
 export const TOOLS_LIST_TTL_MS = 60_000;
+
+/** The most bytes of arguments one Owner page call takes, as JSON in UTF-8 (CAD-0014): as many as a Motif reads. */
+export const MAX_OWNER_PAGE_ARGS_BYTES = 64 * 1024;
+
+/** The most bytes of a Motif's answer an Owner page call passes on, in UTF-8 (CAD-0014): a list and its texts, with room. */
+export const MAX_OWNER_PAGE_ANSWER_BYTES = 2 * 1024 * 1024;

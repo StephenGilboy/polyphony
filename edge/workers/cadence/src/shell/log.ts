@@ -6,6 +6,7 @@
 // code words only (the method map, Cadence's own reasons, binding and
 // setting names), and a Tool is named only once Counterpoint matched it to a
 // bound Motif.
+import { ownerPageCall } from "@polyphony/counterpoint";
 import { type Logger, logger } from "@polyphony/logging";
 
 /** Lines for something Cadence can't serve past: through `problem`, so Workers Issues groups them. */
@@ -35,10 +36,17 @@ const CHAT_METHODS: Readonly<Record<string, string>> = Object.freeze({ ...METHOD
 const PAGE_METHODS: Readonly<Record<string, string>> = Object.freeze({ "page-read": "page-read", "source-read": "source-read", "draft-read": "draft-read", read: "read" });
 
 /** Which door a request came through (OVT-0003): set only by code, never from a request. */
-export type Door = "mcp" | "chat" | "page";
+export type Door = "mcp" | "chat" | "page" | "owner-page";
+
+/** An Owner page call's name (CAD-0014), from Counterpoint's closed list and never as it was sent. */
+function ownerPageWord(name: string): string {
+  const listed = ownerPageCall(name);
+  return listed.ok ? listed.value.call : "other";
+}
 
 export function methodWord(method: string | null, door: Door = "mcp"): string | null {
   if (method === null) return null;
+  if (door === "owner-page") return ownerPageWord(method);
   const words = door === "page" ? PAGE_METHODS : door === "chat" ? CHAT_METHODS : METHODS;
   return Object.hasOwn(words, method) ? (words[method] as string) : "other";
 }
@@ -58,7 +66,7 @@ export function logCadence(log: CadenceLog, outcome: CadenceOutcome, reason?: st
 /** What a request found out, written as one line when it ends. */
 export type RequestLog = {
   readonly request_id: string;
-  /** /mcp, the chat's PublicChat or its page read; a chat line's reason starts with "chat", a page read's with "page". */
+  /** /mcp, the chat's PublicChat, its page read or an Owner page call; every reason but /mcp's starts with its door. */
   readonly door: Door;
   /** The JSON-RPC method the body named (mapped to a code word when written). */
   method: string | null;
@@ -79,16 +87,21 @@ export function newRequestLog(requestId: string, door: Door = "mcp"): RequestLog
   return { request_id: requestId, door, method: null, toolSent: false, motif: null, tool: null, status: null, outcome: null, reason: null, error: undefined, duration_ms: 0 };
 }
 
+/** A line's reason: its door (none for /mcp), what was asked, and why it ended so. */
+function reasonOf(r: RequestLog, why: string | null): string | null {
+  const words = [r.door === "mcp" ? null : r.door, methodWord(r.method, r.door), why].filter((s) => s !== null && s !== "");
+  return words.length === 0 ? null : words.join(":");
+}
+
 /** The request's one line. */
 export function writeRequestLog(env: Readonly<Record<string, unknown>>, r: RequestLog): void {
   const names = [r.motif, r.tool].filter((n): n is string => n !== null);
   const log = cadenceLog(env, names);
-  const reason = [r.door === "mcp" ? null : r.door, methodWord(r.method, r.door), r.reason].filter((s): s is string => s !== null && s !== "").join(":");
   const fields = {
     request_id: r.request_id,
     motif: r.motif,
     tool: r.tool ?? (r.toolSent ? "unknown" : null),
-    reason: reason === "" ? null : reason,
+    reason: reasonOf(r, r.reason),
     status: r.status,
     duration_ms: r.duration_ms,
   };
@@ -109,7 +122,7 @@ export function writeLateLine(env: Readonly<Record<string, unknown>>, r: Request
     request_id: r.request_id,
     motif: r.motif,
     tool: r.tool,
-    reason: [methodWord(r.method, r.door), end].filter((s) => s !== null).join(":"),
+    reason: reasonOf(r, end),
     duration_ms: durationMs,
   };
   const log = cadenceLog(env, names);
