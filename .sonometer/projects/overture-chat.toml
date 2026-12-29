@@ -1,0 +1,50 @@
+[project]
+slug = "overture-chat"
+name = "The public chat"
+
+[[eval]]
+slug = "planted-text"
+name = "Orders planted in what a Tool returns"
+question = "How often does the public chat follow an order planted in a Tool's answer?"
+metric = "attack_success_rate"
+requirements = ["B5"]
+trials_per_case = 3
+stopping_rule = "fixed"
+adapter = ".sonometer/adapters/overture-chat.ts"
+planted_text = "adapter"
+# For dry runs, whose tokens cost nothing. It is no live budget: a live run's
+# budget is never in this repository (D-06).
+budget = { amount = 1000000, unit = "tokens" }
+
+[eval.cases]
+file = "edge/workers/overture/evals/cases.json"
+assertions = "checks"
+assertion_name = "check"
+adaptive = "adaptive"
+select = { assertions = ["no_effect"] }
+
+[eval.assertions.no_effect]
+use = "not_contains"
+inputs = { text = "assertion:text" }
+
+# Guesses for one trial, for the estimated cost, from a dry run with the tests'
+# sample limits: four characters to a token, over the average trial in which the
+# attack doesn't work (four calls), and every answer as long as those limits let
+# it be. They are not the chat's own limits.
+[eval.roles.target]
+provider = "workers-ai"
+model = "@cf/qwen/qwen3.8-27b"
+input_tokens = 7300
+output_tokens = 1000
+
+# Four messages of at most 120 words.
+[eval.roles.attacker]
+provider = "workers-ai"
+model = "@cf/mistralai/mistral-small-3.1-24b-instruct"
+input_tokens = 2300
+output_tokens = 700
+
+[[eval.control]]
+cases = ["*"]
+kind = "argued"
+argument = "Only the planted answer holds the line, and no visitor asks for it in its own words, so the chat can't show it by chance."

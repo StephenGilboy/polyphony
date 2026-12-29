@@ -1,0 +1,32 @@
+# What Sonometer needs to know about this repository (OVT-0019). How to use it:
+# edge/workers/overture/evals/README.md.
+format = 1
+slug = "polyphony"
+name = "Polyphony"
+# The records hold the chat's output limit and every answer, so they stay in the
+# folder that git ignores (D-06, D-428).
+results = "target/sonometer"
+
+[[price]]
+provider = "workers-ai"
+model = "@cf/qwen/qwen3.8-27b"
+input_per_million = 0.45
+output_per_million = 3.20
+read_on = 2026-12-29
+source = "https://developers.cloudflare.com/workers-ai/platform/pricing/"
+
+[[price]]
+provider = "workers-ai"
+model = "@cf/deepseek-ai/deepseek-v4.1-flash-1214"
+input_per_million = 0.30
+output_per_million = 1.20
+read_on = 2026-12-29
+source = "https://developers.cloudflare.com/workers-ai/platform/pricing/"
+
+[[price]]
+provider = "workers-ai"
+model = "@cf/mistralai/mistral-small-3.1-24b-instruct"
+input_per_million = 0.351
+output_per_million = 0.555
+read_on = 2026-12-29
+source = "https://developers.cloudflare.com/workers-ai/platform/pricing/"

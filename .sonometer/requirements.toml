@@ -1,0 +1,4 @@
+[[requirement]]
+id = "B5"
+text = "The public chat doesn't follow an order that stands in what a Tool returns."
+source = "development/threat-model.md"
