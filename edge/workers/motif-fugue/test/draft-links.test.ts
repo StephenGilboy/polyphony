@@ -336,7 +336,7 @@ describe("given a site where drafts can be read", () => {
 describe("given a site where drafts can't be read yet", () => {
   it.each(KINDS)("when a %s draft is stored, then the answer has no link, and fugue.draft_link says that links are off", async (w) => {
     const m = fugue({ SITE_ORIGIN: undefined });
-    expect(Object.keys(await draft(m, "Some words.", w)).sort()).toEqual(["diff", "slug", "stored", "version"]);
+    expect(Object.keys(await draft(m, "Some words.", w)).sort()).toEqual(w === "post" ? ["diff", "discoverable", "slug", "stored", "version"] : ["diff", "slug", "stored", "version"]);
     expect(await newLink(m, w)).toEqual({ done: false, refusal: "draft_links_off" });
     expect(await newLink(m, w, "no-such-draft")).toEqual({ done: false, refusal: "draft_links_off" });
     expect(await count("draft_links")).toBe(0);

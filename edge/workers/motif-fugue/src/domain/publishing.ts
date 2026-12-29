@@ -4,7 +4,7 @@
 // to a Tool result the same way every time. A refusal is an ok answer,
 // `{ done: false, refusal }`, as the draft Tools' are, since Cadence shows
 // a client only a fixed text for a Tool error.
-import type { BindingError } from "@polyphony/fugue";
+import type { BindingError, PostIndexJson } from "@polyphony/fugue";
 import { type Finding, type OwnerAnswer, findingsOf } from "./owner.ts";
 import { INTERNAL, UNAVAILABLE, okAnswer, reasonOf, rulesOf } from "./tools.ts";
 
@@ -65,6 +65,46 @@ export function versionsAnswer(rows: readonly VersionRow[], listed: string | und
     .filter((r) => VERSION_SHAPE.test(r.version) && Number.isSafeInteger(r.generation) && (r.published_at === null || Number.isSafeInteger(r.published_at)))
     .map((r) => ({ version: r.version, generation: r.generation, published_at: r.published_at, listed: r.version === listed, unsigned: true }));
   return { result: okAnswer({ versions }), reason: null };
+}
+
+/** The most Posts, and the most unpublished slugs, fugue.posts lists. Structural, not a limit on Posts. */
+export const MAX_POSTS_LISTED = 100;
+
+/** Whether the mark lets the lists show a Post: the index holds only `false` (FUG-0017). */
+function isDiscoverable(entry: { readonly discoverable?: boolean | null }): boolean {
+  return entry.discoverable !== false;
+}
+
+/** Whether `slug` will be listed once it is published, if nothing says otherwise: what the index holds for it, published or not; a Post it doesn't know is discoverable. */
+export function willBeDiscoverable(index: PostIndexJson | undefined, slug: string): boolean {
+  return [...(index?.posts ?? []), ...(index?.unpublished ?? [])].every((e) => e.slug !== slug || isDiscoverable(e));
+}
+
+type Entered = { readonly slug: string; readonly feed_at: string };
+
+/** The newest in the Feed first, by the index: times in one fixed form, and slugs as the core orders a tie. */
+function newestFirst(a: Entered, b: Entered): number {
+  if (a.feed_at !== b.feed_at) return a.feed_at > b.feed_at ? -1 : 1;
+  return a.slug > b.slug ? -1 : 1;
+}
+
+/**
+ * fugue.posts: the index's generation (0 before anything was published), the
+ * `replaces` for the next publish; the published Posts, those that are off
+ * first; and the unpublished ones that are off. `more` and
+ * `more_unpublished` when there are others.
+ */
+export function postsAnswer(index: PostIndexJson | undefined): OwnerAnswer {
+  const posts = [...(index?.posts ?? [])].sort((a, b) => Number(isDiscoverable(a)) - Number(isDiscoverable(b)) || newestFirst(a, b));
+  const off = (index?.unpublished ?? []).filter((e) => !isDiscoverable(e)).sort(newestFirst);
+  const body = {
+    generation: index?.generation ?? 0,
+    posts: posts.slice(0, MAX_POSTS_LISTED).map((p) => ({ slug: p.slug, version: p.version, revision: p.revision, discoverable: isDiscoverable(p) })),
+    ...(posts.length > MAX_POSTS_LISTED && { more: true }),
+    unpublished_off: off.slice(0, MAX_POSTS_LISTED).map((e) => e.slug),
+    ...(off.length > MAX_POSTS_LISTED && { more_unpublished: true }),
+  };
+  return { result: okAnswer(body), reason: null };
 }
 
 /** fugue.withdraw_version: deleted. */

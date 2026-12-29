@@ -382,7 +382,7 @@ describe("every live Tool's class (D-404), so a new Tool's is seen in review", (
       reads: [
         "antiphon.inbox", "antiphon.intake", "antiphon.message", "antiphon.my_messages", "antiphon.senders", "antiphon.vocabulary",
         "echo.hello", "echo.say",
-        "fugue.drafts", "fugue.latest", "fugue.my_responses", "fugue.page", "fugue.pages", "fugue.post_versions", "fugue.read", "fugue.search", "fugue.shared_draft", "fugue.show_draft", "fugue.show_page_draft",
+        "fugue.drafts", "fugue.latest", "fugue.my_responses", "fugue.page", "fugue.pages", "fugue.post_versions", "fugue.posts", "fugue.read", "fugue.search", "fugue.shared_draft", "fugue.show_draft", "fugue.show_page_draft",
         "repertoire.my_proposals", "repertoire.proposal", "repertoire.proposals", "repertoire.read", "repertoire.search", "repertoire.themes",
         "tonic.contact", "tonic.profile", "tonic.profile_versions", "tonic.projects", "tonic.review_findings", "tonic.search", "tonic.show_draft", "tonic.skills", "tonic.work_history",
       ],
