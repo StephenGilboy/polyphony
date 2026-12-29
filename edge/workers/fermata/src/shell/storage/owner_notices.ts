@@ -44,7 +44,7 @@ export function settleNotice(db: D1Database, id: string, end: NoticeEnd, now: nu
 
 /**
  * Claims the sending, in one statement, when a notice is due and nobody
- * claimed it after `claimedSince`. `sentSince` is for a mail at once: none
+ * claimed it after claimedSince. sentSince is for a mail at once: none
  * may have gone after it; null for the hourly run. It works with no row, as
  * on the first day and after a restore. A claim nobody gives back ends by
  * itself.
@@ -67,7 +67,7 @@ export function claimNoticeMail(
 
 type Row = { id: string; grant_id: string; tool: string; slug: string | null; opened_at: number; changed_at: number | null; home_moved: number };
 
-/** The due notices, in the order of `tools` and then newest first, at most `limit`: any more wait for the next mail. */
+/** The due notices, in the order of tools and then newest first, at most limit: any more wait for the next mail. */
 export function dueNotices(db: D1Database, tools: readonly NoticeTool[], openBefore: number, limit: number): Promise<Stored<readonly NoticeToMail[]>> {
   if (!isTime(openBefore)) return Promise.resolve(failed("invalid"));
   return once(async () => {
