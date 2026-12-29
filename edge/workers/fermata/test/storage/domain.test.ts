@@ -61,6 +61,7 @@ describe("given the Audit log's event names", () => {
         "owner_session_started",
         "owner_confirmed",
         "owner_authenticator_asked",
+        "owner_backup_set_asked",
         "owner_inbox_code_failed",
         "owner_inbox_code_used",
         "revoked_by_owner",

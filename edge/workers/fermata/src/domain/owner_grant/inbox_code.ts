@@ -4,7 +4,7 @@
 // shares this host. Its text says what to do if the Owner didn't ask, and
 // what the code gives away, above the code. Counterpoint decides what a code
 // is and what a try does.
-import { type OwnerProof, type RequestBegan, displayInboxCode, normaliseInboxCode, ownerProof } from "@polyphony/counterpoint";
+import { type OwnerProof, PENDING_LIFETIME_SECS, type RequestBegan, displayInboxCode, normaliseInboxCode, ownerProof } from "@polyphony/counterpoint";
 import type { Served } from "../config.ts";
 import { GRANTS_PATH, OWNER_STEP_FORM_MAX } from "../grants_view/grants_view.ts";
 import { dateInWords } from "../pages/grants.ts";
@@ -40,13 +40,25 @@ export function inboxFormOf(body: string): { readonly purpose: OwnerProof; reado
   return purpose.ok ? Object.freeze({ purpose: purpose.value, code: form.get("code") ?? "" }) : null;
 }
 
+/** The purpose in a Send it again or Cancel form, which holds nothing else. */
+export function inboxPurposeOf(body: string): OwnerProof | null {
+  if (new TextEncoder().encode(body).length > OWNER_STEP_FORM_MAX) return null;
+  const form = new URLSearchParams(body);
+  if ([...form.keys()].join() !== "purpose") return null;
+  const purpose = ownerProof(form.get("purpose") ?? "");
+  return purpose.ok ? purpose.value : null;
+}
+
 export interface InboxMailFacts {
   readonly purpose: OwnerProof;
   readonly beganWith: RequestBegan;
   /** The code as shown. */
   readonly code: string;
-  /** Unix seconds. */
+  /** When the Owner code asked, in unix seconds: another mail for the request has the same time, and no later end. */
   readonly at: number;
+  /** Send it again asked for this mail. */
+  readonly again: boolean;
+  /** Where this mail was asked for from: for another mail, not necessarily where the request was. */
   readonly country: string | null;
   readonly browser: string;
   /** Lockdown is on already, so the mail doesn't say to press it. */
@@ -62,10 +74,11 @@ export function inboxCodeMail(m: { readonly to: string; readonly from: string; r
   const site = siteIn(m.siteName, m.environment);
   const what = WHAT[f.purpose];
   const text = [
-    `Someone asked for ${what} on your connections page on ${site}, with one of your codes.`,
+    `Someone asked for ${what} on your connections page on ${site}, with one of your codes${f.again ? ", and then for this email" : ""}.`,
     "",
-    `  When: ${dateInWords(f.at)}`,
-    `  From: ${f.browser}, country ${f.country ?? "unknown"}`,
+    ...(f.again
+      ? [`  First asked: ${dateInWords(f.at)}`, `  Send it again was pressed from: ${f.browser}, country ${f.country ?? "unknown"}`, "", "The first request may have come from another browser. If you pressed Send it again, that line is you, not whoever asked first."]
+      : [`  When: ${dateInWords(f.at)}`, `  From: ${f.browser}, country ${f.country ?? "unknown"}`]),
     "",
     `If you didn't ask for this, don't type this code anywhere. Someone has used one of your codes. ${
       f.lockdownOn
@@ -78,7 +91,7 @@ export function inboxCodeMail(m: { readonly to: string; readonly from: string; r
     "",
     `  Code: ${f.code}`,
     "",
-    "It works for ten minutes, in the browser that asked. Until then nothing has changed.",
+    `It works until ${dateInWords(f.at + PENDING_LIFETIME_SECS)}, in the browser that asked. Nothing changes until you type it.${f.again ? " The code in an earlier email no longer works." : ""}`,
     "",
   ].join("\n");
   return Object.freeze({ to: m.to, from: m.from, subject: `Your code for ${what} on ${site}`, text });

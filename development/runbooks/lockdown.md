@@ -37,7 +37,7 @@ What it needs on your Mac: this repository with `pnpm install` run in `edge/`; a
 
 - It doesn't secure your inbox, your authenticator, or your Cloudflare and GitHub accounts. Do those next: [the Owner's inbox or authenticator compromised](incidents/owner-inbox-or-authenticator-compromised.md).
 - It doesn't sign anyone out of the Grants page, and that page can clear Lockdown with an Owner code. Until your inbox and codes are safe, check that Lockdown is still on: run the command again, and `lockdown turns on and off in turn` means it is. If it had been cleared, the run turns it back on.
-  It does end every sign-in to your own pages, and everything waiting there for a code, for good: none of them works again after you clear it (FER-0013). Signing in to those pages again takes a new code once Lockdown is off.
+  It also ends for good any request for a new authenticator or new backup codes that waits for a mailed code; one you make after it works (FER-0019). It does end every sign-in to your own pages, and everything waiting there for a code, for good: none of them works again after you clear it (FER-0013). Signing in to those pages again takes a new code once Lockdown is off.
 - It doesn't mark each Grant as revoked. None of them works any more, but the Grants page still lists them as active. Once you can reach the page, revoke what it lists so each ends as a record.
 - It doesn't email you at once. The hourly cron does, so no email yet doesn't mean it failed.
 - It covers one environment. Run it again with `staging` in place of `production` if staging is affected too.
