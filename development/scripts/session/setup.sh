@@ -85,8 +85,8 @@ setup_browser_libs() {
     local pkgs
     read -r -d '' -a pkgs < <(grep -v '^#' "$HERE/browser-libs.txt")
     ((${#pkgs[@]} > 0)) || return 1
-    sudo -n apt-get update -qq || echo "  apt-get update failed; trying with the lists it has" >&2
-    sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends --no-upgrade "${pkgs[@]}" >"$work/apt.log" 2>&1 ||
+    apt-get update -qq || echo "  apt-get update failed; trying with the lists it has" >&2
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends --no-upgrade "${pkgs[@]}" >"$work/apt.log" 2>&1 ||
         { tail -5 "$work/apt.log" >&2; return 1; }
     echo "  the browsers' OS packages: ${#pkgs[@]}"
 }
