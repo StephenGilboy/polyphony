@@ -2,6 +2,7 @@
 // from the Owner's inbox, every decision made in WASM.
 import {
   INBOX_CODE_CHARS,
+  MAX_INBOX_MAILS,
   MAX_INBOX_TRIES,
   type LockdownRead,
   type OwnerCodeUse,
@@ -52,6 +53,7 @@ describe("the mailed code from TypeScript", () => {
 
   it("counts five tries, the fifth included", () => {
     expect(MAX_INBOX_TRIES).toBe(5);
+    expect(MAX_INBOX_MAILS).toBe(3);
     expect(value(inboxTry(1, false))).toEqual({ kind: "Wrong", left: 4 });
     expect(value(inboxTry(5, true))).toEqual({ kind: "Make" });
     expect(value(inboxTry(5, false))).toEqual({ kind: "End" });

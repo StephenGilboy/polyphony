@@ -11,7 +11,7 @@
 import { type AlertFacts, type AlertKind, BACKUP_KINDS, DIGEST_MAX_LINES, browserFamily, countryOf, digestLine, ownerAlertMail } from "../../domain/owner_grant/alert.ts";
 import { alertWindowStart, windowStart } from "../../domain/owner_grant/code.ts";
 import { type SignInMail, readMailConfig } from "../../domain/sign_in/mail.ts";
-import { type FermataLog, logFermata, logFermataCode } from "../oauth/log.ts";
+import { type FermataLog, type FermataProblem, logFermata, logFermataCode } from "../oauth/log.ts";
 import type { WaitUntil } from "../oauth/sign_in/index.ts";
 import type { Fermata } from "../startup.ts";
 import { type D1Database, addOwnerAlertLine, openOwnerAlertWindow, ownerDenialsSince, unspentBackupCodes } from "../storage/index.ts";
@@ -54,8 +54,13 @@ async function addLine(db: D1Database, log: FermataLog, facts: AlertFacts, since
   else logFermata(log, "owner_alert_digested");
 }
 
-/** Sends a message built for OWNER_EMAIL from the configured sender; false when it couldn't be built or sent. */
-export async function mailOwner(env: Readonly<Record<string, unknown>>, f: Pick<Fermata, "environment" | "log">, build: (to: string, from: string) => SignInMail | null): Promise<boolean> {
+/** Sends a message built for OWNER_EMAIL from the configured sender; false when it couldn't be built or sent. A failed send is logged as `failure`, with its code. */
+export async function mailOwner(
+  env: Readonly<Record<string, unknown>>,
+  f: Pick<Fermata, "environment" | "log">,
+  build: (to: string, from: string) => SignInMail | null,
+  failure: FermataProblem = "owner_alert_mail_failed",
+): Promise<boolean> {
   const mail = readMailConfig(env, f.environment);
   const mailer = mailerOf(env);
   const to = env["OWNER_EMAIL"];
@@ -69,7 +74,7 @@ export async function mailOwner(env: Readonly<Record<string, unknown>>, f: Pick<
     logFermata(f.log, "owner_alert_sent");
     return true;
   } catch (e) {
-    logFermataCode(f.log, "owner_alert_mail_failed", (e as { code?: unknown } | null)?.code);
+    logFermataCode(f.log, failure, (e as { code?: unknown } | null)?.code);
     return false;
   }
 }

@@ -102,6 +102,24 @@ export function countInboxTry(db: D1Database, k: HeldRequestKey, max: number): P
   });
 }
 
+/**
+ * Another mail for the open request, before it goes: its count rises and its
+ * code's hash is the new one, so only the newest mail's code works. False when
+ * the request is over or has had max mails (Counterpoint's MAX_INBOX_MAILS).
+ * One statement, so presses at the same moment can't pass the limit. Its time
+ * and its tries stay as they are.
+ */
+export function countInboxMail(db: D1Database, k: HeldRequestKey, codeHash: string, max: number): Promise<Stored<boolean>> {
+  if (!keyOk(k) || !HASH.test(codeHash) || !Number.isSafeInteger(max) || max < 1) return Promise.resolve(failed("invalid"));
+  return once(async () => {
+    const r = await db
+      .prepare("UPDATE owner_held_requests SET mails = mails + 1, code_hash = ?3 WHERE request_id = ?1 AND session_hash = ?2 AND used_at IS NULL AND mails < ?4 RETURNING mails")
+      .bind(k.id, k.sessionHash, codeHash, max)
+      .first();
+    return stored(r !== null);
+  });
+}
+
 export interface FinishedRequest extends HeldRequestKey {
   /** The hash countInboxTry answered and the typed code matched. */
   readonly codeHash: string;
@@ -143,12 +161,12 @@ export async function commitHeldRequest(db: D1Database, statements: readonly D1P
   return stored(true);
 }
 
-/** Ends one that made nothing: its tries are used up. One that is over already, or isn't there, is not an error. */
-export function endHeldRequest(db: D1Database, k: HeldRequestKey, now: number): Promise<Stored<null>> {
+/** Ends one that made nothing: its tries are used up, or the Owner cancelled it. False when it was over already or isn't there, which is not an error. */
+export function endHeldRequest(db: D1Database, k: HeldRequestKey, now: number): Promise<Stored<boolean>> {
   if (!keyOk(k) || !isTime(now)) return Promise.resolve(failed("invalid"));
   return once(async () => {
-    await db.prepare("UPDATE owner_held_requests SET used_at = ?3 WHERE request_id = ?1 AND session_hash = ?2 AND used_at IS NULL").bind(k.id, k.sessionHash, now).run();
-    return stored(null);
+    const r = await db.prepare("UPDATE owner_held_requests SET used_at = ?3 WHERE request_id = ?1 AND session_hash = ?2 AND used_at IS NULL RETURNING request_id").bind(k.id, k.sessionHash, now).first();
+    return stored(r !== null);
   });
 }
 

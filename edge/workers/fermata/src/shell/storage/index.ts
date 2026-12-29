@@ -56,8 +56,9 @@ export {
 } from "./pending_owner_grants.ts";
 export { type DueDigest, addOwnerAlertLine, claimDueOwnerDigests, openOwnerAlertWindow, unclaimOwnerDigest } from "./owner_alerts.ts";
 export { type ConfirmationKey, type NewConfirmation, type StoredConfirmation, confirmStatements, endConfirmation, openConfirmation, readConfirmation, useConfirmation } from "./owner_confirmations.ts";
-export { type FinishedRequest, type HeldRequestKey, type NewHeldRequest, type OpenHeldRequest, commitHeldRequest, countInboxTry, endHeldRequest, enrolledByRequest, enrolmentRequestStands, finishHeldRequest, holdRequest, readHeldRequest } from "./owner_held_requests.ts";
+export { type FinishedRequest, type HeldRequestKey, type NewHeldRequest, type OpenHeldRequest, commitHeldRequest, countInboxMail, countInboxTry, endHeldRequest, enrolledByRequest, enrolmentRequestStands, finishHeldRequest, holdRequest, readHeldRequest } from "./owner_held_requests.ts";
 export { type NewOwnerSession, type OwnerSessionRead, endBrowserSessions, endOtherOwnerSessions, ownerSessionSeen, readOwnerSession, startOwnerSession } from "./owner_sessions.ts";
 export { forgetSubject } from "./forget.ts";
 export { safetyFacts } from "./safety_log.ts";
 export { type DueVolumeAlert, type VolumeCount, claimVolumeAlert, countSignInLinks, markVolumeAlertSent, recordVolumeJump } from "./sign_in_volume.ts";
+export { type NoticeToMail, claimNoticeMail, dueNotices, grantNames, insertNotice, noticesTold, releaseNoticeMail, settleNotice } from "./owner_notices.ts";

@@ -118,6 +118,7 @@ struct Limits {
     backup_code_chars: usize,
     inbox_code_chars: usize,
     max_inbox_tries: u8,
+    max_inbox_mails: u8,
     max_probe_timeout_ms: u32,
     max_input_required_bytes: usize,
     max_retry_bytes: usize,
@@ -127,7 +128,7 @@ struct Limits {
 
 /// Counterpoint's byte limits, Contract version, the Owner code limit, a
 /// Pending owner grant's lifetime, an Owner session's two, a backup set's shape, an
-/// inbox code's length and tries, the Health
+/// inbox code's length, tries and mails, the Health
 /// policy's longest probe timeout and the byte caps of an input-required
 /// result, a retry, a call's texts and a Release file, so TypeScript refuses
 /// an oversized one before copying it in without writing the limit twice.
@@ -153,6 +154,7 @@ pub fn limits() -> String {
         backup_code_chars: counterpoint::BACKUP_CODE_CHARS,
         inbox_code_chars: counterpoint::INBOX_CODE_CHARS,
         max_inbox_tries: counterpoint::MAX_INBOX_TRIES,
+        max_inbox_mails: counterpoint::MAX_INBOX_MAILS,
         max_probe_timeout_ms: counterpoint::MAX_PROBE_TIMEOUT_MS,
         max_input_required_bytes: counterpoint::MAX_INPUT_REQUIRED_BYTES,
         max_retry_bytes: counterpoint::MAX_RETRY_BYTES,
