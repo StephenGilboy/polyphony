@@ -86,6 +86,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | CTR-0009 Panel rules - the closed list of Panel kinds, planning a page for a Viewer, and each Panel's outcome | CTR-0007 merged | yes |
 | unplaced | CTR-0010 Counterpoint's input-required ToolResult - form elicitation requests and their checks | CTR-0004 merged | yes |
 | unplaced | CTR-0011 Signed claims are for one call - its Tool, its arguments and only the Scope it needs | CTR-0010, CAD-0012 and CAD-0013 merged | yes |
+| unplaced | CTR-0012 The rules for approving a Motif from another repository and for its updates | CTR-0011 and KIT-0001 merged | no |
 | unplaced | FER-0003 Sign-in - Turnstile, email, a single-use Sign-in link and the consent screen | FER-0004, ACC-0001, ACC-0002, OVT-0001 and INFRA-0007 merged | yes |
 | unplaced | FER-0005 Grants page - see and revoke your own Grants; the Owner sees all | FER-0003, ACC-0002 and FER-0007 merged | yes |
 | unplaced | FER-0006 Security review of Fermata and Cadence's token path, and an attack pass on staging | FER-0007, FER-0008, FER-0009, FER-0010, CAD-0003, CAD-0004 and OPS-0003 merged | yes |
@@ -98,7 +99,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FER-0013 The Owner's browser session, and a fresh code that confirms exactly what was shown | FER-0005, FER-0007, FER-0008, FER-0009, FER-0010 and FER-0012 merged | yes |
 | unplaced | FER-0014 Consent pages say where an app's name comes from and warn when access goes to this device; Fermata checks staging's Access | FER-0004, FER-0007 and CAD-0002 merged | yes |
 | unplaced | FER-0017 On the consent page the Owner can give an app exactly his agents' Scopes, whatever it asked for | FER-0004, FER-0007 and FER-0014 merged | yes |
-| unplaced | FER-0019 A mailed code before a new authenticator or new backup codes | FER-0012 and FER-0013 merged | no |
+| unplaced | FER-0019 A mailed code before a new authenticator or new backup codes | FER-0012 and FER-0013 merged | yes |
 | unplaced | FER-0025 The Owner's agents can also read the Owner's profile and blog | FER-0017 merged | no |
 | unplaced | FER-0026 One short screen connects the Owner's apps, and claude.ai may write drafts | FUG-0018, FUG-0019, FER-0025, FER-0014 and FER-0017 merged | no |
 | unplaced | FER-0027 The Owner is mailed when the public blog changes | FUG-0018, CAD-0013 and FER-0007 merged | no |

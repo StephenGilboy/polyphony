@@ -3,6 +3,7 @@ id: FER-0019
 context: Access
 epic: FER
 title: A mailed code before a new authenticator or new backup codes
+status: done
 type: security
 wave: null   # after FER-0013; before OVT-0015's route goes live
 branch: story/FER-0019-mail-before-new-owner-codes

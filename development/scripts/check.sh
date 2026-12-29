@@ -224,6 +224,13 @@ step_pins() {
     local bad=0
     [[ "$have_node" == "$want_node" ]] || { echo "node is $have_node, the pin (.node-version) is $want_node"; bad=1; }
     [[ "$have_pnpm" == "$want_pnpm" ]] || { echo "pnpm is $have_pnpm, the pin (packageManager) is $want_pnpm"; bad=1; }
+    ((bad == 0)) || echo "in a cloud session, development/scripts/session/setup.sh installs both pins"
+    # The sessions' Node (FU-542): a new pin without its hash would leave them on the old one.
+    local arch
+    for arch in x64 arm64; do
+        grep -Eq "^[0-9a-f]{64}  node-$want_node-linux-$arch\.tar\.gz\$" development/scripts/session/node.sha256 ||
+            { echo "development/scripts/session/node.sha256 has no line for node-$want_node-linux-$arch.tar.gz, the pin (.node-version); setup.sh says where the line comes from"; bad=1; }
+    done
     return "$bad"
 }
 

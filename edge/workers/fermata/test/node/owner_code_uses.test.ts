@@ -19,20 +19,20 @@ const uses = (pattern: RegExp): string[] =>
 describe("security: given any use of an Owner code, then Counterpoint's list says whether it needs the inbox", () => {
   it("then every caller of checkOwnerCode is one of these, with its use", () => {
     expect(uses(/(?<!function )checkOwnerCode\((?:c\.)?db, \{ use: ([^,]+),/g)).toEqual([
+      "shell/grants_view/ask.ts: what.use",
       'shell/grants_view/authenticator.ts: "confirm_authenticator"',
-      'shell/grants_view/authenticator.ts: "new_authenticator"',
       "shell/grants_view/confirm.ts: { confirm: found.kind }",
-      'shell/grants_view/page.ts: "new_backup_codes"',
       'shell/grants_view/page.ts: "owner_step"',
       'shell/grants_view/page.ts: "switch_lockdown"',
       'shell/owner_grant/release.ts: "release_grant"',
     ]);
-    expect(uses(/(?<!function )(checkOwnerCode)\(/g)).toHaveLength(7);
+    expect(uses(/(?<!function )(checkOwnerCode)\(/g)).toHaveLength(6);
+    // The two that ask.ts passes on: both need the inbox.
+    expect(uses(/\{ use: ("new_[a-z_]+")/g)).toEqual(['shell/grants_view/ask.ts: "new_authenticator"', 'shell/grants_view/ask.ts: "new_backup_codes"']);
   });
 
-  it("then an authenticator setup is made only where the mailed code is checked", () => {
+  it("then an authenticator setup, or a new backup set, is made only where the mailed code is checked, or with an authenticator that code made", () => {
     expect(uses(/(?<!function )(insertPendingEnrolment)\(/g)).toEqual(["shell/grants_view/inbox_code.ts: insertPendingEnrolment"]);
-    // PR 3 takes page.ts off this list: until then an Owner code alone makes new backup codes.
-    expect(uses(/(?<!function )(replaceBackupSet)\(/g)).toEqual(["shell/grants_view/authenticator.ts: replaceBackupSet", "shell/grants_view/page.ts: replaceBackupSet"]);
+    expect(uses(/(?<!function )(replaceBackupSet)\(/g)).toEqual(["shell/grants_view/authenticator.ts: replaceBackupSet", "shell/grants_view/inbox_code.ts: replaceBackupSet"]);
   });
 });

@@ -409,6 +409,8 @@ From FUG-0018 on, Fugue asks in the connected app before a Post or a Page is pub
 
 **Rolling back past FER-0019 PR 2 takes a protection away** (D-441). From PR 2 on, a new authenticator also takes a code mailed to the Owner. Fermata's code from before it makes one with a single Owner code again. So once `OWNER_PAGES` is `on` in production, set it to `off` **before** rolling back past PR 2, because codes are then typed on more pages than Fermata's own. Newer code refuses to confirm a setup that older code began: start it again.
 
+**The same goes for rolling back past FER-0019 PR 3**, for backup codes. From PR 3 on, new backup codes also take the mailed code. Fermata's code from PR 2 and before makes them with a single Owner code again, so set `OWNER_PAGES` to `off` in production first. A request for backup codes that waits during the rollback can't be finished by the older code and ends by itself within ten minutes; nothing was made. "Send it again" and "Cancel" aren't there in older code either.
+
 **Fermata's entrypoint `OwnerPages`** (FER-0013 PR 4) stores nothing of its own. Once Cadence binds it (CAD-0014), a Fermata from before PR 4 no longer has it, so every call fails and the Owner's own pages show their signed-out form; `/mcp` and signing in don't use it. Roll Cadence back first, or together with Fermata.
 
 ## The Owner check and the Subject pepper

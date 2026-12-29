@@ -1,0 +1,56 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: An Example Site With A Rather Long Name For Phone Widths
+- main:
+  - heading "Your connections" [level=1]
+  - region "Enter the code we emailed you":
+    - heading "Enter the code we emailed you" [level=2]
+    - paragraph: You asked for new backup codes. The code goes to your email address. It works for 10 minutes from when you asked, and only here.
+    - paragraph: When you finish, your old backup codes stop working and you get new ones.
+    - paragraph: You have used 3 of 3 emails. Only the code in the newest one works.
+    - paragraph: "If you didn't ask for this, don't type the code anywhere. Someone has used one of your codes. Lockdown is already on: press Cancel, then run the setup script's authenticator reset."
+    - form "Enter the code we emailed you":
+      - text: Code from the email
+      - paragraph: 8 letters and digits, like ABCD-EFGH. Not the code from your authenticator app.
+      - textbox "Code from the email"
+      - button "Continue"
+    - paragraph: If the email doesn't come, look in your spam folder. Nothing has changed yet, and your authenticator and backup codes still work. To get another email, start again below with a new code.
+    - paragraph: Cancel ends this request, and the emailed code then does nothing.
+    - form "Cancel":
+      - button "Cancel"
+  - paragraph: Each app you connected, what it can use, and when it was last used. Revoking one stops it on its next call.
+  - region "Lockdown is on":
+    - heading "Lockdown is on" [level=2]
+    - paragraph: Lockdown is on since 2027-01-15T08:00:00Z. Every connection is stopped, yours too, and nothing new is granted. Ending it lets people sign in again; every connection from before stays stopped.
+    - form "End Lockdown":
+      - text: Code from your authenticator app or a backup code
+      - paragraph: Ending Lockdown takes a fresh code.
+      - textbox "Code from your authenticator app or a backup code"
+      - button "End Lockdown"
+  - region "Backup codes":
+    - heading "Backup codes" [level=2]
+    - paragraph: 2 backup codes left. Make a new set soon, before they run out.
+    - form "Make new backup codes":
+      - text: Code from your authenticator app or a backup code
+      - paragraph: Making new codes takes a fresh code, and then one we email you. The new set of ten replaces the old one and is shown once.
+      - textbox "Code from your authenticator app or a backup code"
+      - button "Make new backup codes"
+  - paragraph: You have no connections.
+  - region "Everyone else's connections":
+    - heading "Everyone else's connections" [level=2]
+    - paragraph: Nobody else has connections.
+  - region "Forget me":
+    - heading "Forget me" [level=2]
+    - paragraph: Every connection is revoked at once, and your email address, your sign-in links and when each connection was last used are deleted.
+    - paragraph: The Audit log keeps its entries for each connection and for this request, under an ID that isn't your address, until they are a year old.
+    - form "Forget me":
+      - group "Forget me":
+        - text: Forget me
+        - checkbox "Yes, revoke every connection and delete my email address (required)" [required]
+        - text: Yes, revoke every connection and delete my email address (required)
+      - button "Forget me"
+  - form "Sign out":
+    - button "Sign out"
+- contentinfo:
+  - paragraph: Signing in with your email only proves you can read it. You see and revoke only your own connections.

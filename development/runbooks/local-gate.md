@@ -13,7 +13,7 @@ development/scripts/local-gate.sh --fast     # any check.sh flags pass through
 By default it plans the run the way pull request CI does (D-362): `main`'s copy of `development/scripts/affected.py` (never your branch's), against the merge base of `HEAD` with `origin/main` (fetched first). It says what it planned, for example `local-gate: affected run: crates fermata; edge workers/fermata`.
 
 - **A targeted run** (D-403): a change to release files (the deploy, environment, bootstrap, repo-settings, infra and Lockdown scripts, the live checks, `infra/`, an edited Wrangler config, or `deploy.yml`, `drift.yml`, `live-nightly.yml` or `state-rotate.yml`) or to a runbook also runs the script suites that read them, and the crates and edge packages that read the changed file. Release files take about 17 minutes, runbooks about 1. A story or a plan also runs the one suite that lists them all, `merge/backlog.test.sh`, in about 6 seconds (FU-960).
-- **A full run:** a change to the gate's own scripts, any other workflow, a lockfile or `package.json` at any depth, an added or deleted Wrangler config, or anything the rules don't place. So does a plan that can't be made (no `origin/main`, a shallow clone, an `affected.py` error), with the reason.
+- **A full run:** a change to the gate's own scripts, any other workflow, a lockfile or `package.json` at any depth, an added or deleted Wrangler config, or anything the rules don't place. So does a plan that can't be made (no `origin/main`, a clone that stays shallow, an `affected.py` error), with the reason.
 
 Pull request CI and `main`'s check narrow the same way. The suites a targeted run skips next run in the nightly full run, and on the exact commit before production (D-363). Staging deploys on the push, so a break in one of them can be on staging until the nightly.
 
@@ -28,6 +28,21 @@ local-gate: affected 6.1 min passed at suites head abc1234 started 2026-12-15T01
 ```
 
 Use `--full` when the plan or a reviewer says the change is risky, or before asking for an Owner merge you want certain of.
+
+## A cloud session's tools
+
+An agent's cloud session comes with an older Node and pnpm than the pins, and a clone with only the newest commits (FU-542).
+
+- **Node, pnpm and the browsers' OS libraries** come from the cloud environment's setup script, before the session starts. What is pasted there is `development/scripts/session/environment.sh`, which only runs `main`'s `development/scripts/session/setup.sh`. The result is reused for about two days, so after a pin changes a session can still have the old version.
+- **The full history** can't come from there: a session's start fetches only the newest commits again. `local-gate.sh` fetches the rest when it needs to.
+
+If the `pins` step names a wrong version, run `development/scripts/session/setup.sh`: it installs the pins of the tree it is in and the history, in under a minute. If a new session has none of it, `~/polyphony-setup.log` says what failed; no log means that the environment has no setup script.
+
+A failed result is kept for about two days like a good one. To have new sessions run the script again, Owner: change the date in the pasted text, in the environment's settings under Setup script, and save. Sessions that are already open keep what they have.
+
+A new Node pin needs its lines in `development/scripts/session/node.sha256`, or the `pins` step fails: take them from the release's `SHASUMS256.txt` on nodejs.org, after checking its signature against a release key that Node's README lists.
+
+Owner: only a change to `environment.sh` itself needs a new paste, in the environment's settings under Setup script.
 
 ## Wait for it in the turn
 

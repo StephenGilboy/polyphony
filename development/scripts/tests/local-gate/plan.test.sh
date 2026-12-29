@@ -126,17 +126,25 @@ LOCAL_GATE_MAIN=no-such-ref gate
 expect_out "local-gate: full run: no no-such-ref to plan against"
 expect_seen "plan=none"
 
-scenario "... a shallow clone"
+scenario "... a shallow clone whose history can't be fetched"
 world shallow
 change development/backlog/notes.md more
 git -C "$C" push -q origin b 2>/dev/null
-git clone -q --depth 1 --no-local -b b "$W/origin.git" "$W/shallow" 2>/dev/null
+git clone -q --depth 1 --no-local --no-single-branch -b b "$W/origin.git" "$W/shallow" 2>/dev/null
 C="$W/shallow"
+git -C "$C" remote set-url origin "$W/gone.git"
 gate
+expect_out "local-gate: that failed: git fetch --unshallow origin"
 expect_out "local-gate: full run: a shallow clone"
 expect_seen "plan=none"
 
-scenario "... affected.py fails"
+scenario "a shallow clone gets its full history first, then the usual plan (FU-542)"
+git -C "$C" remote set-url origin "$W/origin.git"
+gate
+expect_out "local-gate: affected run: docs only"
+[[ "$(git -C "$C" rev-parse --is-shallow-repository)" == false ]] || fail "still shallow"
+
+scenario "a plan that can't be made: affected.py fails"
 world broken 'import sys; sys.exit(3)'
 change development/backlog/notes.md more
 gate

@@ -6,21 +6,28 @@
   - heading "Your connections" [level=1]
   - region "Enter the code we emailed you":
     - heading "Enter the code we emailed you" [level=2]
-    - paragraph: You asked for a new authenticator. We sent a code to your email address. It works for 10 minutes, and only here.
+    - paragraph: You asked for a new authenticator. The code goes to your email address. It works for 10 minutes from when you asked, and only here.
     - paragraph: When you finish, your old backup codes stop working and you get new ones.
+    - paragraph: You have used 2 of 3 emails. Only the code in the newest one works.
+    - paragraph: If you didn't ask for this, don't type the code anywhere. Someone has used one of your codes. Press Lockdown below, which also cancels this, and check your other sign-ins.
     - form "Enter the code we emailed you":
       - text: Code from the email
       - paragraph: 8 letters and digits, like ABCD-EFGH. Not the code from your authenticator app.
       - textbox "Code from the email"
       - button "Continue"
-    - paragraph: If the email doesn't come, look in your spam folder. Nothing has changed yet, and your authenticator and backup codes still work. To get another email, start again below with a new code.
+    - paragraph: If the email doesn't come, look in your spam folder. Nothing has changed yet, and your authenticator and backup codes still work. Send it again emails a new code. The 10 minutes don't start over.
+    - form "Send it again":
+      - button "Send it again"
+    - paragraph: Cancel ends this request, and the emailed code then does nothing.
+    - form "Cancel":
+      - button "Cancel"
   - paragraph: Each app you connected, what it can use, and when it was last used. Revoking one stops it on its next call.
   - region "Backup codes":
     - heading "Backup codes" [level=2]
     - paragraph: 9 backup codes left.
     - form "Make new backup codes":
       - text: Code from your authenticator app or a backup code
-      - paragraph: A new set of ten replaces the old one. The codes are shown once.
+      - paragraph: Making new codes takes a fresh code, and then one we email you. The new set of ten replaces the old one and is shown once.
       - textbox "Code from your authenticator app or a backup code"
       - button "Make new backup codes"
   - region "Authenticator":

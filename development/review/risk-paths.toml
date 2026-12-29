@@ -63,6 +63,10 @@ glob = "development/scripts/lib/bootstrap/*"
 reason = "Owner merges: what deploy/setup.sh installs or sources in jobs that hold the deploy token"
 
 [[tier.rule]]
+glob = "development/scripts/session/*"
+reason = "Owner merges: runs in every agent's cloud session, from main"
+
+[[tier.rule]]
 glob = "development/scripts/lib/tools.sh"
 reason = "Owner merges: what deploy/setup.sh installs or sources in jobs that hold the deploy token"
 

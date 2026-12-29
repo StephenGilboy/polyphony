@@ -293,6 +293,9 @@ pub fn needs_inbox(code_use: OwnerCodeUse) -> Option<OwnerProof> {
 
 /// Inbox codes tried for one Held owner request, over all its mails.
 pub const MAX_INBOX_TRIES: u8 = 5;
+/// Mails sent for one Held owner request, the first included. Another one
+/// starts neither its ten minutes nor its tries over.
+pub const MAX_INBOX_MAILS: u8 = 3;
 /// Characters in an inbox code: 8 of a backup code's alphabet, 40 bits.
 pub const INBOX_CODE_CHARS: usize = 8;
 

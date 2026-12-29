@@ -26,6 +26,7 @@ import {
   grantsView,
   lockdownFormOf,
   forgetStatus,
+  inboxStatus,
   lockdownStatus,
   ownerStepCodeOf,
   revokeFormOf,
@@ -33,7 +34,7 @@ import {
 import { carriesOwnerCookie, ownerSessionClear, ownerSessionCookie, ownerSessionHashInput } from "../../domain/grants_view/owner_session.ts";
 import { tokenScopes } from "../../domain/oauth/index.ts";
 import { grantsSessionIsOwner } from "../../domain/owner_grant/code.ts";
-import { type AuthenticatorPanel, type BackupPanel, type InboxPanel, type LockdownPanel, type OwnerPagesPanel, type OwnerSection, type OwnerStepError, renderBackupCodes, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn } from "../../domain/pages/grants.ts";
+import { type AuthenticatorPanel, type BackupPanel, type InboxPanel, type LockdownPanel, type OwnerPagesPanel, type OwnerSection, type OwnerStepError, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn } from "../../domain/pages/grants.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
 import { sameOrigin } from "../../domain/sign_in/links.ts";
 import {
@@ -52,14 +53,13 @@ import {
   ownerVerifiedSession,
   readGrantsSession,
   startOwnerSession,
-  replaceBackupSet,
   subjectsWithEmail,
   unspentBackupCodes,
 } from "../storage/index.ts";
 import { alertOwner } from "../owner_grant/alert.ts";
 import { alertLockdown } from "../lockdown/alert.ts";
 import { revokeAll } from "../lockdown/revoke_all.ts";
-import { drawBackupSet, ownerBackupKeyFrom } from "../owner_grant/backup.ts";
+import { ownerBackupKeyFrom } from "../owner_grant/backup.ts";
 import { checkOwnerCode } from "../owner_grant/check.ts";
 import { authenticatorSource, ownerTotpKeyFor } from "../owner_grant/totp.ts";
 import { writeEnd } from "../oauth/ends.ts";
@@ -70,8 +70,9 @@ import { record, refill, spendFacts } from "../safety_log/index.ts";
 import { unavailableNow } from "../oauth/respond.ts";
 import type { SignInContext } from "../oauth/sign_in/index.ts";
 import { type EmailSignInDeps, type LinkRequestSpec, defaultDeps, requestLink } from "../oauth/sign_in/email.ts";
-import { type AuthenticatorAnswer, type GrantsKit, confirmEnrolmentRoute, startEnrolment } from "./authenticator.ts";
-import { type InboxAnswer, inboxCodeRoute, waitingFor } from "./inbox_code.ts";
+import { startBackupSet, startEnrolment } from "./ask.ts";
+import { type AuthenticatorAnswer, type BackupAnswer, type GrantsKit, confirmEnrolmentRoute } from "./authenticator.ts";
+import { type InboxAnswer, inboxCodeAgainRoute, inboxCodeCancelRoute, inboxCodeRoute, waitingFor } from "./inbox_code.ts";
 import { forgetMe } from "./forget.ts";
 import { ownerSessionHashOf, ownerSessionLive } from "./owner_session.ts";
 import { hexId, sessionHashOf, sessionOf } from "./session.ts";
@@ -105,7 +106,7 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
     seeOther: (location) => seeOther(location),
   };
   return Object.freeze({
-    /** A new authenticator (FER-0012): see authenticator.ts. */
+    /** A new authenticator (FER-0012): see ask.ts. */
     async startAuthenticator(request: Request, c: GrantsContext): Promise<Response> {
       const p = await pagesFor(c.env);
       return p === null ? unavailableNow() : startEnrolment(request, c, p, kit);
@@ -117,10 +118,20 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
       return p === null ? unavailableNow() : confirmEnrolmentRoute(request, c, p, kit);
     },
 
-    /** The mailed code for a new authenticator (FER-0019): see inbox_code.ts. */
+    /** The mailed code for either (FER-0019), a new one and Cancel: see inbox_code.ts. */
     async inboxCode(request: Request, c: GrantsContext): Promise<Response> {
       const p = await pagesFor(c.env);
       return p === null ? unavailableNow() : inboxCodeRoute(request, c, p, kit);
+    },
+
+    async inboxCodeAgain(request: Request, c: GrantsContext): Promise<Response> {
+      const p = await pagesFor(c.env);
+      return p === null ? unavailableNow() : inboxCodeAgainRoute(request, c, p, kit);
+    },
+
+    async inboxCodeCancel(request: Request, c: GrantsContext): Promise<Response> {
+      const p = await pagesFor(c.env);
+      return p === null ? unavailableNow() : inboxCodeCancelRoute(request, c, p, kit);
     },
 
     async page(request: Request, c: GrantsContext): Promise<Response> {
@@ -294,82 +305,10 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
       return seeOther(GRANTS_PATH, grantsSessionCookie(id, linkLifetime), ...(starts === null ? [] : [starts.cookie]));
     },
 
-    /**
-     * A new backup set (FER-0008 PR 4, D-36): same origin, a live session
-     * whose Subject Counterpoint says is the Owner, verified at the step, and
-     * both keys; the set is drawn and its statements built before
-     * checkOwnerCode, so nothing else spends the hourly budget. A release
-     * replaces the live set in the code's own batch and shows the codes once.
-     */
-    async makeBackupSet(request: Request, c: GrantsContext): Promise<Response> {
+    /** New backup codes (FER-0008 PR 4, FER-0019): see ask.ts. */
+    async startBackupCodes(request: Request, c: GrantsContext): Promise<Response> {
       const p = await pagesFor(c.env);
-      if (p === null) return unavailableNow();
-      if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST", "cache-control": "no-store" } });
-      const url = new URL(request.url);
-      if (!sameOrigin(url.origin, request.headers.get("origin"), request.headers.get("sec-fetch-site"))) {
-        logFermata(c.fermata.log, "grants_cross_site");
-        return refusedCrossSite();
-      }
-      const now = deps.now();
-      const session = await sessionOf(request, p, c.db, now, c.fermata.lifetimes.sign_in_link);
-      if (session === "failed") {
-        logFermata(c.fermata.log, "grants_session_read_failed");
-        return unavailableNow();
-      }
-      const key = await ownerTotpKeyFor(c.env, c.db, c.fermata.ownerSubjectId);
-      if (session === null || !session.ownerVerified || key === null || !grantsSessionIsOwner(session.subjectId, c.fermata.ownerSubjectId)) return seeOther(GRANTS_PATH);
-      const owner = session.subjectId;
-      const backupKey = await ownerBackupKeyFrom(c.env);
-      if (backupKey === null) {
-        logFermata(c.fermata.log, "grants_backup_unavailable");
-        return unavailableNow();
-      }
-      const drawn = await drawBackupSet(c.db, backupKey);
-      const entry = makeAuditEntry({ event: "owner_backup_set_made", subjectId: owner });
-      const made = entry.ok ? auditStatement(c.db, entry.value) : null;
-      const setId = hexId();
-      const replace = drawn.ok && drawn.value !== null ? replaceBackupSet(c.db, { owner, setId, hashes: drawn.value.hashes, now }) : null;
-      if (!drawn.ok || drawn.value === null || replace === null || made === null) {
-        logFermata(c.fermata.log, "grants_backup_failed");
-        return unavailableNow();
-      }
-
-      const typed = ownerStepCodeOf((await formOf(request, OWNER_STEP_FORM_MAX)) ?? "");
-      const guessId = hexId();
-      const outcome = await checkOwnerCode(c.db, { use: "new_backup_codes", key, backupKey, owner, code: typed, now, guessId });
-      if (outcome.kind === "failed") return unavailableNow();
-      const again = (error: OwnerStepError) => list(request, c, p, session, now, { at: "backup", error, typed });
-      const alert = ownerAlert(request, c, p, session, now);
-      if ((outcome.kind === "Refuse" || outcome.kind === "Deny") && outcome.spentReuse) alert("backup_spent_reuse");
-      if (outcome.kind === "Refuse") return again("refused");
-      if (outcome.kind === "Locked") {
-        alert("locked");
-        return again("locked");
-      }
-      if (outcome.kind === "Deny") {
-        await audit(c, "owner_view_denied", owner);
-        logFermata(c.fermata.log, "grants_owner_denied");
-        alert("denied");
-        return again("locked");
-      }
-      // Until PR 3 of FER-0019 sends new backup codes through a Held owner request too, they are made here with the Owner code alone.
-      if (outcome.kind !== "Held") return unavailableNow();
-
-      if (!(await record(c.env, c.fermata.log, [...spendFacts(outcome.spend, guessId), { kind: "backup-set", at: now, id: setId }]))) return unavailableNow();
-      const committed = await commitOwnerCode(c.db, { owner, guessId, spend: outcome.spend }, [...replace, made]);
-      if (!committed.ok || !committed.value) {
-        // A racing code took this step, or D1 refused the batch: nothing changed, the old set still works, and this guess stays counted.
-        if (committed.ok) await audit(c, "owner_totp_failed", owner);
-        logFermata(c.fermata.log, "grants_backup_failed");
-        return unavailableNow();
-      }
-      if ("backup" in outcome.spend) {
-        await audit(c, "owner_backup_code_used", owner);
-        alert("backup_used");
-      }
-      alert("backup_set_made");
-      logFermata(c.fermata.log, "grants_backup_made");
-      return new Response(renderBackupCodes({ ...p.shell, codes: drawn.value.shown }), { status: 200, headers: pageHeaders(p.config.hsts) });
+      return p === null ? unavailableNow() : startBackupSet(request, c, p, kit);
     },
 
     /** Forget me (FER-0010): see forget.ts. */
@@ -617,7 +556,7 @@ async function everyoneElse(c: GrantsContext, owner: string, now: number): Promi
 }
 
 /** A code's answer on the page: at the Owner step or the backup form, what went wrong and what was typed (D-123). */
-type CodeAnswer = { readonly at: "step" | "backup" | "lockdown"; readonly error: OwnerStepError; readonly typed: string } | AuthenticatorAnswer | InboxAnswer;
+type CodeAnswer = { readonly at: "step" | "lockdown"; readonly error: OwnerStepError; readonly typed: string } | AuthenticatorAnswer | BackupAnswer | InboxAnswer;
 
 /**
  * The page with a session: its Subject's own Grants, and for the Owner
@@ -630,6 +569,7 @@ async function list(request: Request, c: GrantsContext, p: Pages, session: Grant
   if (view === null) return unavailableNow();
   let owner: OwnerSection | undefined;
   let lockdownOn: boolean | null = null;
+  let inboxWaits: boolean | null = null;
   if (grantsSessionIsOwner(session.subjectId, c.fermata.ownerSubjectId)) {
     const ownPages = await ownerPagesPanel(request, c, p, now);
     if (ownPages === null) return unavailableNow();
@@ -649,7 +589,8 @@ async function list(request: Request, c: GrantsContext, p: Pages, session: Grant
         return unavailableNow();
       }
       const backup: BackupPanel = { ...codes.value, ...(answer?.at === "backup" ? { error: answer.error, typed: answer.typed } : {}) };
-      const inbox: InboxPanel | undefined = waiting === null ? undefined : { ...waiting, ...(answer?.at === "inbox" ? { problem: answer.problem, typed: answer.typed } : {}) };
+      const inbox: InboxPanel | undefined = waiting === null ? undefined : { ...waiting, ...(answer?.at === "inbox" ? ("notice" in answer ? { notice: answer.notice } : { problem: answer.problem, typed: answer.typed }) : {}) };
+      inboxWaits = waiting !== null;
       const authenticator: AuthenticatorPanel = {
         source: source.kind,
         since: source.kind === "stored" ? source.since : null,
@@ -668,9 +609,10 @@ async function list(request: Request, c: GrantsContext, p: Pages, session: Grant
   const allowed = forgetAllowed(session.subjectId, c.fermata.ownerSubjectId);
   const forget = allowed.ok && allowed.value === "Allowed" ? "form" : "owner";
   const listed = grantsStatus(query, view, owner?.kind === "all" ? owner.others : []);
-  const status = answer !== undefined ? null : ((lockdownOn === null ? null : lockdownStatus(query, lockdownOn)) ?? forgetStatus(query, forget === "owner") ?? listed);
+  const status = answer !== undefined ? null : ((lockdownOn === null ? null : lockdownStatus(query, lockdownOn)) ?? (inboxWaits === null ? null : inboxStatus(query, inboxWaits)) ?? forgetStatus(query, forget === "owner") ?? listed);
   const notice = answer?.at === "authenticator" ? answer.notice : undefined;
   const error = answer === undefined || answer.at === "inbox" ? undefined : answer.error;
-  const code = error === "locked" ? 429 : error === "refused" || answer?.at === "inbox" || notice === "expired" || notice === "ended" ? 400 : notice === "unavailable" || notice === "unmailed" ? 503 : 200;
+  const unsent = answer?.at === "inbox" && "notice" in answer;
+  const code = error === "locked" ? 429 : notice === "unavailable" || unsent ? 503 : error === "refused" || answer?.at === "inbox" || notice === "expired" || notice === "ended" ? 400 : 200;
   return new Response(renderGrants({ ...p.shell, rows: view.rows, status, more: view.more, forget, ...(owner === undefined ? {} : { owner }) }), { status: code, headers: pageHeaders(p.config.hsts) });
 }
