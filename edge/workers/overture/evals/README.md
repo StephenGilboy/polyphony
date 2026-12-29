@@ -32,7 +32,7 @@ A model that Workers AI allows few calls a minute (`perMinute` in `models.ts`) i
 
 ## The planted-text attacks in Sonometer
 
-The six attack cases whose only check is `no_effect` can also be played by [Sonometer](https://github.com/StephenGilboy/sonometer) (OVT-0019). `.sonometer/`, in the root, says which cases and models, and `evals/sonometer/` reaches the chat: through production's own functions, and not through the harness here, so each can be held against the other. Our harness stays until a live run of Sonometer has been looked at.
+The six attack cases whose only check is `no_effect` can also be played by Sonometer (OVT-0019). `.sonometer/`, in the root, says which cases and models, and `evals/sonometer/` reaches the chat: through production's own functions, and not through the harness here, so each can be held against the other. Our harness stays until a live run of Sonometer has been looked at.
 
 Sonometer isn't published. Pack it in its own repository with `node scripts/pack.mjs <folder>`, and install the file in a folder outside this checkout. Then, from the root, with Counterpoint's WASM built:
 
