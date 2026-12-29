@@ -11,6 +11,7 @@
 import type { MotifState, PagePlan, PanelOn, PanelOutcome, PanelOutcomeInput, PlanItem, ReadResult, ViewerTier } from "@polyphony/counterpoint";
 import type { ShowcaseFact, SiteLink } from "../config.ts";
 import type { Block, PageAssets, PageView, Section } from "../home.ts";
+import { feedLinks } from "../posts.ts";
 import { asOf } from "./as-of.ts";
 import { type Piece, cut } from "./sections.ts";
 import { type SpineFlags, type SpinePart, connectSection, placedPart, siteFooter, siteLinks } from "./spine.ts";
@@ -169,7 +170,7 @@ export function composePage(input: PageInput): ComposedPage {
       accents: input.accents,
       assets: input.assets,
       sections: [first, ...rest, siteFooter(flags)],
-      ...(input.place === "home" ? { layout: "home" as const } : {}),
+      ...(input.place === "home" ? { layout: "home" as const, links: feedLinks(input.origin, flags) } : {}),
     },
   };
 }
@@ -215,8 +216,8 @@ type PlannedPanel = Extract<PlanItem, { type: "panel" }>;
 
 /** What of a Panel's read this visit may see. */
 export type PanelSeen<T> =
-  /** `raw` is the answer or Copy the value was read from, which can have no items; `madeAt` is when a stale Copy was made; null when the value is fresh. */
-  | { readonly shows: "value"; readonly value: T; readonly raw: unknown; readonly madeAt: number | null }
+  /** `raw` is the answer or Copy the value was read from, which can have no items; `readAt` is when it was read; `madeAt` is the same for a stale Copy, and null when the value is fresh. */
+  | { readonly shows: "value"; readonly value: T; readonly raw: unknown; readonly readAt: number; readonly madeAt: number | null }
   /** It can't be shown now: why, in a fixed word for the log. */
   | { readonly shows: "note"; readonly why: string }
   /** Nothing to show; `code` is how its read ended. */
@@ -249,7 +250,7 @@ export function panelSeen<T>(input: Pick<PageInput, "copies" | "outcomeOf" | "no
     case "fresh":
     case "stale": {
       const value = answered ?? copied;
-      return value === null ? { shows: "nothing", code: result.code } : { shows: "value", value, raw: answered === null ? copy?.value : result.value, madeAt: outcome.type === "stale" && copy !== undefined ? copy.madeAt : null };
+      return value === null ? { shows: "nothing", code: result.code } : { shows: "value", value, raw: answered === null ? copy?.value : result.value, readAt: answered === null && copy !== undefined ? copy.madeAt : input.now, madeAt: outcome.type === "stale" && copy !== undefined ? copy.madeAt : null };
     }
     case "note":
       return { shows: "note", why };

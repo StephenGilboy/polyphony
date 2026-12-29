@@ -104,6 +104,12 @@ export function assetHeaders(contentType: string, hsts: boolean): Record<string,
   return { ...securityHeaders(hsts), "content-type": contentType, "cache-control": REVALIDATE };
 }
 
+/** A feed's headers (FUG-0010): it asks again each time, as a page does, and `etag` makes that cheap. */
+export const feedHeaders = (contentType: string, hsts: boolean, etag: string): Record<string, string> => ({ ...assetHeaders(`${contentType}; charset=utf-8`, hsts), etag });
+
+/** For a feed that can't be shown now: nothing in it may be taken for a feed, or kept. */
+export const feedUnavailableHeaders = (hsts: boolean, retrySecs: number): Record<string, string> => ({ ...errorHeaders(hsts), "retry-after": String(retrySecs) });
+
 export function errorHeaders(hsts: boolean): Record<string, string> {
   return { ...securityHeaders(hsts), "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" };
 }
