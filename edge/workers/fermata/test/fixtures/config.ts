@@ -5,7 +5,7 @@
 // here is committed in wrangler.jsonc, and none of it is anyone's.
 import { TEST_ACCESS_AUD, TEST_ACCESS_TEAM } from "@polyphony/testkit/access";
 import { SAMPLE_HOSTS, mcpResourceUrl, originFor } from "@polyphony/testkit/environments";
-import vectors from "../../../../../crates/subject-id/vectors/subject-id.json";
+import vectors from "../../../../../crates/subject-id/vectors/subject-id.json" with { type: "json" };
 
 export type Env = "local" | "staging" | "production";
 

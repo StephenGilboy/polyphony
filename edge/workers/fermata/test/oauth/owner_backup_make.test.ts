@@ -1,8 +1,8 @@
 // FER-0008 PR 4 (D-36, D-353): the Owner makes a new backup set on the
 // Grants page. The verified all-Grants view says how many codes are left
 // (or that there are none) and offers a form that takes one more Owner
-// code; a code that releases replaces the live set in one batch with the
-// code's own spend, shows the ten new codes once on a no-store page and
+// code. Since FER-0019 PR 3 that code only asks: a code mailed to the Owner
+// replaces the live set, shows the ten new codes once on a no-store page and
 // alerts the Owner. Only keyed hashes are stored. On real local D1 and KV.
 import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
 import { describe, expect, it } from "vitest";
@@ -15,6 +15,7 @@ import { identityOf } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
 import { db, fermataFor, holdClockPerTest, registered, rows, waitingForm } from "./harness.ts";
+import { mailedCode } from "./owner_harness.ts";
 
 freshStorePerTest();
 holdClockPerTest();
@@ -68,8 +69,14 @@ async function session(f: F, subjectId = OWNER, verified = true): Promise<string
 }
 
 const page = (f: F, cookie: string) => f.send(new Request(`${f.origin}/oauth/grants`, { redirect: "manual", headers: { cookie } }));
-const make = (f: F, cookie: string, code: string, headers: Record<string, string> = { origin: f.origin }) =>
-  f.send(new Request(`${f.origin}${MAKE}`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", cookie, ...headers }, body: new URLSearchParams({ code }).toString() }));
+const send = (f: F, path: string, cookie: string, body: Record<string, string>, headers: Record<string, string>) =>
+  f.send(new Request(`${f.origin}${path}`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", cookie, ...headers }, body: new URLSearchParams(body).toString() }));
+const waiting = async () => (await rows("owner_held_requests")).filter((r) => r["used_at"] === null).length;
+/** Asks with an Owner code and, when that is taken, types the code the mail brought: the answer that ended it. */
+async function make(f: F, cookie: string, code: string, headers: Record<string, string> = { origin: f.origin }): Promise<Response> {
+  const asked = await send(f, MAKE, cookie, { code }, headers);
+  return asked.status === 303 && (await waiting()) > 0 ? send(f, "/oauth/grants/inbox-code", cookie, { purpose: "backup_codes", code: mailedCode(f) }, headers) : asked;
+}
 
 /** Whether a backup code releases a fresh held Owner grant. */
 async function releases(f: F, code: string): Promise<boolean> {

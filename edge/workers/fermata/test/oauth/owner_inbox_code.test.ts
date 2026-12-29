@@ -1,5 +1,6 @@
-// FER-0019 PR 2 (D-441): an Owner code asks for a new authenticator, and a
-// code mailed to the Owner makes it, typed in the Grants session that asked.
+// FER-0019 PRs 2 and 3 (D-441): an Owner code asks for a new authenticator or
+// new backup codes, and a code mailed to the Owner makes it, typed in the
+// Grants session that asked. "Send it again" and "Cancel" act on that request.
 // On real local D1 and KV, with the mail binding a recording.
 import { describe, expect, it } from "vitest";
 import { GRANTS_COOKIE, grantsSessionHashInput } from "../../src/domain/grants_view/grants_view.ts";
@@ -24,7 +25,10 @@ const OLD_BACKUP = ["ABCD", "EFGH", "JKLM", "NPQR"].join("-");
 const OWNER_EMAIL = identityOf("staging").ownerEmail;
 const ASK = "/oauth/grants/authenticator";
 const CONFIRM = "/oauth/grants/authenticator/confirm";
+const BACKUP = "/oauth/grants/backup-codes";
 const INBOX = "/oauth/grants/inbox-code";
+const AGAIN = "/oauth/grants/inbox-code/again";
+const CANCEL = "/oauth/grants/inbox-code/cancel";
 const ENDED = "<p>That code can't be used any more. Start again.</p>";
 const FIELD = `<form method="post" action="${INBOX}" novalidate aria-label="Enter the code we emailed you">`;
 const SUBJECT = "Your code for a new authenticator on Example Site (staging)";
@@ -62,9 +66,11 @@ const post = (f: F, path: string, cookie: string, body: Record<string, string>, 
 const page = async (f: F, cookie: string) => (await f.send(new Request(`${f.origin}/oauth/grants`, { redirect: "manual", headers: { cookie } }))).text();
 const type = (f: F, cookie: string, code: string, purpose = "authenticator") => post(f, INBOX, cookie, { purpose, code });
 
-/** Asks for a new authenticator, and answers the code the mail brought. */
-async function ask(f: F, cookie: string, code?: string): Promise<string> {
-  const r = await post(f, ASK, cookie, { code: code ?? (await totp(f)) });
+/** The two Owner proofs a mailed code makes: its purpose, and the form that asks for it. */
+const BOTH = [["authenticator", ASK], ["backup_codes", BACKUP]] as const;
+/** Asks for a new authenticator, or for `path`'s, and answers the code the mail brought. */
+async function ask(f: F, cookie: string, code?: string, path: string = ASK): Promise<string> {
+  const r = await post(f, path, cookie, { code: code ?? (await totp(f)) });
   if (r.status !== 303) throw new Error(`not asked for: ${r.status}`);
   return mailedCode(f);
 }
@@ -74,6 +80,11 @@ const other = (code: string) => `${code.startsWith("A") ? "B" : "A"}${code.slice
 const made = async () => (await rows("owner_totp_enrolments")).length;
 const live = async () => (await rows("owner_totp_enrolments")).filter((e) => e["confirmed_at"] !== null).length;
 const requests = () => rows("owner_held_requests");
+const sets = async () => (await rows("owner_backup_sets")).filter((s) => s["replaced_at"] === null).map((s) => s["set_id"]);
+const SHOWN = /\b[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}\b/g;
+const OLD_SET = "a".repeat(32);
+/** How many of either proof there are: enrolments, and sets made after the fixture's own. */
+const proofs = async () => (await made()) + (await rows("owner_backup_sets")).filter((s) => s["set_id"] !== OLD_SET).length;
 
 async function backupSet(): Promise<void> {
   const k = await ownerBackupKeyFrom({ OWNER_BACKUP_PEPPER: "k".repeat(43) });
@@ -121,7 +132,7 @@ describe("a new authenticator takes a code from the Owner's inbox", () => {
     }
   });
 
-  it("Given the mail can't be sent, or no mail or sender is set up, then the page says so, nothing changes, and the old authenticator and backup codes still work", async () => {
+  it("Given the mail can't be sent, or no mail or sender is set up, then the page says so, the request stays open for Send it again, nothing changes, and the old authenticator and backup codes still work", async () => {
     await backupSet();
     for (const [i, over] of [{ SIGN_IN_MAIL: recordingMail({ code: "E_FIXTURE" }) }, { SIGN_IN_MAIL: undefined }, { SIGN_IN_SENDER: undefined }].entries()) {
       const g = owner(over, inMinutes(i));
@@ -129,10 +140,11 @@ describe("a new authenticator takes a code from the Owner's inbox", () => {
       const r = await post(g, ASK, cookie, { code: await totp(g) });
       expect(r.status).toBe(503);
       const html = await r.text();
-      expect(html).toContain("We couldn&#39;t send the email with your code, so nothing has changed");
-      expect(html).not.toContain(FIELD);
+      expect(html).toContain("We couldn't send the email with your code, so there is no code to type yet. Nothing has changed: your authenticator and backup codes still work. To get a code, press Send it again.");
+      expect(html).toContain(FIELD);
+      expect(html).toContain(`action="${AGAIN}"`);
       expect(await made()).toBe(0);
-      expect((await requests()).every((x) => x["used_at"] !== null)).toBe(true);
+      expect((await requests()).filter((x) => x["used_at"] === null)).toHaveLength(i + 1);
     }
     // Both still pass the Owner step.
     const f = owner({}, inMinutes(3));
@@ -148,7 +160,7 @@ describe("a new authenticator takes a code from the Owner's inbox", () => {
     const { cookie } = await session(f);
     await ask(f, cookie);
     expect(await page(f, cookie)).toContain("If the email doesn't come, look in your spam folder. Nothing has changed yet, and your authenticator and backup codes still work.");
-    expect(f.mail.sent[0]?.text).toContain("Until then nothing has changed.");
+    expect(f.mail.sent[0]?.text).toContain("Nothing changes until you type it.");
   });
 
   it("Given the mail never came, when the Owner starts again with a new code, then the newer mail's code works and the older one's doesn't", async () => {
@@ -163,7 +175,7 @@ describe("a new authenticator takes a code from the Owner's inbox", () => {
 });
 
 describe("the mail", () => {
-  const facts = { purpose: "authenticator", beganWith: "totp", code: "ABCD-EFGH", at: 1_800_000_000, country: "US", browser: "Firefox", lockdownOn: false } as const;
+  const facts = { purpose: "authenticator", beganWith: "totp", code: "ABCD-EFGH", at: 1_800_000_000, again: false, country: "US", browser: "Firefox", lockdownOn: false } as const;
   const mail = (over: Partial<Parameters<typeof inboxCodeMail>[0]["facts"]> = {}, more: Record<string, string> = {}) =>
     inboxCodeMail({ to: "owner@example.test", from: "signin@example.test", siteName: "Example Site", environment: "staging", ...more, facts: { ...facts, ...over } });
 
@@ -415,10 +427,12 @@ describe("security: the mailed code", () => {
       .bind(row["request_id"], row["code_hash"], OWNER, hash, row["replaces_fp"], f.clock.now)
       .run();
     await refused(await type(f, cookie, code));
-    await refused(await type(f, cookie, code, "backup_codes"));
-    expect(await made()).toBe(0);
-    expect(await rows("owner_backup_sets")).toEqual([]);
+    expect(await proofs()).toBe(0);
     expect((await requests())[0]?.["tries"]).toBe(0);
+    // Under its own purpose it makes backup codes, and still no authenticator.
+    expect((await type(f, cookie, code, "backup_codes")).status).toBe(200);
+    expect(await made()).toBe(0);
+    expect(await sets()).toHaveLength(1);
   });
 
   it("Given a stored request with a purpose nobody lists, then its code is refused, and the page still opens so the Owner can start again", async () => {
@@ -465,24 +479,369 @@ describe("security: the mailed code", () => {
   });
 
   it("Given the whole flow, then the code is in no address, Location header, log line, stored row or Audit entry, and a D1 export holds only a keyed hash of it", async () => {
-    const seen: string[] = [];
+    for (const [i, [purpose, path]] of BOTH.entries()) {
+      const seen: string[] = [];
+      const f = owner({}, inMinutes(i));
+      const { cookie } = await session(f);
+      const codes: string[] = [];
+      const { lines } = await captured(async () => {
+        const asked = await post(f, path, cookie, { code: await totp(f) });
+        codes.push(mailedCode(f));
+        const sent = await post(f, AGAIN, cookie, { purpose });
+        codes.push(mailedCode(f));
+        // A binding that fails after it was handed the mail: the answer that says so holds no code either.
+        const lost = await post({ ...f, send: owner({ SIGN_IN_MAIL: { send: (m: (typeof f.mail.sent)[number]) => (f.mail.sent.push(m), Promise.reject(new Error("no answer"))) } }, f.clock.now).send }, AGAIN, cookie, { purpose });
+        expect(lost.status).toBe(503);
+        codes.push(mailedCode(f));
+        const waits = await page(f, cookie);
+        const code = codes[2] ?? "";
+        const wrong = await type(f, cookie, other(code), purpose);
+        const right = await type(f, cookie, code, purpose);
+        const again = await type(f, cookie, code, purpose);
+        for (const r of [asked, sent, lost, wrong, right, again]) seen.push(r.headers.get("location") ?? "", JSON.stringify([...r.headers]));
+        seen.push(waits, await lost.text(), await right.text(), await again.text());
+        expect(right.status).toBe(200);
+      });
+      seen.push(JSON.stringify(lines));
+      for (const table of ["owner_held_requests", "audit_log", "owner_totp_enrolments", "owner_backup_sets", "owner_backup_codes", "owner_alerts"] as const) seen.push(JSON.stringify(await rows(table)));
+      expect(new Set(codes).size).toBe(3);
+      for (const text of seen)
+        for (const code of codes) {
+          expect(text).not.toContain(code);
+          expect(text.toUpperCase()).not.toContain(code.replace("-", ""));
+        }
+    }
+  });
+});
+
+describe("new backup codes take a code from the Owner's inbox too", () => {
+  it("Given a valid Owner code to make new backup codes, when it is entered, then a short code is mailed, the page asks for it and says the old ones will stop, and the old set still works", async () => {
+    await backupSet();
     const f = owner();
     const { cookie } = await session(f);
-    let code = "";
-    const { lines } = await captured(async () => {
-      const asked = await post(f, ASK, cookie, { code: await totp(f) });
-      code = mailedCode(f);
-      const wrong = await type(f, cookie, other(code));
-      const right = await type(f, cookie, code);
-      const again = await type(f, cookie, code);
-      for (const r of [asked, wrong, right, again]) seen.push(r.headers.get("location") ?? "", JSON.stringify([...r.headers]));
-      for (const r of [right, again]) seen.push(await r.text());
-    });
-    seen.push(JSON.stringify(lines), JSON.stringify(await requests()), JSON.stringify(await rows("audit_log")), JSON.stringify(await rows("owner_totp_enrolments")));
-    expect(code).not.toBe("");
-    for (const text of seen) {
-      expect(text).not.toContain(code);
-      expect(text.toUpperCase()).not.toContain(code.replace("-", ""));
+    const r = await post(f, BACKUP, cookie, { code: await totp(f) });
+    expect([r.status, r.headers.get("location")]).toEqual([303, "/oauth/grants"]);
+    expect(f.mail.sent.map((m) => [m.to, m.subject])).toEqual([[OWNER_EMAIL, "Your code for new backup codes on Example Site (staging)"]]);
+    const html = await page(f, cookie);
+    expect(html).toContain("You asked for new backup codes.");
+    expect(html).toContain("When you finish, your old backup codes stop working and you get new ones.");
+    expect(html.match(SHOWN)).toBeNull();
+    expect(await sets()).toEqual([OLD_SET]);
+    expect(await events()).toContain("owner_backup_set_asked");
+    expect(await events()).not.toContain("owner_backup_set_made");
+  });
+
+  it("Given that mailed code, when it is typed in the session that asked, then ten new codes are shown once, the old set is replaced, and the Owner is alerted", async () => {
+    await backupSet();
+    const f = owner();
+    const { cookie } = await session(f);
+    const r = await type(f, cookie, await ask(f, cookie, undefined, BACKUP), "backup_codes");
+    expect([r.status, r.headers.get("cache-control")]).toEqual([200, "no-store"]);
+    expect(new Set((await r.text()).match(SHOWN) ?? []).size).toBe(10);
+    expect(await sets()).toHaveLength(1);
+    expect(await sets()).not.toContain(OLD_SET);
+    expect(await events()).toContain("owner_backup_set_made");
+    expect(f.mail.sent.map((m) => m.subject)).toContain("New backup codes were made on Example Site (staging)");
+    const after = await page(f, cookie);
+    expect(after).not.toContain(FIELD);
+    expect(after.match(SHOWN)).toBeNull();
+  });
+
+  it("security: Given one captured Owner code and a live Grants session, but not the inbox, then no backup codes can be made with them", async () => {
+    await backupSet();
+    const f = owner();
+    const { cookie } = await session(f);
+    const code = await totp(f);
+    await ask(f, cookie, code, BACKUP);
+    for (const typed of [code, "", OLD_BACKUP]) expect((await type(f, cookie, typed, "backup_codes")).status).toBe(400);
+    expect((await post(f, BACKUP, cookie, { code })).status).toBe(400);
+    expect(await sets()).toEqual([OLD_SET]);
+    expect((await requests())[0]?.["tries"]).toBe(0);
+  });
+
+  it("security: Given a mailed code for one thing, when it is typed for the other, then nothing is made", async () => {
+    for (const [i, [purpose, path]] of BOTH.entries()) {
+      const f = owner({}, inMinutes(i));
+      const { cookie } = await session(f);
+      const code = await ask(f, cookie, undefined, path);
+      await refused(await type(f, cookie, code, purpose === "authenticator" ? "backup_codes" : "authenticator"));
+      expect((await requests()).at(-1)?.["tries"]).toBe(0);
     }
+    expect(await proofs()).toBe(0);
+  });
+
+  it("security: Given a request for backup codes, when Lockdown is turned on, the session is signed out, the bootstrap secret changes, or five wrong codes are typed, then its code makes nothing", async () => {
+    await backupSet();
+    const ends: ((f: F, cookie: string, code: string) => Promise<F>)[] = [
+      async (f) => (await press(), f),
+      async (f) => (await db.prepare("DELETE FROM grants_sessions").run(), f),
+      async (f) => owner({ OWNER_TOTP_SECRET: RESET_SECRET }, f.clock.now),
+      async (f, cookie, code) => {
+        for (let n = 0; n < 5; n++) await type(f, cookie, other(code), "backup_codes");
+        return f;
+      },
+    ];
+    for (const [i, end] of ends.entries()) {
+      const f = owner({}, inMinutes(i));
+      const { cookie } = await session(f);
+      const code = await ask(f, cookie, undefined, BACKUP);
+      await refused(await type(await end(f, cookie, code), cookie, code, "backup_codes"));
+      expect(await sets()).toEqual([OLD_SET]);
+      await clear().catch(() => undefined);
+    }
+  });
+
+  it("security: Given the right code pressed twice at once, or a press of Lockdown just before the commit, then at most one set is made", async () => {
+    const f = owner();
+    const { cookie } = await session(f);
+    const code = await ask(f, cookie, undefined, BACKUP);
+    const got = await Promise.all([type(f, cookie, code, "backup_codes"), type(f, cookie, code, "backup_codes")]);
+    expect(got.map((r) => r.status).toSorted()).toEqual([200, 400]);
+    expect(await rows("owner_backup_sets")).toHaveLength(1);
+    f.clock.now += 30;
+    const next = await ask(f, cookie, undefined, BACKUP);
+    await refused(await type(owner({ DB: beforeBatch(1, press) }, f.clock.now), cookie, next, "backup_codes"));
+    expect(await rows("owner_backup_sets")).toHaveLength(1);
+  });
+
+  it("security: Given the safety log can't be written when the mailed code is typed, then no set is made, the old codes still work, and the same code works once it can be", async () => {
+    await backupSet();
+    const f = owner();
+    const { cookie } = await session(f);
+    const code = await ask(f, cookie, undefined, BACKUP);
+    expect((await type(owner({ SAFETY_LOG: FULL_LOG }, f.clock.now), cookie, code, "backup_codes")).status).toBe(503);
+    expect(await sets()).toEqual([OLD_SET]);
+    const fresh = await session(f, false);
+    expect((await post(f, "/oauth/grants/owner", fresh.cookie, { code: OLD_BACKUP })).headers.getSetCookie().some((c) => c.startsWith(`${GRANTS_COOKIE}=`))).toBe(true);
+    expect((await type(f, cookie, code, "backup_codes")).status).toBe(200);
+    expect(await sets()).not.toContain(OLD_SET);
+  });
+
+  it("Given the key that hashes backup codes is missing by then, then the answer is 503 and no try is counted", async () => {
+    const f = owner();
+    const { cookie } = await session(f);
+    const code = await ask(f, cookie, undefined, BACKUP);
+    expect((await type(owner({ OWNER_BACKUP_PEPPER: undefined }, f.clock.now), cookie, code, "backup_codes")).status).toBe(503);
+    expect((await requests())[0]?.["tries"]).toBe(0);
+    expect(await sets()).toEqual([]);
+  });
+});
+
+describe("Send it again", () => {
+  const again = (f: F, cookie: string, purpose: string) => post(f, AGAIN, cookie, { purpose });
+
+  it("Given an open request, when Send it again is pressed, then a new code is mailed with no new Owner code, only the newest works, and the ten minutes and the tries go on as they were", async () => {
+    for (const [i, [purpose, path]] of BOTH.entries()) {
+      const f = owner({}, inMinutes(i * 2));
+      const { cookie, hash } = await session(f);
+      const first = await ask(f, cookie, undefined, path);
+      await type(f, cookie, other(first), purpose);
+      const mine = async () => (await requests()).find((r) => r["session_hash"] === hash);
+      const before = await mine();
+      f.clock.now += 90;
+      const r = await again(f, cookie, purpose);
+      expect([r.status, r.headers.get("location")]).toEqual([303, "/oauth/grants"]);
+      const second = mailedCode(f);
+      expect(second).not.toBe(first);
+      expect(await mine()).toEqual({ ...before, mails: 2, code_hash: expect.not.stringMatching(String(before?.["code_hash"])) as unknown });
+      expect(f.mail.sent.at(-1)?.text).toContain("The code in an earlier email no longer works.");
+      const times = f.mail.sent.map((m) => [/^ {2}(?:When|First asked): (.+)$/m.exec(m.text)?.[1], /It works until [^,]+/.exec(m.text)?.[0]]);
+      expect(times[0]).not.toContain(undefined);
+      expect(times[1]).toEqual(times[0]);
+      expect(await page(f, cookie)).toContain("You have used 2 of 3 emails. Only the code in the newest one works.");
+      const old = await type(f, cookie, first, purpose);
+      expect(await old.text()).toContain("You can try 3 more times.");
+      expect((await type(f, cookie, second, purpose)).status).toBe(200);
+    }
+  });
+
+  it("security: Given three mails were sent, also when the presses come at once, then no fourth goes, the button is gone, and the third code works", async () => {
+    const f = owner();
+    const { cookie } = await session(f);
+    await ask(f, cookie);
+    expect(await page(f, cookie)).toContain(`<form method="post" action="${AGAIN}" aria-label="Send it again">`);
+    const got = await Promise.all(Array.from({ length: 6 }, () => again(f, cookie, "authenticator")));
+    expect(got.every((r) => r.status === 303)).toBe(true);
+    expect(f.mail.sent).toHaveLength(3);
+    expect((await requests())[0]).toMatchObject({ mails: 3, used_at: null });
+    const html = await page(f, cookie);
+    expect(html).toContain("You have used 3 of 3 emails.");
+    expect(html).toContain("To get another email, start again below with a new code.");
+    expect(html).not.toContain(`action="${AGAIN}"`);
+    // Of the two sent at once, the row holds the later one's code.
+    const codes = f.mail.sent.map((m) => /^ {2}Code: (\S+)$/m.exec(m.text)?.[1] ?? "");
+    const works = [];
+    for (const c of codes) works.push((await type(f, cookie, c)).status);
+    expect(works.filter((s) => s === 200)).toHaveLength(1);
+    expect(works[0]).toBe(400);
+  });
+
+  it("security: Given the request is ten minutes old, then Send it again sends nothing: the first mail's time still counts", async () => {
+    const f = owner();
+    const { cookie } = await session(f);
+    await ask(f, cookie);
+    f.clock.now += 300;
+    await again(f, cookie, "authenticator");
+    const code = mailedCode(f);
+    // The session is as old as the request, so this moves the clock for both; the request's own limit is tested above.
+    f.clock.now += 300;
+    const r = await again(f, cookie, "authenticator");
+    expect(f.mail.sent).toHaveLength(2);
+    expect((await requests())[0]?.["mails"]).toBe(2);
+    expect(r.status).not.toBe(200);
+    expect((await type(f, cookie, code)).status).not.toBe(200);
+    expect(await made()).toBe(0);
+  });
+
+  it("Given another browser presses Send it again, then the second mail says where the button was pressed, never that the request came from there", async () => {
+    const f = owner();
+    const { cookie } = await session(f);
+    const from = (path: string, agent: string, country: string, body: Record<string, string>) =>
+      f.send(new Request(`${f.origin}${path}`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", cookie, origin: f.origin, "user-agent": agent }, cf: { country }, body: new URLSearchParams(body).toString() } as RequestInit));
+    await from(ASK, "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0", "NL", { code: await totp(f) });
+    f.clock.now += 120;
+    await from(AGAIN, "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", "US", { purpose: "authenticator" });
+    const [first, second] = f.mail.sent.map((m) => m.text);
+    expect(first).toContain("  From: Firefox, country NL");
+    expect(second).toContain("  Send it again was pressed from: Safari, country US");
+    expect(second).toContain("The first request may have come from another browser.");
+    expect(second).not.toMatch(/^ {2}(From|When):/m);
+  });
+
+  it("Given a setup begun with a backup code, then each of its mails says that the old backup codes stop working", async () => {
+    await backupSet();
+    const f = owner();
+    const { cookie } = await session(f);
+    await ask(f, cookie, OLD_BACKUP);
+    await again(f, cookie, "authenticator");
+    const mails = f.mail.sent.filter((m) => m.subject === SUBJECT);
+    expect(mails).toHaveLength(2);
+    for (const m of mails) expect(m.text).toContain("your old backup codes stop working");
+  });
+
+  it("Given a mail that can't be sent again, then the page says so and the request stays open; the older code no longer works, and the next mail's does", async () => {
+    const f = owner();
+    const { cookie } = await session(f);
+    const first = await ask(f, cookie);
+    const r = await again(owner({ SIGN_IN_MAIL: recordingMail({ code: "E_FIXTURE" }) }, f.clock.now), cookie, "authenticator");
+    expect(r.status).toBe(503);
+    expect(await r.text()).toContain("To get a code, press Send it again.");
+    expect((await type(f, cookie, first)).status).toBe(400);
+    expect((await again(f, cookie, "authenticator")).status).toBe(303);
+    expect((await type(f, cookie, mailedCode(f))).status).toBe(200);
+  });
+
+  it("Given the third mail can't be sent, then the page says to start again, and offers no fourth", async () => {
+    const f = owner();
+    const { cookie } = await session(f);
+    await ask(f, cookie);
+    await again(f, cookie, "authenticator");
+    const html = await (await again(owner({ SIGN_IN_MAIL: undefined }, f.clock.now), cookie, "authenticator")).text();
+    expect(html).toContain("To get a code, start again below with a new code.");
+    expect(html).not.toContain(`action="${AGAIN}"`);
+  });
+});
+
+describe("Cancel", () => {
+  it("Given an open request, when Cancel is pressed, then the emailed code no longer works, nothing is made, and the page says so", async () => {
+    for (const [i, [purpose, path]] of BOTH.entries()) {
+      const f = owner({}, inMinutes(i));
+      const { cookie } = await session(f);
+      const code = await ask(f, cookie, undefined, path);
+      expect(await page(f, cookie)).toContain(`<form method="post" action="${CANCEL}" aria-label="Cancel">`);
+      const r = await post(f, CANCEL, cookie, { purpose });
+      expect([r.status, r.headers.get("location")]).toEqual([303, "/oauth/grants?inbox=cancelled"]);
+      const html = await (await f.send(new Request(`${f.origin}/oauth/grants?inbox=cancelled`, { headers: { cookie } }))).text();
+      expect(html).toContain("Cancelled. The emailed code no longer works, and nothing was made.");
+      expect(html).not.toContain(FIELD);
+      await refused(await type(f, cookie, code, purpose));
+      await refused(await post(f, CANCEL, cookie, { purpose }));
+    }
+    expect(await proofs()).toBe(0);
+  });
+
+  it("Given a request still waits, then no address makes the page say it was cancelled", async () => {
+    const f = owner();
+    const { cookie } = await session(f);
+    await ask(f, cookie);
+    const html = await (await f.send(new Request(`${f.origin}/oauth/grants?inbox=cancelled`, { headers: { cookie } }))).text();
+    expect(html).toContain(FIELD);
+    expect(html).not.toContain("Cancelled.");
+  });
+});
+
+describe("security: Send it again and Cancel", () => {
+  it("Given another session, no session, another purpose, a finished request or a cross-site POST, then no mail goes and the request stays as it was", async () => {
+    for (const path of [AGAIN, CANCEL]) {
+      const f = owner({}, inMinutes(path === AGAIN ? 0 : 1));
+      const { cookie, hash } = await session(f);
+      const code = await ask(f, cookie);
+      const mine = async () => (await requests()).find((r) => r["session_hash"] === hash);
+      const before = await mine();
+      const sent = f.mail.sent.length;
+      for (const [who, body] of [[(await session(f)).cookie, "authenticator"], [(await session(f, false)).cookie, "authenticator"], ["", "authenticator"], [cookie, "backup_codes"], [cookie, "passkey"], [cookie, ""]] as const) await refused(await post(f, path, who, { purpose: body }));
+      expect((await post(f, path, cookie, { purpose: "authenticator" }, "https://elsewhere.example.test")).status).toBe(403);
+      expect((await f.send(new Request(`${f.origin}${path}`, { headers: { cookie } }))).status).toBe(405);
+      expect(await mine()).toEqual(before);
+      expect((await type(f, cookie, code)).status).toBe(200);
+      await refused(await post(f, path, cookie, { purpose: "authenticator" }));
+      expect(f.mail.sent).toHaveLength(sent);
+    }
+  });
+
+  it("Given Lockdown was turned on since, then neither does anything", async () => {
+    const f = owner();
+    const { cookie } = await session(f);
+    await ask(f, cookie);
+    await press();
+    for (const path of [AGAIN, CANCEL]) await refused(await post(f, path, cookie, { purpose: "authenticator" }));
+    expect(f.mail.sent).toHaveLength(1);
+  });
+
+  it("Given storage can't answer, then each says so with a 503 and no mail goes", async () => {
+    const f = owner();
+    const { cookie } = await session(f);
+    await ask(f, cookie);
+    const real = db as unknown as { prepare(q: string): unknown; batch(s: unknown[]): Promise<unknown> };
+    for (const [path, fails] of [[AGAIN, "SET mails = mails + 1"], [CANCEL, "UPDATE owner_held_requests SET used_at"]] as const) {
+      const DB = { prepare: (q: string) => { if (q.includes(fails)) throw new Error("no answer"); return real.prepare(q); }, batch: (s: unknown[]) => real.batch(s) };
+      const g = owner({ DB }, f.clock.now);
+      expect((await post(g, path, cookie, { purpose: "authenticator" })).status).toBe(503);
+      expect(g.mail.sent).toEqual([]);
+    }
+    expect((await requests())[0]).toMatchObject({ mails: 1, used_at: null });
+  });
+});
+
+describe("the open request's page", () => {
+  it("Given a form too long to read, then the page asks for the right shape and the request stays open, for the code still works", async () => {
+    const f = owner();
+    const { cookie } = await session(f);
+    const code = await ask(f, cookie);
+    const r = await type(f, cookie, "A".repeat(5000));
+    expect(r.status).toBe(400);
+    const html = await r.text();
+    expect(html).toContain('href="#inbox-code"');
+    expect(html).not.toContain("AAAAAAAAAAAA");
+    expect((await requests())[0]?.["tries"]).toBe(0);
+    expect((await type(f, cookie, code)).status).toBe(200);
+  });
+
+  it("Given a request someone else may have made, then the page says what to do, also when Lockdown is already on", async () => {
+    const f = owner();
+    const { cookie } = await session(f);
+    await ask(f, cookie);
+    const words = "If you didn't ask for this, don't type the code anywhere.";
+    const html = await page(f, cookie);
+    expect(html).toContain(words);
+    expect(html.indexOf(words)).toBeLessThan(html.indexOf('id="inbox-code" name="code"'));
+    expect(html).toContain("Press Lockdown below, which also cancels this");
+    await press();
+    const g = owner({}, f.clock.now + 30);
+    const second = await session(g);
+    await ask(g, second.cookie);
+    const locked = await page(g, second.cookie);
+    expect(locked).toContain("Lockdown is already on: press Cancel");
+    expect(locked).not.toContain("Press Lockdown below");
   });
 });

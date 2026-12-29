@@ -109,6 +109,25 @@ pub enum SiteKind {
     NotPublic,
 }
 
+/// The kind of a box, for a Source label too: one rule for both.
+pub type BoxKind = SiteKind;
+
+impl SiteKind {
+    /// Whether a tick in a box of this kind is enough where `needed` is
+    /// asked. The box for a new name says more than the other, so it covers
+    /// both; the other never said that the name is new, or what it is close
+    /// to.
+    pub fn covers(self, needed: Self) -> bool {
+        self == Self::New || needed == Self::NotPublic
+    }
+
+    /// Whether a name of this kind needs its box under `audience`: a new one
+    /// always, and one that nothing public shows for any but the Owner's.
+    pub(crate) fn asked_for(self, audience: Audience) -> bool {
+        self == Self::New || audience != Audience::Owner
+    }
+}
+
 /// A site with the kind of box it needs, or had when the Owner ticked it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SiteCheck {
@@ -119,12 +138,10 @@ pub struct SiteCheck {
 }
 
 impl SiteCheck {
-    /// Whether a tick in this box is enough for what `needed` asks. The box
-    /// for a new site says more than the other, so it covers both; the other
-    /// never said that the site is new, or what it is close to.
+    /// Whether a tick in this box is enough for what `needed` asks: the same
+    /// site, in a box of a kind that covers it ([`SiteKind::covers`]).
     pub fn covers(&self, needed: &Self) -> bool {
-        self.site == needed.site
-            && (self.kind == SiteKind::New || needed.kind == SiteKind::NotPublic)
+        self.site == needed.site && self.kind.covers(needed.kind)
     }
 }
 
@@ -152,7 +169,7 @@ pub fn site_checks(
             },
             site,
         })
-        .filter(|c| audience != Audience::Owner || c.kind == SiteKind::New)
+        .filter(|c| c.kind.asked_for(audience))
         .collect()
 }
 

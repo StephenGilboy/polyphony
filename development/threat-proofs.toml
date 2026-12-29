@@ -512,6 +512,26 @@ test = "edge/workers/fermata/test/oauth/owner_totp_enrol.test.ts"
 name = "Given an attacker holding only the Owner's open Grants page session, when they try to re-enrol the authenticator, then nothing changes without a fresh Owner code"
 
 [[B7]]
+guard = "one captured code and a live session, without the inbox, make no authenticator"
+test = "edge/workers/fermata/test/oauth/owner_inbox_code.test.ts"
+name = "Given one captured Owner code and a live Grants session, but not the inbox, then no authenticator can be made with them"
+
+[[B7]]
+guard = "one captured code and a live session, without the inbox, make no backup codes"
+test = "edge/workers/fermata/test/oauth/owner_inbox_code.test.ts"
+name = "security: Given one captured Owner code and a live Grants session, but not the inbox, then no backup codes can be made with them"
+
+[[B7]]
+guard = "the mailed code is in no address, page or log of ours"
+test = "edge/workers/fermata/test/oauth/owner_inbox_code.test.ts"
+name = "Given the whole flow, then the code is in no address, Location header, log line, stored row or Audit entry, and a D1 export holds only a keyed hash of it"
+
+[[B7]]
+guard = "every use of an Owner code is listed, and what makes a lasting way in needs the inbox"
+test = "edge/workers/fermata/test/node/owner_code_uses.test.ts"
+name = "then an authenticator setup, or a new backup set, is made only where the mailed code is checked, or with an authenticator that code made"
+
+[[B7]]
 guard = "a new authenticator is audited and emailed at once"
 test = "edge/workers/fermata/test/oauth/owner_totp_enrol.test.ts"
 name = "Given a Pending enrolment, when a code from it is entered within 10 minutes, then it becomes Live, the old secret stops working, owner_totp_enrolled is logged and the Owner is emailed at once"

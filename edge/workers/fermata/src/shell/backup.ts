@@ -27,6 +27,8 @@ export const backup: Declaration = {
         owner_code_failures: OWNER_CODE,
         owner_alerts: "short-lived: an alert's window",
         sign_in_volume_alert: "short-lived: the last alert about a jump in Sign-in mail",
+        owner_notices: "short-lived: a change to the blog, until a mail has told the Owner or nothing changed after all",
+        owner_notice_mail: "short-lived: when the last mail about the blog went",
         last_used: "about a Grant, and no Grant is restored",
         retired_refresh_tokens: "about a Grant, and no Grant is restored",
       },

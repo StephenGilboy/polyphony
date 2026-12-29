@@ -24,6 +24,7 @@ export const AUDIT_EVENTS = Object.freeze([
   "owner_session_started",
   "owner_confirmed",
   "owner_authenticator_asked",
+  "owner_backup_set_asked",
   "owner_inbox_code_failed",
   "owner_inbox_code_used",
   "revoked_by_owner",
@@ -58,8 +59,9 @@ const NEEDS: Readonly<Record<AuditEvent, { readonly grant: boolean; readonly cli
   owner_session_started: { grant: false, client: false },
   // A code confirmed one thing on the Owner's own pages (FER-0013, D-426).
   owner_confirmed: { grant: false, client: false },
-  // An Owner code asked for a new authenticator, and a code was mailed for it (FER-0019, D-441); and the fifth wrong mailed code, which ended a request.
+  // An Owner code asked for a new authenticator or for new backup codes, which wait for a mailed code (FER-0019, D-441); and the fifth wrong mailed code, which ended a request.
   owner_authenticator_asked: { grant: false, client: false },
+  owner_backup_set_asked: { grant: false, client: false },
   owner_inbox_code_failed: { grant: false, client: false },
   // The code mailed for a new authenticator or new backup codes was typed, and used its request up (FER-0019, D-441).
   owner_inbox_code_used: { grant: false, client: false },
