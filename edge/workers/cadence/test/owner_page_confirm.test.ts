@@ -3,7 +3,7 @@
 // owner_page_world.ts. Security scenarios first (D-35).
 import { TEST_SUBJECT, namedCall } from "@polyphony/testkit/claims";
 import { createExecutionContext } from "cloudflare:test";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAX_OWNER_PAGE_ANSWER_BYTES, MIN_CARRY_OUT_MS } from "../src/domain/limits.ts";
 import { usedAs } from "../src/domain/owner_page.ts";
 import { OwnerPageCalls } from "../src/index.ts";
@@ -393,6 +393,21 @@ describe("how a call that was sent ends", () => {
     const { w } = await breaking("FERMATA", 1);
     expect(await finishText(w)).toBe(told("not_done"));
     expect(w.repertoire.calls).toEqual([]);
+  });
+
+  it("given the claims can't be signed, then nothing is sent: not_done once a Confirmation is used, unavailable when none was", async () => {
+    const w = await world();
+    // Cadence signs once to try its key when it first reads it, so that is done before signing breaks.
+    await call(w);
+    w.repertoire.calls.length = 0;
+    const sign = vi.spyOn(crypto.subtle, "sign").mockRejectedValue(new Error(SECRET));
+    try {
+      expect(await finishText(w)).toBe(told("not_done"));
+      expect(await confirmText(w)).toBe(told("unavailable"));
+    } finally {
+      sign.mockRestore();
+    }
+    expect([w.used.length, w.opened, w.repertoire.calls]).toEqual([1, [], []]);
   });
 
   it("given page after page that times out, then the breaker /mcp shares stays closed", async () => {

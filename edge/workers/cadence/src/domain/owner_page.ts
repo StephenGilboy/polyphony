@@ -15,7 +15,9 @@ export const OWNER_PAGE_COUNT = "owner-page";
  * Why a page has no answer to show. It may rely on this:
  * - `signed_out`: not signed in, or it couldn't be checked. From `confirm`,
  *   the list may be fixed by then, with no Confirmation opened for it;
- * - `refused`, `busy`, `disabled`, `offline`, `unavailable`, `slow`: nothing was changed;
+ * - `refused`, `busy`, `disabled`, `offline`, `unavailable`, `slow`: nothing was changed
+ *   by this call. Of two `finish` at once, one is `refused` while the other
+ *   carries the list out;
  * - `not_done`: only from `finish`. Nothing was carried out, and the page asks
  *   the Owner to confirm again;
  * - `maybe_done`: a write was sent, and how it ended isn't known;
