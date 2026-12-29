@@ -34,7 +34,7 @@ export const COPIES = "polyphony-backup-production";
 export const TONIC = "polyphony-tonic-production";
 export const REPERTOIRE = "polyphony-repertoire-production";
 const MIGRATIONS = {
-  fermata: ["0001_fermata_storage.sql", "0002_sign_in_links.sql", "0003_audit_one_end.sql", "0004_sign_in_link_request.sql", "0005_grants.sql", "0006_owner_grants.sql", "0007_guard_owner_grants.sql", "0008_owner_backup_codes.sql", "0010_retired_refresh_tokens.sql", "0011_lockdown.sql", "0012_retention.sql", "0013_owner_totp_enrolments.sql", "0014_sign_in_volume_alert.sql", "0015_owner_sessions.sql", "0016_owner_confirmations.sql", "0017_owner_held_requests.sql"],
+  fermata: ["0001_fermata_storage.sql", "0002_sign_in_links.sql", "0003_audit_one_end.sql", "0004_sign_in_link_request.sql", "0005_grants.sql", "0006_owner_grants.sql", "0007_guard_owner_grants.sql", "0008_owner_backup_codes.sql", "0010_retired_refresh_tokens.sql", "0011_lockdown.sql", "0012_retention.sql", "0013_owner_totp_enrolments.sql", "0014_sign_in_volume_alert.sql", "0015_owner_sessions.sql", "0016_owner_confirmations.sql", "0017_owner_held_requests.sql", "0018_owner_notices.sql"],
   "motif-fugue": ["0001_fugue.sql", "0002_fugue_publishing.sql", "0005_fugue_pages.sql"],
   "motif-repertoire": ["0001_repertoire.sql"],
 };
