@@ -9,12 +9,14 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { bindsOtherStores, deployWorkers, readConfigs } from "../../../deploy/lib/workers.mjs";
 import { readManifest } from "../../../deploy/lib/generated.mjs";
+import { parsePepper, subjectIdOf } from "../../../deploy/lib/subject.mjs";
 import { openersOf } from "../../../backup/lib/restore.mjs";
 import { approvedCopies, copiesOutput } from "../../../deploy/lib/plan-digest.mjs";
 import { componentSigningJwk, newIdentity, publicHalves, recipientEntry, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
 import { DECLARATIONS } from "../../../backup/lib/copies.mjs";
 import { findLosses } from "../../../backup/lib/losses.mjs";
 import { indexPath, parseSigner, partPath, readD1, seal, setIdAt, setTime, sha256, signIndex } from "../../../../../edge/packages/backup/src/index.ts";
+import { safetyBody, safetyKey } from "../../../../../edge/workers/fermata/src/domain/safety_log/entry.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 export const ENV = "production";
@@ -32,7 +34,7 @@ export const COPIES = "polyphony-backup-production";
 export const TONIC = "polyphony-tonic-production";
 export const REPERTOIRE = "polyphony-repertoire-production";
 const MIGRATIONS = {
-  fermata: ["0001_fermata_storage.sql"],
+  fermata: ["0001_fermata_storage.sql", "0002_sign_in_links.sql", "0003_audit_one_end.sql", "0004_sign_in_link_request.sql", "0005_grants.sql", "0006_owner_grants.sql", "0007_guard_owner_grants.sql", "0008_owner_backup_codes.sql", "0010_retired_refresh_tokens.sql", "0011_lockdown.sql", "0012_retention.sql", "0013_owner_totp_enrolments.sql", "0014_sign_in_volume_alert.sql", "0015_owner_sessions.sql", "0016_owner_confirmations.sql", "0017_owner_held_requests.sql"],
   "motif-fugue": ["0001_fugue.sql", "0002_fugue_publishing.sql", "0005_fugue_pages.sql"],
   "motif-repertoire": ["0001_repertoire.sql"],
 };
@@ -47,6 +49,11 @@ const OWNER = recipientEntry("owner", newIdentity());
 /** What the environment secret POLYPHONY_RECOVERY_KEY holds, spelled out: the bootstrap has stored it like this since OPS-0005 PR 2. */
 export const stored = (current, accepted = []) => JSON.stringify({ current: { id: recipientEntry("github", current).id, identity: current }, accepted: accepted.map((k) => ({ id: recipientEntry("github", k).id, identity: k })) });
 export const PEPPER = randomBytes(32).toString("base64url");
+const EMAIL = "robin@example.net";
+/** The Owner, as the job's own pepper and address name them. */
+export const OWNER_SUBJECT = subjectIdOf(parsePepper(PEPPER), EMAIL);
+/** The starting secret the job holds (POLYPHONY_OWNER_TOTP_SECRET). */
+export const TOTP = "A".repeat(32);
 export const signingKey = (kid) => {
   const { x, d } = generateKeyPairSync("ed25519").privateKey.export({ format: "jwk" });
   return JSON.stringify({ kty: "OKP", crv: "Ed25519", kid, x, d });
@@ -82,20 +89,21 @@ export function world() {
   const kv = new Map([["tonic-1", mapOf(TEXTS.profile)], ["clients-1", mapOf(TEXTS.clients)]]);
   const r2 = new Map([
     ["polyphony-fugue-production", { madeAt: NIGHT - 90 * DAY, keys: mapOf(TEXTS.posts) }],
+    [FERMATA, { madeAt: NIGHT - 90 * DAY, keys: new Map(), arrived: new Map() }],
     [COPIES, { madeAt: NIGHT - 90 * DAY, keys: null }],
   ]);
   const ids = { fermata: "fermata-1", "motif-fugue": "fugue-1", "motif-repertoire": "repertoire-1", "motif-tonic": "tonic-1", clients: "clients-1" };
   const workers = new Set(COMPONENTS.map((c) => `polyphony-${c}-production`));
   const files = new Map();
   const sealed = new Map();
-  const seen = { copies: 0, waits: [], calls: [], writes: [], masked: new Set() };
+  const seen = { copies: 0, waits: [], calls: [], writes: [], said: [], masked: new Set() };
   /** What Cloudflare holds of each Worker: its secrets by name, its tag, and what it is bound to. */
   const held = new Map(COMPONENTS.map((c) => [c, Object.fromEntries(manifest.workers[c].map((r) => [r.name, OLD[c]?.[r.name] ?? "there"]))]));
   const tags = new Map(COMPONENTS.map((c) => [c, "b".repeat(40)]));
   const bound = new Map();
   // `beside` is what an object has besides its bytes, by its key; `arrived` when a copy's file was put there, if not on its own night;
   // `outside` how the job reaches Backblaze (findLosses).
-  const w = { d1, kv, r2, ids, workers, files, seen, roster: COMPONENTS, keys: VERIFYING, held, tags, bound, answers: [], beside: new Map(), arrived: new Map(), outside: undefined, openers: openersOf({ recoveryKey: stored(KEY) }), components: COMPONENTS, prepared: [], stopBefore: Infinity };
+  const w = { d1, kv, r2, ids, workers, files, seen, roster: COMPONENTS, keys: VERIFYING, held, tags, bound, answers: [], beside: new Map(), arrived: new Map(), outside: undefined, openers: openersOf({ recoveryKey: stored(KEY) }), components: COMPONENTS, prepared: [], stopBefore: Infinity, totp: TOTP, now: NIGHT + DAY / 2, say: (l) => seen.said.push(l) };
   /** Every change to Cloudflare passes here, so that a test can stop a run before any of them. */
   const write = (what) => {
     if (seen.writes.length === w.stopBefore) throw new Error("the run stopped here");
@@ -117,14 +125,19 @@ export function world() {
   /** One store as it is now, as its Worker would seal it. */
   const partOf = async (component, { store, kind, ...s }) => {
     if (kind === "d1") return (await readD1({ store, kind, ...s }, bindingOf(d1.get(ids[component])))).part;
-    const from = kind === "r2" ? r2.get(FUGUE).keys : kv.get(store === "clients" ? ids.clients : ids[component]);
+    const from = kind === "r2" ? r2.get(store === "safety" ? FERMATA : FUGUE).keys : kv.get(store === "clients" ? ids.clients : ids[component]);
     return { v: 1, kind, store, entries: [...from].filter(([k]) => k !== "restore-marker").map(([key, value]) => ({ key, value, ...(kind === "r2" ? w.beside.get(key) : {}) })) };
   };
   /** What a component's store holds now, as a copy of it would. */
   w.part = (component, store) => partOf(component, DECLARATIONS.find((x) => x.component === component).stores.find((s) => s.store === store));
   /** Seals the stores as they are now; every copy from here on holds that. */
   w.seal = async (component) => {
-    for (const s of DECLARATIONS.find((x) => x.component === component).stores) sealed.set(`${component}/${s.store}`, s.store === "safety" ? encode({}) : await seal(encode(await partOf(component, s)), [RECIPIENT]));
+    for (const s of DECLARATIONS.find((x) => x.component === component).stores) sealed.set(`${component}/${s.store}`, await seal(encode(await partOf(component, s)), [RECIPIENT]));
+  };
+  /** Fermata writes a fact to its safety log, which gets there at `at`. */
+  w.log = (fact, at = fact.at) => {
+    r2.get(FERMATA).keys.set(safetyKey(fact), safetyBody(fact));
+    r2.get(FERMATA).arrived.set(safetyKey(fact), at);
   };
 
   /** A signed copy of a component as it stood `nights` ago: `counts` by store. */
@@ -202,7 +215,7 @@ export function world() {
         seen.copies += 1;
         return new Map([...files].map(([k, v]) => [k, { size: v.length, at: w.arrived.get(k) ?? setTime(k.split("/")[1]) + 60 }]));
       }
-      return new Map([...r2.get(name).keys].map(([k, v]) => [k, { size: encodeText(v).length, md5: createHash("md5").update(v).digest("hex") }]));
+      return new Map([...r2.get(name).keys].map(([k, v]) => [k, { size: encodeText(v).length, md5: createHash("md5").update(v).digest("hex"), at: r2.get(name).arrived?.get(k) }]));
     },
     r2Put: async (name, key, bytes, contentType) => {
       write(`r2 put ${key}`);
@@ -230,7 +243,7 @@ export function world() {
   };
   // A Worker keeps the stores it was deployed with when one is replaced.
   for (const c of COMPONENTS) bound.set(c, storesOf(c));
-  w.losses = () => findLosses({ environment: ENV, components: [...w.components, ...w.prepared], prepared: w.prepared, openers: w.openers, approved: w.approved, outside: w.outside, passOver: w.passOver, configOf, api: w.api, verifyingKeys: w.keys, roster: w.roster, wait: async (ms) => { seen.waits.push(ms); w.settle?.(); } });
+  w.losses = () => findLosses({ environment: ENV, components: [...w.components, ...w.prepared], prepared: w.prepared, openers: w.openers, approved: w.approved, outside: w.outside, passOver: w.passOver, configOf, api: w.api, verifyingKeys: w.keys, roster: w.roster, now: () => w.now, wait: async (ms) => { seen.waits.push(ms); w.settle?.(); } });
   /** What production-plan says and names, which holds no recovery key; its copies are then the approved ones, passed on as the workflow does. */
   w.approve = async () => {
     const mine = [w.openers, w.outside];
@@ -255,11 +268,12 @@ export function world() {
     };
     seen.calls = [];
     seen.writes = [];
+    seen.said = [];
     return deployWorkers({
       components: w.components, held: w.prepared, prepare: w.prepared, checkStorage: async () => [], env: ENV, sha: SHA, guard, api: w.api, manifest, checkNames: async () => [], checkLosses: w.losses, configs,
       bindsElsewhere: async (c) => bindsOtherStores(configOf(c), await w.api.workerBindings(`polyphony-${c}-production`)),
-      claimsSeed: randomBytes(32).toString("base64url"), subjectPepper: PEPPER, ownerEmail: "robin@example.net", ownerTotpSecret: "A".repeat(32), repertoireConfig: { ok: true, value: "{}" }, backupSigningRoot: ROOT,
-      turnstileSecrets: { fermata: `0x4${"A".repeat(32)}` }, mask: (v) => seen.masked.add(v),
+      claimsSeed: randomBytes(32).toString("base64url"), subjectPepper: PEPPER, ownerEmail: EMAIL, ownerTotpSecret: w.totp, repertoireConfig: { ok: true, value: "{}" }, backupSigningRoot: ROOT,
+      turnstileSecrets: { fermata: `0x4${"A".repeat(32)}` }, mask: (v) => seen.masked.add(v), say: w.say,
     });
   };
   w.passes = async () => {

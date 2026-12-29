@@ -4,6 +4,8 @@
 
 Lockdown stops everything at once: every Grant stops working, Cadence refuses every call with a token before it reaches a Motif, and Fermata issues nothing, the Owner included, until the Owner clears it (D-37). The Grants page keeps working throughout, so anyone can still see and revoke their own Grants.
 
+**Did an email say that Lockdown was turned on, and you didn't do it?** If a deploy has just restored Fermata's database, that was the deploy: compare the times, as in [after Fermata's database came back](restore.md#after-fermatas-database-came-back). Otherwise someone else did, and you go on here.
+
 ## From the terminal
 
 Start here. Holding the Cloudflare account is the factor, so no Owner code is asked (D-36), and the Grants page doesn't have to be reachable.

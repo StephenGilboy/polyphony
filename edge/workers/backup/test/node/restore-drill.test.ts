@@ -29,6 +29,8 @@ import { markers } from "../../../../../development/scripts/backup/lib/marker.mj
 import { componentSigningJwk, newIdentity, publicHalves, recipientEntry } from "../../../../../development/scripts/backup/lib/recovery-keys.mjs";
 // @ts-expect-error: a plain script, with no types.
 import { cfApi } from "../../../../../development/scripts/deploy/lib/cf-api.mjs";
+// @ts-expect-error: a plain script, with no types.
+import { parsePepper, subjectIdOf } from "../../../../../development/scripts/deploy/lib/subject.mjs";
 import { type Stores, cloudflareApi, shelf } from "./cloudflare-api.ts";
 
 type Bucket = { list(): Promise<Map<string, number>>; get(key: string): Promise<Uint8Array | null> };
@@ -166,17 +168,12 @@ describe("Given an environment that lost its stores and its Workers, on real D1,
     const configs: Record<string, object> = {};
     for (const d of DECLARATIONS) {
       const { d1_databases = [], kv_namespaces = [], r2_buckets = [] } = config[d.component];
-      // Fermata's database can't be loaded by a deploy before PR 7, so it is the one that is still there.
-      const kept = d.component === "fermata";
-      const id = (old: string) => (kept ? old : `new-${old}`);
+      const id = (old: string) => `new-${old}`;
       for (const b of d1_databases) stores.d1[id(b.database_id)] = await site.store(d.component, { kind: "d1", binding: b.binding }) as never;
       for (const b of kv_namespaces) stores.kv[id(b.id)] = await site.store(d.component, { kind: "kv", binding: b.binding }) as never;
       for (const b of r2_buckets) stores.r2[b.bucket_name] = { bucket: await site.store(d.component, { kind: "r2", binding: b.binding }) as never, made };
       configs[d.component] = { d1_databases: d1_databases.map((b: { database_id: string }) => ({ ...b, database_id: id(b.database_id) })), kv_namespaces: kv_namespaces.map((b: { id: string }) => ({ ...b, id: id(b.id) })), r2_buckets };
     }
-    const [fermata] = DECLARATIONS.filter((d: { component: string }) => d.component === "fermata");
-    await restoreStore(await site.store("fermata", fermata.stores[0]), fermata.stores[0], parts.fermata?.find((p) => p.store === "d1"), made);
-
     const real = cloudflareApi(stores);
     let left = Infinity;
     const api = cfApi({
@@ -194,14 +191,24 @@ describe("Given an environment that lost its stores and its Workers, on real D1,
       for (const r of found.restores) await r.load?.();
       return found;
     };
-    // Two markers and one database's rows in, and then nothing more.
-    left = 3;
+    // Three markers and one database's rows in, and then nothing more.
+    left = 4;
     await expect(run()).rejects.toThrow("the run stopped here");
     left = Infinity;
     const { restores } = await run();
     expect(Object.fromEntries(restores.map((r: { component: string; secrets: object }) => [r.component, r.secrets]))).toEqual(restored);
-    for (const r of restores) await markers(api).remove(r.at);
     for (const d of DECLARATIONS) for (const s of d.stores) if (s.kind === "d1") expect(await migrate(await site.store(d.component, s), d.component), d.component).toEqual([]);
+    // Everything was lost at once, the safety log with it, so Fermata's last step takes the worst as true.
+    const owner = subjectIdOf(parsePepper(settings.subjectPepper), settings.ownerEmail);
+    const said = [];
+    for (const r of restores) said.push(...((await r.finish?.({ owner, totpSecret: "A".repeat(32) })) ?? []));
+    expect(said.join("\n")).toContain("fermata: its safety log can't tell what else changed since the copy: it was made again after the copy");
+    const db = await site.store("fermata", { kind: "d1", binding: "DB" });
+    expect((await db.prepare("SELECT owner_subject, sealed, confirmed_at = created_at AS confirmed FROM owner_totp_enrolments WHERE replaced_at IS NULL").all()).results).toEqual([{ owner_subject: owner, sealed: "A".repeat(48), confirmed: 1 }]);
+    expect(await site.call("LOCKDOWN", "lockdownState")).toBe("on");
+    // As lockdown.sh turns it off.
+    await db.prepare("INSERT INTO lockdown_events (state, via) VALUES ('off', 'cli')").all();
+    for (const r of restores) await markers(api).remove(r.at);
     // Nothing is lost any more, and no marker is left.
     expect((await findLosses({ environment, components: ["motif-fugue", "motif-repertoire", "motif-tonic"], prepared: ["motif-fugue", "motif-repertoire", "motif-tonic"], configOf: (c: string) => configs[c], api, verifyingKeys: "", openers: { ids: [] }, wait: async () => {} })).restores).toEqual([]);
     await site.probe();

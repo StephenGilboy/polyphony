@@ -80,7 +80,7 @@ export function parseMarker(text) {
     // Said below, without the text.
   }
   const isStore = (s) => typeof s?.store === "string" && typeof s.resource === "string" && (s.createdAt === undefined || Number.isInteger(s.createdAt));
-  if (m?.v !== 1 || typeof m.set !== "string" || setTime(m.set) === null || !["loading", "loaded"].includes(m.stage) || !Array.isArray(m.stores) || !m.stores.every(isStore)) throw new BackupError("its restore marker can't be read");
+  if (m?.v !== 1 || typeof m.set !== "string" || setTime(m.set) === null || !["loading", "loaded", "settled"].includes(m.stage) || !Array.isArray(m.stores) || !m.stores.every(isStore)) throw new BackupError("its restore marker can't be read");
   return m;
 }
 

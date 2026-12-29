@@ -201,16 +201,6 @@ test("given a store is loaded beside a Worker that is there, then the plan says 
   assert.equal(w.held.get("motif-fugue").FUGUE_INDEX_SIGNING_KEY, OLD["motif-fugue"].FUGUE_INDEX_SIGNING_KEY);
 });
 
-test("security: given Fermata's database lost, then its part isn't even read, since no deploy can load it", async () => {
-  const w = await after((v) => v.database("fermata", "fermata-2", null));
-  const read = [];
-  const real = w.api.r2Get;
-  w.api.r2Get = (name, key) => (read.push(key), real(name, key));
-  assert.match(await w.stops(), /No deploy can load it before OPS-0005's PR 7/);
-  assert.ok(read.length > 0);
-  assert.ok(!read.includes(partPath(LAST, "fermata", 0, "d1")));
-});
-
 test("given a KV that lists a restore marker and answers that there is none, then it is asked again, and the run stops while that stays so", async () => {
   const w = await after((v) => v.newKv("motif-tonic", "tonic-2"));
   await w.approve();

@@ -2236,12 +2236,43 @@ name = "security: given a deploy job's secrets in the environment, then git is s
 
 [[B26]]
 guard = "a restore treats a missing safety log as the worst case"
-unproven = "FU-977"
+test = "development/scripts/tests/deploy/unit/last-step.test.mjs"
+name = "security: given a safety log that can't say what happened since the copy, then the authenticator and every backup code stop working, Lockdown stays on, and the run says what the Owner has to do"
+
+[[B26]]
+guard = "someone who used Forget me since the copy doesn't come back"
+test = "development/scripts/tests/deploy/unit/last-step.test.mjs"
+name = "security: given someone who used Forget me since the copy, then they don't come back; one who came back before the copy, or after leaving, stays"
+
+[[B26]]
+guard = "an authenticator changed since the copy stays dead, and so does the starting secret"
+test = "development/scripts/tests/deploy/unit/last-step.test.mjs"
+name = "security: given the authenticator was changed since the copy, then the old one doesn't come back and Fermata can't fall back to the starting secret, whether or not the copy had one"
+
+[[B26]]
+guard = "backup codes made or spent since the copy end the copy's"
+test = "development/scripts/tests/deploy/unit/last-step.test.mjs"
+name = "security: given backup codes made or spent since the copy, then none of the copy's works; ones the copy knows as spent change nothing"
+
+[[B26]]
+guard = "Lockdown is on after a restore, also when the log lacks the last press"
+test = "development/scripts/tests/deploy/unit/last-step.test.mjs"
+name = "security: given a restored database, then Lockdown is on until the Owner turns it off, whatever the copy and the log say of it, since the log can lack the last press"
+
+[[B26]]
+guard = "no Worker serves a restored database before the last step is done, wherever a run stops"
+test = "development/scripts/tests/deploy/unit/last-step.test.mjs"
+name = "security: given a restore that stops before any one of its changes, when the deploy runs again, then the last step has been done in full, and never after a Worker is deployed"
+
+[[B26]]
+guard = "the last step is never done again over what the Owner did since"
+test = "development/scripts/tests/deploy/unit/last-step.test.mjs"
+name = "security: given a run that stopped after Fermata's Worker was deployed, when the Owner has cleared Lockdown and enrolled since, then the next run changes none of it"
 
 [[B26]]
 guard = "a deploy stops when a store that it can't load was lost and made again empty"
 test = "development/scripts/tests/deploy/unit/losses.test.mjs"
-name = "given Fermata's database lost and made again empty, then the deploy stops, names Cloudflare's undelete first, and what has to be built before a copy can go in"
+name = "given Fermata's database lost and made again empty, with no copy of it that can be used, then the deploy stops and names Cloudflare's undelete first"
 
 [[B26]]
 guard = "copies of the new, empty store can't make a loss look healthy"
