@@ -2,7 +2,7 @@
 // Cadence answers or doesn't, and what goes out. In the Workers runtime, with
 // Counterpoint's own planPage and panelOutcome.
 import { type MotifHealth, type PageBlock, type ReadResult, type Registry, planPage } from "@polyphony/counterpoint";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PAGE_TIMES, type PagesConfig } from "../../src/domain/compose/config.ts";
 import { panelKinds } from "../../src/domain/compose/panels/index.ts";
 import { outcomesUnder, sourceKey } from "../../src/shell/pages/outcomes.ts";
@@ -14,6 +14,8 @@ import { own, pageInput } from "../fixtures/compose.ts";
 import { SAMPLE_LATEST } from "../fixtures/fugue.ts";
 import { SAMPLE_HOME } from "../fixtures/fugue-page.ts";
 import { captured, envWith, get } from "../helpers.ts";
+
+afterEach(() => void vi.useRealTimers());
 
 const LINE = "Some parts of this page may be missing right now.";
 const SOURCE = "polyphony-home-source";
@@ -314,14 +316,17 @@ describe("given a Page with Panels", () => {
   });
 
   it("then the page's deadline counts from when its request came in, not from when Cadence was asked", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const reasons: (string | null)[] = [];
     const from = Date.now();
-    const page = await servePage(
+    const asked = servePage(
       { readPage: () => new Promise<never>(() => undefined) },
       { input: pageInput({ kinds: panelKinds([]) }), blocksText: "{}", pages: PAGES, environment: "local", origin: "https://site.example", format: "markdown", hsts: true, startedMs: from - PAGES.pageDeadlineMs + 100 },
       (_outcome, line) => reasons.push(line.reason),
-    );
-    expect(Date.now() - from).toBeLessThan(1_000);
+    ).then((page) => ({ page, tookMs: Date.now() - from }));
+    await vi.runAllTimersAsync();
+    const { page, tookMs } = await asked;
+    expect(tookMs).toBeLessThanOrEqual(101);
     expect(page?.body).toContain(LINE);
     expect(reasons).toEqual(["no_answer"]);
   });
