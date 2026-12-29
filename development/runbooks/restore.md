@@ -99,7 +99,7 @@ If the log was lost too, or can't tell, the run takes the worst as true: the aut
 | `backup codes were made or used since the copy` | sign in to the Grants page with your authenticator and make a new set |
 | `its safety log can't tell what else changed since the copy` | in this order: the reset, as above; new backup codes; then turn Lockdown off |
 
-**If the job failed after Fermata's data was back,** those lines stand just above the error. Read them in the log of the run that restored: the run after it may say nothing of them.
+**If the job failed, was cancelled or ran out of time after Fermata's data was back,** those lines are further up. Search the log of the run that restored for `fermata:`: the run after it may say nothing of them. If you can't find that log, do what the table's last row says. That is safe in every case.
 
 **Expect an alarming email.** Within about an hour of the restore, Fermata writes to you that Lockdown was turned on from the terminal, and that someone holds your second factor or your Cloudflare account if you didn't do it. After a restore, it was the deploy. Check that the time in the email is the time of that deploy's job; then it needs nothing, no new key either. If the time is another one, take the email at its word and follow the [Lockdown runbook](lockdown.md). None comes if Lockdown was already on in the copy. Turning Lockdown off sends an email too.
 
@@ -121,7 +121,7 @@ development/scripts/lockdown/lockdown.sh off production
 
 It worked if it ends with a row whose state is `off`. For staging, name `staging`. Or use the Lockdown section of the Grants page, with a fresh code. After a restore no key has to be replaced first, unless you had pressed Lockdown yourself because one leaked: then follow [After a Lockdown](lockdown.md#after-a-lockdown). If the command stops, look under "If it stops instead" in [From the terminal](lockdown.md#from-the-terminal).
 
-While it is on, nobody can connect, the chat is closed, and the home page shows its built-in text. The live checks that follow a deploy fail for the same reason.
+While it is on, nobody can connect, the chat is closed, the home page shows its built-in text, and the site's other Pages from Fugue say that they are paused. The live checks that follow a deploy fail for the same reason.
 
 **After a restore on staging, production's next release waits until this is done,** a restore of production's own data too:
 
