@@ -2349,3 +2349,33 @@ name = "when Cadence asks for the Owner's pages, then all three calls refuse, wh
 guard = "without a good Owner session Cadence contacts no Motif for a page, and tells nothing of one"
 test = "edge/workers/cadence/test/owner_page_calls.test.ts"
 name = "given Fermata %s, then it is signed_out, the same bytes for a Motif that is Disabled, and no Motif is contacted"
+
+[[B28]]
+guard = "a Confirmation is opened with the Motif's own digest and counts, whatever the page sent"
+test = "edge/workers/cadence/test/owner_page_confirm.test.ts"
+name = "given the choices are fixed, then Fermata is asked with the Motif's own digest and counts, and the page gets the reference and the counts"
+
+[[B28]]
+guard = "what is carried out is the digest in Fermata's answer and nothing else, on a Confirmation used once"
+test = "edge/workers/cadence/test/owner_page_confirm.test.ts"
+name = "given a confirmed reference, then it is used once and the Tool of its kind gets Fermata's digest alone, in claims for exactly that"
+
+[[B28]]
+guard = "without Fermata's answer that a Confirmation was used, nothing is carried out, and no answer says that it is unused"
+test = "edge/workers/cadence/test/owner_page_confirm.test.ts"
+name = "given Fermata %s when it is asked to use one, then no Motif is contacted, and the page isn't told that it is unused"
+
+[[B28]]
+guard = "Lockdown on, or unknown, after a Confirmation is used still stops the call"
+test = "edge/workers/cadence/test/owner_page_confirm.test.ts"
+name = "given Lockdown is %s once the Confirmation is used, then nothing is sent and the answer is not_done"
+
+[[B28]]
+guard = "a Motif that can't be called is found out before a code is spent on it"
+test = "edge/workers/cadence/test/owner_page_confirm.test.ts"
+name = "given Repertoire %s, when a confirmed reference is handed over, then the page is told so and Fermata isn't asked to use it"
+
+[[B28]]
+guard = "a made-up reference learns nothing: its shape and its being unknown get one answer"
+test = "edge/workers/cadence/test/owner_page_confirm.test.ts"
+name = "given a reference of the wrong shape, then the answer is a used or unknown one's, and Fermata isn't asked"
