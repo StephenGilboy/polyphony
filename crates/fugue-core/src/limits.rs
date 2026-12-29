@@ -250,8 +250,8 @@ pub const MAX_NOTE_BYTES: usize = object(
 );
 
 /// The most bytes in a Post index's JSON, derived from the limits above:
-/// `generation`, every listed entry with its feed revision and feed time,
-/// and every unpublished record.
+/// `generation`, every listed entry with its feed revision, feed time and
+/// mark, and every unpublished record with its mark.
 pub const MAX_INDEX_BYTES: usize = object(
     field("environment", 2 + 10)
         + field("generation", INT)
@@ -264,7 +264,8 @@ pub const MAX_INDEX_BYTES: usize = object(
                         + field("version", HASH)
                         + field("revision", INT)
                         + field("feed_revision", INT)
-                        + field("feed_at", TIMESTAMP),
+                        + field("feed_at", TIMESTAMP)
+                        + field("discoverable", 5),
                 ),
             ),
         )
@@ -276,7 +277,8 @@ pub const MAX_INDEX_BYTES: usize = object(
                     field("slug", SLUG)
                         + field("revision", INT)
                         + field("feed_revision", INT)
-                        + field("feed_at", TIMESTAMP),
+                        + field("feed_at", TIMESTAMP)
+                        + field("discoverable", 5),
                 ),
             ),
         ),

@@ -258,7 +258,7 @@ pub struct TailWire {
     pub feed_time: u64,
 }
 
-/// The entries to append after `tail`: the index's Posts whose
+/// The entries to append after `tail`: the index's discoverable Posts whose
 /// `(slug, feed_revision)` isn't in `logged`, and the Notes and featured
 /// Responses given. `logged` may name only this index's own Posts at their
 /// listed feed revision, each once.
@@ -364,12 +364,16 @@ fn append(
 /// The index's Post candidates whose `(slug, feed_revision)` isn't in
 /// `logged`. A pair the index doesn't list (another slug, or an older feed
 /// revision of a listed one) or a pair given twice is refused, so `logged`
-/// can only take away from the index's own Posts.
+/// can only take away from the index's own Posts. The shell sends the log's
+/// lines of every listed Post, so `logged` is checked against all of them,
+/// those that are off included; only the candidates leave those out.
+/// Checked against the candidates alone, the line of a Post turned off
+/// would refuse the whole append, and no new Post would enter the Feed.
 fn unlogged_posts(
     index: &Index,
     logged: &[LoggedWire],
 ) -> Result<Vec<FeedCandidate>, BindingError> {
-    let candidates = feed_candidates(index.get()?);
+    let index = index.get()?;
     let pair = |c: &FeedCandidate| match c.item() {
         FeedItem::Post {
             slug,
@@ -378,7 +382,11 @@ fn unlogged_posts(
         } => Some((slug.as_str().to_owned(), feed_revision.get())),
         FeedItem::Note { .. } | FeedItem::Featured { .. } => None,
     };
-    let listed: BTreeSet<(String, u64)> = candidates.iter().filter_map(pair).collect();
+    let listed: BTreeSet<(String, u64)> = index
+        .posts()
+        .iter()
+        .map(|e| (e.slug().as_str().to_owned(), e.feed_revision().get()))
+        .collect();
     let mut skip = BTreeSet::new();
     for (i, l) in logged.iter().enumerate() {
         let p = (l.slug.clone(), l.feed_revision);
@@ -386,7 +394,7 @@ fn unlogged_posts(
             return Err(shape(format!("logged[{i}]")));
         }
     }
-    Ok(candidates
+    Ok(feed_candidates(index)
         .into_iter()
         .filter(|c| pair(c).is_none_or(|p| !skip.contains(&p)))
         .collect())

@@ -1,5 +1,7 @@
 // Generated from crates/fugue-core/schema/post_index.schema.json by scripts/gen.mjs. Do not edit: run `pnpm run gen`.
 
+export type NotDiscoverable = false;
+
 /**
  * The list of current Posts and their versions, for one environment. Only
  * [`accept_post_index`] makes one.
@@ -30,6 +32,11 @@ export interface PostIndex {
  */
 export interface IndexEntry {
   /**
+   * Whether the blog's lists, feeds and search show it (FUG-0017).
+   * Written only as `false`; an entry without it is discoverable.
+   */
+  discoverable?: NotDiscoverable | null;
+  /**
    * When it last entered the Feed: that revision's published or updated
    * time.
    */
@@ -53,9 +60,14 @@ export interface IndexEntry {
 }
 /**
  * What the index keeps of an unpublished Post: its last revision, feed
- * revision and feed time; no version and no content.
+ * revision, feed time and mark; no version and no content.
  */
 export interface UnpublishedEntry {
+  /**
+   * Whether it is discoverable when published again (FUG-0017). Written
+   * only as `false`.
+   */
+  discoverable?: NotDiscoverable | null;
   /**
    * When it last entered the Feed.
    */

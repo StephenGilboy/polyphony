@@ -1,9 +1,20 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "UnpublishedEntry",
-  "description": "What the index keeps of an unpublished Post: its last revision, feed\nrevision and feed time; no version and no content.",
+  "description": "What the index keeps of an unpublished Post: its last revision, feed\nrevision, feed time and mark; no version and no content.",
   "type": "object",
   "properties": {
+    "discoverable": {
+      "description": "Whether it is discoverable when published again (FUG-0017). Written\nonly as `false`.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NotDiscoverable"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "feed_at": {
       "description": "When it last entered the Feed.",
       "$ref": "#/$defs/Timestamp"
@@ -28,6 +39,10 @@
     "feed_at"
   ],
   "$defs": {
+    "NotDiscoverable": {
+      "type": "boolean",
+      "const": false
+    },
     "PostSlug": {
       "type": "string",
       "maxLength": 64,

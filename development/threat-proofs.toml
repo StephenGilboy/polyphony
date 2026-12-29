@@ -1016,6 +1016,11 @@ rust = "crates/fugue-wasm/tests/entry_points.rs"
 name = "given_a_post_unpublished_in_a_newer_index_then_every_post_call_refuses_its_stale_text"
 
 [[B16]]
+guard = "a Post that is off is in no answer of fugue.latest or fugue.search, planted rows included"
+test = "edge/workers/motif-fugue/test/discoverable.test.ts"
+name = "then no answer of fugue.latest or fugue.search shows it, planted rows included, and fugue.read still gives it"
+
+[[B16]]
 guard = "a Response is featured only with its sender's consent"
 rust = "crates/fugue-core/tests/readers.rs"
 name = "given_the_consent_and_disposition_matrix_when_feature_is_checked_then_only_a_person_made_consent_on_collected_or_held_is_allowed"
