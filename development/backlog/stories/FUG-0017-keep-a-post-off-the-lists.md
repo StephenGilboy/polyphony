@@ -15,6 +15,7 @@ paths:
   - development/runbooks/deploy.md
   - development/runbooks/restore.md
   - edge/workers/cadence/test/**
+  - development/scripts/tests/live/unit/fugue.test.mjs
   - development/threat-model.md
   - development/threat-proofs.toml
   - GLOSSARY.md
