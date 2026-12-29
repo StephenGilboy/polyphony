@@ -19,6 +19,7 @@ paths:
   - crates/counterpoint-wasm/**
   - edge/packages/counterpoint/**
   - development/threat-model.md
+  - development/threat-proofs.toml
   - GLOSSARY.md
 depends_on: [CTR-0011, KIT-0001]
 decisions: [D-10, D-24, D-379, D-414, D-416, D-417, D-418, D-419, D-406]
@@ -81,8 +82,6 @@ installed_scopes(approvals)         -> Installed Scopes with their effect and wo
 ```
 
 ## Notes
-- **Add KIT-0001 to `depends_on` once its story is on `main`** (PR #506): everything here takes its checked `Release`.
-- **Add D-406 to `decisions` then too**: the Release file, its fingerprint, and the version, name and Scopes in it.
 - **The line about addresses as pieces of their own came after the plan's approval** (2026-12-26, #685's review). In the plan's step 5 each piece of text is `Ours` or `Authors`; an address needs a third kind. Whoever takes this off the shelf has it read with the plan.
 - **The line about 1.0.0 and 1.0.0+x came after the plan's approval too** (2026-12-26, from the review of KIT-0001's PR 3, #688). npm's `semver` treats a version with and without its build part (what follows `+`) as equal. The Release file may list both, and `describe` folds them. The plan says what an update from one to the other shows, since the files can differ. Tests: both forms, two different build parts, the same build part on two versions, and pre-releases, which are versions of their own. Whoever takes this off the shelf has it read with the plan.
 - **The line about comparing in Rust came after the plan's approval too** (2026-12-26, from the review of KIT-0001's last PR, #689). `checkRelease`'s answer is JSON, and JavaScript rounds the large numbers in it, so a change could go unseen. The Worker package's `compare` takes the bytes of both files. Tests, through the Worker package and in Rust: the pair in the line; two integers too large for 64 bits; two decimals that differ only past the digits a double keeps. The last two are there because a JSON reader in Rust can round as well. Whoever takes this off the shelf has it read with the plan.
