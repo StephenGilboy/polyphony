@@ -49,7 +49,8 @@ export function connects(subject: Subject, asks: Asks, here: Here, authenticator
 /**
  * What the Owner's screen says about a request: the agents' set, the private
  * things the app asked for, or what any visitor's app gets. The form names
- * it, so an approval counts only for the screen that was shown.
+ * it, and the Scopes the screen spoke of, so an approval counts only for the
+ * screen that was shown (`fitsScreen` in ../sign_in/links.ts).
  */
 export type ScreenKind = "agents" | "private" | "plain";
 

@@ -30,10 +30,10 @@ export function chatOpen(answer: unknown): boolean {
 
 export type ChatArgs = { readonly ok: true; readonly args: Record<string, unknown> } | { readonly ok: false };
 
-/** Tool arguments as a JSON object, refused over the size limit (UTF-8 bytes, before parsing), unparseable or not an object. */
-export function chatArgs(argsJson: unknown): ChatArgs {
+/** Tool arguments as a JSON object, refused over `maxBytes` (UTF-8, before parsing), unparseable or not an object. */
+export function chatArgs(argsJson: unknown, maxBytes = MAX_REQUEST_BYTES): ChatArgs {
   if (typeof argsJson !== "string") return { ok: false };
-  if (new TextEncoder().encode(argsJson).byteLength > MAX_REQUEST_BYTES) return { ok: false };
+  if (new TextEncoder().encode(argsJson).byteLength > maxBytes) return { ok: false };
   let v: unknown;
   try {
     v = JSON.parse(argsJson);

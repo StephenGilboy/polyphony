@@ -58,12 +58,12 @@ const LONG_DOCUMENT = "https://a-rather-long-subdomain.client-example-host.examp
 const REGISTERED = "fixture-registered-client";
 const DEVICE = "127.0.0.1:33418";
 
-const AGENTS = ["fugue:read", "repertoire:propose", "repertoire:read", "repertoire:shelf", "tonic:read"];
+const AGENTS = ["fugue:read", "fugue:read_private", "fugue:write", "repertoire:propose", "repertoire:read", "repertoire:shelf", "tonic:read"];
 /** The Owner's screen (FER-0026) for an agent app: the set's sentence and the code. */
 export const connectAgents: ConnectPage = { ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", identity: clientIdentity(DOCUMENT, "client.example.test"), kind: "agents", scopes: AGENTS, action: "/oauth/link/sample" };
 
 // A request that waits for a right code. Going back to this device (FER-0014): its box shows above the code.
-const waiting: ConnectPage = { ...shell, clientLabel: "Fixture Client", redirectHost: DEVICE, identity: clientIdentity(REGISTERED, DEVICE), kind: "private", scopes: ["fugue:write"], action: OWNER_CODE_ACTION, waits: 600 };
+const waiting: ConnectPage = { ...shell, clientLabel: "Fixture Client", redirectHost: DEVICE, identity: clientIdentity(REGISTERED, DEVICE), kind: "private", scopes: ["fugue:write"], action: OWNER_CODE_ACTION, waits: 600, request: "ab".repeat(32) };
 
 /** The Owner's screen (FER-0007, FER-0026): a wrong code shows the error summary. */
 function respondOwnerCode(_path: string, body: URLSearchParams): string {
@@ -107,7 +107,7 @@ const rows: readonly GrantRow[] = [
   { grantId: "g1", client: "Fixture Client", scopes: ["echo:read"], grantedAt: T - 86_400, expiresAt: T + 86_400, lastUsedAt: T - 60, state: "active", endedAt: null },
   { grantId: "g2", client: "A Fixture Client With A Long Descriptive Name", scopes: ["echo:read", "tonic:read", "fugue:read"], grantedAt: T - 7 * 86_400, expiresAt: T + 86_400, lastUsedAt: null, state: "active", endedAt: null },
   { grantId: "g3", client: "Revoked Client", scopes: ["echo:read"], grantedAt: T - 9 * 86_400, expiresAt: T - 86_400, lastUsedAt: null, state: "revoked", endedAt: T - 2 * 86_400 },
-  { grantId: "g5", client: "Agents Client", scopes: ["fugue:read", "repertoire:propose", "repertoire:read", "repertoire:shelf", "tonic:read"], forAgents: true, grantedAt: T - 86_400, expiresAt: T + 86_400, lastUsedAt: T - 60, state: "active", endedAt: null },
+  { grantId: "g5", client: "Agents Client", scopes: AGENTS, forAgents: true, grantedAt: T - 86_400, expiresAt: T + 86_400, lastUsedAt: T - 60, state: "active", endedAt: null },
   { grantId: "g4", client: "Old Client", scopes: ["echo:read"], grantedAt: T - 30 * 86_400, expiresAt: null, lastUsedAt: null, state: "ended", endedAt: null },
 ];
 
@@ -180,7 +180,7 @@ export const fermataSite = {
     "/oauth/confirm": [{ ...shell, ...confirm }, { ...longShell, ...confirm, sentence: "Publish 999 Lessons, 998 of them for everyone. Turn down 999." }],
     "/oauth/confirm/signed-out": [{ ...shell }],
     "/oauth/confirm/ended": [{ ...shell, reason: "none" as const }, { ...longShell, reason: "late" as const }, { ...otherShell, reason: "locked" as const }],
-    "/oauth/owner-grant": [waiting, { ...longShell, clientLabel: "A Fixture Client With A Long Descriptive Name", redirectHost: "a-rather-long-subdomain.client-example-host.example.test", identity: clientIdentity(LONG_DOCUMENT, "a-rather-long-subdomain.client-example-host.example.test"), kind: "private" as const, scopes: ["fugue:write", "tonic:write"], action: OWNER_CODE_ACTION, waits: 600 }],
+    "/oauth/owner-grant": [waiting, { ...longShell, clientLabel: "A Fixture Client With A Long Descriptive Name", redirectHost: "a-rather-long-subdomain.client-example-host.example.test", identity: clientIdentity(LONG_DOCUMENT, "a-rather-long-subdomain.client-example-host.example.test"), kind: "private" as const, scopes: ["fugue:write", "tonic:write"], action: OWNER_CODE_ACTION, waits: 600, request: "ab".repeat(32) }],
     "/oauth/owner-grant/waiting": [{ ...shell, lifetime: 600 }],
     "/oauth/owner-grant/ended": [{ ...shell, reason: "denied" }, { ...longShell, reason: "expired" }],
   },

@@ -49,6 +49,7 @@ export function pageInput(over: Partial<PageInput>): PageInput {
     origin: "https://example.com",
     path: "/",
     siteName: "Example Site",
+    ownerName: "Example Owner",
     mcpUrl: LOCAL_MCP_URL,
     accents: ["indigo"],
     assets: FAKE_ASSETS,

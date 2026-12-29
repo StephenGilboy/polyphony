@@ -77,6 +77,21 @@ test = "edge/workers/fermata/test/oauth/connect.test.ts"
 name = "with Scopes, a client and a return address of its own added, then only the request the link keeps counts"
 
 [[B1]]
+guard = "an approval counts only for the Scopes its screen showed, so one opened before a release changed the agents' set gives nothing"
+test = "edge/workers/fermata/test/oauth/connect.test.ts"
+name = "from %s, with a right code, then today's screen comes back, no code is spent and nothing is given; answered again, the same link and code connect"
+
+[[B1]]
+guard = "a code typed in an older tab gives nothing to the app whose request waits"
+test = "edge/workers/fermata/test/oauth/connect.test.ts"
+name = "when an older tab's app %s and ran out, then a right code there gives neither app anything, and the same code works on the newer screen"
+
+[[B1]]
+guard = "Lockdown turned on between the hold and the code of one approval releases nothing"
+test = "edge/workers/fermata/test/oauth/connect.test.ts"
+name = "when Lockdown is turned on between the hold and the code, then nothing is released and no code is spent: the same code works once it is off (D-360)"
+
+[[B1]]
 guard = "the agents' connection ends when a Motif it names stops being live"
 test = "edge/workers/fermata/test/oauth/agent_grant.test.ts"
 name = "%s, then its token is refused, its next refresh ends it as revoked, and it stays ended when the Motif is back"
@@ -1552,7 +1567,7 @@ name = "given_a_featured_response_when_its_public_form_is_built_then_it_holds_th
 [[B23]]
 guard = "an Agent Grant never holds the curate Scope"
 test = "edge/workers/fermata/test/oauth/connect.test.ts"
-name = "when it asks for %s, then a right code and Connect give it exactly the five, at once and at a refresh"
+name = "when it asks for %s, then a right code and Connect give it exactly the set, at once and at a refresh"
 
 [[B23]]
 guard = "an agent's Sketches are capped"
@@ -1779,6 +1794,16 @@ name = "then before, between and after a headline and doors, each leaves the sam
 guard = "a page's head shows no trace of a Panel left out"
 test = "edge/workers/overture/test/compose/absence.test.ts"
 name = "then a Panel left out before, inside or after the opening leaves the head as it was, description included (OVT-0016)"
+
+[[B25]]
+guard = "no picture with a Post's or Page's title under Lockdown or a Disable"
+test = "edge/workers/overture/test/compose/page-picture.test.ts"
+name = "then under /%s/, with Lockdown on or unknown or Fugue Disabled, no Copy however fresh gives its picture"
+
+[[B25]]
+guard = "a picture never shows a title its page doesn't"
+test = "edge/workers/overture/test/compose/page-picture.test.ts"
+name = "then under /%s/, when %s, the picture has the page's %i, kept by nobody, with nothing of the title, drawn or already kept"
 
 [[B25]]
 guard = "the home page's reads have a count no other address can use up"
@@ -2364,3 +2389,8 @@ id = "production.owner-pages-closed"
 guard = "production's own settings keep the entrypoint closed"
 test = "edge/workers/fermata/test/env/production.test.ts"
 name = "when Cadence asks for the Owner's pages, then all three calls refuse, whatever the cookie, and nothing is stored"
+
+[[B28]]
+guard = "without a good Owner session Cadence contacts no Motif for a page, and tells nothing of one"
+test = "edge/workers/cadence/test/owner_page_calls.test.ts"
+name = "given Fermata %s, then it is signed_out, the same bytes for a Motif that is Disabled, and no Motif is contacted"
