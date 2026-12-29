@@ -61,6 +61,7 @@ OWNER_PATHS = (
     "development/live/repertoire/staging-seed/*",  # the rows the staging deploy writes, run beside its token
     # What deploy/setup.sh installs or sources in jobs that hold the deploy token.
     "development/scripts/lib/bootstrap/*",
+    "development/scripts/session/*",  # runs in every agent's cloud session, from main (FU-542)
     "development/scripts/lib/tools.sh",
     "development/scripts/lib/tools.table",
     # How workflows may read variables (D-428); private-config.sh runs it too.

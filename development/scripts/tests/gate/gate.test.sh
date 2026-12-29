@@ -877,6 +877,7 @@ given_node_or_pnpm_other_than_the_pins_when_the_gate_runs_then_it_fails() {
     then_ "it fails naming both versions"
     if out="$(cd "$ROOT" && PATH="$bin:$PATH" development/scripts/check.sh --only pins 2>&1)"; then fail "wrong node passed"; fi
     grep -q "v1.2.3" <<<"$out" || fail "output doesn't name the found version: $out"
+    grep -q "development/scripts/session/setup.sh" <<<"$out" || fail "output doesn't say what to run: $out"
     rm "$bin/node"
     given "a pnpm on PATH that reports another version"
     printf '#!/bin/sh\necho 9.9.9\n' >"$bin/pnpm"

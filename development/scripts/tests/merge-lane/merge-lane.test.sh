@@ -621,11 +621,13 @@ got = m.owner_paths(["requirements/decisions.md", "requirementsX/a", "infra/a/b.
                      "edge/workers/cadence/wrangler.jsonc", "edge/workers/cadence/src/a.ts", "development/scripts/lib/merge_rules.py",
                      "development/scripts/check.sh", "development/scripts/tests/merge/lib.sh",
                      "development/scripts/lib/tools.sh", "development/scripts/lib/bootstrap/package.json",
+                     "development/scripts/session/setup.sh",
                      "edge/packages/testkit/src/environments.ts"])
 assert got == ["requirements/decisions.md", "infra/a/b.tf", "development/scripts/deploy/run.sh", ".github/workflows/check.yml",
                ".github/CODEOWNERS", "edge/workers/cadence/wrangler.jsonc", "development/scripts/lib/merge_rules.py",
                "development/scripts/check.sh", "development/scripts/lib/tools.sh",
-               "development/scripts/lib/bootstrap/package.json", "edge/packages/testkit/src/environments.ts"], got
+               "development/scripts/lib/bootstrap/package.json", "development/scripts/session/setup.sh",
+               "edge/packages/testkit/src/environments.ts"], got
 assert m.carries_other_story("TST-0009", ["feat(TST-0005): base", "feat(TST-0009): mine"])
 assert not m.carries_other_story("TST-0009", ["feat(TST-0009): mine", "test(TST-0009): tests", "merge main"])
 assert m.is_rule_refusal("refused: PR #3 (TST-0001) is not ready to merge:\n  - x")
