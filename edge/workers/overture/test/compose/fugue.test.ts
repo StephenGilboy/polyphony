@@ -116,6 +116,18 @@ function world({ slug = false as boolean | string, pages = PAGES, real = false, 
 
 afterEach(() => (vi.useRealTimers(), void vi.restoreAllMocks()));
 
+/** Serves a page with timers that run by hand, and only once Cadence is asked for the Page: how fast this machine is uses up none of the page's time. */
+async function askByHand(w: ReturnType<typeof world>) {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const source = w.source;
+  const reached = new Promise<void>((r) => (w.source = (ms) => (r(), source === null ? never() : source(ms))));
+  const from = Date.now();
+  const asked = w.ask(true).then((got) => ({ ...got, tookMs: Date.now() - from }));
+  await reached;
+  await vi.runAllTimersAsync();
+  return asked;
+}
+
 describe("given a Page that comes so late that its Panels have less than half of the reads' time (OVT-0011)", () => {
   /** Cadence has the Page `ms` after it was asked, and can't tell Lockdown when it is asked for the Panels. */
   const slow = (ms: number, panels: unknown) => {
@@ -169,9 +181,8 @@ describe("given a Fugue that hangs (OVT-0011)", () => {
     const w = world({ pages: TIGHT, real: true });
     hangs(w);
     await w.keep(age);
-    const from = Date.now();
-    const got = await w.ask(true);
-    expect(Date.now() - from).toBeLessThan(TIGHT.pageDeadlineMs + 100);
+    const got = await askByHand(w);
+    expect(got.tookMs).toBeLessThan(TIGHT.pageDeadlineMs);
     expect(got.body).toContain(WORDS);
     expect(got.body).toContain(PANEL);
     expect(got.body.includes("As of ")).toBe(marked);
@@ -182,7 +193,7 @@ describe("given a Fugue that hangs (OVT-0011)", () => {
     const w = world({ pages: TIGHT, real: true });
     hangs(w);
     await w.keep(600);
-    await w.ask(true);
+    await askByHand(w);
     const [source, panels, ...more] = w.reads;
     expect([source?.what, panels?.what, more.filter((r) => r.what === "panels")]).toEqual(["source", "panels", []]);
     expect(source?.deadlineMs).toBeLessThanOrEqual(300);
@@ -193,7 +204,8 @@ describe("given a Fugue that hangs (OVT-0011)", () => {
     for (const slug of [false, true]) {
       const w = world({ slug, pages: TIGHT, real: true });
       hangs(w);
-      const got = await w.ask(true);
+      const got = await askByHand(w);
+      vi.useRealTimers();
       expect([got.status, got.cache, got.source]).toEqual(slug ? [503, "no-store", undefined] : [200, "no-store", "config"]);
       expect(got.body.includes(CONFIG)).toBe(!slug);
       expect(w.logged[0]?.reason).toBe("deadline");
@@ -204,7 +216,7 @@ describe("given a Fugue that hangs (OVT-0011)", () => {
     const w = world({ pages: TIGHT, real: true });
     w.source = never;
     await w.keep(1);
-    const got = await w.ask(true);
+    const got = await askByHand(w);
     expect(got.body).not.toContain(WORDS);
     expect(got.body).toContain(LINE);
     expect(w.logged).toEqual([{ outcome: "page_degraded", reason: "no_answer", status: 200 }]);

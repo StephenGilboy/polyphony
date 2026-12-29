@@ -13,7 +13,7 @@ import { createPublicChat } from "../src/shell/public_chat.ts";
 import { harness, logsOf, modernCall, post as mcpPost } from "./helpers.ts";
 import { TEST_HEALTH_POLICY } from "./registry/fixtures.ts";
 import { type Step, answered, disable, manifestOf, probe, resetClock } from "./registry/states.ts";
-import { MANIFESTS, ONLINE, RID, SECRET, SLUG, type World, after, err, ok, page, panel, readText, world } from "./page_read_world.ts";
+import { MANIFESTS, ONLINE, RID, SECRET, SLUG, type World, after, askByHand, err, ok, page, panel, readText, world } from "./page_read_world.ts";
 
 afterEach(resetClock);
 
@@ -65,9 +65,9 @@ describe("given a Page Fugue has published", () => {
   it("when Fugue is slow, then it is failed by the deadline", async () => {
     const w = await pages();
     w.fugue.answer = () => after(1_500, ok(FOUND));
-    const started = Date.now();
-    expect((await source(w, "fugue.page", ARGS, 150)).code).toBe("deadline");
-    expect(Date.now() - started).toBeLessThan(700);
+    const { got, tookMs } = await askByHand([w.fugue], () => source(w, "fugue.page", ARGS, 150));
+    expect(got.code).toBe("deadline");
+    expect(tookMs).toBeLessThanOrEqual(150);
   });
 
   it("when Fugue doesn't offer fugue.page yet, then it is refused, uncontacted", async () => {

@@ -15,7 +15,7 @@ How a PR reaches `main` (PLAT-0012, D-310 to D-315), and what the steward does w
 
 ## Running the lane
 
-From a clone of `main` as it is now (a fresh worktree, not whatever branch you have checked out), with `gh` signed in, outside CI:
+Never during a production release: [every merge waits until it has finished](deploy.md#approving-production). From a clone of `main` as it is now (a fresh worktree, not whatever branch you have checked out), with `gh` signed in, outside CI:
 
 ```
 development/scripts/merge-lane.sh --dry-run
@@ -78,7 +78,7 @@ Numbers come from the `number ledger` issue (PLAT-0011): threads claim them with
 
 Watch `main`'s `check` for the commits the lane printed; the next lane run also stops with exit 4 while `main` is red. `main`'s `check` runs on every push and never cancels a superseded run, so each merge has its own result. When one goes red:
 
-1. Read the failing job's log. Re-run only the failed jobs, once. If the re-run is green, record the flake as a follow-up with the job, the test and the log line; that is the fix, not the re-run.
+1. Read the failing job's log. Re-run only the failed jobs, once. If the re-run is green, record the flake as a follow-up with the job, the test, the log line and the cause, or what is known of it; that is the fix, not the re-run.
 2. If it is red again, the first bad merge is the oldest red one among the lane's commits. Run the failing step locally (`development/scripts/check.sh --only <step>`) only when you need to tell a flake from a real failure.
 3. Open a PR that reverts that squash commit, titled `revert: <the original title>`, and merge it as above under "PRs that are not story PRs". Comment on the original PR with the failing step and the revert PR, and tell its thread.
 4. If the failure is in no merged PR (a tool, a runner, an outside service), file a follow-up and tell Stephen in the thread; don't revert.
