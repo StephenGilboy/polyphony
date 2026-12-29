@@ -16,11 +16,12 @@ test("given nothing was lost, then the deploy goes on without reading a copy or 
   assert.deepEqual([w.seen.copies, w.seen.waits], [0, []]);
 });
 
-test("given Fermata's database lost and made again empty, then the deploy stops, names Cloudflare's undelete first, and what has to be built before a copy can go in", async () => {
+test("given Fermata's database lost and made again empty, with no copy of it that can be used, then the deploy stops and names Cloudflare's undelete first", async () => {
   const w = world();
-  await w.nights(1, 0);
+  const set = await w.copy("fermata", 0, FULL.fermata);
+  w.files.delete(partPath(set, "fermata", 0, "d1"));
   w.database("fermata", "fermata-2", null);
-  assert.ok((await w.stops()).includes("fermata's d1 store is lost: a new, empty one is in its place. First try Cloudflare's undelete, which loses nothing and works for 7 days after the deletion. No deploy can load it before OPS-0005's PR 7."));
+  assert.ok((await w.stops()).includes("fermata's d1 store is lost: a new, empty one is in its place. First try Cloudflare's undelete, which loses nothing and works for 7 days after the deletion. No copy of it can be restored: "));
 });
 
 test("given a store that Cloudflare no longer has, as the production plan finds it before the apply, then it is lost", async () => {

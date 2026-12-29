@@ -215,11 +215,14 @@ test("security: given a job that may not hold the recovery key, then it names th
 });
 
 test("given a store that can't be loaded lost together with a Worker, then the deploy stops for the store, and writes no marker for either", async () => {
+  const noPart = (v) => [0, 1].forEach((n) => v.files.delete(partPath(setIdAt(NIGHT - n * DAY), "fermata", 0, "d1")));
   const w = await lost("fermata");
   w.database("fermata", "fermata-2", null);
   w.newKv("clients", "clients-2");
+  noPart(w);
   assert.match(await w.stops(), /d1 store is lost: /);
   const both = await lost("motif-tonic");
+  noPart(both);
   both.database("fermata", "fermata-2", null);
   await both.stops();
   assert.deepEqual((await both.losses()).restores, []);
@@ -247,7 +250,6 @@ test("security: given a marker that doesn't fit, then it isn't followed: a copy 
   assert.match(await mark(JSON.stringify(newMarker(setIdAt(NIGHT - 9 * DAY)))), /which can't be used: it is gone/);
   assert.match(await mark(JSON.stringify(newMarker(LAST)), (w) => w.files.set(`sets/${LAST}/fermata/index.json`, new TextEncoder().encode("{}"))), /which can't be used: /);
   assert.match(await mark(JSON.stringify({ ...newMarker(LAST), stores: [{ store: "d1", resource: "fermata-0" }] })), /names another d1 store/);
-  assert.match(await mark(JSON.stringify(newMarker(LAST, [{ store: "d1", kind: "d1", resource: "fermata-1", workerBound: true }]))), /says its data was being loaded, which no deploy does before OPS-0005's PR 7/);
   for (const text of ["", "null", "{}", JSON.stringify({ ...newMarker(LAST), stage: "done" }), JSON.stringify({ ...newMarker(LAST), set: "../x" })]) {
     assert.match(await mark(text), /its restore marker can't be read/);
     assert.throws(() => parseMarker(text));
