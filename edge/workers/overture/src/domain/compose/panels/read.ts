@@ -44,12 +44,17 @@ export function dates(from: unknown, to: unknown): string | null {
   return updated === published ? published : `${published}, updated ${updated}`;
 }
 
-/** The Content licence's line, its link under the page's rule. */
-export function licence(v: unknown, places: LinkRule): Block | null {
+/** The Content licence's words and its address, which is only claimed to be one. */
+export function licenceOf(v: unknown): { readonly name: string; readonly notice: string; readonly url: string } | null {
   const f = fields(v);
   const [name, notice] = [line(f?.name), line(f?.notice)];
-  if (name === null || notice === null || typeof f?.url !== "string") return null;
-  return { kind: "paragraph", role: "date", inline: [words("Licence: "), ...link(name, f.url, places), words(`. ${notice}`)] };
+  return name === null || notice === null || typeof f?.url !== "string" ? null : { name, notice, url: f.url };
+}
+
+/** The Content licence's line, its link under the page's rule. */
+export function licence(v: unknown, places: LinkRule): Block | null {
+  const l = licenceOf(v);
+  return l === null ? null : { kind: "paragraph", role: "date", inline: [words("Licence: "), ...link(l.name, l.url, places), words(`. ${l.notice}`)] };
 }
 
 function post(value: unknown, places: readonly LinkPlace[]): Block[] | null {
@@ -74,6 +79,6 @@ export const readKind = (places: readonly LinkPlace[]): PanelKind => ({
   heading: "Post",
   motif: "Fugue",
   missing: "This post can't be loaded right now.",
-  empty: "There is nothing in this post.",
+  empty: () => "There is nothing in this post.",
   blocks: (value) => post(value, places),
 });

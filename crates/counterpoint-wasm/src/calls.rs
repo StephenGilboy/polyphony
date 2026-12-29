@@ -3,8 +3,9 @@
 //! spec, so the shell can't hand in a spec routing didn't return (FU-140).
 
 use counterpoint::{
-    AllowedCall, BoundMotifs, CallContext, CounterpointError, GrantId, Issuer, MotifId, RequestId,
-    Scope, ScopeSet, SubjectId, ToolManifest, ToolName, ToolSpec,
+    AllowedCall, BoundMotifs, CallContext, ConfirmedCall, CounterpointError, GrantId, Issuer,
+    MotifId, OwnerPageCall, OwnerSubject, RequestId, Scope, ScopeSet, Subject, SubjectId,
+    ToolManifest, ToolName, ToolSpec,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -114,9 +115,10 @@ impl ChatCallContextWire {
     }
 }
 
-/// A page's call context as it travels from the Gateway's shell (D-463): one
-/// Scope of the Reach `Page`. It has no subject and no grant field: nobody is
-/// signed in, and `CallContext::page_scope` sets both.
+/// An open page's call context as it travels from the Gateway's shell (D-463):
+/// one Scope of the Reach `Page`, never one of the Owner's pages (D-429). It has
+/// no subject and no grant field: nobody is signed in, and
+/// `CallContext::page_scope` sets both.
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(rename = "PageCallContext")]
@@ -124,7 +126,7 @@ pub struct PageCallContextWire {
     /// Cadence's issuer in this environment, from config (D-104).
     #[schemars(with = "Issuer")]
     pub issuer: String,
-    /// The one Scope the call needs. Any but a page call's is refused.
+    /// The one Scope the call needs. Any but an open page's is refused.
     #[schemars(with = "Scope")]
     pub scope: String,
     /// The request the call belongs to.
@@ -141,6 +143,77 @@ impl PageCallContextWire {
             Issuer::try_from(wire.issuer)?,
             Scope::try_from(wire.scope)?,
             RequestId::try_from(wire.request)?,
+        )
+    }
+}
+
+/// Who a call from one of the Owner's pages is for, as it travels from the
+/// Gateway's shell (CAD-0014, D-429). It names no Grant, Scope or Tool: those
+/// come from the closed list, or from Fermata's answer.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "OwnerPageContext")]
+pub struct OwnerPageContextWire {
+    /// Cadence's issuer in this environment, from config (D-104).
+    #[schemars(with = "Issuer")]
+    pub issuer: String,
+    /// Who the browser's Owner session stands for, as Fermata answered it.
+    #[schemars(with = "Subject")]
+    pub subject: String,
+    /// The configured Owner, or null for none, when every call is refused.
+    #[schemars(with = "Option<SubjectId>")]
+    pub owner: Option<String>,
+    /// The request the call belongs to.
+    #[schemars(with = "RequestId")]
+    pub request: String,
+}
+
+/// An [`OwnerPageContextWire`], read.
+pub(crate) struct OwnerPageContext {
+    issuer: Issuer,
+    subject: Subject,
+    owner: Option<OwnerSubject>,
+    request: RequestId,
+}
+
+impl OwnerPageContextWire {
+    pub(crate) fn parse(json: &str) -> Result<OwnerPageContext, CounterpointError> {
+        let wire: OwnerPageContextWire = serde_json::from_str(json).map_err(|_| {
+            CounterpointError::MalformedClaims("call context is not of the right shape")
+        })?;
+        Ok(OwnerPageContext {
+            issuer: Issuer::try_from(wire.issuer)?,
+            subject: Subject::try_from(wire.subject)?,
+            owner: wire
+                .owner
+                .as_deref()
+                .map(OwnerSubject::try_from)
+                .transpose()?,
+            request: RequestId::try_from(wire.request)?,
+        })
+    }
+}
+
+impl OwnerPageContext {
+    /// The context of a listed call that needs no Confirmation.
+    pub(crate) fn asking(self, call: OwnerPageCall) -> Result<CallContext, CounterpointError> {
+        CallContext::owner_page(
+            self.issuer,
+            &self.subject,
+            self.owner.as_ref(),
+            call,
+            self.request,
+        )
+    }
+
+    /// The call that Fermata's `answer` to using a Confirmation stands for.
+    pub(crate) fn carrying_out(self, answer: &str) -> Result<ConfirmedCall, CounterpointError> {
+        CallContext::carry_out(
+            self.issuer,
+            &self.subject,
+            self.owner.as_ref(),
+            answer,
+            self.request,
         )
     }
 }

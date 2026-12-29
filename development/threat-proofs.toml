@@ -317,7 +317,22 @@ name = "given one in a snapshot with Tonic, then neither door calls it, its Tool
 [[B3]]
 guard = "only a page's own call holds the Scope that opens a draft link: the chat Subject, on the page Grant, with that Scope alone"
 rust = "crates/counterpoint/tests/page_reach.rs"
-name = "given_claims_with_a_page_scope_then_only_the_chat_subject_on_the_page_grant_with_it_alone"
+name = "given_claims_with_the_draft_links_scope_then_only_the_chat_subject_on_the_page_grant_with_it_alone"
+
+[[B3]]
+guard = "only an Owner page call's shape of claims holds a Scope of the Owner's pages: a verified Subject, on the owner-page Grant, with that Scope alone"
+rust = "crates/counterpoint/tests/page_reach.rs"
+name = "given_claims_with_an_owner_page_scope_then_only_a_verified_subject_on_the_owner_page_grant_with_it_alone"
+
+[[B3]]
+guard = "an Owner page call is made for the configured Owner alone: a Visitor's Subject, the chat Subject and, with no Owner configured, everyone are refused by both ways to make one"
+rust = "crates/counterpoint/tests/owner_page.rs"
+name = "given_anyone_but_the_configured_owner_then_neither_way_makes_an_owner_page_call"
+
+[[B3]]
+guard = "the Scope that carries out a Confirmation comes only from Fermata's answer that one was used"
+rust = "crates/counterpoint/tests/owner_page.rs"
+name = "given_any_other_answer_than_a_used_confirmations_then_nothing_is_carried_out"
 
 [[B3]]
 guard = "an app that holds everything the Owner can hold isn't told of the Tool behind a draft link, and can't call it"
@@ -1004,6 +1019,11 @@ name = "given_a_featured_response_when_its_public_form_is_built_then_it_holds_th
 guard = "no title, name or paragraph adds a tag to a page's head or ends its structured data"
 test = "edge/workers/overture/test/compose/head.test.ts"
 name = "then the head has the same tags as with plain words, each holds the words as text, and the description is a prefix of the paragraph"
+
+[[B16]]
+guard = "no title or summary of a Post adds a tag to its page's head or ends its structured data"
+test = "edge/workers/overture/test/compose/head.test.ts"
+name = "then the head has the same tags as with plain words, and the structured data holds the title the page shows, as text"
 
 [[B16]]
 guard = "every page and feed escapes a Post's text"
@@ -2324,3 +2344,8 @@ id = "production.owner-pages-closed"
 guard = "production's own settings keep the entrypoint closed"
 test = "edge/workers/fermata/test/env/production.test.ts"
 name = "when Cadence asks for the Owner's pages, then all three calls refuse, whatever the cookie, and nothing is stored"
+
+[[B28]]
+guard = "without a good Owner session Cadence contacts no Motif for a page, and tells nothing of one"
+test = "edge/workers/cadence/test/owner_page_calls.test.ts"
+name = "given Fermata %s, then it is signed_out, the same bytes for a Motif that is Disabled, and no Motif is contacted"

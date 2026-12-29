@@ -17,7 +17,8 @@
 //! the input-required Tool result: form elicitation requests and their
 //! checks (CTR-0010), and Cadence's own Tools (CAD-0008), and the Release
 //! file of a Motif from another repository (KIT-0001), and the Owner's
-//! browser session and Confirmations (FER-0013).
+//! browser session and Confirmations (FER-0013), and the closed list of calls
+//! the Owner's pages may make (CAD-0014).
 //! Every function is pure: no IO, no clock, no randomness. Nothing is
 //! normalised: a look-alike name is refused, never quietly fixed. The one
 //! exception is an email address, trimmed and ASCII lower-cased (D-197).
@@ -37,6 +38,7 @@ mod lockdown;
 mod manifest;
 mod own_tools;
 mod owner_backup;
+mod owner_page;
 mod owner_session;
 mod owner_totp;
 mod panels;
@@ -62,7 +64,7 @@ pub use calls::{
 };
 pub use claims::{
     CallDigest, CallTexts, ClaimsFields, Issuer, MAX_CALL_TEXT_BYTES, MAX_SIGNED_CLAIMS_BYTES,
-    NamedCall, PAGE_GRANT, ScopeClaims, UnixSeconds,
+    NamedCall, OWNER_PAGE_GRANT, PAGE_GRANT, ScopeClaims, UnixSeconds,
 };
 pub use digest::Sha256Digest;
 pub use elicitation::{
@@ -104,6 +106,10 @@ pub use owner_backup::{
     BACKUP_CODE_CHARS, BACKUP_SET_SIZE, BackupCode, BackupDecision, BackupFound, OwnerCodeKind,
     accept_backup, display_backup_code, normalise_backup_code, owner_code_kind,
 };
+pub use owner_page::{
+    ConfirmationWanted, ConfirmedCall, CouldCall, OwnerPageCall, OwnerPageCallFacts, OwnerPageDoes,
+    confirmation_wanted,
+};
 pub use owner_session::{
     ConfirmationEvent, ConfirmationKind, ConfirmationPage, ConfirmationState, ConfirmationStep,
     ConfirmationTimes, LAST_SEEN_INTERVAL_SECS, MAX_CONFIRMATION_COUNT, OWNER_CLOCK_SKEW_SECS,
@@ -129,9 +135,9 @@ pub use panels::{
 };
 pub use policy::{
     Effect, MAX_EMAIL_BYTES, MAX_SCOPE_REQUEST_BYTES, NormalisedEmail, OAUTH_LEVEL_TOKENS,
-    OwnerSubject, Reach, SCOPE_POLICY, ScopeRequest, check_held_scopes, check_live_scopes,
-    grant_scopes, grantable_scopes, is_owner, is_owner_agents, live_scopes, normalise_email,
-    scope_policy, split_scope_request, subject_from_digest,
+    OwnerSubject, PageKind, Reach, SCOPE_POLICY, ScopeRequest, check_held_scopes,
+    check_live_scopes, grant_scopes, grantable_scopes, is_owner, is_owner_agents, live_scopes,
+    normalise_email, scope_policy, split_scope_request, subject_from_digest,
 };
 pub use release::{
     MAX_ADDRESS_CHARS, MAX_PACKAGE_NAME_CHARS, MAX_PACKAGE_VERSION_CHARS, MAX_RELEASE_ADDRESSES,

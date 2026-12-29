@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ConfirmationWanted",
+  "description": "What a Motif answered when it was asked to fix a list for a Confirmation.",
+  "oneOf": [
+    {
+      "description": "The list is fixed: open a Confirmation with exactly these, which\n[`check_confirmation`] takes.",
+      "type": "object",
+      "properties": {
+        "counts": {
+          "description": "The kind's counts.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
+        "digest": {
+          "description": "The digest of the list.",
+          "$ref": "#/$defs/Sha256Digest"
+        },
+        "outcome": {
+          "type": "string",
+          "const": "fixed"
+        }
+      },
+      "required": [
+        "outcome",
+        "digest",
+        "counts"
+      ]
+    },
+    {
+      "description": "The Motif couldn't fix it, and says why in the same text. No\nConfirmation is opened.",
+      "type": "object",
+      "properties": {
+        "outcome": {
+          "type": "string",
+          "const": "not_fixed"
+        }
+      },
+      "required": [
+        "outcome"
+      ]
+    }
+  ],
+  "$defs": {
+    "Sha256Digest": {
+      "description": "A SHA-256 digest: 64 lower-case hex characters.",
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}

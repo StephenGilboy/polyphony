@@ -3,13 +3,12 @@
 // isn't that shape. Its https links are live (D-439). Its reactions, tallies
 // and featured Responses wait for FUG-0016, so a Prompt or a Poll is text.
 import type { HeadLink } from "../home.ts";
+import { POSTS_PREFIX } from "../posts.ts";
 import { inQuote } from "./own.ts";
 import type { PanelKind } from "./page.ts";
 import { block, dates, licence } from "./panels/read.ts";
 import type { Subject, SubjectText } from "./subject.ts";
 import { type TextItem, each, fields, line, liveHref, outline, quoted, textItems, words } from "./text.ts";
-
-export const POSTS_PREFIX = "/posts/";
 
 const LINKS = "any-https";
 
@@ -22,8 +21,8 @@ function items(v: unknown): readonly TextItem[] | null {
   return text === null ? null : quoted(text.map(inQuote), f.attribution);
 }
 
-/** The Post at `slug`: an answer about any other is the wrong shape, so no Post can stand under another's address. `twin` is the address of the page's Markdown twin. */
-export function postText(value: unknown, slug: string, twin: string): SubjectText | null {
+/** The Post at `slug`: an answer about any other is the wrong shape, so no Post can stand under another's address. `twin` is the address of the page's Markdown twin, `author` the Owner's display name. */
+export function postText(value: unknown, slug: string, twin: string, author: string): SubjectText | null {
   const answer = fields(value);
   const body = fields(answer?.body);
   if (body?.slug !== slug) return null;
@@ -41,18 +40,21 @@ export function postText(value: unknown, slug: string, twin: string): SubjectTex
     ],
     items: [...blocks.flat(), terms],
     links,
+    description: summary,
+    // Strings by now: `dates` read both.
+    article: { headline: title, published: String(body?.published), updated: String(body?.updated), author },
   };
 }
 
 /** The page about the Post at `slug`, which has Fugue's form (slug.ts). The sentence to copy is made here from fixed words, the site's origin and the slug: people paste it into an app that acts on it. */
-export function postSubject(origin: string, slug: string): Subject {
+export function postSubject(origin: string, slug: string, ownerName: string): Subject {
   const address = `${origin}${POSTS_PREFIX}${slug}`;
   return {
-    read: (value) => postText(value, slug, `${address}.md`),
+    read: (value) => postText(value, slug, `${address}.md`, ownerName),
     missing: "This post can't be loaded right now.",
     ask: `Read the post at ${address} and tell me what I could use.`,
   };
 }
 
-/** The subject as the Copies' rules see it: only whether an answer has its shape matters to them. */
-export const subjectKind = ({ read, missing }: Subject): PanelKind => ({ heading: "", motif: "Fugue", missing, empty: "", blocks: (value) => (read(value) === null ? null : []) });
+/** The subject, or a feed, as the Copies' rules see it: only whether an answer has its shape matters to them. */
+export const subjectKind = (read: (value: unknown) => unknown): PanelKind => ({ heading: "", motif: "Fugue", missing: "", empty: () => "", blocks: (value) => (read(value) === null ? null : []) });

@@ -106,3 +106,10 @@ export function beforeBatch(n: number, before: () => Promise<unknown>): D1Databa
     },
   };
 }
+
+/** The code in the newest mail that brings one (FER-0019), as it is shown there. */
+export function mailedCode(f: { readonly mail: { readonly sent: readonly { readonly text: string }[] } }): string {
+  const code = f.mail.sent.map((m) => /^ {2}Code: ([A-Z2-7]{4}-[A-Z2-7]{4})$/m.exec(m.text)?.[1]).findLast((c) => c !== undefined);
+  if (code === undefined) throw new Error("no code was mailed");
+  return code;
+}

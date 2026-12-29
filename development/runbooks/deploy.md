@@ -401,6 +401,8 @@ From FUG-0018 on, Fugue asks in the connected app before a Post or a Page is pub
 
 **And Fermata's table `owner_held_requests`** (FER-0019 PR 1, migration 0017), also on production. Don't drop it. Fermata's code from before PR 1 stops Fermata's nightly copy with `undeclared table owner_held_requests` until newer code runs again; a rollback that lasts adds the table to what that code leaves out, in the same place. Older code makes and finishes none. One made before the rollback ends by itself within ten minutes; its row stays until newer code's retention run deletes it.
 
+**Rolling back past FER-0019 PR 2 takes a protection away** (D-441). From PR 2 on, a new authenticator also takes a code mailed to the Owner. Fermata's code from before it makes one with a single Owner code again. So once `OWNER_PAGES` is `on` in production, set it to `off` **before** rolling back past PR 2, because codes are then typed on more pages than Fermata's own. Newer code refuses to confirm a setup that older code began: start it again.
+
 **Fermata's entrypoint `OwnerPages`** (FER-0013 PR 4) stores nothing of its own. Once Cadence binds it (CAD-0014), a Fermata from before PR 4 no longer has it, so every call fails and the Owner's own pages show their signed-out form; `/mcp` and signing in don't use it. Roll Cadence back first, or together with Fermata.
 
 ## The Owner check and the Subject pepper
@@ -456,6 +458,8 @@ The live check suite (`development/live/`, OPS-0003) runs in three places, each 
 | `production` job, after the deploy | `without-need:access` | production's Workers' routes answer below 500 and their workers.dev hosts don't; no staging-only or held Worker answers on production |
 
 Reading a failure: each scenario prints `live-check: ok|FAIL <id>: <title> - <detail>`, a failure also an `::error title=<id>::` annotation, and the run's summary has a table. The id's first word is the folder under `development/live/`; the detail gives status codes and fixed words only. A scenario that needs something the job doesn't hold fails naming it (`needs access`, `needs workers-dev`, `needs production-host`). `attack.audience` has its own steps below. The first `deploy.yml` run on `main` after OPS-0003 is the proof of the real shapes (Access's refusal by redirect or by 401/403).
+
+A run that ends green with the warning "Live checks asked again" (FU-1073) met pages that were wrong right after the deploy and right a little later, most likely because Cloudflare still served the old version. The log's `asking again` lines say what was wrong. On production every check has then passed a second time, so most likely there is nothing to do; that pass can still have met the old version (FU-1074). If the same check does it on a release that didn't change its page, look for a real fault that comes and goes. On staging the warning also names the checks that ran only once, whose passes may be the old version's. If the release changed what one of them checks, start `live-nightly` by hand before you approve production. A check that "failed at the end" is a real failure: treat it as one.
 
 **If `attack.audience` fails.** It asks production's Cadence to refuse a staging token, and only the nightly runs it.
 

@@ -28,8 +28,8 @@ export interface PageAssets {
   readonly chat: AssetRef;
   /** The favicon's path (FU-927); no hash, since browsers don't check SRI on an icon. */
   readonly icon: string;
-  /** The site's picture for shared links (OVT-0016), with the start of its hash: services keep a picture by its address. */
-  readonly picture: string;
+  /** The site's picture for shared links (OVT-0016): its path, with the start of its hash because services keep a picture by its address, and the words on it. */
+  readonly picture: { readonly href: string; readonly alt: string };
 }
 
 export interface HomePage {
@@ -45,11 +45,12 @@ export interface HomePage {
   readonly showcase: Showcase | null;
   readonly connectPage: boolean;
   readonly statusPage: boolean;
+  readonly postsPage: boolean;
   readonly accents: readonly string[];
   readonly assets: PageAssets;
 }
 
-export function homePage(config: SiteConfig, assets: PageAssets, flags: SpineFlags = { connectPage: CONNECT_PAGE, statusPage: STATUS_PAGE }): HomePage {
+export function homePage(config: SiteConfig, assets: PageAssets, flags: SpineFlags = { connectPage: CONNECT_PAGE, statusPage: STATUS_PAGE, postsPage: false }): HomePage {
   return {
     title: config.siteName,
     origin: config.origin,
@@ -62,6 +63,7 @@ export function homePage(config: SiteConfig, assets: PageAssets, flags: SpineFla
     showcase: config.showcase,
     connectPage: flags.connectPage,
     statusPage: flags.statusPage,
+    postsPage: flags.postsPage,
     accents: ACCENTS,
     assets,
   };
@@ -93,6 +95,8 @@ export type Block =
   | { readonly kind: "list"; readonly items: readonly (readonly Inline[])[]; readonly cardsFrom?: number }
   /** As a grid, each item under a large number (OVT-0011). */
   | { readonly kind: "steps"; readonly items: readonly (readonly Inline[])[]; readonly look?: "grid" }
+  /** Posts as dated rows, each title a link to its Post (FUG-0010). Their titles are h2s, under the page's own h1. */
+  | { readonly kind: "posts"; readonly items: readonly { readonly path: string; readonly title: string; readonly summary: string; readonly day: string }[] }
   | { readonly kind: "mcp-url"; readonly url: string }
   /** Example questions a visitor can copy into their agent, one by one. */
   | { readonly kind: "questions"; readonly items: readonly string[] }
@@ -133,6 +137,14 @@ export interface HeadLink {
   readonly type?: string;
 }
 
+/** What a Post's page tells search engines and previews beside its description (OVT-0016): the title it shows, its dates as Fugue has them, and the Owner's display name. */
+export interface Article {
+  readonly headline: string;
+  readonly published: string;
+  readonly updated: string;
+  readonly author: string;
+}
+
 /** Any page as both renderers take it: its title, the site's name, the accent set, the shell's assets and its sections. */
 export interface PageView {
   readonly title: string;
@@ -143,6 +155,8 @@ export interface PageView {
   /** Says what the page is in place of its first paragraph, which is the rule. */
   readonly description?: string;
   readonly links?: readonly HeadLink[];
+  /** Only a Post's own page has it. */
+  readonly article?: Article;
   readonly siteName: string;
   readonly accents: readonly string[];
   readonly assets: PageAssets;
@@ -167,7 +181,7 @@ export function homeInput(model: HomePage): Omit<PageInput, "answer" | "kinds" |
     mcpUrl: model.mcpUrl,
     accents: model.accents,
     assets: model.assets,
-    flags: { connectPage: model.connectPage, statusPage: model.statusPage },
+    flags: { connectPage: model.connectPage, statusPage: model.statusPage, postsPage: model.postsPage },
     head: { origin: "config", title: model.title, heading: model.siteName, blocks: [{ kind: "paragraph", role: "lead", inline: [t(model.description)] }] },
     links: model.links,
     numbers: [],

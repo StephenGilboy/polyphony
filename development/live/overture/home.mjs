@@ -5,7 +5,7 @@
 // of a Motif (development/runbooks/home-page.md). The shapes are copies, as in
 // robots.mjs; development/scripts/tests/live/unit/overture.test.mjs holds them
 // to what Overture's own composer and renderers write.
-import { fail, pass } from "../fermata/scenarios.mjs";
+import { fail, failForGood, pass } from "../fermata/scenarios.mjs";
 
 /**
  * How long the check goes on asking. A gateway or a Fugue that was asleep can be late for a visit: `/` then shows a
@@ -42,18 +42,20 @@ export function readHome(path, res, mcpUrl) {
   return { good: `${path} came from the home Page, a Panel with ${panel[1] === undefined ? "its note" : "its content"}` };
 }
 
+/** `served` is true when something answers where nothing may: no version before a deploy explains that (FU-1073). */
 function readNoPage(res) {
-  return res.status === 404 ? { good: "a page nobody published answered 404" } : { wait: res.status === 503, why: `answered ${res.status}` };
+  return res.status === 404 ? { good: "a page nobody published answered 404" } : { wait: res.status === 503, served: res.status < 400, why: `answered ${res.status}` };
 }
 
 /**
  * Asks for the home page, its twin and a page nobody published, through Access. Those not right yet are asked again
- * together, so one wait serves all three. Never reports what a page held.
+ * together, so one wait serves all three. The page nobody published comes first, so nothing wrong with the others hides
+ * it. Never reports what a page held.
  */
 export async function checkHome(ctx, { now, sleep } = CLOCK) {
   const asks = [
-    ...["/", "/index.md"].map((path) => ({ path, name: path, read: (res) => readHome(path, res, ctx.url("/mcp")) })),
     { path: NO_SUCH_PAGE, name: "a page nobody published", read: readNoPage },
+    ...["/", "/index.md"].map((path) => ({ path, name: path, read: (res) => readHome(path, res, ctx.url("/mcp")) })),
   ];
   const good = new Map();
   const start = now();
@@ -62,7 +64,7 @@ export async function checkHome(ctx, { now, sleep } = CLOCK) {
     for (const a of asks.filter((x) => !good.has(x))) {
       const read = a.read(await ctx.http.request(ctx.url(a.path), { withAccess: true }));
       if (read.good !== undefined) good.set(a, read.good);
-      else if (!read.wait) return fail(`${a.name} ${read.why}`);
+      else if (!read.wait) return (read.served ? failForGood : fail)(`${a.name} ${read.why}`);
       else waiting.push(`${a.name} ${read.why}`);
     }
     if (waiting.length === 0) return pass(asks.map((a) => good.get(a)).join("; "));

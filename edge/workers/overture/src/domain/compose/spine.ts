@@ -5,6 +5,7 @@
 // never shown twice or missing.
 import type { SiteLink } from "../config.ts";
 import type { Block, Inline, Section } from "../home.ts";
+import { POSTS_PATH } from "../posts.ts";
 
 /** Which of this site's pages exist yet. */
 export interface SpineFlags {
@@ -12,6 +13,8 @@ export interface SpineFlags {
   readonly connectPage: boolean;
   /** /status (OVT-0012). */
   readonly statusPage: boolean;
+  /** /posts (FUG-0010), while the reading pages are offered (posts.ts). */
+  readonly postsPage: boolean;
 }
 
 export type SpinePart = "site.mcp_url" | "site.chat";
@@ -67,9 +70,9 @@ export function siteLinks(links: readonly SiteLink[]): Block[] {
   return links.length === 0 ? [] : [{ kind: "links", label: "Elsewhere", items: links.map((l) => [{ kind: "link", label: l.label, href: l.href }]) }];
 }
 
-/** The footer every page carries, so the privacy notice, the terms and, once it exists, the status are one step from anywhere (OVT-0009, D-384). */
-export function siteFooter(statusPage: boolean): Section {
-  const links: Inline[][] = [[{ kind: "page", label: "Privacy notice", path: "/privacy" }], [{ kind: "page", label: "Terms of use", path: "/terms" }]];
+/** The footer every page carries, so the Posts, the privacy notice, the terms and, once it exists, the status are one step from anywhere (OVT-0009, D-384). */
+export function siteFooter({ statusPage, postsPage }: Pick<SpineFlags, "statusPage" | "postsPage">): Section {
+  const links: Inline[][] = [...(postsPage ? [[{ kind: "page", label: "Posts", path: POSTS_PATH } as const]] : []), [{ kind: "page", label: "Privacy notice", path: "/privacy" }], [{ kind: "page", label: "Terms of use", path: "/terms" }]];
   if (statusPage) links.push([{ kind: "page", label: "Status", path: "/status" }]);
   return { id: "about-site", level: 2, heading: "About this site", place: "footer", blocks: [{ kind: "list", items: links }] };
 }

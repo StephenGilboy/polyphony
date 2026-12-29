@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "PageCallContext",
-  "description": "A page's call context as it travels from the Gateway's shell (D-463): one\nScope of the Reach `Page`. It has no subject and no grant field: nobody is\nsigned in, and `CallContext::page_scope` sets both.",
+  "description": "An open page's call context as it travels from the Gateway's shell (D-463):\none Scope of the Reach `Page`, never one of the Owner's pages (D-429). It has\nno subject and no grant field: nobody is signed in, and\n`CallContext::page_scope` sets both.",
   "type": "object",
   "properties": {
     "issuer": {
@@ -13,7 +13,7 @@
       "$ref": "#/$defs/RequestId"
     },
     "scope": {
-      "description": "The one Scope the call needs. Any but a page call's is refused.",
+      "description": "The one Scope the call needs. Any but an open page's is refused.",
       "$ref": "#/$defs/Scope"
     }
   },

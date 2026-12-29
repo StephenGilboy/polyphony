@@ -67,8 +67,8 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
         registration_endpoint: `${ORIGIN}/oauth/register`,
         response_types_supported: ["code"],
         code_challenge_methods_supported: bad === "plain" ? ["plain", "S256"] : ["S256"],
-        client_id_metadata_document_supported: true,
-        authorization_response_iss_parameter_supported: true,
+        client_id_metadata_document_supported: bad !== "no-cimd",
+        authorization_response_iss_parameter_supported: bad !== "no-iss",
         // Staging offers its deployed Motifs' Public scopes, by default Echo's and Tonic's (D-379), and Cadence's own (D-433); "dormant-scope" offers one of a Motif not deployed.
         scopes_supported: bad === "private-scope" ? [...scopes, "fugue:write", "offline_access"] : bad === "dormant-scope" ? ["antiphon:send", ...scopes, "offline_access"] : [...scopes, "offline_access"],
       };
@@ -122,6 +122,13 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
       return new Response(body, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com", "x-mark": SECRET_MARK } });
     }
     if (p === "/oauth/grants/revoke") return new Response(null, { status: bad === "grants-revoke-get" ? 303 : 405, headers: bad === "grants-revoke-get" ? { location: "/oauth/grants" } : { allow: "POST" } });
+    if (p === "/oauth/grants/inbox-code") {
+      // FER-0019: signed out, every same-origin post gets the one refusal.
+      if (req.method !== "POST") return new Response(null, { status: bad === "inbox-get" ? 200 : 405, headers: { allow: "POST" } });
+      if (bad === "inbox-setup") return new Response(`Setup key: <code>${SECRET_MARK}</code>`, { status: 200, headers: { "content-type": "text/html" } });
+      if (bad === "inbox-redirect") return new Response(null, { status: 303, headers: { location: "/oauth/grants" } });
+      return new Response("<p>That code can't be used any more. Start again.</p>", { status: 400, headers: { "content-type": "text/html", "x-mark": SECRET_MARK } });
+    }
     if (p === "/oauth/confirm") {
       // FER-0013: no Owner session is ever live here, so every same-origin request gets the one signed-out page.
       if (bad === "confirm-closed") return json(404, { error: "not_found" });

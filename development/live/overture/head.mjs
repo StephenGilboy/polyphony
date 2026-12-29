@@ -1,8 +1,12 @@
 // What each page tells search engines and link previews (OVT-0016): one
 // canonical address on this host, the Open Graph tags, and a description
 // wherever the page shows an opening paragraph. Each page names a picture on
-// this host, which answers as a PNG of the size the page gives. Each twin
-// names its page.
+// this host, which answers as a PNG of the size the page gives. The site's
+// own picture, with its name, answers at its bare address too, or is a 404
+// where no page names it: a name the letters can't draw. Each twin names its
+// page. Once /posts is open, the list and its newest Post are read too, and
+// the Post says that it is an article, with its dates and structured data;
+// while it is a 404, neither is.
 // Read-only, on staging and production. The result never says what a tag
 // held. overture.test.mjs holds the shapes to what Overture's renderer writes.
 import { fail, pass } from "../fermata/scenarios.mjs";
@@ -10,6 +14,8 @@ import { fail, pass } from "../fermata/scenarios.mjs";
 export const PAGES = ["/", "/chat", "/privacy", "/terms"];
 export const TWINS = { "/index.md": "/", "/privacy.md": "/privacy", "/terms.md": "/terms" };
 const PROPERTIES = ["title", "type", "url", "site_name", "image", "image:type", "image:width", "image:height", "image:alt"];
+/** The address of the site's own picture, which the pages name with its version. */
+export const SITE_PICTURE = "/connect/assets/site-preview.png";
 const PNG = "89504e470d0a1a0a";
 
 const contents = (head, attribute, name) => [...head.matchAll(new RegExp(`<meta ${attribute}="${name}" content="([^"]*)">`, "g"))].map((m) => m[1]);
@@ -51,25 +57,54 @@ export function readHead(body, address) {
   return bad;
 }
 
+/** What is wrong with what a Post's head has beside every page's. */
+function readArticle(body, address) {
+  const head = body.split("</head>")[0];
+  const bad = contents(head, "property", "og:type").join() === "article" ? [] : ["another type than article"];
+  for (const name of ["published_time", "modified_time"]) if (contents(head, "property", `article:${name}`).length !== 1) bad.push(`no single article:${name}`);
+  const blocks = [...head.matchAll(/<script type="application\/ld\+json">([^<]*)<\/script>/g)].map((m) => m[1]);
+  let data = null;
+  try {
+    if (blocks.length === 1) data = JSON.parse(blocks[0]);
+  } catch {
+    // Not JSON: no data.
+  }
+  if (data?.["@type"] !== "BlogPosting" || data.url !== address) bad.push("no structured data of its own");
+  return bad;
+}
+
+/** The newest Post's path on the list, or null while it lists none. */
+const newestOn = (list) => /<h2><a class="alone" href="(\/posts\/[a-z0-9-]+)">/.exec(list)?.[1] ?? null;
+
 /** Asks for every page and twin with `options` (Access on staging). */
 export async function checkHeads(ctx, options = {}) {
   const bad = [];
   const pictures = new Map();
-  for (const path of PAGES) {
-    const res = await ctx.http.request(ctx.url(path), options);
-    const problems = res.status === 200 ? readHead(res.body, ctx.url(path)) : [`status ${res.status}`];
-    if (problems.length > 0) bad.push(`${path} came with ${problems.join(", ")}`);
+  // The blog's two pages, while they are open. No result names a Post.
+  const list = await ctx.http.request(ctx.url("/posts"), options);
+  const newest = list.status === 200 ? newestOn(list.body) : null;
+  const pages = [...PAGES.map((path) => [path, path]), ...(list.status === 404 ? [] : [["/posts", "/posts"]]), ...(newest === null ? [] : [[newest, "the newest post"]])];
+  for (const [path, name] of pages) {
+    const res = path === "/posts" ? list : await ctx.http.request(ctx.url(path), options);
+    const problems = res.status === 200 ? [...readHead(res.body, ctx.url(path)), ...(path === newest ? readArticle(res.body, ctx.url(path)) : [])] : [`status ${res.status}`];
+    if (problems.length > 0) bad.push(`${name} came with ${problems.join(", ")}`);
     const picture = res.status === 200 ? pictureIn(res.body, ctx.url(path)) : null;
-    if (picture !== null && !pictures.has(picture)) pictures.set(picture, { path, body: res.body });
+    if (picture !== null && !pictures.has(picture)) pictures.set(picture, { path: name, body: res.body });
   }
   for (const [picture, { path, body }] of pictures) {
     const wrong = readPicture(await ctx.http.request(picture, { ...options, bytes: true }), body);
     if (wrong !== null) bad.push(`the picture ${path} names came with ${wrong}`);
+  }
+  if (pictures.size > 0) {
+    const [, page] = [...pictures].find(([picture]) => new URL(picture).pathname === SITE_PICTURE) ?? [];
+    const res = await ctx.http.request(ctx.url(SITE_PICTURE), { ...options, bytes: true });
+    const wrong = page === undefined ? (res.status === 404 ? null : `status ${res.status}, though no page names it`) : readPicture(res, page.body);
+    if (wrong !== null) bad.push(`the site's own picture came with ${wrong}`);
   }
   for (const [twin, path] of Object.entries(TWINS)) {
     const res = await ctx.http.request(ctx.url(twin), options);
     if (res.status !== 200) bad.push(`${twin} came with status ${res.status}`);
     else if (res.header("link") !== `<${ctx.url(path)}>; rel="canonical"`) bad.push(`${twin} doesn't name its page as canonical`);
   }
-  return bad.length > 0 ? fail(bad.join("; ")) : pass(`${PAGES.length} pages name their own address, say what they are and show a picture; ${Object.keys(TWINS).length} twins name their page`);
+  return bad.length > 0 ? fail(bad.join("; ")) : pass(`${pages.length} pages name their own address, say what they are and show a picture; ${Object.keys(TWINS).length} twins name their page`);
 }

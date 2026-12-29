@@ -2,15 +2,18 @@
 // matches on its own paths; everything else is 404, so a route that reaches
 // Overture by mistake serves nothing. Plain HTTP is redirected for GET and
 // HEAD on an owned path, to the configured origin, never the request's host.
-import { POSTS_PREFIX } from "./compose/post.ts";
 import { isPageSlug } from "./compose/slug.ts";
-import { POSTS_LIVE } from "./posts.ts";
+import { ATOM_PATH, type FeedFormat, JSON_FEED_PATH, POSTS_LIVE, POSTS_PATH, POSTS_PREFIX } from "./posts.ts";
 
 /** The page shell's assets, served at /connect/assets/<name> (D-261); the manifest in @polyphony/site-shell names the same. */
 export const ASSET_NAMES = ["tokens.css", "overture.css", "accent.js", "page.js", "chat.js", "favicon.svg", "preview.png"] as const;
 export type AssetName = (typeof ASSET_NAMES)[number];
 
 export const ASSETS_PREFIX = "/connect/assets/";
+
+/** The site's own picture for shared links (OVT-0016): drawn from the site config, so not one of the shell's files. */
+const SITE_PICTURE = "site-preview.png";
+export const SITE_PICTURE_PATH = `${ASSETS_PREFIX}${SITE_PICTURE}`;
 
 export const PAGES_PREFIX = "/pages/";
 
@@ -29,9 +32,22 @@ export interface PostRoute {
   readonly slug: string;
 }
 
+/** The list of Posts, or its Markdown twin (FUG-0010, D-438). */
+export interface PostsRoute {
+  readonly kind: "posts" | "posts-twin";
+}
+
+/** A feed of the newest Posts; it has no Markdown twin (FUG-0010, D-438). */
+export interface FeedRoute {
+  readonly kind: "feed";
+  readonly feed: FeedFormat;
+}
+
 export type Route =
   | DraftRoute
+  | FeedRoute
   | PostRoute
+  | PostsRoute
   | { readonly kind: "home" }
   | { readonly kind: "home-twin" }
   | { readonly kind: "privacy" }
@@ -41,6 +57,7 @@ export type Route =
   | PageRoute
   | { readonly kind: "robots" }
   | { readonly kind: "asset"; readonly name: AssetName }
+  | { readonly kind: "site-picture" }
   | { readonly kind: "chat-page" }
   | { readonly kind: "chat"; readonly name: ChatRouteName }
   | { readonly kind: "redirect"; readonly location: string }
@@ -59,7 +76,9 @@ export interface PageRoute {
 
 type Owned =
   | DraftRoute
+  | FeedRoute
   | PostRoute
+  | PostsRoute
   | { readonly kind: "home" }
   | { readonly kind: "home-twin" }
   | { readonly kind: "privacy" }
@@ -69,11 +88,12 @@ type Owned =
   | { readonly kind: "chat-page" }
   | PageRoute
   | { readonly kind: "robots" }
-  | { readonly kind: "asset"; readonly name: AssetName };
+  | { readonly kind: "asset"; readonly name: AssetName }
+  | { readonly kind: "site-picture" };
 
 /**
  * Every path Overture answers, with CHAT_PATHS above: `owned` reads only
- * these two and, once open, POSTS_PREFIXES below. The catch-all route brings Overture every path (D-425), so a
+ * these two and, once open, the reading pages' two below. The catch-all route brings Overture every path (D-425), so a
  * path added here is live on both hosts unless config keeps it off. The
  * tests need a route table row for each, and a 404 on production from each
  * that production doesn't route by name (FU-945). A prefix row names all
@@ -101,16 +121,24 @@ export const OWNED_PREFIXES = {
   [DRAFT_PREFIX]: (secret: string): DraftRoute => ({ kind: "draft", secret }),
 } as const satisfies Readonly<Record<string, (rest: string) => Owned | null>>;
 
-/** The reading pages (FUG-0010), owned only while `postsLive`: PR 4 moves them into the tables above, with their route rows. */
+/** The reading pages and feeds (FUG-0010), owned only while `postsLive`: PR 4 moves them into the tables above, with their route rows. */
+export const POSTS_EXACT = {
+  [POSTS_PATH]: { kind: "posts" },
+  [`${POSTS_PATH}.md`]: { kind: "posts-twin" },
+  [ATOM_PATH]: { kind: "feed", feed: "atom" },
+  [JSON_FEED_PATH]: { kind: "feed", feed: "json" },
+} as const satisfies Readonly<Record<string, Owned>>;
 export const POSTS_PREFIXES = { [POSTS_PREFIX]: post } as const satisfies Readonly<Record<string, (rest: string) => Owned | null>>;
 
 function owned(path: string, postsLive: boolean): Owned | null {
   if (Object.hasOwn(OWNED_EXACT, path)) return OWNED_EXACT[path as keyof typeof OWNED_EXACT];
+  if (postsLive && Object.hasOwn(POSTS_EXACT, path)) return POSTS_EXACT[path as keyof typeof POSTS_EXACT];
   for (const [prefix, read] of Object.entries({ ...OWNED_PREFIXES, ...(postsLive ? POSTS_PREFIXES : {}) })) if (path.startsWith(prefix)) return read(path.slice(prefix.length));
   return null;
 }
 
 function asset(rest: string): Owned | null {
+  if (rest === SITE_PICTURE) return { kind: "site-picture" };
   const name = ASSET_NAMES.find((n) => n === rest);
   return name === undefined ? null : { kind: "asset", name };
 }

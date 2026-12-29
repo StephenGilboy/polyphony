@@ -4,8 +4,8 @@
 // Security scenarios first (D-35), then acceptance (D-32). Every value is
 // synthetic.
 import type { TestClaims } from "@polyphony/testkit/claims";
-import { beforeEach, describe, expect, it } from "vitest";
-import { LINKS_PER_DRAFT, LINK_SECS } from "../src/domain/draft-link.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LINKS_PER_DRAFT, LINK_SECS, newSecret } from "../src/domain/draft-link.ts";
 import { fugueManifest } from "../src/domain/manifest.ts";
 import { backup } from "../src/shell/backup.ts";
 import { FugueStore, type Writing } from "../src/shell/storage.ts";
@@ -113,6 +113,60 @@ describe("security: Fugue keeps only the SHA-256 of a link's secret", () => {
       expect(JSON.stringify(r) + lines.join("\n")).not.toMatch(/draft\/|no room/);
     } finally {
       await DB.prepare("DROP TRIGGER no_links").run();
+    }
+  });
+});
+
+describe("security: Cloudflare's logs mask every link's secret (FU-1072)", () => {
+  /** Cloudflare's rule for an id in a logged address, as its docs give it: 21 or more characters, two capitals, two small letters, two digits. */
+  const masked = (id: string): boolean => /^[A-Za-z0-9+_-]{21,}$/.test(id) && [/[A-Z]/g, /[a-z]/g, /[0-9]/g].every((of) => (id.match(of) ?? []).length >= 2);
+  /** The 32 bytes that make `secret`. */
+  const bytesOf = (secret: string): Uint8Array => Uint8Array.from(atob(secret.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
+
+  // Each misses the rule by one character, and each fits it otherwise.
+  const UNMASKED: [string, string][] = [
+    ["one digit", `Ab1${"-Cd_".repeat(9)}-CdA`],
+    ["one capital", `Ab1${"-c2_".repeat(9)}-c2c`],
+    ["one small letter", `Ab1${"-C2_".repeat(9)}-C2A`],
+  ];
+  const TWO_OF_EACH = `Ab1Cd2${"-".repeat(36)}A`;
+
+  it.each(UNMASKED)("given random bytes that make a secret with %s, then they are drawn again, and the next that fit are used as they are", (_, secret) => {
+    expect(masked(secret)).toBe(false);
+    const draws = [secret, secret, TWO_OF_EACH, "A".repeat(43)].map(bytesOf);
+    expect(newSecret(() => draws.shift() as Uint8Array)).toBe(TWO_OF_EACH);
+    expect(draws).toHaveLength(1);
+  });
+
+  it("given many secrets from real random bytes, then each fits the rule, has 43 characters and is new", () => {
+    let drawn = 0;
+    const secrets = Array.from({ length: 20_000 }, () => newSecret(() => (drawn++, crypto.getRandomValues(new Uint8Array(32)))));
+    expect(secrets.filter((s) => !masked(s) || !/^[A-Za-z0-9_-]{43}$/.test(s))).toEqual([]);
+    expect(new Set(secrets).size).toBe(secrets.length);
+    // About 117 were drawn again: the rule does miss some, and few enough to cost no strength.
+    expect(drawn - secrets.length).toBeGreaterThan(40);
+    expect(drawn - secrets.length).toBeLessThan(250);
+  });
+
+  it("given a Fugue whose first random bytes make a secret with one digit, then the link it gives holds the next one", async () => {
+    const m = fugue();
+    await draft(m, "Some words.");
+    const real = crypto.getRandomValues.bind(crypto);
+    const unmasked = (UNMASKED[0] as [string, string])[1];
+    let first = true;
+    const spy = vi.spyOn(crypto, "getRandomValues").mockImplementation((array) => {
+      if (!first || !(array instanceof Uint8Array) || array.length !== 32) return real(array);
+      first = false;
+      array.set(bytesOf(unmasked));
+      return array;
+    });
+    try {
+      const secret = secretOf((await newLink(m)).link);
+      expect(first).toBe(false);
+      expect(secret).not.toBe(unmasked);
+      expect(masked(secret)).toBe(true);
+    } finally {
+      spy.mockRestore();
     }
   });
 });
@@ -297,6 +351,17 @@ describe("given the agent reads the Tools' words", () => {
       expect(words[tool], tool).toContain("If the answer holds a link, give it to the Owner to read the draft before you ask to publish");
     }
     for (const tool of ["fugue.publish_post", "fugue.publish_page"]) expect(words[tool], tool).toContain("If you have a link to the draft, give it to the Owner first");
+  });
+
+  it("then what takes down or changes a public Page says to give the Owner its url from fugue.pages first, and a Post's says there is none (FU-1076)", () => {
+    for (const tool of ["fugue.publish_page", "fugue.unpublish_page"]) {
+      expect(words[tool], tool).toContain("look the Page up in fugue.pages");
+      // FU-1082: told only to "give" it, an agent wrote "the staging link" and no address.
+      expect(words[tool], tool).toContain("first write the Owner a message with that whole url in it");
+      expect(words[tool], tool).toContain("Never write one yourself.");
+    }
+    expect(words["fugue.pages"]).toContain("the url where the site shows it");
+    expect(words["fugue.unpublish_post"]).toContain("Posts have no page on the site yet");
   });
 
   it("then fugue.draft_link says what draft_links_off means, and never to make a link up", () => {

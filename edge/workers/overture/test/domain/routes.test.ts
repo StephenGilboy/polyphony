@@ -43,6 +43,12 @@ describe("given a request on https", () => {
     for (const name of ASSET_NAMES) expect(at(`/connect/assets/${name}`)).toEqual({ kind: "asset", name });
   });
 
+  it("then the site's own picture has a route of its own, not a file's (OVT-0016)", () => {
+    expect(at("/connect/assets/site-preview.png?v=1")).toEqual({ kind: "site-picture" });
+    expect(at("/connect/assets/site-preview.png", "POST")).toEqual({ kind: "method-not-allowed" });
+    for (const p of ["/connect/assets/site-preview", "/connect/assets/Site-preview.png", "/site-preview.png"]) expect(at(p), p).toEqual({ kind: "not-found" });
+  });
+
   it("then HEAD follows the route, and other methods answer 405", () => {
     expect(at("/", "HEAD")).toEqual({ kind: "home" });
     expect(at("/connect/assets/tokens.css", "HEAD")).toEqual({ kind: "asset", name: "tokens.css" });
@@ -188,7 +194,7 @@ describe("security: given a path under /draft/", () => {
 });
 
 // FUG-0010 (D-438)
-describe("given a Post's address", () => {
+describe("given the reading pages' addresses", () => {
   const url = (path: string, scheme = "https:") => new URL(`${scheme}//crafted.example${path}`);
   const open = (path: string, method = "GET", scheme = "https:") => route(method, url(path, scheme), ORIGIN, true);
 
@@ -200,12 +206,26 @@ describe("given a Post's address", () => {
     expect(open("/pages/a")).toEqual({ kind: "page", slug: "a" });
   });
 
-  it.each(["/posts", "/posts/", "/posts/.md", "/posts/A", "/posts/a.html", "/posts/a.md.md", "/posts/a/b", "/posts/%61", "/posts/a/", "/Posts/a", "/posts//a", "/posts/a_b", "/postsa"])("security: then %s names none, whatever the method", (path) => {
+  it("then /posts is the list and /posts.md its twin", () => {
+    expect(open("/posts")).toEqual({ kind: "posts" });
+    expect(open("/posts.md?x=1", "HEAD")).toEqual({ kind: "posts-twin" });
+    expect(open("/posts", "POST")).toEqual({ kind: "method-not-allowed" });
+    expect(open("/posts", "GET", "http:")).toEqual({ kind: "redirect", location: "https://example.com/posts" });
+  });
+
+  it("then /feed.xml and /feed.json are the feeds, with no twin", () => {
+    expect(open("/feed.xml")).toEqual({ kind: "feed", feed: "atom" });
+    expect(open("/feed.json?x=1", "HEAD")).toEqual({ kind: "feed", feed: "json" });
+    expect(open("/feed.xml", "POST")).toEqual({ kind: "method-not-allowed" });
+    expect(open("/feed.json", "GET", "http:")).toEqual({ kind: "redirect", location: "https://example.com/feed.json" });
+  });
+
+  it.each(["/feed", "/feed/", "/feed.xml/", "/feed.xml.md", "/feed.md", "/Feed.xml", "/feed.XML", "/feed%2Exml", "/feeds.json", "/feed.jsonx", "/posts/", "/Posts", "/posts.html", "/posts.md.md", "/posts.MD", "/posts/.md", "/posts/A", "/posts/a.html", "/posts/a.md.md", "/posts/a/b", "/posts/%61", "/posts/a/", "/Posts/a", "/posts//a", "/posts/a_b", "/postsa"])("security: then %s names none, whatever the method", (path) => {
     for (const m of ["GET", "POST"]) expect(open(path, m), m).toEqual({ kind: "not-found" });
     expect(open(path, "GET", "http:")).toEqual({ kind: "not-found" });
   });
 
-  it("security: then as deployed none of it is a route, so its prefix has no row yet (PR 4)", () => {
-    for (const path of ["/posts/a-first-post", "/posts/a-first-post.md"]) for (const m of ["GET", "POST"]) expect(at(path, m), m).toEqual({ kind: "not-found" });
+  it("security: then as deployed none of it is a route, so none has a row yet (PR 4)", () => {
+    for (const path of ["/posts", "/posts.md", "/posts/a-first-post", "/posts/a-first-post.md", "/feed.xml", "/feed.json"]) for (const m of ["GET", "POST"]) expect(at(path, m), m).toEqual({ kind: "not-found" });
   });
 });

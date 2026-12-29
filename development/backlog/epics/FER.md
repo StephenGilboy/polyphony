@@ -36,3 +36,4 @@ The Owner adds, looks after and removes Motifs that live in other repositories, 
 **The order** puts the way out before anything has power: pausing and removing exist before updates install themselves, and both before any app can hold an added Motif's Scope. FER-0026 makes connecting an app one short screen before FER-0023, whose choice of added Motifs needs a new place because of it. They all change Fermata, so they run one after another.
 
 **Nothing runs yet.** These stories record what may run. They are served on local and staging only, and FU-916 lists what hosting (phase 3) owes before production serves them.
+- FER-0027 The Owner is mailed when the public blog changes (2026-12-29; from FU-715; D-467). After FUG-0018; FER-0026 doesn't wait for it.

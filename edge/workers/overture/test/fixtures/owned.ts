@@ -6,7 +6,7 @@ import { CHAT_PATHS, OWNED_EXACT, OWNED_PREFIXES } from "../../src/domain/routes
 
 /** Paths Overture owns under each of its prefixes: a new prefix is a type error until it has one, and a prefix that answers pages behind different switches needs one of each. */
 const UNDER: Readonly<Record<keyof typeof OWNED_PREFIXES, readonly [string, ...string[]]>> = {
-  "/connect/assets/": ["/connect/assets/tokens.css"],
+  "/connect/assets/": ["/connect/assets/tokens.css", "/connect/assets/site-preview.png"],
   "/draft/": [`/draft/${"A".repeat(43)}`],
   "/pages/": ["/pages/home", "/pages/home.md"],
 };

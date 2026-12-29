@@ -457,7 +457,8 @@ pub enum CounterpointError {
         len: usize,
     },
     /// A Confirmation is opened with counts that aren't its kind's or can't
-    /// be true (FER-0013). Holds our own reason only.
+    /// be true (FER-0013), or an answer about one, a Motif's or Fermata's,
+    /// isn't of its shape (CAD-0014). Holds our own reason only.
     #[error("invalid confirmation: {0}")]
     InvalidConfirmation(&'static str),
     /// A Release file is longer than `MAX_RELEASE_BYTES` (KIT-0001).

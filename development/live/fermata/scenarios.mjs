@@ -38,6 +38,11 @@ export function sameScopes(scopes, want) {
   return Array.isArray(scopes) && scopes.length === want.length && new Set(scopes).size === scopes.length && want.every((s) => scopes.includes(s));
 }
 
+/** Whether `scopes` lists a name that isn't a Public scope or in `also`: a Private one is never offered to everyone. */
+export function offersPrivate(scopes, also = []) {
+  return Array.isArray(scopes) && scopes.some((s) => !PUBLIC_SCOPES.includes(s) && !also.includes(s));
+}
+
 const METADATA_PATH = "/.well-known/oauth-authorization-server/oauth";
 const UNSERVED = Object.freeze([
   "/.well-known/openid-configuration",
@@ -66,6 +71,8 @@ export const MAX_CLIENT_ID_CHARS = 128;
 export const send = (ctx, path, { method = "GET", headers = {}, body } = {}) => ctx.http.request(ctx.url(path), { method, headers, ...(body === undefined ? {} : { body }), withAccess: true });
 export const pass = (detail) => ({ ok: true, detail });
 export const fail = (detail) => ({ ok: false, detail });
+/** A failure that the version before a deploy doesn't explain, so it is never asked again (lib/settle.mjs, FU-1073). */
+export const failForGood = (detail) => ({ ...fail(detail), final: true });
 
 /** Runs a scenario's body; a request that throws is a failure in fixed words (its message can carry a URL). */
 export function guarded(body) {
@@ -157,17 +164,16 @@ const metadata = {
       return fail("metadata is not JSON");
     }
     if (doc === null || typeof doc !== "object" || Array.isArray(doc)) return fail("metadata is not an object");
-    if (doc.issuer !== issuer || !text.includes(`"issuer":${JSON.stringify(issuer)}`)) return fail("issuer is not the configured one");
+    if (doc.issuer !== issuer || !text.includes(`"issuer":${JSON.stringify(issuer)}`)) return failForGood("issuer is not the configured one");
     const urls = Object.values(doc).filter((v) => typeof v === "string" && /^[a-z][a-z0-9+.-]*:\/\//i.test(v));
-    if (urls.some((u) => !u.startsWith("https://"))) return fail("a URL in the metadata is not https");
+    if (urls.some((u) => !u.startsWith("https://"))) return failForGood("a URL in the metadata is not https");
     const methods = doc.code_challenge_methods_supported;
-    if (!Array.isArray(methods) || methods.length !== 1 || methods[0] !== "S256") return fail("PKCE methods are not exactly S256");
-    if (doc.client_id_metadata_document_supported !== true) return fail("CIMD is not advertised");
-    if (doc.authorization_response_iss_parameter_supported !== true) return fail("iss is not advertised");
-    const allowed = new Set([...PUBLIC_SCOPES, "offline_access"]);
+    if (!Array.isArray(methods) || methods.length !== 1 || methods[0] !== "S256") return failForGood("PKCE methods are not exactly S256");
+    if (doc.client_id_metadata_document_supported !== true) return failForGood("CIMD is not advertised");
+    if (doc.authorization_response_iss_parameter_supported !== true) return failForGood("iss is not advertised");
     const scopes = doc.scopes_supported;
-    if (!Array.isArray(scopes) || scopes.some((s) => !allowed.has(s))) return fail("a scope outside the Public set is listed");
-    // D-379: exactly the deployed Motifs' Public scopes, and offline_access.
+    if (offersPrivate(scopes, ["offline_access"])) return failForGood("a scope outside the Public set is listed");
+    // D-379: exactly the deployed Motifs' Public scopes, and offline_access. A release changes this list, so the old version may explain it.
     if (!sameScopes(scopes, [...livePublicScopes(ctx.components.deployed), "offline_access"])) return fail("scopes_supported is not exactly the deployed Motifs' and Cadence's own Public scopes and offline_access");
     return pass(`200; issuer, ${urls.length} https URLs, S256, CIMD, iss and the deployed Motifs' Public scopes`);
   }),
@@ -427,4 +433,33 @@ const tokenRefused = {
   }),
 };
 
-export const scenarios = Object.freeze([metadata, unservedPaths, authorizeRefused, signInForm, grantsPage, confirmPage, signInReplay, tokenRefused]);
+const INBOX_REFUSAL = "That code can't be used any more. Start again.";
+
+/** The mailed code for a new authenticator (FER-0019, D-441): signed out, so it holds no Owner secret and makes nothing. */
+const inboxCodeRefused = {
+  id: "fermata.inbox-code-refused",
+  title: "Given a mailed code's form posted with no session or with a session id the server never issued (FER-0019), then both get the one refusal and no setup is shown; a GET is 405",
+  boundary: "B1",
+  environments: ["staging"],
+  needs: ["access"],
+  run: guarded(async (ctx) => {
+    const path = `${GRANTS_PATH}/inbox-code`;
+    for (const [what, headers] of [
+      ["with no session", {}],
+      ["with a forged session", { cookie: FORGED_GRANTS_COOKIE }],
+    ]) {
+      const res = await send(ctx, path, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", origin: new URL(ctx.url(path)).origin, ...headers },
+        body: new URLSearchParams({ purpose: "authenticator", code: "ABCD-EFGH" }).toString(),
+      });
+      if (res.body.includes("otpauth:") || res.body.includes("Setup key")) return fail(`a code ${what} was shown a setup`);
+      if (res.status !== 400 || !res.body.includes(INBOX_REFUSAL)) return fail(`a code ${what} answered ${res.status}, not the one refusal`);
+    }
+    const get = await send(ctx, path);
+    if (get.status !== 405) return fail(`a GET answered ${get.status}`);
+    return pass("400 with the one refusal, with no session and with a forged one; GET 405");
+  }),
+};
+
+export const scenarios = Object.freeze([metadata, unservedPaths, authorizeRefused, signInForm, grantsPage, inboxCodeRefused, confirmPage, signInReplay, tokenRefused]);

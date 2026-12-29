@@ -24,6 +24,10 @@ import type { HealthPolicy } from "./generated/motif_health_policy.ts";
 import type { Lifetimes } from "./generated/lifetimes.ts";
 import type { LinkState } from "./generated/link_state.ts";
 import type { ConfirmationPage } from "./generated/confirmation_page.ts";
+import type { ConfirmationWanted } from "./generated/confirmation_wanted.ts";
+import type { CouldCall } from "./generated/could_call.ts";
+import type { OwnerPageCallFacts } from "./generated/owner_page_call_facts.ts";
+import type { OwnerPageContext } from "./generated/owner_page_context.ts";
 import type { ConfirmationStep } from "./generated/confirmation_step.ts";
 import type { LockdownRequest } from "./generated/lockdown_request.ts";
 import type { LockdownState } from "./generated/lockdown_state.ts";
@@ -71,6 +75,10 @@ import { type CounterpointError, Live, MALFORMED, type Result, Runtime, deepFree
 export type { AccessIdentity } from "./generated/access_identity.ts";
 export type { CallContext } from "./generated/call_context.ts";
 export type { ChatCallContext } from "./generated/chat_call_context.ts";
+export type { OwnerPageContext } from "./generated/owner_page_context.ts";
+export type { OwnerPageCallFacts } from "./generated/owner_page_call_facts.ts";
+export type { ConfirmationWanted } from "./generated/confirmation_wanted.ts";
+export type { CouldCall } from "./generated/could_call.ts";
 export type { PageCallContext } from "./generated/page_call_context.ts";
 export type { ScopeRequest } from "./generated/scope_request.ts";
 export type { ScopeClaims } from "./generated/scope_claims.ts";
@@ -431,7 +439,7 @@ export class BoundMotifs {
     return allowed(rt.call<AllowedState>(() => live.get().chat_check_call(ctxJson, toolName, now, gateJson, policyJson)));
   }
 
-  /** checkCall for a page's call under one Scope of the Reach `Page` (D-463). It proves nothing about who is looking at the page. */
+  /** checkCall for an open page's call under one Scope of the Reach `Page` (D-463), never one of the Owner's pages (D-429). It proves nothing about who is looking at the page. */
   pageCheckCall(ctx: PageCallContext, toolName: string, now: number, gate: CallGate, policy: HealthPolicy): Result<AllowedCall> {
     const live = BoundMotifs.#of(this);
     const ctxJson = ctx !== null && typeof ctx === "object" ? json(ctx) : undefined;
@@ -441,6 +449,56 @@ export class BoundMotifs {
     const problem = rt.check(toolName);
     if (problem) return fail(problem);
     return allowed(rt.call<AllowedState>(() => live.get().page_check_call(ctxJson, toolName, now, gateJson, policyJson)));
+  }
+
+  /**
+   * Whether the Owner page call `name` could be made at `now`, or why not
+   * (CAD-0014): `yes` exactly when ownerPageCheckCall or carryOutCheckCall
+   * would allow it. It gives no claims, so it can be asked before a
+   * Confirmation is used up, and it tells the Motif's state, so ask it only
+   * for a session that is known good.
+   */
+  couldCall(name: string, now: number, gate: CallGate, policy: HealthPolicy): Result<CouldCall> {
+    const live = BoundMotifs.#of(this);
+    const gateJson = gateText(gate);
+    const policyJson = objectText(policy);
+    if (live === undefined || gateJson === undefined || policyJson === undefined || !isTime(now)) return fail(MALFORMED);
+    const problem = rt.check(name);
+    return problem ? fail(problem) : rt.call(() => live.get().could_call(name, now, gateJson, policyJson));
+  }
+
+  /**
+   * checkCall for the Owner page call `name` (CAD-0014, D-429). The closed
+   * list gives its Tool and its one Scope. Refused unless `ctx.subject` is
+   * `ctx.owner`, and for a call that needs a used Confirmation.
+   */
+  ownerPageCheckCall(ctx: OwnerPageContext, name: string, now: number, gate: CallGate, policy: HealthPolicy): Result<AllowedCall> {
+    const live = BoundMotifs.#of(this);
+    const ctxJson = objectText(ctx);
+    const gateJson = gateText(gate);
+    const policyJson = objectText(policy);
+    if (live === undefined || ctxJson === undefined || gateJson === undefined || policyJson === undefined || !isTime(now)) return fail(MALFORMED);
+    const problem = rt.check(name);
+    if (problem) return fail(problem);
+    return allowed(rt.call<AllowedState>(() => live.get().owner_page_check_call(ctxJson, name, now, gateJson, policyJson)));
+  }
+
+  /**
+   * checkCall for the call that `used` stands for: Fermata's own answer to
+   * useConfirmation, handed on untouched (CAD-0014). Its kind names the call.
+   * `argsJson` holds its digest: send exactly that, and nothing a page sent.
+   */
+  carryOutCheckCall(ctx: OwnerPageContext, used: object, now: number, gate: CallGate, policy: HealthPolicy): Result<{ readonly call: AllowedCall; readonly argsJson: string }> {
+    const live = BoundMotifs.#of(this);
+    const ctxJson = objectText(ctx);
+    const usedJson = objectText(used);
+    const gateJson = gateText(gate);
+    const policyJson = objectText(policy);
+    if (live === undefined || ctxJson === undefined || usedJson === undefined || gateJson === undefined || policyJson === undefined || !isTime(now)) return fail(MALFORMED);
+    const r = rt.call<{ allowed: AllowedState; arguments: string }>(() => live.get().carry_out_check_call(ctxJson, usedJson, now, gateJson, policyJson));
+    if (!r.ok) return r;
+    const call = allowed(ok(r.value.allowed));
+    return call.ok ? ok(Object.freeze({ call: call.value, argsJson: r.value.arguments })) : call;
   }
 }
 
@@ -690,7 +748,7 @@ export function chatModelScopes(): Result<ScopeSet> {
   return rt.call(() => raw.chat_model_scopes());
 }
 
-/** The Scopes of a page call (D-463): in no token and no list, so a Motif refuses their Tools to every Subject but a page's. */
+/** The Scopes of a page call, an open page's and the Owner's pages' (D-463, D-429): in no token and no Tool list. */
 export function pageScopes(): Result<ScopeSet> {
   return rt.call(() => raw.page_scopes());
 }
@@ -1504,6 +1562,29 @@ export function checkConfirmation(kind: string, digest: string, counts: Readonly
   const text = json(counts);
   if (text === undefined || typeof kind !== "string" || typeof digest !== "string" || (rt.check(kind) ?? rt.check(digest)) !== undefined) return fail(MALFORMED);
   return rt.call(() => raw.check_confirmation(kind, digest, text));
+}
+
+/** What the closed list says of the Owner page call `name`: its Motif and Tool, whether it writes, and the kind of Confirmation it opens or needs used (CAD-0014, D-429). */
+export function ownerPageCall(name: string): Result<OwnerPageCallFacts> {
+  const problem = rt.check(name);
+  return problem ? fail(problem) : rt.call(() => raw.owner_page_call(name));
+}
+
+/** What the list says of the call that carries out a Confirmation of `kind`. */
+export function carryOutCall(kind: string): Result<OwnerPageCallFacts> {
+  const problem = rt.check(kind);
+  return problem ? fail(problem) : rt.call(() => raw.carry_out_call(kind));
+}
+
+/**
+ * Reads the text a Motif answered to a call that opens a Confirmation of
+ * `kind`: `fixed` with the digest and counts to open it with, or `not_fixed`,
+ * whose reasons are in the same text. An error for anything else, and for a
+ * list checkConfirmation refuses. Bound the text's length first.
+ */
+export function confirmationWanted(kind: string, text: string): Result<ConfirmationWanted> {
+  const problem = rt.check(kind) ?? rt.check(text);
+  return problem ? fail(problem) : rt.call(() => raw.confirmation_wanted(kind, text));
 }
 
 /** The row's times for WASM, or undefined when one isn't a number or null. */

@@ -12,6 +12,11 @@ export const NO_PAGES_YET = "No Pages yet.";
 
 type SlotChange = NextPageIndexStatus["slots"][number];
 
+/** Where a published Page is read on the configured site, also while it fills the home Slot. Overture's route (`PAGES_PREFIX`, OVT-0011). */
+function pageUrl(origin: string, slug: string): string {
+  return `${origin}/pages/${slug}`;
+}
+
 /** Each Slot change as the core reported it: the Slot, the Page that held it and the Page that holds it now (null for none). */
 function slotsOf(changes: readonly SlotChange[]): { slot: string; from: string | null; to: string | null }[] {
   return changes.map((c) => ({ slot: c.slot, from: c.from ?? null, to: c.to ?? null }));
@@ -33,11 +38,18 @@ export function pageUnpublishedAnswer(slug: string, status: NextPageIndexStatus)
  * fugue.pages: the published Pages from the verified Page index (with its
  * generation, the `replaces` for the next publish), which Page holds each
  * Slot, and the stored Page drafts; `more` when there are more drafts than
- * listed. Before any Page is published and with no draft, exactly
+ * listed. With the site's `origin`, each published Page has its `url`.
+ * Before any Page is published and with no draft, exactly
  * `{"pages":[],"drafts":[],"slots":{"home":null}}` and the fixed text.
  */
-export function pagesAnswer(index: PageIndexJson | undefined, rows: readonly DraftRow[], more: boolean): OwnerAnswer {
-  const pages = (index?.pages ?? []).map((p) => (p.slot === undefined || p.slot === null ? { slug: p.slug, version: p.version, revision: p.revision } : { slug: p.slug, version: p.version, revision: p.revision, slot: p.slot }));
+export function pagesAnswer(index: PageIndexJson | undefined, rows: readonly DraftRow[], more: boolean, origin?: string): OwnerAnswer {
+  const pages = (index?.pages ?? []).map((p) => ({
+    slug: p.slug,
+    version: p.version,
+    revision: p.revision,
+    ...(p.slot === undefined || p.slot === null ? {} : { slot: p.slot }),
+    ...(origin === undefined ? {} : { url: pageUrl(origin, p.slug) }),
+  }));
   const home = pages.find((p) => "slot" in p && p.slot === "home")?.slug ?? null;
   const drafts = listedDrafts(rows);
   const body = {

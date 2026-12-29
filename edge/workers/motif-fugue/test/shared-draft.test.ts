@@ -64,7 +64,8 @@ const coded = async (w: Writing = "post") => new FugueStore(DB, base.POSTS).code
 describe("security: only a page's call opens a link", () => {
   it("given the manifest, then exactly fugue.shared_draft is a page call's, and it is no Owner's, reader's or public Tool", () => {
     expect(PAGE_CALL_TOOLS).toEqual([TOOL]);
-    expect(pageScopes()).toEqual({ ok: true, value: ["fugue:preview"] });
+    // The other two are Repertoire's, for the Owner's own pages (CAD-0014).
+    expect(pageScopes()).toEqual({ ok: true, value: ["fugue:preview", "repertoire:confirmed", "repertoire:review"] });
     for (const list of [OWNER_TOOLS, RESPOND_TOOLS]) expect(list).not.toContain(TOOL);
     // Every Tool is somebody's: public, the Owner's or a page's, and none is two of them.
     const open = publicScopes();
@@ -221,6 +222,18 @@ describe("security: a link opens one draft and nothing else", () => {
 });
 
 // ------------------------------------------------------------ acceptance
+
+describe("given a link made before secrets had to fit Cloudflare's rule (FU-1072)", () => {
+  it.each(["A".repeat(43), `Ab1${"-Cd_".repeat(9)}-CdA`])("when its secret is %s, then it still opens its draft", async (secret) => {
+    const m = fugue();
+    const made = await draft(m, "Some words.");
+    const live = await open(m, secretOf(made));
+    expect(await opened(m, secret)).toEqual(NOT_FOUND);
+    await DB.prepare("UPDATE draft_links SET secret_sha256 = ?1").bind(await sha256(secret)).run();
+    expect(await open(m, secret)).toEqual(live);
+    expect(body(live)).not.toEqual(NOT_FOUND);
+  });
+});
 
 describe("given the link to a stored draft", () => {
   it.each(KINDS)("when a %s link is opened, then the whole document comes back, its text as the tree a page draws, with its code, and it changes nothing", async (w) => {

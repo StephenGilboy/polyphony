@@ -6,7 +6,7 @@
 // Subject the Owner; `diffOf` also serves a page's call (shared-draft.ts).
 import { type CheckedDraft, type DraftPage, type PageDiff, type PostDiff, type Result, checkDraft, postDiff } from "@polyphony/fugue";
 import { ENDED_SWEEP } from "../domain/asking.ts";
-import { type DraftLink, LINKS_PER_DRAFT, LINK_SECS, draftUrl } from "../domain/draft-link.ts";
+import { type DraftLink, LINKS_PER_DRAFT, LINK_SECS, draftUrl, newSecret } from "../domain/draft-link.ts";
 import {
   type OwnerAnswer,
   discardedAnswer,
@@ -108,14 +108,6 @@ export async function draftToPublish(ctx: ToolContext, slug: string, w: Writing)
   return draft && { text: draft.text, page: { origin: ctx.siteOrigin, code: draft.code } };
 }
 
-/** A new link's secret: 256 random bits, as base64url. */
-function newSecret(): string {
-  return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replaceAll("=", "");
-}
-
 /**
  * Makes a link to `slug`'s stored draft and says which version it opens;
  * undefined without a draft, or when it isn't `only` any more. The secret is
@@ -124,7 +116,7 @@ function newSecret(): string {
 async function linkTo(ctx: ToolContext, origin: string, slug: string, w: Writing, only?: string): Promise<{ readonly version: string; readonly link: DraftLink } | undefined> {
   const draft = await withCode(ctx, slug, w);
   if (draft === undefined || (only !== undefined && draft.version !== only)) return undefined;
-  const secret = newSecret();
+  const secret = newSecret(() => crypto.getRandomValues(new Uint8Array(32)));
   const ends = ctx.now + LINK_SECS;
   const row = { secret_sha256: await sha256(secret), kind: w, slug, version: draft.version, code: draft.code, ends };
   await ctx.store.addLink(row, ctx.now, LINKS_PER_DRAFT, ENDED_SWEEP);

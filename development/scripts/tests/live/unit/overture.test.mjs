@@ -22,7 +22,8 @@ import { panelKinds } from "../../../../../edge/workers/overture/src/domain/comp
 import { framed } from "../../../../../edge/workers/overture/src/domain/compose/source.ts";
 import { NOW, pageInput, planned } from "../../../../../edge/workers/overture/test/fixtures/compose.ts";
 import { SAMPLE_HOME, panelItem } from "../../../../../edge/workers/overture/test/fixtures/fugue-page.ts";
-import { SAMPLE_LATEST } from "../../../../../edge/workers/overture/test/fixtures/fugue.ts";
+import { SAMPLE_LATEST, SAMPLE_POST, latest } from "../../../../../edge/workers/overture/test/fixtures/fugue.ts";
+import { POST_PATH, postView, postsView } from "../../../../../edge/workers/overture/test/fixtures/posts.ts";
 import { FAKE_ASSETS, LOCAL_MCP_URL, sampleConfig } from "../../../../../edge/workers/overture/test/fixtures/site.ts";
 import { renderHtml, renderPage } from "../../../../../edge/workers/overture/src/domain/render-html.ts";
 import { renderMarkdownPage } from "../../../../../edge/workers/overture/src/domain/render-markdown.ts";
@@ -147,8 +148,8 @@ test("given staging's composed home page, the check passes on the first answers,
   for (const [name, how] of [[FRESH, "its content"], ["A page from copies", "its content"], [NOTED, "its note"]]) {
     const w = homeWorld([{ name }]);
     const r = await checkHome(ctxOf(w), clock());
-    assert.deepEqual(r, { ok: true, detail: `/ came from the home Page, a Panel with ${how}; /index.md came from the home Page, a Panel with ${how}; a page nobody published answered 404` }, name);
-    assert.deepEqual(w.seen.map((s) => s.path), ["/", "/index.md", NO_SUCH_PAGE]);
+    assert.deepEqual(r, { ok: true, detail: `a page nobody published answered 404; / came from the home Page, a Panel with ${how}; /index.md came from the home Page, a Panel with ${how}` }, name);
+    assert.deepEqual(w.seen.map((s) => s.path), [NO_SUCH_PAGE, "/", "/index.md"]);
     for (const s of w.seen) assert.ok(Object.keys(s.headers).some((h) => h.toLowerCase().startsWith("cf-access-client")), s.path);
   }
 });
@@ -194,13 +195,22 @@ test("given what no wait would mend, the check fails at once and never says what
     const c = clock();
     const w = homeWorld([answer]);
     assert.deepEqual(await checkHome(ctxOf(w), c), { ok: false, detail: why });
-    assert.deepEqual([w.seen.length, c.now()], [1, 0], why);
+    assert.deepEqual([w.seen.length, c.now()], [2, 0], why);
   }
-  for (const status of [200, 500]) {
-    const c = clock();
-    assert.deepEqual(await checkHome(ctxOf(homeWorld([{}], [status])), c), { ok: false, detail: `a page nobody published answered ${status}` });
-    assert.equal(c.now(), 0);
+  const c = clock();
+  assert.deepEqual(await checkHome(ctxOf(homeWorld([{}], [500])), c), { ok: false, detail: "a page nobody published answered 500" });
+  assert.equal(c.now(), 0);
+});
+
+test("security: given a page nobody published that is served or redirects, the failure is final, whatever else is wrong", async () => {
+  for (const status of [200, 302]) {
+    for (const answer of [{}, { status: 503 }]) {
+      const c = clock();
+      assert.deepEqual(await checkHome(ctxOf(homeWorld([answer], [status])), c), { ok: false, detail: `a page nobody published answered ${status}`, final: true });
+      assert.equal(c.now(), 0);
+    }
   }
+  assert.equal((await checkHome(ctxOf(homeWorld([{}], [503, 200])), clock())).final, true, "served after a wait");
 });
 
 test("given only the twin wrong, the check reads the twin by itself", () => {
@@ -297,13 +307,52 @@ test("given a site whose pages have their tags, the check passes, through Access
       const { host, pathname } = new URL(url);
       seen.push({ path: pathname, headers: init.headers });
       if (pathname === PICTURE_PATH) return pictureAnswer();
+      if (pathname === "/posts") return new Response("Not found.\n", { status: 404 });
       return new Response(headFor(host, pathname), { status, headers: linkFor(host, pathname) });
     } });
     assert.deepEqual(await s.run(ctxOf(world())), { ok: true, detail: "4 pages name their own address, say what they are and show a picture; 3 twins name their page" });
-    assert.deepEqual(seen.map((x) => x.path), [...PAGES, PICTURE_PATH, "/index.md", "/privacy.md", "/terms.md"]);
+    assert.deepEqual(seen.map((x) => x.path), ["/posts", ...PAGES, PICTURE_PATH, PICTURE_PATH, "/index.md", "/privacy.md", "/terms.md"]);
     for (const x of seen) assert.equal(Object.keys(x.headers).some((h) => /^cf-access-client/i.test(h)), access, x.path);
     assert.match((await s.run(ctxOf(world(503)))).detail, /^\/ came with status 503; .*\/terms\.md came with status 503$/);
   }
+});
+
+test("given the blog open, the check reads the list and its newest Post too, which must say that it is an article; while /posts is a 404 it asks for neither", async () => {
+  const LIST = renderPage(postsView(SAMPLE_LATEST));
+  const POST = renderPage(postView(SAMPLE_POST));
+  assert.ok(LIST.includes(`href="${POST_PATH}"`));
+  const own = (host, body) => body.replaceAll("https://example.com", `https://${host}`);
+  const run = async (list, post) => {
+    const asked = [];
+    const r = await heads.run(ctxOf({ seen: [], fetch: async (url) => {
+      const { host, pathname } = new URL(url);
+      asked.push(pathname);
+      if (pathname.endsWith(".png")) return pathname === PICTURE_PATH ? new Response("", { status: 404 }) : pictureAnswer();
+      if (pathname === "/posts") return list(host);
+      if (pathname.startsWith("/posts/")) return post(host);
+      return new Response(headFor(host, pathname).replace(PICTURE_PATH, "/connect/assets/preview.png"), { status: 200, headers: linkFor(host, pathname) });
+    } }));
+    return { ...r, asked: asked.filter((p) => p.startsWith("/posts")) };
+  };
+  const page = (body) => (host) => new Response(own(host, body), { status: 200 });
+  const none = () => new Response("Not found.\n", { status: 404 });
+  const good = await run(page(LIST), page(POST));
+  assert.deepEqual([good.ok, good.asked], [true, ["/posts", POST_PATH]], good.detail);
+  assert.match(good.detail, /^6 pages /);
+  const closed = await run(none, none);
+  assert.deepEqual([closed.ok, closed.asked], [true, ["/posts"]], closed.detail);
+  const empty = await run(page(renderPage(postsView(latest()))), none);
+  assert.deepEqual([empty.ok, empty.asked], [true, ["/posts"]], empty.detail);
+  assert.match(empty.detail, /^5 pages /);
+  for (const [post, why] of [
+    [none, "the newest post came with status 404"],
+    [page(POST.replace('content="article"', 'content="website"')), "the newest post came with another type than article"],
+    [page(POST.replace(/<meta property="article:modified_time"[^\n]*\n/, "")), "the newest post came with no single article:modified_time"],
+    [page(POST.replace("BlogPosting", "WebSite")), "the newest post came with no structured data of its own"],
+    [page(POST.replace('"@type"', "@type")), "the newest post came with no structured data of its own"],
+    [page(POST.replace(/("url":"[^"]*)"\}<\/script>/, '$1x"}</script>')), "the newest post came with no structured data of its own"],
+  ]) assert.deepEqual([(await run(page(LIST), post)).detail], [why]);
+  assert.equal((await run(() => new Response("", { status: 503 }), none)).detail, "/posts came with status 503");
 });
 
 test("given a page's picture, the check wants a PNG of the size the page gives, and asks nothing of another host", async () => {
@@ -324,6 +373,26 @@ test("given a page's picture, the check wants a PNG of the size the page gives, 
   const elsewhere = { seen: [], fetch: async (url) => { const { host, pathname } = new URL(url); asked.push(host); return new Response(headFor("elsewhere.test", pathname), { status: 200, headers: linkFor(host, pathname) }); } };
   assert.match((await heads.run(ctxOf(elsewhere))).detail, /no picture on its own host/);
   assert.deepEqual([...new Set(asked)], [new URL(U("/")).host]);
+});
+
+test("given the site's own picture, the check asks for it at its bare address: a PNG where the pages name it, and a 404 where they don't", async () => {
+  const site = (named, own) => ({ seen: [], fetch: async (url) => {
+    const { host, pathname, search } = new URL(url);
+    if (pathname === PICTURE_PATH && search === "") return own();
+    if (pathname.endsWith(".png")) return pictureAnswer();
+    return new Response(headFor(host, pathname).replace(PICTURE_PATH, named), { status: 200, headers: linkFor(host, pathname) });
+  } });
+  const missing = () => new Response("Not found.\n", { status: 404 });
+  const other = "/connect/assets/preview.png";
+  for (const [named, own, why] of [
+    [PICTURE_PATH, pictureAnswer, null],
+    [PICTURE_PATH, missing, "the site's own picture came with status 404"],
+    [other, missing, null],
+    [other, pictureAnswer, "the site's own picture came with status 200, though no page names it"],
+  ]) {
+    const r = await heads.run(ctxOf(site(named, () => own())));
+    assert.deepEqual([r.ok, r.ok ? null : r.detail], [why === null, why]);
+  }
 });
 
 test("given a gateway that was asleep, the check asks for / until the home Page fills it", async () => {
@@ -448,6 +517,15 @@ test("given staging misbehaving one way, the chat check that covers it fails say
   }
 });
 
+test("security: given an inline script on the chat page, the failure is final; a page that only lacks something may be asked again (FU-1073)", async () => {
+  const page = (body) => ({ fetch: async () => new Response(body, { status: 200 }) });
+  const scripted = await chat("overture.chat-page").run(ctxOf(page("<script>alert(1)</script>")));
+  assert.match(scripted.detail, /an inline script$/);
+  assert.equal(scripted.final, true);
+  const old = await chat("overture.chat-page").run(ctxOf(page('<script src="/connect/assets/old.js"></script>')));
+  assert.deepEqual([old.ok, old.final], [false, undefined]);
+});
+
 // FU-846: staging's small daily caps get used up on a busy day; a capped model is a WARNING, not a failure.
 test("given a model whose daily cap is used up (429 cap or a cap event mid-answer), the Tool question passes with a WARNING naming it", async () => {
   for (const [misbehave, why] of [
@@ -536,13 +614,18 @@ test("security: given a draft page that is kept, indexed, framed, scripted or no
   ]) {
     const c = clock();
     const r = await checkDraft(ctxOf(draftWorld(() => draftAnswerOf(NO_LINK, headers))), {}, c);
-    assert.deepEqual([r.ok, c.now()], [false, 0], JSON.stringify(headers));
+    assert.deepEqual([r.ok, r.final, c.now()], [false, true, 0], JSON.stringify(headers));
     assert.match(r.detail, why);
   }
   // Closed, as before FUG-0019's last pull request: an unknown path's 404.
   const closed = await checkDraft(ctxOf(draftWorld(() => new Response("Not found.\n", { status: 404 }))), {}, clock());
   assert.deepEqual(closed, { ok: false, detail: "a draft link that nobody made answered 404, but not with the draft page's own words" });
-  for (const status of [200, 302, 410, 522]) assert.match((await checkDraft(ctxOf(draftWorld(() => new Response(null, { status }))), {}, clock())).detail, new RegExp(`answered ${status}$`));
+  // Something served where a 404 belongs is final (FU-1073); no page at all may be asked again.
+  for (const [status, final] of [[200, true], [302, true], [410, undefined], [522, undefined]]) {
+    const r = await checkDraft(ctxOf(draftWorld(() => new Response(null, { status }))), {}, clock());
+    assert.match(r.detail, new RegExp(`answered ${status}$`));
+    assert.equal(r.final, final, String(status));
+  }
 });
 
 test("given a Fugue that was asleep, the check asks again until its time is up; while the site is paused it passes at once and says so", async () => {

@@ -11,7 +11,8 @@ use std::collections::btree_map::Entry;
 use serde::{Deserialize, Serialize};
 
 use crate::claims::{
-    CallTexts, ClaimsFields, Issuer, NamedCall, PAGE_GRANT, ScopeClaims, UnixSeconds,
+    CallTexts, ClaimsFields, Issuer, NamedCall, OWNER_PAGE_GRANT, PAGE_GRANT, ScopeClaims,
+    UnixSeconds,
 };
 use crate::error::CounterpointError;
 use crate::health::{
@@ -20,7 +21,8 @@ use crate::health::{
 };
 use crate::ids::{GrantId, MotifId, RequestId, Subject, SubjectId, ToolName};
 use crate::manifest::{ToolManifest, ToolSpec};
-use crate::policy::{check_held_scopes, refuse_page_scopes};
+use crate::owner_page::OwnerPageCall;
+use crate::policy::{OwnerSubject, PageKind, check_held_scopes, is_owner, refuse_page_scopes};
 use crate::scope::{Scope, ScopeSet};
 use crate::version::CONTRACT_VERSION;
 use crate::visibility::visible_in;
@@ -125,11 +127,14 @@ pub struct BoundMotifs {
 /// claims for it. Cadence's own facts, never the client's token (MCP forbids
 /// passing a token through).
 ///
-/// Built three ways only: [`CallContext::verified`] for the token path,
+/// Built five ways only: [`CallContext::verified`] for the token path,
 /// whose Subject is always a [`SubjectId`]; [`CallContext::chat`] for the
 /// public chat, whose Scopes are checked against the chat Subject so it holds
-/// the Public scope set at most (D-198); and [`CallContext::page_scope`] for a
-/// page's call, the only one that holds a `Page` Scope (D-463).
+/// the Public scope set at most (D-198); [`CallContext::page_scope`] for an
+/// open page's call, with that page's one Scope (D-463); and for the Owner's
+/// own pages (D-429) [`CallContext::owner_page`], and
+/// [`CallContext::carry_out`] for a used Confirmation. Only the last two hold a
+/// Scope of the Owner's pages, and both refuse anyone but the Owner.
 #[derive(Debug, Clone)]
 pub struct CallContext {
     issuer: Issuer,
@@ -182,22 +187,46 @@ impl CallContext {
         })
     }
 
-    /// The call context of a page's call for one `Page` Scope (D-463): the
-    /// chat Subject, since nobody is signed in, the Grant [`PAGE_GRANT`] and
-    /// that Scope alone. Refuses any other Scope (`ScopesNotGrantable`). It
-    /// proves nothing about who is looking at the page.
+    /// The call context of an open page's call for one `Page` Scope (D-463):
+    /// the chat Subject, since nobody is signed in, the Grant [`PAGE_GRANT`]
+    /// and that Scope alone. Refuses any other Scope, one of the Owner's pages
+    /// included (`ScopesNotGrantable`, D-429). It proves nothing about who is
+    /// looking at the page.
     pub fn page_scope(
         issuer: Issuer,
         scope: Scope,
         request: RequestId,
     ) -> Result<Self, CounterpointError> {
-        if !scope.is_page() {
+        if scope.page_kind() != Some(PageKind::Open) {
             return Err(CounterpointError::ScopesNotGrantable(scope));
         }
         Ok(Self {
             issuer,
             subject: Subject::chat(),
             grant: GrantId::try_from(PAGE_GRANT)?,
+            token_scopes: std::iter::once(scope).collect(),
+            request,
+        })
+    }
+
+    /// The context of `call` on the Owner's pages, for the configured Owner
+    /// and nobody else: the one place that makes one. Crate-private, because
+    /// it takes a call that needs a used Confirmation too.
+    pub(crate) fn for_owner(
+        issuer: Issuer,
+        subject: &Subject,
+        owner: Option<&OwnerSubject>,
+        call: OwnerPageCall,
+        request: RequestId,
+    ) -> Result<Self, CounterpointError> {
+        let scope = call.scope()?;
+        if !is_owner(subject, owner) {
+            return Err(CounterpointError::ScopesNotGrantable(scope));
+        }
+        Ok(Self {
+            issuer,
+            subject: subject.clone(),
+            grant: GrantId::try_from(OWNER_PAGE_GRANT)?,
             token_scopes: std::iter::once(scope).collect(),
             request,
         })
