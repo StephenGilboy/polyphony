@@ -1343,7 +1343,7 @@ mod security {
         let quiet = json!({"slug": "quiet-post", "feed_revision": 1});
         let out = value(&feed_append(
             &i,
-            &list(&[quiet.clone()]),
+            &list(std::slice::from_ref(&quiet)),
             "[]",
             "[]",
             None,

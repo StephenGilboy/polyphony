@@ -169,7 +169,7 @@ mod support {
     pub fn expected(marks: &[(&str, bool)]) -> BTreeMap<String, Option<Value>> {
         marks
             .iter()
-            .map(|(s, on)| ((*s).to_owned(), (!on).then(|| json!(false))))
+            .map(|(s, on)| ((*s).to_owned(), (!on).then_some(Value::Bool(false))))
             .collect()
     }
 

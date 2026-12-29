@@ -128,8 +128,10 @@ Make and spend each gate within one request, for one Response.
   for **this index's own Posts at their listed `feed_revision`**: one
   storage read keyed on the index's pairs (`index.index.posts`). A pair the
   index doesn't list, a pair for an older `feed_revision` of a listed slug,
-  a pair given twice, or any pair without an index is refused. Rust appends
-  the listed Posts not in `logged`.
+  a pair given twice, or any pair without an index is refused. Pass the pairs
+  of Posts that are off (`discoverable: false`) too: they are known, and
+  leaving them out isn't the shell's job. Rust appends the discoverable
+  Posts not in `logged`.
 - One call takes at most `limits().items.feed_append.notes` Notes and as
   many featured Responses (`WIRE_APPEND_ITEMS`, a binding ceiling). With
   more pending, send them in batches in feed-time order, oldest first. Pass
