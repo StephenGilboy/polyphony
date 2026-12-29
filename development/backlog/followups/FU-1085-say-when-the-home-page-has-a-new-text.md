@@ -1,5 +1,5 @@
 ---
-id: FU-1084
+id: FU-1085
 picked_up_by: "the next change to fugue.publish_page's answer, or FU-849"
 status: "open"
 ---
