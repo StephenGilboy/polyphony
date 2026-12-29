@@ -78,11 +78,17 @@ setup_history() {
     fi
 }
 
-# As CI does it (browsers_os_deps): what the pinned Playwright says is
-# missing, from Ubuntu's signed package lists.
+# From browser-libs.txt, not by asking Playwright as CI does: this runs as
+# root and its result reaches later sessions, so nothing from edge/ runs here
+# (only the Owner merges what does). The packages come from Ubuntu's signed lists.
 setup_browser_libs() {
-    (cd "$ROOT/$A11Y_TESTKIT" && pnpm install --frozen-lockfile --filter . >"$work/install.log" 2>&1) || { tail -5 "$work/install.log" >&2; return 1; }
-    CI=true GATE_IN_SUITES='' browsers_os_deps "$ROOT"
+    local pkgs
+    read -r -d '' -a pkgs < <(grep -v '^#' "$HERE/browser-libs.txt")
+    ((${#pkgs[@]} > 0)) || return 1
+    sudo -n apt-get update -qq || echo "  apt-get update failed; trying with the lists it has" >&2
+    sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends --no-upgrade "${pkgs[@]}" >"$work/apt.log" 2>&1 ||
+        { tail -5 "$work/apt.log" >&2; return 1; }
+    echo "  the browsers' OS packages: ${#pkgs[@]}"
 }
 
 export PATH="$BIN:$PATH"

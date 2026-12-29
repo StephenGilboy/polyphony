@@ -38,6 +38,8 @@ An agent's cloud session comes with an older Node and pnpm than the pins, and a 
 
 If the `pins` step names a wrong version, run `development/scripts/session/setup.sh`: it installs the pins of the tree it is in and the history, in under a minute. If a new session has none of it, `~/polyphony-setup.log` says what failed; no log means that the environment has no setup script.
 
+A failed result is kept for about two days like a good one. To have new sessions run the script again, Owner: change the date in the pasted text, in the environment's settings under Setup script, and save. Sessions that are already open keep what they have.
+
 A new Node pin needs its lines in `development/scripts/session/node.sha256`, or the `pins` step fails: take them from the release's `SHASUMS256.txt` on nodejs.org, after checking its signature against a release key that Node's README lists.
 
 Owner: only a change to `environment.sh` itself needs a new paste, in the environment's settings under Setup script.

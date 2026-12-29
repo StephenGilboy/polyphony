@@ -94,6 +94,45 @@ environment
 expect_out "node v99.0.0"
 ! grep -q "the branch ran" <<<"$OUT" || fail "it ran the branch's copy"
 
+scenario "... and it fetches main first, when the clone's copy is old or missing"
+for ref in old missing; do
+    world "$ref"
+    git -C "$C" clone -q --bare . "$W/nowhere.git"
+    if [[ "$ref" == old ]]; then
+        git -C "$C" rm -q development/scripts/session/setup.sh
+        git -C "$C" commit -qm "before setup.sh"
+        git -C "$C" update-ref refs/remotes/origin/main HEAD
+    else
+        git -C "$C" update-ref -d refs/remotes/origin/main
+    fi
+    environment
+    ((RC == 0)) || fail "$ref: exit $RC"
+    expect_out "node v99.0.0"
+done
+
+scenario "... and uses the clone's copy, and says so, when main can't be fetched"
+world nofetch
+environment
+((RC == 0)) || fail "exit $RC"
+expect_out "could not fetch main; using the copy in the clone"
+expect_out "node v99.0.0"
+
+scenario "browser-libs.txt has every OS package the pinned Playwright asks apt for"
+# Playwright's own simulation, with an apt-get that only writes down what it is asked for.
+OUT=""
+mkdir -p "$SCRATCH/apt"
+# shellcheck disable=SC2016 # the stub expands these when it runs
+printf '#!/bin/sh\nprintf "%%s\\n" "$@" >>"$APT_LOG"\n' >"$SCRATCH/apt/apt-get"
+chmod +x "$SCRATCH/apt/apt-get"
+testkit="$ROOT/edge/packages/a11y-testkit"
+[[ -d "$testkit/node_modules" ]] || fail "edge/ isn't installed; run check.sh --only fetch first"
+OUT="$(cd "$testkit" && APT_LOG="$SCRATCH/apt.log" PATH="$SCRATCH/apt:$PATH" PLAYWRIGHT_HOST_PLATFORM_OVERRIDE="ubuntu24.04-$ARCH" \
+    pnpm exec playwright install-deps --dry-run chromium firefox webkit 2>&1)" || fail "playwright install-deps failed"
+wants="$(grep -Ev '^(-.*|install|update)$' "$SCRATCH/apt.log" | sort -u)"
+grep -qx libwoff1 <<<"$wants" || fail "this doesn't read Playwright's list any more: $wants"
+missing="$(comm -23 <(printf '%s\n' "$wants") <(grep -v '^#' "$ROOT/development/scripts/session/browser-libs.txt" | sort -u))"
+[[ -z "$missing" ]] || fail "not in browser-libs.txt: $missing"$'\n'"the whole list: $wants"
+
 scenario "both pins are installed, and a second run downloads nothing"
 world right
 setup
