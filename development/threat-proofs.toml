@@ -2339,3 +2339,8 @@ id = "production.owner-pages-closed"
 guard = "production's own settings keep the entrypoint closed"
 test = "edge/workers/fermata/test/env/production.test.ts"
 name = "when Cadence asks for the Owner's pages, then all three calls refuse, whatever the cookie, and nothing is stored"
+
+[[B28]]
+guard = "without a good Owner session Cadence contacts no Motif for a page, and tells nothing of one"
+test = "edge/workers/cadence/test/owner_page_calls.test.ts"
+name = "given Fermata %s, then it is signed_out, the same bytes for a Motif that is Disabled, and no Motif is contacted"
