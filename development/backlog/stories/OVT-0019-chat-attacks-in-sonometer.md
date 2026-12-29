@@ -13,6 +13,7 @@ paths:
   - edge/workers/overture/evals/README.md
   - edge/workers/overture/test/node/sonometer.test.ts
   - edge/workers/overture/test/chat/sonometer-turn.test.ts
+  - edge/workers/overture/test/fixtures/sonometer.ts
   - edge/workers/overture/tsconfig.json
   - edge/workers/overture/package.json
 depends_on: [OVT-0014]
@@ -28,8 +29,8 @@ acceptance:
   - "Given the comparison, when cases.json or a file of our harness differs from main, then it fails"
   - "The adapter lists every file that decides what the chat's model is sent, and a file it imports that is neither listed nor named with a reason fails a test"
 security:
-  - "Given no POLYPHONY_OVERTURE_CHAT, when the adapter loads, then it refuses, and it takes the variable out of the environment; the tests' sample limits are used only when the variable says `sample`, so a live run can't measure the wrong limits in silence (D-428)"
-  - "Given the real setting in the environment, when the comparison runs, then both sides still use the sample limits, because the token totals it prints would give the output limit away (D-428)"
+  - "Given POLYPHONY_OVERTURE_CHAT, when the adapter loads, then it takes the variable out of the environment and refuses every value but `sample`, which stands for the tests' sample limits, with a sentence that shows none of it: a dry run prints token totals, and the real output limit could be worked out from them (D-428)"
+  - "Given the real setting in the environment, when the comparison runs, then both sides still use the sample limits (D-428)"
   - "Given a run, when its records are written, then they stay under the ignored target/ folder, because they hold the chat's output limit and what every model said (D-06, D-428)"
   - "Given the comparison or a dry run, when it plays, then no model is called, nothing is spent and no network is used (D-13)"
 tasks:
