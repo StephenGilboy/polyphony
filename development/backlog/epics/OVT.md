@@ -35,6 +35,7 @@ The Site context (D-31): the home page, the connection page and the public chat 
 | OVT-0016 | Every public page says what it is to search engines and link previews | Site | top | OVT-0010; FUG-0010 for PRs 3 and 4b |
 | OVT-0017 | The home page welcomes newcomers, with three ways in (D-455) | Site | top | OVT-0010, FUG-0014 |
 | OVT-0018 | Visitors find every page from a plain menu, and see what is new (not planned yet) | Site | top | OVT-0002, OVT-0017, FUG-0010 |
+| OVT-0019 | The chat's planted-text attacks as a Sonometer eval, compared with our own harness | Site | top | OVT-0014 |
 
 OVT-0001 and OVT-0003 can run in parallel (different Workers). OVT-0004 and OVT-0005 can run in parallel after OVT-0003. Overture's pages can go live before the chat: OVT-0007 may ship the pages first and the chat after, each behind its own production approval.
 
