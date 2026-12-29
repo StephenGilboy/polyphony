@@ -6,7 +6,7 @@ import { ownerPageCall } from "@polyphony/counterpoint";
 import { testAuthority, testToken } from "@polyphony/testkit/authority";
 import { TEST_SUBJECT } from "@polyphony/testkit/claims";
 import { createExecutionContext } from "cloudflare:test";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAX_OWNER_PAGE_ANSWER_BYTES, MAX_OWNER_PAGE_ARGS_BYTES } from "../src/domain/limits.ts";
 import { OwnerPageCalls } from "../src/index.ts";
 import { harness, logsOf, modernCall, post } from "./helpers.ts";
@@ -85,7 +85,7 @@ describe("security: no live Owner session, one answer, and nothing learnt of any
     for (const steps of [ON, [...ON, disable("repertoire")]]) {
       const w = await world({}, ...steps);
       w.fermata.answer = answer;
-      expect(await callText(w, { deadlineMs: 150 })).toBe(OUT);
+      expect(await callText(w)).toBe(OUT);
       expect([w.asked.length, w.counted, w.reg.reads.count, w.repertoire.calls]).toEqual([1, [], 0, []]);
     }
   });
@@ -209,7 +209,7 @@ describe("what the page is told of a Motif that can't be called", () => {
     ["limiter's answer", { GRANT_LIMIT: { limit: async () => ({ success: "yes" }) } }],
   ])("given no usable %s, then unavailable, and no Motif is called", async (_, overrides) => {
     const w = await world(overrides);
-    expect((await call(w, { deadlineMs: 200 })).answer).toBe("unavailable");
+    expect((await call(w)).answer).toBe("unavailable");
     expect(w.repertoire.calls).toEqual([]);
   });
 
@@ -258,13 +258,13 @@ describe("how a call that was sent ends", () => {
     ["content that isn't text", () => JSON.stringify({ kind: "ok", content: [{ type: "image", data: SECRET }] }), "failed", "failed"],
     ["something that isn't text", () => ({ kind: "ok" }) as unknown as string, "failed", "failed"],
     ["a throw", () => Promise.reject(new Error(SECRET)), "failed", "maybe_done"],
-    ["nothing in time", () => after(600, ok("late")), "slow", "maybe_done"],
+    ["nothing in time", () => takes(600, ok("late")), "slow", "maybe_done"],
   ])("given Repertoire answers %s, then a read is told so, a write only what is true, and nothing it said is passed on", async (_, answer, read, write) => {
     const w = await world();
     w.repertoire.answer = answer;
     // The manifest's hints say the opposite for these two: the closed list decides.
-    expect(await callText(w, { name: "lessons_pile", deadlineMs: 200 })).toBe(JSON.stringify({ answer: read }));
-    expect(await callText(w, { name: "lessons_choose", deadlineMs: 200 })).toBe(JSON.stringify({ answer: write }));
+    expect((await onStillClock(() => callText(w, { name: "lessons_pile", deadlineMs: 200 }))).got).toBe(JSON.stringify({ answer: read }));
+    expect((await onStillClock(() => callText(w, { name: "lessons_choose", deadlineMs: 200 }))).got).toBe(JSON.stringify({ answer: write }));
     expect(w.repertoire.calls).toHaveLength(2);
   });
 
@@ -280,20 +280,20 @@ describe("how a call that was sent ends", () => {
 
   it("given the time is up before a write is sent, then the answer is slow and not maybe_done, and the Motif isn't called", async () => {
     const w = await world();
-    const clock = Date.now;
     // The registry's answer comes with the clock past the deadline.
     const { ns } = w.reg;
-    w.env["REGISTRY"] = { getByName: () => ({ snapshot: async () => { const s = await ns.getByName("x").snapshot(); Date.now = () => clock() + 5_000; return s; } }) };
-    expect(await callText(w, { name: "lessons_choose", deadlineMs: 2_000 })).toBe('{"answer":"slow"}');
+    w.env["REGISTRY"] = { getByName: () => ({ snapshot: async () => { const s = await ns.getByName("x").snapshot(); vi.setSystemTime(Date.now() + 5_000); return s; } }) };
+    expect((await onStillClock(() => callText(w, { name: "lessons_choose", deadlineMs: 2_000 }))).got).toBe('{"answer":"slow"}');
     expect(w.repertoire.calls).toEqual([]);
   });
 
   it("given a write that runs past the deadline, then it is held to its end, and its late line names the call and nothing it said", async () => {
     const w = await world();
     let finish: (t: string) => void = () => undefined;
-    w.repertoire.answer = () => new Promise((r) => (finish = r));
+    const answered = new Promise<string>((r) => (finish = r));
+    w.repertoire.answer = async () => await takes(400, answered);
     const { records, lines } = await logsOf(async () => {
-      expect((await call(w, { name: "lessons_choose", deadlineMs: 150 })).answer).toBe("maybe_done");
+      expect((await onStillClock(() => callText(w, { name: "lessons_choose", deadlineMs: 150 }))).got).toBe('{"answer":"maybe_done"}');
       const held = w.waits.at(-1) as Promise<unknown>;
       expect(await Promise.race([held.then(() => "ended"), after(50, "held")])).toBe("held");
       finish(ok(SECRET));
@@ -350,8 +350,8 @@ describe("the breaker that /mcp shares (D-394)", () => {
 
   it("given page after page that times out, a write's too, then /mcp still reaches the Motif", async () => {
     const w = await world();
-    w.repertoire.answer = () => after(400, ok("late"));
-    for (let i = 0; i < OPEN_AFTER * 2; i++) await call(w, { name: i % 2 === 0 ? "lessons_pile" : "lessons_choose", deadlineMs: 40 });
+    w.repertoire.answer = () => takes(400, ok("late"));
+    for (let i = 0; i < OPEN_AFTER * 2; i++) await onStillClock(() => call(w, { name: i % 2 === 0 ? "lessons_pile" : "lessons_choose", deadlineMs: 40 }));
     w.repertoire.answer = () => ok({ said: SECRET });
     expect(await mcp(w)).toContain(SECRET);
     expect((await call(w)).answer).toBe("ok");
