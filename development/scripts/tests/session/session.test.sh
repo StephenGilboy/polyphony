@@ -48,7 +48,7 @@ world() {
     C="$W/polyphony"
     export HOME="$W/home"
     mkdir -p "$HOME" "$C/development/scripts/lib/bootstrap" "$C/edge"
-    cp -r "$ROOT/development/scripts/session" "$C/development/scripts/"
+    cp -R "$ROOT/development/scripts/session" "$C/development/scripts/"
     cp "$ROOT/development/scripts/lib/tools.sh" "$C/development/scripts/lib/"
     echo 99.0.0 >"$C/.node-version"
     echo "$SHA  node-v99.0.0-linux-$ARCH.tar.gz" >"$C/development/scripts/session/node.sha256"
@@ -64,7 +64,7 @@ commit() {
     git -C "$C" commit -q --allow-empty -m c
     git -C "$C" update-ref refs/remotes/origin/main HEAD
 }
-setup() { RC=0 && OUT="$("$C/development/scripts/session/setup.sh" "$@" 2>&1)" || RC=$?; }
+setup() { RC=0 && OUT="$("$C/development/scripts/session/setup.sh" 2>&1)" || RC=$?; }
 environment() { RC=0 && OUT="$(cd "$W" && bash "$ROOT/development/scripts/session/environment.sh" 2>&1)" || RC=$?; }
 
 scenario "a Node archive with another sha256 is refused, and nothing of it is installed"
