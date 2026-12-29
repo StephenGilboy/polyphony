@@ -9,7 +9,7 @@ import type { D1Database } from "../../src/shell/storage/d1.ts";
 export const db = (env as unknown as { DB: D1Database }).DB;
 
 const migrations = (env as unknown as { TEST_MIGRATIONS: { queries: string[] }[] }).TEST_MIGRATIONS;
-const TABLES = ["owner_held_requests", "owner_confirmations", "owner_sessions", "sign_in_volume_alert", "owner_totp_enrolments", "lockdown_events", "pending_owner_grant_marks", "retired_refresh_tokens", "owner_backup_codes", "owner_backup_sets", "pending_owner_grants", "owner_totp_state", "owner_code_failures", "owner_alerts", "audit_log", "last_used", "subjects", "grants_sessions", "grants_link_requests", "sign_in_link_requests", "sign_in_links"];
+const TABLES = ["owner_notices", "owner_notice_mail", "owner_held_requests", "owner_confirmations", "owner_sessions", "sign_in_volume_alert", "owner_totp_enrolments", "lockdown_events", "pending_owner_grant_marks", "retired_refresh_tokens", "owner_backup_codes", "owner_backup_sets", "pending_owner_grants", "owner_totp_state", "owner_code_failures", "owner_alerts", "audit_log", "last_used", "subjects", "grants_sessions", "grants_link_requests", "sign_in_link_requests", "sign_in_links"];
 
 /**
  * Gives every test in the calling file a fresh store. The Workers pool keeps
@@ -51,7 +51,7 @@ export async function d1Now(): Promise<number> {
 }
 
 /** Every row of `table`, raw. */
-export async function rows(table: "subjects" | "last_used" | "audit_log" | "sign_in_links" | "sign_in_link_requests" | "grants_link_requests" | "grants_sessions" | "pending_owner_grants" | "owner_totp_state" | "owner_code_failures" | "owner_alerts" | "owner_backup_sets" | "owner_backup_codes" | "retired_refresh_tokens" | "lockdown_events" | "pending_owner_grant_marks" | "owner_totp_enrolments" | "sign_in_volume_alert" | "owner_sessions" | "owner_confirmations" | "owner_held_requests"): Promise<Record<string, unknown>[]> {
+export async function rows(table: "subjects" | "last_used" | "audit_log" | "sign_in_links" | "sign_in_link_requests" | "grants_link_requests" | "grants_sessions" | "pending_owner_grants" | "owner_totp_state" | "owner_code_failures" | "owner_alerts" | "owner_backup_sets" | "owner_backup_codes" | "retired_refresh_tokens" | "lockdown_events" | "pending_owner_grant_marks" | "owner_totp_enrolments" | "sign_in_volume_alert" | "owner_sessions" | "owner_confirmations" | "owner_held_requests" | "owner_notices" | "owner_notice_mail"): Promise<Record<string, unknown>[]> {
   const sql = {
     subjects: "SELECT * FROM subjects",
     last_used: "SELECT * FROM last_used",
@@ -73,6 +73,8 @@ export async function rows(table: "subjects" | "last_used" | "audit_log" | "sign
     sign_in_volume_alert: "SELECT * FROM sign_in_volume_alert",
     owner_confirmations: "SELECT * FROM owner_confirmations ORDER BY opened_at, reference_hash",
     owner_held_requests: "SELECT * FROM owner_held_requests ORDER BY created_at, request_id",
+    owner_notices: "SELECT * FROM owner_notices ORDER BY id",
+    owner_notice_mail: "SELECT * FROM owner_notice_mail",
     owner_sessions: "SELECT * FROM owner_sessions ORDER BY created_at, session_hash",
   }[table];
   return (await db.prepare(sql).all()).results;
