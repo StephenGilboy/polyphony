@@ -61,3 +61,4 @@ export { type NewOwnerSession, type OwnerSessionRead, endBrowserSessions, endOth
 export { forgetSubject } from "./forget.ts";
 export { safetyFacts } from "./safety_log.ts";
 export { type DueVolumeAlert, type VolumeCount, claimVolumeAlert, countSignInLinks, markVolumeAlertSent, recordVolumeJump } from "./sign_in_volume.ts";
+export { type NoticeToMail, claimNoticeMail, dueNotices, grantNames, insertNotice, noticesTold, releaseNoticeMail, settleNotice } from "./owner_notices.ts";

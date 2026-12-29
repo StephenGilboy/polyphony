@@ -16,6 +16,7 @@ import { type D1Database, appendAudit, claimDueOwnerDigests, endStalePendingOwne
 import { mailOwner } from "./alert.ts";
 import { alertLockdown } from "../lockdown/alert.ts";
 import { refill } from "../safety_log/index.ts";
+import { mailNotices } from "../owner_notice/mail.ts";
 import { alertVolume } from "./volume.ts";
 
 async function sendDigests(env: Readonly<Record<string, unknown>>, f: Pick<Fermata, "environment" | "log">, db: D1Database, now: number): Promise<void> {
@@ -49,7 +50,7 @@ async function endStale(f: Pick<Fermata, "log">, db: D1Database, now: number): P
   }
 }
 
-/** One hourly run: due digests, stale pendings, Lockdown alerts, the safety log, then a look at how much Sign-in mail went out. Each part's failure is logged and doesn't stop the others. */
+/** One hourly run: due digests, stale pendings, Lockdown alerts, the safety log, a look at how much Sign-in mail went out, then what changed on the blog. Each part's failure is logged and doesn't stop the others. */
 export async function ownerCron(env: Readonly<Record<string, unknown>>, f: Pick<Fermata, "environment" | "log">, db: D1Database, now: number): Promise<void> {
   await sendDigests(env, f, db, now).catch(() => logFermata(f.log, "owner_alert_failed"));
   await endStale(f, db, now).catch(() => logFermata(f.log, "owner_grant_end_failed"));
@@ -59,4 +60,6 @@ export async function ownerCron(env: Readonly<Record<string, unknown>>, f: Pick<
   await refill(env, f.log, db, now);
   // A jump in Sign-in mail over the last hour (threat model B18).
   await alertVolume(env, f, db, now).catch(() => logFermata(f.log, "sign_in_volume_failed"));
+  // Changes to the public blog that no mail has told yet (FER-0027, D-467).
+  await mailNotices(env, f, db, now, "hourly").catch(() => logFermata(f.log, "owner_notice_failed"));
 }
