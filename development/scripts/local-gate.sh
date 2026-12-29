@@ -8,7 +8,7 @@
 #              made by main's copy of affected.py against the merge base
 #              with main, exactly as pull request CI makes it, and passed to
 #              check.sh as GATE_AFFECTED_PLAN. A plan that can't be made
-#              (no main, a shallow clone, an affected.py error) runs
+#              (no main, a clone that stays shallow, an affected.py error) runs
 #              everything and says why. The full run is nightly and before
 #              production (D-363).
 #              A run of the whole plan takes the network steps first, then
@@ -58,6 +58,12 @@ mkdir -p "$plan_dir"
 find "$plan_dir" -maxdepth 1 -name "plan.*" -mmin +1440 -delete 2>/dev/null || true
 plan="$(mktemp "$plan_dir/plan.XXXXXX")"
 unset GATE_AFFECTED_PLAN
+# A cloud session's clone holds only the newest commits, and its start makes
+# it so every time (FU-542). The plan and some suites need them all.
+if [[ "${LOCAL_GATE_FETCH:-1}" == 1 && "$(git -C "$ROOT" rev-parse --is-shallow-repository 2>/dev/null)" == true ]]; then
+    echo "local-gate: a shallow clone: fetching its full history"
+    git -C "$ROOT" fetch -q --unshallow origin 2>/dev/null || echo "local-gate: that failed: git fetch --unshallow origin"
+fi
 why=""
 if [[ -n "$mode" ]]; then
     :
