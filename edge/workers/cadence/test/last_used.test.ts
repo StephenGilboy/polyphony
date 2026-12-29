@@ -22,7 +22,7 @@ function clock(start = T0) {
 /** The testkit authority with its recordUse swapped for `recordUse`. */
 function authorityWith(recordUse: (grant: string) => Promise<void>) {
   const base = testAuthority(GRANTS);
-  return { authenticate: (r: Request) => base.authenticate(r), recordUse };
+  return { ...base, recordUse };
 }
 
 const never = () => new Promise<void>(() => {});

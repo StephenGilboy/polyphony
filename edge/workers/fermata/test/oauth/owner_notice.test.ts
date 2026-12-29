@@ -207,7 +207,7 @@ describe("given a call whose end Cadence never learned", () => {
     later(1);
     await cron(f);
     expect(f.mail.sent).toHaveLength(1);
-    expect(f.mail.sent[0]?.text).toContain("This may have happened, because the blog's answer never came: The Page \"about-me\" was taken down. If it was your home page, that may have changed too.");
+    expect(f.mail.sent[0]?.text).toContain("This may have happened (how it ended isn't known): The Page \"about-me\" was taken down. If it was your home page, that may have changed too.");
     expect(await rows("owner_notices")).toEqual([]);
   });
 
@@ -249,13 +249,61 @@ describe("given a mail that can't be sent", () => {
     expect(f.mail.sent).toHaveLength(1);
   });
 
-  it("then a mail that failed doesn't count as the hour's", async () => {
+  /** A mail binding that fails after it took the mail, as Email Service might. */
+  const failingAfter = (tries: number[]) => ({
+    send: async () => {
+      tries.push(now());
+      throw Object.assign(new Error("lost"), { code: "E_INTERNAL_SERVER_ERROR" });
+    },
+  });
+
+  it("security: twenty changes while sends fail are one try at once, and with the hourly runs never more than two tries in an hour", async () => {
+    const f = fermataFor();
+    const tries: number[] = [];
+    useEnv(f, "SIGN_IN_MAIL", failingAfter(tries));
+    for (let i = 0; i < 20; i++) await change(f, "fugue.publish_post", `p-${i}`);
+    expect(tries).toHaveLength(1);
+    for (let minute = 0; minute < 300; minute += 6) {
+      await change(f, "fugue.publish_post", `m-${minute}`);
+      if (minute % 60 === 18) await cron(f);
+      later(6 * 60);
+    }
+    expect(tries.length).toBeGreaterThanOrEqual(6);
+    for (const t of tries) expect(tries.filter((u) => u >= t && u < t + HOUR).length).toBeLessThanOrEqual(2);
+  });
+
+  it("security: a mail that went, whose notices couldn't be deleted, isn't sent again by the next change", async () => {
+    const f = fermataFor();
+    const real = f.env["DB"] as D1Database;
+    useEnv(f, "DB", new Proxy(real as object, { get: (t, k) => (k === "batch" ? async () => Promise.reject(new Error("D1 is down")) : typeof Reflect.get(t, k) === "function" ? (Reflect.get(t, k) as (...a: unknown[]) => unknown).bind(t) : Reflect.get(t, k)) }));
+    for (const slug of ["one", "two", "three"]) await change(f, "fugue.publish_post", slug);
+    expect(f.mail.sent).toHaveLength(1);
+  });
+
+  it("then a mail at once waits an hour after the failed try, to the second, and the hourly run doesn't", async () => {
+    const f = fermataFor();
+    const working = f.env["SIGN_IN_MAIL"];
+    const tries: number[] = [];
+    useEnv(f, "SIGN_IN_MAIL", failingAfter(tries));
+    await change(f, "fugue.publish_post", "one");
+    later(NOTICE_MAIL_EVERY_SECS - 1);
+    await change(f, "fugue.publish_post", "two");
+    expect(tries).toHaveLength(1);
+    later(1);
+    useEnv(f, "SIGN_IN_MAIL", working);
+    await change(f, "fugue.publish_post", "three");
+    expect(f.mail.sent).toHaveLength(1);
+  });
+
+  it("then a mail that failed doesn't count as the hour's for the hourly run", async () => {
     const f = fermataFor();
     const working = f.env["SIGN_IN_MAIL"];
     useEnv(f, "SIGN_IN_MAIL", recordingMail({}));
     await change(f, "fugue.publish_post", "one");
     useEnv(f, "SIGN_IN_MAIL", working);
     await change(f, "fugue.publish_post", "two");
+    expect(f.mail.sent).toEqual([]);
+    await cron(f);
     expect(f.mail.sent).toHaveLength(1);
     expect(f.mail.sent[0]?.text).toMatch(/"one"[\s\S]*"two"|"two"[\s\S]*"one"/);
   });
@@ -265,7 +313,8 @@ describe("given a mail that can't be sent", () => {
     const id = await open(f);
     const mail = slowMail();
     useEnv(f, "SIGN_IN_MAIL", mail);
-    void new TokenAuthority(createExecutionContext(), f.env).settleNotice(id, "changed");
+    const died = createExecutionContext();
+    await new TokenAuthority(died, f.env).settleNotice(id, "changed");
     await vi.waitUntil(() => mail.sent.length === 1);
     const next = fermataFor();
     await cron(next);
@@ -274,6 +323,7 @@ describe("given a mail that can't be sent", () => {
     await cron(next);
     expect(next.mail.sent).toHaveLength(1);
     mail.finish();
+    await waitOnExecutionContext(died);
   });
 });
 
@@ -307,7 +357,7 @@ describe("security: given senders that overlap", () => {
     useEnv(f, "SIGN_IN_MAIL", mail);
     const run = cron(f);
     await vi.waitUntil(() => mail.sent.length === 1);
-    expect(mail.sent[0]?.text).toContain('never came: The Post "late"');
+    expect(mail.sent[0]?.text).toContain(`isn't known): The Post "late"`);
     for (const id of [late, fresh]) expect(await settle(f, id, "changed")).toBe(true);
     mail.finish();
     await run;

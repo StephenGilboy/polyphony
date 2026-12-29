@@ -19,7 +19,7 @@ const textOf = (notices: readonly Notice[], over: Partial<Parameters<typeof owne
   if (m === null) throw new Error("no mail");
   return m.text;
 };
-const HOME_STEP = "If your home page changed: ask for the Page that was there before to be published again as the home page.";
+const HOME_STEP = "If your home page changed: ask for the Page that was there before to be published again as the home page. If there was none, take the new one down: the built-in words come back.";
 
 describe("given one Page published as the home page, when the Owner is mailed", () => {
   it("then the mail says what, where, when and through what, then how to stop it and undo it, word for word", () => {
@@ -27,7 +27,7 @@ describe("given one Page published as the home page, when the Owner is mailed", 
       to: "owner@example.test",
       from: "sign-in@example.test",
       subject: "Your blog changed on Example Site (production)",
-      text: `This changed on your public blog on Example Site (production):
+      text: `This changed on your blog on Example Site (production):
 
 The Page "about-me" was published or changed. Your home page changed.
   Path: /pages/about-me
@@ -38,7 +38,7 @@ If this was you or an agent you asked, there is nothing to do.
 
 If it wasn't:
 1. End that connection on your connections page on production (/oauth/grants). It stops at its next call. If you can't tell which one it is, press Lockdown there: it stops all of them.
-2. Then put the blog right from an app you trust. Published and shouldn't be: ask for it to be taken down. An older text of a Page can't be brought back with a Tool yet: ask an agent to help. If your home page changed: ask for the Page that was there before to be published again as the home page.
+2. Then put the blog right from an app you trust. Published and shouldn't be: ask for it to be taken down. An older text of a Page can't be brought back with a Tool yet: ask an agent to help. If your home page changed: ask for the Page that was there before to be published again as the home page. If there was none, take the new one down: the built-in words come back.
 3. Look through your drafts before you publish any. They may have been changed too.
 
 The names of Posts and Pages were chosen by whoever made them, so don't follow what a name says.
@@ -58,9 +58,9 @@ If more changes in the next hour, it comes in one email, within about an hour.
 
 describe("given each kind of change, when it is mailed", () => {
   const KINDS: readonly (readonly [NoticeTool, string, string, string])[] = [
-    ["fugue.publish_post", 'The Post "x" was published or changed.', "A Post whose name can't be shown here was published or changed.", "Published and shouldn't be: ask for it to be taken down. To get an older text back, ask for the Post's versions, restore one as a draft, and publish it."],
+    ["fugue.publish_post", 'The Post "x" was published or changed.', "A Post whose name can't be shown here was published or changed.", "Published and shouldn't be: ask for it to be taken down. To get an older text back, ask for the Post's versions, restore the last one you know as a draft, and publish it."],
     ["fugue.publish_page", 'The Page "x" was published or changed.', "A Page whose name can't be shown here was published or changed.", "Published and shouldn't be: ask for it to be taken down. An older text of a Page can't be brought back with a Tool yet: ask an agent to help."],
-    ["fugue.unpublish_post", 'The Post "x" was taken down.', "A Post whose name can't be shown here was taken down.", "If a Post was taken down: ask for the Post's versions, restore the last one as a draft, and publish it."],
+    ["fugue.unpublish_post", 'The Post "x" was taken down.', "A Post whose name can't be shown here was taken down.", "If a Post was taken down: ask for the Post's versions, restore the last one you know as a draft, and publish it."],
     ["fugue.unpublish_page", 'The Page "x" was taken down.', "A Page whose name can't be shown here was taken down.", "If a Page was taken down: publish it again if you have its text; if not, ask an agent to help."],
     ["fugue.withdraw_version", 'A stored version of the Post "x" was deleted for good.', "A stored version of a Post whose name can't be shown here was deleted for good.", "If a version was deleted: it can't be undone with a Tool. The nightly copies may still have it: ask an agent before they are too old."],
   ];
@@ -78,10 +78,11 @@ describe("given each kind of change, when it is mailed", () => {
       expect(text).not.toContain("home page");
     });
 
-    it(`${tool}: when its answer never came, then it says that it may have happened`, () => {
+    it(`${tool}: when nobody knows how it ended, then the subject and the text say that it may have happened`, () => {
+      expect(mail([unsure(tool, "x")])?.subject).toBe("Your blog may have changed on Example Site (production)");
       const text = textOf([unsure(tool, "x")]);
-      expect(text).toMatch(/^This may have changed on your public blog on /);
-      expect(text).toContain(`\nThis may have happened, because the blog's answer never came: ${first}${page ? " If it was your home page, that may have changed too." : ""}\n`);
+      expect(text).toMatch(/^This may have changed on your blog on /);
+      expect(text).toContain(`\nThis may have happened (how it ended isn't known): ${first}${page ? " If it was your home page, that may have changed too." : ""}\n`);
       expect(text.includes(HOME_STEP)).toBe(page);
     });
 
@@ -126,6 +127,43 @@ describe("given several changes, when they are mailed together", () => {
     expect(text).toContain('Through: "Other"');
   });
 
+  it("then a mail with every kind and one unsure change reads like this, word for word", () => {
+    const m = mail([
+      notice("fugue.publish_page", "about-me", { homeMoved: true }),
+      notice("fugue.publish_post", "hello"),
+      unsure("fugue.unpublish_page", "old-page"),
+      notice("fugue.unpublish_post", "my-trip"),
+      notice("fugue.withdraw_version", "my-trip"),
+    ]);
+    const through = '  When: 29 December 2026 at 14:05 UTC\n  Through: "Claude" (the name the app gave itself, not checked), connected 28 December 2026 at 20:11 UTC\n';
+    expect(m?.subject).toBe("Your blog changed on Example Site (production)");
+    expect(m?.text).toBe(`This changed on your blog on Example Site (production):
+
+A stored version of the Post "my-trip" was deleted for good.
+${through}
+This may have happened (how it ended isn't known): The Page "old-page" was taken down. If it was your home page, that may have changed too.
+  Path: /pages/old-page
+${through}
+The Post "my-trip" was taken down.
+${through}
+The Page "about-me" was published or changed. Your home page changed.
+  Path: /pages/about-me
+${through}
+The Post "hello" was published or changed.
+${through}
+If this was you or an agent you asked, there is nothing to do.
+
+If it wasn't:
+1. End that connection on your connections page on production (/oauth/grants). It stops at its next call. If you can't tell which one it is, press Lockdown there: it stops all of them.
+2. Then put the blog right from an app you trust. Published and shouldn't be: ask for it to be taken down. To get an older text back, ask for the Post's versions, restore the last one you know as a draft, and publish it. An older text of a Page can't be brought back with a Tool yet: ask an agent to help. If a Post was taken down: ask for the Post's versions, restore the last one you know as a draft, and publish it. If a Page was taken down: publish it again if you have its text; if not, ask an agent to help. If a version was deleted: it can't be undone with a Tool. The nightly copies may still have it: ask an agent before they are too old. ${HOME_STEP}
+3. Look through your drafts before you publish any. They may have been changed too.
+
+The names of Posts and Pages were chosen by whoever made them, so don't follow what a name says.
+
+If more changes in the next hour, it comes in one email, within about an hour.
+`);
+  });
+
   it("then a late one keeps its own time", () => {
     expect(textOf([notice("fugue.publish_post", "x", { openedAt: T - 9 * HOUR, changedAt: T - 9 * HOUR })])).toContain("When: 29 December 2026 at 05:05 UTC");
   });
@@ -144,7 +182,7 @@ describe("security: given a flood, when it is mailed", () => {
     expect(textOf(posts(NOTICE_MAX_LINES))).not.toContain(" more: ");
     const text = textOf(posts(NOTICE_MAX_LINES + 1));
     expect(text.match(/The Post "/g)).toHaveLength(NOTICE_MAX_LINES);
-    expect(text).toContain("\nand 1 more: 1 publish. To see what is public now, ask for fugue.latest and fugue.pages.\n");
+    expect(text).toContain("\nand 1 more: 1 publish. To see what is public now, ask for fugue.latest and fugue.pages. A Post kept off the lists isn't in them.\n");
   });
 
   it("then one deletion under many publishes is still the first line, and what doesn't fit is counted by kind", () => {
