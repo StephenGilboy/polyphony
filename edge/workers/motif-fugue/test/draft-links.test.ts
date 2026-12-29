@@ -355,7 +355,9 @@ describe("given the agent reads the Tools' words", () => {
 
   it("then what takes down or changes a public Page says to give the Owner its url from fugue.pages first, and a Post's says there is none (FU-1076)", () => {
     for (const tool of ["fugue.publish_page", "fugue.unpublish_page"]) {
-      expect(words[tool], tool).toContain("look the Page up in fugue.pages, and if it has a url there, give that to the Owner");
+      expect(words[tool], tool).toContain("look the Page up in fugue.pages");
+      // FU-1082: told only to "give" it, an agent wrote "the staging link" and no address.
+      expect(words[tool], tool).toContain("first write the Owner a message with that whole url in it");
       expect(words[tool], tool).toContain("Never write one yourself.");
     }
     expect(words["fugue.pages"]).toContain("the url where the site shows it");
