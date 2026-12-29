@@ -47,3 +47,10 @@ export const MAX_OWNER_PAGE_ARGS_BYTES = 64 * 1024;
 
 /** The most bytes of a Motif's answer an Owner page call passes on, in UTF-8 (CAD-0014): a list and its texts, with room. */
 export const MAX_OWNER_PAGE_ANSWER_BYTES = 2 * 1024 * 1024;
+
+/**
+ * The least time a page's deadline must still leave when a Confirmation is
+ * used (CAD-0014): Lockdown, the registry and the Motif come after it, and a
+ * code spent with no time left for them is a code the Owner types again.
+ */
+export const MIN_CARRY_OUT_MS = 2_000;

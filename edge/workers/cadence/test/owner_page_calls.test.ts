@@ -2,78 +2,22 @@
 // Motif (D-429). Fermata and Repertoire are stand-ins that record what they
 // are asked; the registry and Counterpoint are real. Security scenarios
 // first (D-35). Every value is synthetic.
-import { createVerifyingKeys, ownerPageCall, verifyClaims } from "@polyphony/counterpoint";
+import { ownerPageCall } from "@polyphony/counterpoint";
 import { testAuthority, testToken } from "@polyphony/testkit/authority";
-import { TEST_ISSUER, TEST_KEY, TEST_SUBJECT, bytesOfHex } from "@polyphony/testkit/claims";
+import { TEST_SUBJECT } from "@polyphony/testkit/claims";
 import { createExecutionContext } from "cloudflare:test";
-import { env as workerEnv } from "cloudflare:workers";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAX_OWNER_PAGE_ANSWER_BYTES, MAX_OWNER_PAGE_ARGS_BYTES } from "../src/domain/limits.ts";
 import { OwnerPageCalls } from "../src/index.ts";
-import { createOwnerPageCalls } from "../src/shell/owner_page_calls.ts";
 import { harness, logsOf, modernCall, post } from "./helpers.ts";
-import { RID, SECRET, after, err, motif, ok } from "./page_read_world.ts";
+import { type Ask, COOKIE, DOWN, LIST, ON, OWNER, REVIEW, type World, call, callText, claimsOf, mine, onStillClock, online, session, silentFor, takes, world } from "./owner_page_world.ts";
+import { RID, SECRET, after, err, ok } from "./page_read_world.ts";
 import { TEST_HEALTH_POLICY } from "./registry/fixtures.ts";
-import { MAX_AGE_MS, type Step, advance, answered, disable, envWith, manifestOf, probe, registryWith, resetClock, tool } from "./registry/states.ts";
+import { MAX_AGE_MS, type Step, advance, disable, probe, resetClock } from "./registry/states.ts";
 
 afterEach(resetClock);
 
-const OWNER = (workerEnv as unknown as { CADENCE_OWNER_SUBJECT_ID: string }).CADENCE_OWNER_SUBJECT_ID;
-const COOKIE = `__Host-fermata-owner=${"s3cret-cookie_".repeat(3)}A`;
-const LIST = [
-  ["lessons_pile", "repertoire.review_pile", false],
-  ["lessons_open", "repertoire.review_open", false],
-  ["lessons_choose", "repertoire.review_choose", true],
-  ["lessons_choices", "repertoire.review_choices", false],
-  ["lessons_result", "repertoire.review_result", false],
-  ["lessons_continue", "repertoire.review_continue", true],
-] as const;
 const NOT_HERE = ["lessons_fix", "lessons_carry_out"];
-
-/** Repertoire with the review Tools. Two hints say the opposite of the closed list. */
-const REVIEW = {
-  ...(JSON.parse(manifestOf("repertoire", [])) as object),
-  tools: [
-    tool("repertoire.read", "repertoire:read"),
-    ...LIST.map(([, name]) => ({
-      ...tool(name, "repertoire:review"),
-      ...(name === "repertoire.review_choose" ? { annotations: { readOnlyHint: true } } : {}),
-      ...(name === "repertoire.review_pile" ? { annotations: { destructiveHint: true } } : {}),
-    })),
-    tool("repertoire.review_fix", "repertoire:review"),
-    tool("repertoire.review_carry_out", "repertoire:confirmed"),
-  ],
-};
-const online = (manifest: unknown): Step[] => [1, 2, 3].map(() => probe({ MOTIF_REPERTOIRE: answered(JSON.stringify(manifest)) }));
-const ON = online(REVIEW);
-const DOWN = probe({ MOTIF_REPERTOIRE: "TransportFailed" });
-
-const session = (subjectId: string = OWNER) => ({ ok: true, subjectId, scopes: "repertoire:read", endsAt: Math.floor(Date.now() / 1000) + 600 });
-
-async function world(overrides: Record<string, unknown> = {}, ...steps: Step[]) {
-  const { s: repertoire, binding } = motif();
-  repertoire.answer = () => ok({ said: SECRET });
-  const asked: unknown[][] = [];
-  const fermata: { answer: () => unknown } = { answer: () => session() };
-  const pages = { session: async (...a: unknown[]) => (asked.push(a), fermata.answer()) };
-  const counted: string[] = [];
-  const GRANT_LIMIT = { limit: async ({ key }: { key: string }) => (counted.push(key), { success: true }) };
-  const env = envWith({ MOTIF_REPERTOIRE: binding }, { MOTIF_FUGUE: undefined, FERMATA_OWNER_PAGES: pages, GRANT_LIMIT, ...overrides });
-  const reg = await registryWith(env, ...(steps.length > 0 ? steps : ON));
-  if (!Object.hasOwn(overrides, "REGISTRY")) env["REGISTRY"] = reg.ns;
-  const waits: Promise<unknown>[] = [];
-  return { env, reg, repertoire, fermata, asked, counted, waits, ctx: { waitUntil: (p: Promise<unknown>) => void waits.push(p) } };
-}
-type World = Awaited<ReturnType<typeof world>>;
-
-type Ask = { cookie?: unknown; name?: unknown; args?: unknown; deadlineMs?: unknown; ceilingMs?: number };
-async function callText(w: Pick<World, "env" | "ctx">, ask: Ask = {}): Promise<string> {
-  const { cookie = COOKIE, name = "lessons_pile", args = "{}", deadlineMs = 2_000 } = ask;
-  const core = createOwnerPageCalls(ask.ceilingMs === undefined ? {} : { ceilingMs: ask.ceilingMs });
-  return new TextDecoder().decode(await core.call(w.env, w.ctx, cookie, { name, argsJson: args, deadlineMs, requestId: RID }));
-}
-const call = async (...a: Parameters<typeof callText>) => JSON.parse(await callText(...a)) as { answer: string; content?: { text: string }[] };
-const mine = (records: Record<string, unknown>[]) => records.filter((r) => String(r.reason).startsWith("owner-page"));
 
 describe("security: what the Motif is asked, and as whom", () => {
   it.each(LIST)("given a live Owner session, when a page asks for %s, then %s alone is called, as the Owner, with one Scope", async (name, toolName) => {
@@ -81,10 +25,7 @@ describe("security: what the Motif is asked, and as whom", () => {
     expect(await call(w, { name, args: '{"id":"P-1"}' })).toEqual({ answer: "ok", content: [{ type: "text", text: JSON.stringify({ said: SECRET }) }] });
     expect(w.asked).toEqual([[COOKIE]]);
     expect(w.repertoire.calls.map((c) => [c.tool, c.args, c.rest])).toEqual([[toolName, '{"id":"P-1"}', [null, null, null]]]);
-    const keys = await createVerifyingKeys(TEST_ISSUER, [{ kid: TEST_KEY.kid, publicKey: bytesOfHex(TEST_KEY.publicKeyHex) }]);
-    if (!keys.ok) throw new Error("keys");
-    const v = await verifyClaims(w.repertoire.calls[0]?.signed ?? "", keys.value, "repertoire", Math.floor(Date.now() / 1000));
-    expect(v.ok && v.value.claims).toMatchObject({ subject: OWNER, grant: "owner-page", scopes: ["repertoire:review"], request: RID });
+    expect(await claimsOf(w)).toMatchObject({ subject: OWNER, grant: "owner-page", scopes: ["repertoire:review"], request: RID });
   });
 
   it("given the closed list, then these six and the two that need a Confirmation are all of it, and it says which write", () => {
@@ -123,10 +64,7 @@ describe("security: no live Owner session, one answer, and nothing learnt of any
     const w = await world();
     for (const cookie of wrong) {
       for (const ask of [{}, { name: "lessons_nope" }, { name: "lessons_fix" }, { args: "[" }, { deadlineMs: 0 }]) {
-        // callText fills in a cookie that is undefined, so the core is asked itself.
-        const { name = "lessons_pile", args = "{}", deadlineMs = 1_000 } = ask as Ask;
-        const got = await createOwnerPageCalls().call(w.env, w.ctx, cookie, { name, argsJson: args, deadlineMs, requestId: RID });
-        expect(new TextDecoder().decode(got), JSON.stringify([cookie, ask])).toBe(OUT);
+        expect(await callText(w, { ...ask, cookie }), JSON.stringify([cookie, ask])).toBe(OUT);
       }
     }
     expect([w.asked, w.repertoire.calls]).toEqual([[], []]);
@@ -147,7 +85,7 @@ describe("security: no live Owner session, one answer, and nothing learnt of any
     for (const steps of [ON, [...ON, disable("repertoire")]]) {
       const w = await world({}, ...steps);
       w.fermata.answer = answer;
-      expect(await callText(w, { deadlineMs: 150 })).toBe(OUT);
+      expect(await callText(w)).toBe(OUT);
       expect([w.asked.length, w.counted, w.reg.reads.count, w.repertoire.calls]).toEqual([1, [], 0, []]);
     }
   });
@@ -192,8 +130,7 @@ describe("security: sizes", () => {
 
   it.each(["", "null", "[]", '"x"', "7", "{", undefined, { t: 1 }])("given arguments that are no JSON object, %j, then they are refused", async (args) => {
     const w = await world();
-    const got = await createOwnerPageCalls().call(w.env, w.ctx, COOKIE, { name: "lessons_pile", argsJson: args, deadlineMs: 1_000, requestId: RID });
-    expect(new TextDecoder().decode(got)).toBe('{"answer":"refused"}');
+    expect(await callText(w, { args })).toBe('{"answer":"refused"}');
     expect(w.asked).toEqual([]);
   });
 
@@ -272,7 +209,7 @@ describe("what the page is told of a Motif that can't be called", () => {
     ["limiter's answer", { GRANT_LIMIT: { limit: async () => ({ success: "yes" }) } }],
   ])("given no usable %s, then unavailable, and no Motif is called", async (_, overrides) => {
     const w = await world(overrides);
-    expect((await call(w, { deadlineMs: 200 })).answer).toBe("unavailable");
+    expect((await call(w)).answer).toBe("unavailable");
     expect(w.repertoire.calls).toEqual([]);
   });
 
@@ -288,16 +225,16 @@ describe("what the page is told of a Motif that can't be called", () => {
 describe("the page's deadline holds each wait before the Motif", () => {
   const DEADLINE_MS = 150;
   const LATE_MS = 1_200;
-  const late = <T>(value: T): Promise<T> => new Promise((r) => setTimeout(() => r(value), LATE_MS));
-  const never = () => new Promise<never>(() => undefined);
+  /** An answer that never comes, or a good one that comes too late. */
+  const slow = <T>(silent: boolean, value: T): Promise<T> => (silent ? silentFor(LATE_MS) : takes(LATE_MS, value));
 
   // A late answer is a good one, so only the clock can refuse it.
   const WAITS: [string, string, (w: World, silent: boolean) => void][] = [
-    ["Fermata's session", "signed_out", (w, silent) => (w.fermata.answer = () => (silent ? never() : late(session())))],
-    ["the limiter", "unavailable", (w, silent) => (w.env["GRANT_LIMIT"] = { limit: () => (silent ? never() : late({ success: true })) })],
+    ["Fermata's session", "signed_out", (w, silent) => (w.fermata.answer = () => slow(silent, session()))],
+    ["the limiter", "unavailable", (w, silent) => (w.env["GRANT_LIMIT"] = { limit: () => slow(silent, { success: true }) })],
     ["the registry", "unavailable", (w, silent) => {
       const { ns } = w.reg;
-      w.env["REGISTRY"] = { getByName: () => ({ snapshot: async () => (silent ? never() : late(await ns.getByName("x").snapshot())) }) };
+      w.env["REGISTRY"] = { getByName: () => ({ snapshot: async () => slow(silent, await ns.getByName("x").snapshot()) }) };
     }],
   ];
   const CASES = WAITS.flatMap(([what, answer, arrange]) => [true, false].flatMap((silent) => ["lessons_pile", "lessons_choose"].map((name) => [what, silent ? "never answers" : "answers well but too late", name, answer, (w: World) => arrange(w, silent)] as const)));
@@ -305,11 +242,8 @@ describe("the page's deadline holds each wait before the Motif", () => {
   it.each(CASES)("given %s %s, when a page asks for %s, then it is told %s in time, and no Motif is contacted", async (_what, _how, name, answer, arrange) => {
     const w = await world();
     arrange(w);
-    const started = Date.now();
-    expect(await callText(w, { name, deadlineMs: DEADLINE_MS })).toBe(JSON.stringify({ answer }));
-    const took = Date.now() - started;
-    expect(took).toBeGreaterThanOrEqual(DEADLINE_MS - 5);
-    expect(took).toBeLessThan(LATE_MS / 2);
+    const { got, tookMs } = await onStillClock(() => callText(w, { name, deadlineMs: DEADLINE_MS }));
+    expect([got, tookMs]).toEqual([JSON.stringify({ answer }), DEADLINE_MS]);
     expect(w.repertoire.calls).toEqual([]);
   });
 });
@@ -324,42 +258,42 @@ describe("how a call that was sent ends", () => {
     ["content that isn't text", () => JSON.stringify({ kind: "ok", content: [{ type: "image", data: SECRET }] }), "failed", "failed"],
     ["something that isn't text", () => ({ kind: "ok" }) as unknown as string, "failed", "failed"],
     ["a throw", () => Promise.reject(new Error(SECRET)), "failed", "maybe_done"],
-    ["nothing in time", () => after(600, ok("late")), "slow", "maybe_done"],
+    ["nothing in time", () => takes(600, ok("late")), "slow", "maybe_done"],
   ])("given Repertoire answers %s, then a read is told so, a write only what is true, and nothing it said is passed on", async (_, answer, read, write) => {
     const w = await world();
     w.repertoire.answer = answer;
     // The manifest's hints say the opposite for these two: the closed list decides.
-    expect(await callText(w, { name: "lessons_pile", deadlineMs: 200 })).toBe(JSON.stringify({ answer: read }));
-    expect(await callText(w, { name: "lessons_choose", deadlineMs: 200 })).toBe(JSON.stringify({ answer: write }));
+    expect((await onStillClock(() => callText(w, { name: "lessons_pile", deadlineMs: 200 }))).got).toBe(JSON.stringify({ answer: read }));
+    expect((await onStillClock(() => callText(w, { name: "lessons_choose", deadlineMs: 200 }))).got).toBe(JSON.stringify({ answer: write }));
     expect(w.repertoire.calls).toHaveLength(2);
   });
 
   it("given the page's deadline, then it covers Fermata and the Motif together, and Cadence's own ceiling holds a longer one", async () => {
     const w = await world();
-    w.fermata.answer = () => new Promise((r) => setTimeout(() => r(session()), 150));
-    w.repertoire.answer = () => after(200, ok("late"));
-    const started = Date.now();
-    expect((await call(w, { deadlineMs: 250 })).answer).toBe("slow");
-    expect(Date.now() - started).toBeLessThan(345);
-    expect((await call(w, { deadlineMs: 60_000, ceilingMs: 250 })).answer).toBe("slow");
+    w.fermata.answer = () => takes(150, session());
+    w.repertoire.answer = () => takes(200, ok("late"));
+    for (const ask of [{ deadlineMs: 250 }, { deadlineMs: 60_000, ceilingMs: 250 }]) {
+      const { got, tookMs } = await onStillClock(() => call(w, ask));
+      expect([got.answer, tookMs]).toEqual(["slow", 250]);
+    }
   });
 
   it("given the time is up before a write is sent, then the answer is slow and not maybe_done, and the Motif isn't called", async () => {
     const w = await world();
-    const clock = Date.now;
     // The registry's answer comes with the clock past the deadline.
     const { ns } = w.reg;
-    w.env["REGISTRY"] = { getByName: () => ({ snapshot: async () => { const s = await ns.getByName("x").snapshot(); Date.now = () => clock() + 5_000; return s; } }) };
-    expect(await callText(w, { name: "lessons_choose", deadlineMs: 2_000 })).toBe('{"answer":"slow"}');
+    w.env["REGISTRY"] = { getByName: () => ({ snapshot: async () => { const s = await ns.getByName("x").snapshot(); vi.setSystemTime(Date.now() + 5_000); return s; } }) };
+    expect((await onStillClock(() => callText(w, { name: "lessons_choose", deadlineMs: 2_000 }))).got).toBe('{"answer":"slow"}');
     expect(w.repertoire.calls).toEqual([]);
   });
 
   it("given a write that runs past the deadline, then it is held to its end, and its late line names the call and nothing it said", async () => {
     const w = await world();
     let finish: (t: string) => void = () => undefined;
-    w.repertoire.answer = () => new Promise((r) => (finish = r));
+    const answered = new Promise<string>((r) => (finish = r));
+    w.repertoire.answer = async () => await takes(400, answered);
     const { records, lines } = await logsOf(async () => {
-      expect((await call(w, { name: "lessons_choose", deadlineMs: 150 })).answer).toBe("maybe_done");
+      expect((await onStillClock(() => callText(w, { name: "lessons_choose", deadlineMs: 150 }))).got).toBe('{"answer":"maybe_done"}');
       const held = w.waits.at(-1) as Promise<unknown>;
       expect(await Promise.race([held.then(() => "ended"), after(50, "held")])).toBe("held");
       finish(ok(SECRET));
@@ -416,8 +350,8 @@ describe("the breaker that /mcp shares (D-394)", () => {
 
   it("given page after page that times out, a write's too, then /mcp still reaches the Motif", async () => {
     const w = await world();
-    w.repertoire.answer = () => after(400, ok("late"));
-    for (let i = 0; i < OPEN_AFTER * 2; i++) await call(w, { name: i % 2 === 0 ? "lessons_pile" : "lessons_choose", deadlineMs: 40 });
+    w.repertoire.answer = () => takes(400, ok("late"));
+    for (let i = 0; i < OPEN_AFTER * 2; i++) await onStillClock(() => call(w, { name: i % 2 === 0 ? "lessons_pile" : "lessons_choose", deadlineMs: 40 }));
     w.repertoire.answer = () => ok({ said: SECRET });
     expect(await mcp(w)).toContain(SECRET);
     expect((await call(w)).answer).toBe("ok");
