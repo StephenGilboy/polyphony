@@ -54,6 +54,7 @@ every Visitor's agent ──repertoire:read──▶ published Lessons + framing
 | REP-0010 | Production with an empty library | top | REP-0007 |
 | REP-0012 | The Owner's seed Lessons and the seed runbook | top | REP-0010, REP-0009, REP-0014 |
 | REP-0014 | Themes grow from published Lessons | top | REP-0005, REP-0007 |
+| REP-0015 | Repertoire keeps the Owner's review, and publishes exactly the list a code confirmed (the page is OVT-0015) | top | REP-0004, REP-0014, REP-0020, REP-0021, CAD-0014 |
 | REP-0019 | The Shelf Tools open on production (not planned yet) | top | REP-0022, REP-0006 |
 | REP-0020 | Source labels grow from published Lessons | top | REP-0005, REP-0007, REP-0014 |
 | REP-0021 | Evidence sites grow from published Lessons | top | REP-0020 |
