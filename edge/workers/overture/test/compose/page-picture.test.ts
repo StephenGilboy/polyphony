@@ -140,7 +140,7 @@ describe.each(KINDS)("given a published title under /%s/", (kind) => {
         }
       }),
     ).toBe(false);
-    expect(at.s.asked).toBe(reads + 2);
+    expect(at.s.asked).toBe(reads + 3);
     expect((await picture(at, kind, { method: "POST" })).status).toBe(405);
   });
 
