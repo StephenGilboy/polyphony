@@ -174,6 +174,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | REP-0012 The Owner's seed Lessons and the seed runbook | REP-0010, REP-0009 and REP-0014 merged | no |
 | unplaced | REP-0013 The app-only Proposal view | REP-0011, MUI-0001 and CTR-0008 merged | withdrawn |
 | unplaced | REP-0014 Themes grow from published Lessons | REP-0005 and REP-0007 merged | no |
+| unplaced | REP-0015 Repertoire keeps the Owner's review, and publishes exactly the list a code confirmed | REP-0004, REP-0014, REP-0020, REP-0021 and CAD-0014 merged | no |
 | unplaced | REP-0019 The Shelf Tools open on production | REP-0022 and REP-0006 merged | no |
 | unplaced | REP-0020 Source labels grow from published Lessons | REP-0005, REP-0007 and REP-0014 merged | yes |
 | unplaced | REP-0021 Evidence sites grow from published Lessons | REP-0020 merged | yes |
