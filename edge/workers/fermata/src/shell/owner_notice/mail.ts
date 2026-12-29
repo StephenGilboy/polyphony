@@ -18,30 +18,40 @@ type F = Pick<Fermata, "environment" | "log">;
 /** The most notices one mail takes in, so that a flood kept back by a mail fault can't grow past what a run can hold. */
 export const NOTICES_PER_MAIL = 10_000;
 
-/** Sends one mail about what is due. True when it went and its notices are gone. */
-async function send(env: Env, f: F, db: D1Database, now: number, openBefore: number): Promise<boolean> {
+/** What a claimed run came to: its mail went and the notices are gone, there was nothing to tell, or something failed, perhaps after the mail had gone. */
+type Ran = "sent" | "nothing" | "failed";
+
+/** Sends one mail about what is due. */
+async function send(env: Env, f: F, db: D1Database, now: number, openBefore: number): Promise<Ran> {
   const p = await pagesFor(env);
   const due = await dueNotices(db, NOTICE_TOOLS, openBefore, NOTICES_PER_MAIL);
   const connections = due.ok ? await grantNames(db, [...new Set(due.value.map((n) => n.grantId))]) : due;
   if (p === null || !due.ok || !connections.ok) {
     logFermata(f.log, "owner_notice_failed");
-    return false;
+    return "failed";
   }
-  if (due.value.length === 0) return false;
+  if (due.value.length === 0) return "nothing";
   const build = (to: string, from: string) => ownerNoticeMail({ to, from, siteName: p.shell.siteName, environment: f.environment, notices: due.value, connections: connections.value });
-  if (!(await mailOwner(env, f, build, "owner_notice_mail_failed"))) return false;
+  if (!(await mailOwner(env, f, build, "owner_notice_mail_failed"))) return "failed";
   const told = await noticesTold(db, due.value, now);
   if (!told.ok) logFermata(f.log, "owner_notice_failed");
-  return told.ok;
+  return told.ok ? "sent" : "failed";
 }
 
 /** Mails what is due, if this run gets to: at once only when no mail about the blog went in the last hour, or with the hourly run. */
 export async function mailNotices(env: Env, f: F, db: D1Database, now: number, when: "at_once" | "hourly"): Promise<void> {
   const since = (secs: number) => Math.max(0, now - secs);
   const openBefore = since(OPEN_NOTICE_DUE_SECS);
-  const claimed = await claimNoticeMail(db, { tools: NOTICE_TOOLS, now, openBefore, claimedSince: since(NOTICE_CLAIM_SECS), sentSince: when === "at_once" ? since(NOTICE_MAIL_EVERY_SECS) : null });
+  // A failed run leaves its claim behind as one that has ended (below). The
+  // hourly run may take it right away. A mail at once waits an hour from
+  // that try, so that changes can't make a mail each while sends fail.
+  const [claimedSince, sentSince] = when === "at_once" ? [since(NOTICE_MAIL_EVERY_SECS + NOTICE_CLAIM_SECS), since(NOTICE_MAIL_EVERY_SECS)] : [since(NOTICE_CLAIM_SECS), null];
+  const claimed = await claimNoticeMail(db, { tools: NOTICE_TOOLS, now, openBefore, claimedSince, sentSince });
   if (!claimed.ok) logFermata(f.log, "owner_notice_failed");
   if (!claimed.ok || !claimed.value) return;
+  const ran = await send(env, f, db, now, openBefore);
+  if (ran === "sent") return;
   // Given back at once, so that the hourly run a minute later can try.
-  if (!(await send(env, f, db, now, openBefore)) && !(await releaseNoticeMail(db, now)).ok) logFermata(f.log, "owner_notice_failed");
+  const released = await releaseNoticeMail(db, now, ran === "failed" ? since(NOTICE_CLAIM_SECS) : null);
+  if (!released.ok) logFermata(f.log, "owner_notice_failed");
 }

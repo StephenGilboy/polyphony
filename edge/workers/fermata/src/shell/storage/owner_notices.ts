@@ -110,10 +110,15 @@ export function noticesTold(db: D1Database, told: readonly NoticeToMail[], now: 
   });
 }
 
-/** Gives back a claim whose mail didn't go, unless another sender has taken it since. */
-export function releaseNoticeMail(db: D1Database, claimedAt: number): Promise<Stored<null>> {
+/**
+ * Gives back a claim whose mail didn't go, unless another sender has taken
+ * it since. triedAs is the time a failed try leaves in its place, early
+ * enough that the claim has ended; null leaves none.
+ */
+export function releaseNoticeMail(db: D1Database, claimedAt: number, triedAs: number | null): Promise<Stored<null>> {
+  if (triedAs !== null && !isTime(triedAs)) return Promise.resolve(failed("invalid"));
   return once(async () => {
-    await db.prepare("UPDATE owner_notice_mail SET claimed_at = NULL WHERE id = 1 AND claimed_at = ?1").bind(claimedAt).run();
+    await db.prepare("UPDATE owner_notice_mail SET claimed_at = ?2 WHERE id = 1 AND claimed_at = ?1").bind(claimedAt, triedAs).run();
     return stored(null);
   });
 }
