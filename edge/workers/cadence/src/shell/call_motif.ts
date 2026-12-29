@@ -14,13 +14,18 @@
 // is held to its end (held_write.ts) when the caller gives a hold, and its
 // timeout tells the client the change may have gone through. The breaker
 // still counts one timeout, when the wait ends; a late end counts nothing.
+// A Tool that can change the public blog (FER-0027, D-467) needs an Owner
+// notice stored in Fermata first: no notice, no call. It is given only after
+// the claims are signed, so a call that can't be sent never gives one.
 import { type AllowedCall, type CallFailure, type CounterpointError, claimsFor, signClaims } from "@polyphony/counterpoint";
 import { type McpFormResult, mapAnswer } from "../domain/elicitation/answer.ts";
 import type { Offer } from "../domain/elicitation/offer.ts";
-import { GENERIC_FAILURE, type McpCallResult, WRITE_TIMED_OUT } from "../domain/result.ts";
+import { endOf, isNoticed, slugOf } from "../domain/owner_notice.ts";
+import { GENERIC_FAILURE, type McpCallResult, NO_NOTICE, WRITE_TIMED_OUT } from "../domain/result.ts";
 import { type Hold, type LateEnd, holdWrite } from "./held_write.ts";
-import { type RequestLog, writeLateLine } from "./log.ts";
+import { type RequestLog, writeLateLine, writeUnsettledLine } from "./log.ts";
 import type { MotifRpc } from "./motifs.ts";
+import { type GivenNotice, giveNotice } from "./owner_notice.ts";
 import { TimedOut, within } from "./within.ts";
 
 /** What sending a call came to: the Motif's answer as it came, or why there is none. */
@@ -29,28 +34,41 @@ export type Sent =
   | { readonly got: "failure"; readonly failure: CallFailure & ("Timeout" | "Transport") }
   /** No claims can be made: the texts can't be vouched for as they are (a client's requestState that isn't well-formed text, or too many bytes), or a fault of ours. */
   | { readonly got: "not_sendable"; readonly error: CounterpointError }
-  | { readonly got: "not_signed"; readonly error: CounterpointError };
+  | { readonly got: "not_signed"; readonly error: CounterpointError }
+  /** No Owner notice, so the Motif wasn't called: this door gives none, or Fermata didn't store it. */
+  | { readonly got: "not_noticed"; readonly why: "no_way" | "not_stored" };
 
 export async function sendCall(env: Record<string, unknown>, binding: string, allowed: AllowedCall, args: unknown, signer: Parameters<typeof signClaims>[1], timeoutMs: number, metaJson: string | null, requestState: string | null = null, inputResponsesJson: string | null = null, hold: Hold | null = null): Promise<Sent> {
+  const noticed = isNoticed(allowed.tool);
+  if (noticed && (hold === null || hold.notice === undefined)) return { got: "not_noticed", why: "no_way" };
   // Signed and sent from this one object, so the claims are for what the Motif gets.
   const sending = { tool: allowed.tool, argsJson: JSON.stringify(args ?? {}), metaJson, requestState, inputResponsesJson };
   const claims = claimsFor(allowed, sending);
   if (!claims.ok) return { got: "not_sendable", error: claims.error };
   const signed = await signClaims(claims.value, signer);
   if (!signed.ok) return { got: "not_signed", error: signed.error };
+  const notice: GivenNotice | null = noticed && hold?.notice !== undefined ? giveNotice(hold.execution, hold.notice, allowed.tool, slugOf(args)) : null;
+  if (notice !== null && !(await notice.stored)) {
+    notice.ended("nothing");
+    return { got: "not_noticed", why: "not_stored" };
+  }
   const rpc = env[binding] as MotifRpc;
   let stopWaiting: (timedOut: boolean) => void = () => undefined;
   let timedOut = false;
+  let held = false;
   try {
     // One call, waited for here and, for a write, held as well.
     const call = rpc.call(signed.value, sending.tool, sending.argsJson, sending.metaJson, sending.requestState, sending.inputResponsesJson);
     if (hold !== null) {
       const stoppedWaiting = new Promise<boolean>((resolve) => (stopWaiting = resolve));
-      holdWrite(call, hold.holdMs ?? allowed.expiresAt * 1000 - Date.now(), stoppedWaiting, hold);
+      holdWrite(call, hold.holdMs ?? allowed.expiresAt * 1000 - Date.now(), stoppedWaiting, hold, (end) => notice?.ended(end.ended === "answered" ? endOf(end.text) : null));
+      held = true;
     }
     return { got: "answer", text: await within(call, timeoutMs, "motif call") };
   } catch (e) {
     timedOut = e instanceof TimedOut;
+    // A throw before the call was held: its end isn't known. Any other was told already or will be.
+    if (!held) notice?.ended(null);
     return { got: "failure", failure: timedOut ? "Timeout" : "Transport" };
   } finally {
     stopWaiting(timedOut);
@@ -62,8 +80,8 @@ export function notSendableOutcome(error: CounterpointError): "refused" | "inter
   return error.type === "MalformedInput" || error.type === "CallTextsTooLarge" ? "refused" : "internal";
 }
 
-/** How /mcp has a write held: its execution context, and a shorter hold in tests. */
-export type HoldWith = Pick<Hold, "execution" | "holdMs">;
+/** How /mcp has a write held: its execution context, a shorter hold in tests, and what to give the Owner notice with. */
+export type HoldWith = Pick<Hold, "execution" | "holdMs"> & { readonly notice?: Omit<NonNullable<Hold["notice"]>, "unsettled"> | undefined };
 
 export async function callMotif(
   env: Record<string, unknown>,
@@ -81,7 +99,8 @@ export async function callMotif(
 ): Promise<{ result: McpCallResult | McpFormResult; failure: CallFailure | null | "not_called" }> {
   const started = Date.now();
   const late = (end: LateEnd) => writeLateLine(env, log, end.ended === "answered" ? mapAnswer(end.text, offer.formsAllowed).outcome : end.ended, Date.now() - started);
-  const hold = mayWrite && holdWith !== null ? { ...holdWith, late } : null;
+  const notice = holdWith?.notice === undefined ? undefined : { ...holdWith.notice, unsettled: () => writeUnsettledLine(env, log) };
+  const hold = mayWrite && holdWith !== null ? { ...holdWith, late, notice } : null;
   const sent = await sendCall(env, binding, allowed, args, signer, timeoutMs, offer.metaJson, offer.requestState, offer.inputResponsesJson, hold);
   if (sent.got === "not_sendable") {
     log.outcome = notSendableOutcome(sent.error);
@@ -92,6 +111,11 @@ export async function callMotif(
     log.outcome = "internal";
     log.reason = `sign:${sent.error.type}`;
     return { result: GENERIC_FAILURE, failure: "not_called" };
+  }
+  if (sent.got === "not_noticed") {
+    log.outcome = "owner_notice_missing";
+    log.reason = sent.why;
+    return { result: NO_NOTICE, failure: "not_called" };
   }
   if (sent.got === "failure") {
     log.outcome = sent.failure === "Timeout" ? "motif_timeout" : "motif_error";

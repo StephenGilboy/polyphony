@@ -2,7 +2,7 @@
 // testkit's TokenAuthority and Access team, Motifs over real service
 // bindings. Attacker scenarios from development/review/abuse-cases.md.
 import { TEST_ACCESS_AUD, accessAssertion, accessTestKey, serviceTokenClaims } from "@polyphony/testkit/access";
-import { testToken } from "@polyphony/testkit/authority";
+import { testAuthority, testToken } from "@polyphony/testkit/authority";
 import { OTHER_TEST_KEY, TEST_KEY } from "@polyphony/testkit/claims";
 import { describe, expect, it } from "vitest";
 import { MAX_REQUEST_BYTES } from "../src/domain/limits.ts";
@@ -372,7 +372,7 @@ describe("security: an error Cadence throws", () => {
   });
 
   it("is logged by its class only when it escapes the request path, through console.error", async () => {
-    const throwing = { authenticate: async () => Promise.reject(new RangeError(`${MARKER} at 10.0.0.7`)), recordUse: async () => {} };
+    const throwing = { ...testAuthority({}), authenticate: async () => Promise.reject(new RangeError(`${MARKER} at 10.0.0.7`)), recordUse: async () => {} };
     const h = await harness(freshEnv(), { authority: throwing });
     const call = modernCall("echo.say", { text: "x" });
     const { result, lines, records, errors } = await logsOf(async () => {

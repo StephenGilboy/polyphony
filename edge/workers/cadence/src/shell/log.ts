@@ -10,7 +10,7 @@ import { ownerPageCall } from "@polyphony/counterpoint";
 import { type Logger, logger } from "@polyphony/logging";
 
 /** Lines for something Cadence can't serve past: through `problem`, so Workers Issues groups them. */
-export const PROBLEMS = ["internal", "motif_timeout", "motif_error", "motif_late_failed", "motif_left_out", "motif_breaker_open", "registry_read_failed", "registry_policy_unusable", "registry_unavailable", "limit_unavailable", "last_used_failed"] as const;
+export const PROBLEMS = ["internal", "motif_timeout", "motif_error", "motif_late_failed", "motif_left_out", "motif_breaker_open", "registry_read_failed", "registry_policy_unusable", "registry_unavailable", "limit_unavailable", "last_used_failed", "owner_notice_missing", "owner_notice_unsettled"] as const;
 /** Every other outcome. */
 export const EVENTS = ["ok", "refused", "preflight", "metadata", "tool_error", "bad_answer", "registry_binding_skipped", "registry_probe_failed", "motif_transition", "limited", "lockdown", "input_required", "form_refused", "motif_late"] as const;
 
@@ -128,4 +128,10 @@ export function writeLateLine(env: Readonly<Record<string, unknown>>, r: Request
   const log = cadenceLog(env, names);
   if (end === "threw" || end === "cut") log.problem("motif_late_failed", fields);
   else log.event("motif_late", fields);
+}
+
+/** One line when Fermata didn't take how a noticed call ended (D-467), with the request's id. Never the slug, the Grant or the notice's id. */
+export function writeUnsettledLine(env: Readonly<Record<string, unknown>>, r: RequestLog): void {
+  const names = [r.motif, r.tool].filter((n): n is string => n !== null);
+  cadenceLog(env, names).problem("owner_notice_unsettled", { request_id: r.request_id, motif: r.motif, tool: r.tool });
 }

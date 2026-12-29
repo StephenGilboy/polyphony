@@ -323,7 +323,7 @@ describe("security: Lockdown or a revoked Grant while a timed-out write is still
     env.REGISTRY = (await registryWith(env, probe({ MOTIF_ECHO: answered(MANIFEST) }))).ns;
     const good = testAuthority(GRANTS);
     let refused = false;
-    const authority = { recordUse: good.recordUse, authenticate: async (r: Request) => (refused ? refusal : good.authenticate(r)) };
+    const authority = { ...good, authenticate: async (r: Request) => (refused ? refusal : good.authenticate(r)) };
     const h = await harness(env, { authority, motifTimeoutMs: WAIT_MS, writeHoldMs: HOLD_MS });
     const { records } = await logsOf(async () => {
       const started = Date.now();

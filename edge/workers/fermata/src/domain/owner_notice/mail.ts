@@ -69,7 +69,7 @@ function entryOf(l: Line, connection: Connection | undefined): string {
       ? "a connection that Fermata has no record of"
       : `"${unlinked(spaced(connection.name))}" (the name the app gave itself, not checked), connected ${dateInWords(connection.at)}`;
   return [
-    `${l.sure ? "" : "This may have happened, because the blog's answer never came: "}${whatHappened(l)}${home}`,
+    `${l.sure ? "" : "This may have happened (how it ended isn't known): "}${whatHappened(l)}${home}`,
     // A Post has no page of its own yet (FU-1077).
     ...(l.slug !== null && thingOf(l.tool) === "Page" ? [`  Path: /pages/${l.slug}`] : []),
     `  When: ${whenOf(l)}`,
@@ -87,7 +87,7 @@ const COUNTED: Readonly<Record<NoticeKind, readonly [string, string]>> = Object.
 function moreOf(rest: readonly Line[]): string[] {
   if (rest.length === 0) return [];
   const byKind = NOTICE_KINDS.map((k) => [rest.filter((l) => kindOf(l.tool) === k).length, COUNTED[k]] as const).filter(([n]) => n > 0);
-  return [`and ${rest.length} more: ${byKind.map(([n, [one, many]]) => `${n} ${n === 1 ? one : many}`).join(", ")}. To see what is public now, ask for fugue.latest and fugue.pages.`, ""];
+  return [`and ${rest.length} more: ${byKind.map(([n, [one, many]]) => `${n} ${n === 1 ? one : many}`).join(", ")}. To see what is public now, ask for fugue.posts and fugue.pages.`, ""];
 }
 
 /** How to put each kind right: one sentence or two for each that is there. */
@@ -95,12 +95,12 @@ function undoing(lines: readonly Line[]): string {
   const has = (kind: NoticeKind, thing?: "Post" | "Page") => lines.some((l) => kindOf(l.tool) === kind && (thing === undefined || thingOf(l.tool) === thing));
   return [
     ...(has("published") ? ["Published and shouldn't be: ask for it to be taken down."] : []),
-    ...(has("published", "Post") ? ["To get an older text back, ask for the Post's versions, restore one as a draft, and publish it."] : []),
+    ...(has("published", "Post") ? ["To get an older text back, ask for the Post's versions, restore the last one you know as a draft, and publish it."] : []),
     ...(has("published", "Page") ? ["An older text of a Page can't be brought back with a Tool yet: ask an agent to help."] : []),
-    ...(has("taken_down", "Post") ? ["If a Post was taken down: ask for the Post's versions, restore the last one as a draft, and publish it."] : []),
+    ...(has("taken_down", "Post") ? ["If a Post was taken down: ask for the Post's versions, restore the last one you know as a draft, and publish it."] : []),
     ...(has("taken_down", "Page") ? ["If a Page was taken down: publish it again if you have its text; if not, ask an agent to help."] : []),
     ...(has("deleted") ? ["If a version was deleted: it can't be undone with a Tool. The nightly copies may still have it: ask an agent before they are too old."] : []),
-    ...(lines.some(homeMayHaveMoved) ? ["If your home page changed: ask for the Page that was there before to be published again as the home page."] : []),
+    ...(lines.some(homeMayHaveMoved) ? ["If your home page changed: ask for the Page that was there before to be published again as the home page. If there was none, take the new one down: the built-in words come back."] : []),
   ].join(" ");
 }
 
@@ -123,9 +123,10 @@ export function ownerNoticeMail(m: {
   const shown = lines.slice(0, NOTICE_MAX_LINES);
   const names = shown.flatMap((l) => m.connections.get(l.grantId)?.name ?? []);
   const site = siteIn(m.siteName, m.environment);
+  const changed = lines.some((l) => l.sure) ? "changed" : "may have changed";
   const text = [
     ...(lines.length > NOTICE_USUAL_LINES ? ["This is far more than usual. End the connection first.", ""] : []),
-    `This ${lines.some((l) => l.sure) ? "changed" : "may have changed"} on your public blog on ${site}:`,
+    `This ${changed} on your blog on ${site}:`,
     "",
     ...shown.flatMap((l) => [entryOf(l, m.connections.get(l.grantId)), ""]),
     ...moreOf(lines.slice(NOTICE_MAX_LINES)),
@@ -142,5 +143,5 @@ export function ownerNoticeMail(m: {
     "If more changes in the next hour, it comes in one email, within about an hour.",
     "",
   ].join("\n");
-  return Object.freeze({ to: m.to, from: m.from, subject: `Your blog changed on ${site}`, text });
+  return Object.freeze({ to: m.to, from: m.from, subject: `Your blog ${changed} on ${site}`, text });
 }

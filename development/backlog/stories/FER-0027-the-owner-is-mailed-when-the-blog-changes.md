@@ -19,6 +19,7 @@ paths:
   - development/runbooks/alerts.md
   - development/backlog/followups/FU-0715-tell-the-owner-about-each-profile-publish.md
   - GLOSSARY.md
+  - development/scripts/tests/deploy/unit/losses-world.mjs
 depends_on: [FUG-0018, CAD-0013, FER-0007]
 decisions: [D-06, D-24, D-30, D-331, D-376, D-404, D-462, D-464, D-467]
 blocked_by_oq: []

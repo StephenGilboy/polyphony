@@ -19,14 +19,26 @@ export function testToken(name: string): string {
  * A TokenAuthority over `grants` (bearer token name -> Scopes): `Bearer
  * <testToken(name)>` gets that grant (Subject TEST_SUBJECT and Grant
  * `grant-<name>` unless given); anything else is 401. Every call is
- * recorded, and so is every reported use (`uses`, by Grant id).
+ * recorded, and so is every reported use (`uses`, by Grant id) and every
+ * Owner notice: how each was opened, and its end once it is told.
  */
 export function testAuthority(grants: Readonly<Record<string, TestGrant>>) {
   const calls: { authorization: string | null }[] = [];
   const uses: string[] = [];
+  const notices: { readonly id: string; readonly grant: string; readonly tool: string; readonly slug: string | null; end?: string }[] = [];
   return {
     calls,
     uses,
+    notices,
+    async openNotice(id: string, grant: string, tool: string, slug: string | null): Promise<boolean> {
+      notices.push({ id, grant, tool, slug });
+      return true;
+    },
+    async settleNotice(id: string, end: string): Promise<boolean> {
+      const n = notices.find((o) => o.id === id);
+      if (n !== undefined) n.end = end;
+      return end === "nothing" || n !== undefined;
+    },
     async recordUse(grant: string): Promise<void> {
       uses.push(grant);
     },

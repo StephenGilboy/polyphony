@@ -137,7 +137,7 @@ It isn't applied to what is already stored: look through the open Proposals from
 
 ### If a connection may be in the wrong hands
 
-Signs are Proposals from "your agents" that no agent of yours knows of, agents who hear that the day's Proposals or the queue are used up when they handed in little, or agents who hear that too many of the day's Proposals held a private term. The last is what guessing at your private terms looks like. On the blog, the sign is a Post, a Page or a draft that nobody asked for, or one that is gone. Nothing is mailed when the blog changes (FU-715), so you see it only by looking.
+Signs are Proposals from "your agents" that no agent of yours knows of, agents who hear that the day's Proposals or the queue are used up when they handed in little, or agents who hear that too many of the day's Proposals held a private term. The last is what guessing at your private terms looks like. On the blog, the first sign is usually an email, "Your blog changed on" and the site's name, about a change that neither you nor an agent of yours made. It names the connection and says how to undo each kind of change ([what it can and can't say](alerts.md#your-blog-changed)). It doesn't cover drafts, so a draft that nobody asked for, or one that is gone, you see only by looking.
 
 1. On the Grants page (`/oauth/grants`), revoke the connection. That stops it at the next call. If you don't know which one it is, go by the Scopes that the page lists under "Can use": revoke every connection with `repertoire:propose`. Don't go by the mark "For your agents". An agents' connection from before the set of Scopes last changed can hand Lessons in and has no mark, and so can one of your own that asked for the Scope. If a token of your own may be loose too, start with [a leaked token](incidents/leaked-grant-or-owner-token.md) instead.
 2. Wait a minute, so that a call already running has ended.
@@ -149,7 +149,7 @@ No Lesson that such a connection handed in was published. It could read your Les
 
 **If the page listed `fugue:write` for it, look at the blog too.** Whoever holds such a connection can answer the blog's question themselves, so they could change drafts, publish, and take down. In a session of your own, right after step 1:
 
-1. Ask for `fugue.latest` and `fugue.pages`. Take down what you didn't publish (`fugue.unpublish_post`, `fugue.unpublish_page`), and publish again what was taken down: its versions are still stored, unless they were deleted too.
+1. Go through the emails about the blog since the connection may have been misused, and ask for `fugue.posts` and `fugue.pages`. Take down what you didn't publish (`fugue.unpublish_post`, `fugue.unpublish_page`). For a Post that was taken down or changed, ask for its versions and restore the last one you know, which may not be the last one there is: that one can be the stranger's. Deleted versions can't be restored with a Tool.
 2. Ask for `fugue.drafts`, and `fugue.pages` for the Pages' drafts. Read each one before you publish it, or discard it. Do that in a session with nothing else in it, because the text may be written to steer your agent.
 
 If something bad is public right now, [Disable Fugue](motif-switch.md) first.

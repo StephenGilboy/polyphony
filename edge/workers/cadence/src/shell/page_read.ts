@@ -296,7 +296,7 @@ export async function sendRead(page: Page, allowed: AllowedCall, args: unknown, 
   // No client is behind a page, so the Motif is told of no forms (CAD-0012).
   const sent = await sendCall(page.env, binding, allowed, args, keys.signer, time, null);
   if (sent.got === "answer") return { end: "answer", text: sent.text };
-  if (sent.got === "not_signed" || sent.got === "not_sendable") return { end: "internal" };
+  if (sent.got === "not_signed" || sent.got === "not_sendable" || sent.got === "not_noticed") return { end: "internal" };
   return sent.failure === "Timeout" ? { end: "deadline", sent: true } : { end: "transport" };
 }
 

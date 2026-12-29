@@ -5,7 +5,7 @@
 // Fermata's own tokenAnswer() output to Cadence's readAnswer), and counts
 // the calls it gets, in all and per token. It also keeps every last-used
 // report it gets (D-09), in order, so a test can see one cross the real
-// binding (FU-759). Plain JS: no imports beyond the
+// binding (FU-759), and every Owner notice (D-467). Plain JS: no imports beyond the
 // runtime's own.
 import { WorkerEntrypoint } from "cloudflare:workers";
 
@@ -16,6 +16,8 @@ const granted = (grantId, scopes, subjectId = SUBJECT) => ({ ok: true, subjectId
 const ANSWERS = {
   "fermata-reader": () => granted("grant-reader", "echo:read"),
   "fermata-fugue": () => granted("grant-fugue", "fugue:read fugue:respond tonic:read"),
+  // The Owner's connection that may write (vitest.config.ts's TEST_OWNER_SUBJECT_ID).
+  "fermata-writer": () => granted("grant-writer", "fugue:read fugue:write", `${"B".repeat(42)}E`),
   // One reader's three Grants, since production's committed limit lets each call once a minute.
   "fermata-library-1": () => granted("grant-library-1", "repertoire:join repertoire:read"),
   "fermata-library-2": () => granted("grant-library-2", "repertoire:join repertoire:read"),
@@ -41,6 +43,7 @@ const ANSWERS = {
 let calls = 0;
 const perToken = new Map();
 const lastUsed = [];
+const notices = [];
 
 export class TokenAuthority extends WorkerEntrypoint {
   async validateToken(token) {
@@ -62,6 +65,19 @@ export class TokenAuthority extends WorkerEntrypoint {
   async recordLastUsed(grantId) {
     lastUsed.push(grantId);
     return true;
+  }
+  // Owner notices (D-467), kept in order with the end each was given.
+  async openNotice(id, grantId, tool, slug) {
+    notices.push({ id, grantId, tool, slug, end: null });
+    return true;
+  }
+  async settleNotice(id, end) {
+    const n = notices.find((o) => o.id === id);
+    if (n !== undefined) n.end = end;
+    return end === "nothing" || n !== undefined;
+  }
+  async noticesGiven() {
+    return notices.map((n) => ({ ...n }));
   }
   async lastUsedReports() {
     return [...lastUsed];

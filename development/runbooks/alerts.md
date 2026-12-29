@@ -8,7 +8,7 @@ Each alert in this table is a Cloudflare notification policy in OpenTofu (OPS-00
 | [Worker errors](#worker-errors) | `polyphony-alertsissues-shared` | shared | Workers Issues finds a new or returning failure in a Worker with Issues on |
 | [Access token expiry](#access-token-expiry) | `polyphony-accessexpiry-staging` | staging | a staging Access service token expires within about a week |
 
-Fermata sends one more itself, from its hourly cron to `OWNER_EMAIL`: [Sign-in emails](#sign-in-emails), when an hour's Sign-in mail jumps. Its Owner sign-in and Lockdown mails say in themselves what to do.
+Fermata sends two more itself, to `OWNER_EMAIL`: [Sign-in emails](#sign-in-emails), when an hour's Sign-in mail jumps, and [Your blog changed](#your-blog-changed), when something on the public blog changes. Its Owner sign-in and Lockdown mails say in themselves what to do.
 
 The shared root is applied by the `production` job, after Stephen approves the run (`development/runbooks/deploy.md`). So a change to the two account-wide alerts goes live on the next approved production run.
 
@@ -58,6 +58,23 @@ First three checks:
 If it is a flood and it is still going:
 - Tighten `per_network` or `per_email` in the environment's sign-in limits and deploy. The new numbers go in the deploy config, never in a pull request.
 - Owner: Lockdown (`development/runbooks/lockdown.md`) pauses sign-in links, but it also ends every connection, and the connections page can still send its own links, so people can see and revoke theirs. Use it only if tighter limits don't hold.
+
+## Your blog changed
+
+Fermata's mail "Your blog changed on" (or "may have changed on") and the site's name with its environment (FER-0027, D-467).
+
+It comes when a Post or a Page is published or taken down, the home page moves, or a stored version is deleted, whoever's connection it came through, the Owner's own too. The first change is mailed at once, and later ones together with the hourly run, so at most two mails an hour. It says what to do in itself; [If a connection may be in the wrong hands](owner-sign-in.md#if-a-connection-may-be-in-the-wrong-hands) has the longer way.
+
+- **"This may have happened"** means that nobody learned how the call ended, for example because Fugue's storage failed or a client hung up. Look whether it did. Several at once usually mean trouble in Fugue, not a stranger.
+- **It doesn't tell** of drafts, of draft links, or of text: only a name, a path, a time and a connection.
+- **"Nothing was changed: a note for the Owner about this change couldn't be stored"** is what an app says when Fermata couldn't store the notice. Then no Post or Page can be published, taken down or deleted through a Tool. To hide something at such a time, [Disable Fugue](motif-switch.md).
+
+| Log line | Worker | What it means |
+| --- | --- | --- |
+| `owner_notice_missing` | Cadence | a call wasn't made because it had no notice: `not_stored` when Fermata didn't store it (look at Fermata's log and its database), `no_way` when it came through a door that gives none, which should never happen |
+| `owner_notice_unsettled` | Cadence | Fermata didn't take how a call ended, so the mail will say "may have" |
+| `owner_notice_failed` | Fermata | its database couldn't be read or written; the notices it has are kept |
+| `owner_notice_mail_failed` | Fermata | Email Service refused the mail, with its `E_*` code; the next hourly run tries again, and a new change tries at once only an hour after the last try |
 
 ## Changing an alert
 

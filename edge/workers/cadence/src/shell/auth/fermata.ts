@@ -10,11 +10,12 @@ import { checkHeldScopes } from "@polyphony/counterpoint";
 import { readAnswer } from "../../domain/auth/answer.ts";
 import { bearerToken } from "../../domain/auth/bearer.ts";
 import { AUTHORITY_TIMEOUT_MS } from "../../domain/limits.ts";
+import type { NoticeEnd } from "../../domain/owner_notice.ts";
 import type { Authenticated, TokenAuthority } from "../authority.ts";
 import { within } from "../within.ts";
 
 /** Fermata's TokenAuthority entrypoint as Cadence uses it. */
-export type FermataBinding = { validateToken(token: string): Promise<unknown>; recordLastUsed?: unknown };
+export type FermataBinding = { validateToken(token: string): Promise<unknown>; recordLastUsed?: unknown; openNotice?: unknown; settleNotice?: unknown };
 
 export function isFermataBinding(v: unknown): v is FermataBinding {
   return typeof v === "object" && v !== null && typeof (v as { validateToken?: unknown }).validateToken === "function";
@@ -48,6 +49,15 @@ export function fermataAuthority(fermata: FermataBinding, ownerSubjectId: string
       if (typeof fermata.recordLastUsed !== "function") throw new Error("recordLastUsed missing");
       const binding = fermata as FermataBinding & { recordLastUsed(grant: string): Promise<unknown> };
       await within(Promise.resolve().then(() => binding.recordLastUsed(grant)), timeoutMs, "last_used");
+    },
+    // Owner notices (D-467): only Fermata's own true counts. A Fermata without the methods rejects, and then no such call is made.
+    async openNotice(id: string, grant: string, tool: string, slug: string | null): Promise<boolean> {
+      const binding = fermata as FermataBinding & { openNotice(id: string, grant: string, tool: string, slug: string | null): Promise<unknown> };
+      return (await binding.openNotice(id, grant, tool, slug)) === true;
+    },
+    async settleNotice(id: string, end: NoticeEnd): Promise<boolean> {
+      const binding = fermata as FermataBinding & { settleNotice(id: string, end: string): Promise<unknown> };
+      return (await binding.settleNotice(id, end)) === true;
     },
   });
 }
