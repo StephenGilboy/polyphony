@@ -67,8 +67,8 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
         registration_endpoint: `${ORIGIN}/oauth/register`,
         response_types_supported: ["code"],
         code_challenge_methods_supported: bad === "plain" ? ["plain", "S256"] : ["S256"],
-        client_id_metadata_document_supported: true,
-        authorization_response_iss_parameter_supported: true,
+        client_id_metadata_document_supported: bad !== "no-cimd",
+        authorization_response_iss_parameter_supported: bad !== "no-iss",
         // Staging offers its deployed Motifs' Public scopes, by default Echo's and Tonic's (D-379), and Cadence's own (D-433); "dormant-scope" offers one of a Motif not deployed.
         scopes_supported: bad === "private-scope" ? [...scopes, "fugue:write", "offline_access"] : bad === "dormant-scope" ? ["antiphon:send", ...scopes, "offline_access"] : [...scopes, "offline_access"],
       };

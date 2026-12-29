@@ -11,7 +11,7 @@ import { COPIES, type Got, PAGES, type Reading, TABLE, answering, deploy, expect
 const [CANT, GENERAL, SUMMARY] = ["This post can", "Some parts of this page may be missing right now.", "What this place is for."];
 const SLUG = "a-first-post";
 const keyOf = (slug: string) => keyAt("fugue.read", { slug });
-const serving = (slug: string): Reading["serve"] => (chat, asked, log, deps) => servePost(chat, { ...asked, slug, frame: pageInput({}) }, log, deps);
+const serving = (slug: string): Reading["serve"] => (chat, asked, log, deps) => servePost(chat, { ...asked, slug, ownerName: "Example Owner", frame: pageInput({}) }, log, deps);
 const world = () => worldOf({ kind: "fugue.read", args: { slug: SLUG }, good: found(SAMPLE_POST), serve: serving(SLUG) });
 
 describe("given every answer, every Copy and every state (the plan's status table)", () => {
@@ -166,9 +166,18 @@ describe("given the reading pages' routes open", () => {
     expect(named).toBe(picture((await visit("/privacy", env, true)).body));
   });
 
+  it("then its page tells search engines what the Post is, with the author and addresses of the deploy's own config (OVT-0016)", async () => {
+    const env = deploy(cadence(true), { OWNER_DISPLAY_NAME: "Another Owner" });
+    const { body } = await visit(`/posts/${SLUG}`, env, true);
+    const data: unknown = JSON.parse(/<script type="application\/ld\+json">([^<]*)</.exec(body)?.[1] ?? "null");
+    expect(data).toMatchObject({ "@type": "BlogPosting", headline: "A first post", author: { name: "Another Owner", url: `${lastOrigin()}/` }, url: `${lastOrigin()}/posts/${SLUG}` });
+    expect(data).not.toHaveProperty("image");
+    expect(body).toContain('<meta property="og:type" content="article">');
+  });
+
   it("security: then its page runs nothing inline, under the CSP every page has", async () => {
     const page = await visit(`/posts/${SLUG}`, deploy(cadence(true)), true);
-    expect(page.body).not.toMatch(/<style|\sstyle=|\son[a-z]+=|<script(?![^>]*\ssrc=)/);
+    expect(page.body).not.toMatch(/<style|\sstyle=|\son[a-z]+=|<script(?![^>]*\ssrc=| type="application\/ld\+json">)/);
     expect(new Headers(page.headers).get("content-security-policy")).toMatch(/default-src 'none'/);
   });
 
