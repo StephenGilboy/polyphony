@@ -134,12 +134,27 @@ describe.each(KINDS)("given a published title under /%s/", (kind) => {
       await pictureCacheUsed(async () => {
         const head = await picture(at, kind, { method: "HEAD" });
         expect([head.status, head.file.length, head.headers["etag"], head.logged[0]?.reason]).toEqual([200, 0, etag, "picture_unsent"]);
-        const same = await picture(at, kind, { headers: { "if-none-match": `W/${etag}` } });
-        expect([same.status, same.file.length, same.headers["cache-control"]]).toEqual([304, 0, REVALIDATE]);
+        for (const has of [`"other", W/${etag}`, "*"]) {
+          const same = await picture(at, kind, { headers: { "if-none-match": has } });
+          expect([same.status, same.file.length, same.headers["cache-control"]]).toEqual([304, 0, REVALIDATE]);
+        }
       }),
     ).toBe(false);
     expect(at.s.asked).toBe(reads + 2);
     expect((await picture(at, kind, { method: "POST" })).status).toBe(405);
+  });
+
+  it("then a drawing that fails is an error at the picture's address only: its page is still whole, and nothing broken is kept", async () => {
+    const at = site(kind);
+    vi.stubGlobal("CompressionStream", class { constructor() { throw new Error("no drawing"); } });
+    try {
+      expect((await page(at, kind)).status).toBe(200);
+      await expect(picture(at, kind)).rejects.toThrow("no drawing");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    const again = await picture(at, kind);
+    expect([again.status, again.logged[0]?.reason, sizeOf(again.file)]).toEqual([200, "picture_drawn", A_PICTURE]);
   });
 
   it("then a stale Copy's title is still its picture, as its page still shows it", async () => {

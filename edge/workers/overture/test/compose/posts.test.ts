@@ -159,7 +159,7 @@ describe("given the reading pages' routes open", () => {
     expect(w.reads).toEqual([]);
     for (const path of [...PAGES_AND_TWINS, "/robots.txt"]) {
       const r = await visit(path, env, true);
-      expect([r.status, /\/posts|\/feed\.|All posts/.test(JSON.stringify([r.headers, r.body]))], path).toEqual([200, false]);
+      expect([r.status, /\/posts|\/feed\.|Sitemap|All posts/.test(JSON.stringify([r.headers, r.body]))], path).toEqual([200, false]);
     }
   });
 

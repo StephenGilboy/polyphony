@@ -4,6 +4,7 @@
 // and Fugue's not-found is the site's 404. Which of the answer and its Copy
 // shows is Counterpoint's to say, as for every Panel.
 import type { Article, Block, HeadLink, Section } from "../home.ts";
+import { feedLinks } from "../posts.ts";
 import { asOf } from "./as-of.ts";
 import { type ComposedPage, GENERAL_LINE, type PageInput, missing, panelSeen } from "./page.ts";
 import { cut } from "./sections.ts";
@@ -39,16 +40,32 @@ export interface SubjectInput extends Pick<PageInput, "origin" | "path" | "siteN
 /** Codes of a refused read that mean nobody can say there is such a thing: Fugue's own no, and Cadence not offering Fugue. */
 const NO_SUCH: ReadonlySet<string | undefined> = new Set(["not_found", "not_offered"]);
 
-export function composeSubject(input: SubjectInput): ComposedPage {
-  const { answer, flags, subject } = input;
-  if (answer.type === "unplanned") return without(input, GENERAL_LINE, null);
-  if (answer.type !== "planned") return without(input, subject.missing, null);
-  const item = answer.plan.type === "page" ? answer.plan.items.find((i) => i.type === "panel") : undefined;
-  if (item === undefined) return { page: "not_found" };
+/** What this visit may see of the one thing: itself, that there is none, or that it can't be shown now. */
+export type SubjectSeen<T> =
+  /** `readAt` and `madeAt` as in PanelSeen. */
+  | { readonly shows: "subject"; readonly value: T; readonly readAt: number; readonly madeAt: number | null }
+  | { readonly shows: "not_found" }
+  /** Why, in a fixed word for the log, if its read says; `general` when Cadence couldn't plan the page at all. */
+  | { readonly shows: "missing"; readonly why: string | null; readonly general: boolean };
 
-  const seen = panelSeen({ ...input, on: "own" }, answer, item, subject.read);
-  if (seen.shows === "note") return without(input, subject.missing, seen.why);
-  if (seen.shows === "nothing") return NO_SUCH.has(seen.code) ? { page: "not_found" } : without(input, subject.missing, seen.code ?? "empty");
+/** The plan's status table (D-438), for a page and for a feed. `read` gives null for the wrong shape. */
+export function subjectSeen<T>(input: Pick<PageInput, "answer" | "copies" | "outcomeOf" | "now" | "tier">, read: (value: unknown) => T | null): SubjectSeen<T> {
+  const { answer } = input;
+  const missing = (why: string | null, general = false): SubjectSeen<T> => ({ shows: "missing", why, general });
+  if (answer.type !== "planned") return missing(null, answer.type === "unplanned");
+  const item = answer.plan.type === "page" ? answer.plan.items.find((i) => i.type === "panel") : undefined;
+  if (item === undefined) return { shows: "not_found" };
+  const seen = panelSeen({ ...input, on: "own" }, answer, item, read);
+  if (seen.shows === "note") return missing(seen.why);
+  if (seen.shows === "nothing") return NO_SUCH.has(seen.code) ? { shows: "not_found" } : missing(seen.code ?? "empty");
+  return { shows: "subject", value: seen.value, readAt: seen.readAt, madeAt: seen.madeAt };
+}
+
+export function composeSubject(input: SubjectInput): ComposedPage {
+  const { flags, subject } = input;
+  const seen = subjectSeen(input, subject.read);
+  if (seen.shows === "not_found") return { page: "not_found" };
+  if (seen.shows === "missing") return without(input, seen.general ? GENERAL_LINE : subject.missing, seen.why);
 
   const { value: text, madeAt } = seen;
   const { intro, sections } = cut([{ text: text.items }], { home: false, dress: false });
@@ -61,7 +78,7 @@ export function composeSubject(input: SubjectInput): ComposedPage {
     status: 200,
     bare: false,
     reasons: [],
-    view: { ...frame(input), title: `${text.title} - ${input.siteName}`, path: input.path, links: text.links, ...(text.description === undefined ? {} : { description: text.description }), ...(text.article === undefined ? {} : { article: text.article, pictured: { title: text.title, small: `Post by ${text.article.author}` } }), sections: [first, ...sections, ...(connect === null ? [] : [connect]), siteFooter(flags)] },
+    view: { ...frame(input), title: `${text.title} - ${input.siteName}`, path: input.path, links: [...text.links, ...feedLinks(input.origin, flags)], ...(text.description === undefined ? {} : { description: text.description }), ...(text.article === undefined ? {} : { article: text.article, pictured: { title: text.title, small: `Post by ${text.article.author}` } }), sections: [first, ...sections, ...(connect === null ? [] : [connect]), siteFooter(flags)] },
   };
 }
 

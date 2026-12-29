@@ -3,7 +3,7 @@
 // page closes its picture.
 import type { ComposedPage } from "../../domain/compose/page.ts";
 import { PICTURE } from "../../domain/head.ts";
-import { pictureHeaders, pictureUnavailableHeaders } from "../../domain/headers.ts";
+import { pictureHeaders, unavailableHeaders } from "../../domain/headers.ts";
 import type { PageView } from "../../domain/home.ts";
 import { pictureOf } from "../../domain/picture/layout.ts";
 import { type DrawnPicture, type PictureAsk, type PictureStore, type SentPicture, pictured, sendPicture } from "./file.ts";
@@ -23,7 +23,7 @@ export interface PagePicture {
 
 /** The answer at the picture's address for that page, or null for the site's ordinary 404. A 503 has no body: it says no more than its status. */
 export async function servePagePicture(page: Extract<ComposedPage, { view: unknown }>, ask: PictureAsk, hsts: boolean, retrySecs: number, store: PictureStore): Promise<PagePicture | null> {
-  if (page.status === 503) return { status: 503, file: null, headers: pictureUnavailableHeaders(hsts, retrySecs), how: "unsent" };
+  if (page.status === 503) return { status: 503, file: null, headers: unavailableHeaders(hsts, retrySecs), how: "unsent" };
   const picture = await ownPicture(page.view);
   if (picture === null) return null;
   const { status, etag, file, how } = await sendPicture(picture, ask, store);

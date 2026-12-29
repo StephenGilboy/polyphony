@@ -3,7 +3,7 @@
 // Overture by mistake serves nothing. Plain HTTP is redirected for GET and
 // HEAD on an owned path, to the configured origin, never the request's host.
 import { isPageSlug } from "./compose/slug.ts";
-import { POSTS_LIVE, POSTS_PATH, POSTS_PREFIX } from "./posts.ts";
+import { ATOM_PATH, type FeedFormat, JSON_FEED_PATH, POSTS_LIVE, POSTS_PATH, POSTS_PREFIX } from "./posts.ts";
 
 /** The page shell's assets, served at /connect/assets/<name> (D-261); the manifest in @polyphony/site-shell names the same. */
 export const ASSET_NAMES = ["tokens.css", "overture.css", "accent.js", "page.js", "chat.js", "favicon.svg", "preview.png"] as const;
@@ -37,8 +37,15 @@ export interface PostsRoute {
   readonly kind: "posts" | "posts-twin";
 }
 
+/** A feed of the newest Posts; it has no Markdown twin (FUG-0010, D-438). */
+export interface FeedRoute {
+  readonly kind: "feed";
+  readonly feed: FeedFormat;
+}
+
 export type Route =
   | DraftRoute
+  | FeedRoute
   | PostRoute
   | PostsRoute
   | { readonly kind: "home" }
@@ -69,6 +76,7 @@ export interface PageRoute {
 
 type Owned =
   | DraftRoute
+  | FeedRoute
   | PostRoute
   | PostsRoute
   | { readonly kind: "home" }
@@ -113,10 +121,12 @@ export const OWNED_PREFIXES = {
   [DRAFT_PREFIX]: (secret: string): DraftRoute => ({ kind: "draft", secret }),
 } as const satisfies Readonly<Record<string, (rest: string) => Owned | null>>;
 
-/** The reading pages (FUG-0010), owned only while `postsLive`: PR 4 moves them into the tables above, with their route rows. */
+/** The reading pages and feeds (FUG-0010), owned only while `postsLive`: PR 4 moves them into the tables above, with their route rows. */
 export const POSTS_EXACT = {
   [POSTS_PATH]: { kind: "posts" },
   [`${POSTS_PATH}.md`]: { kind: "posts-twin" },
+  [ATOM_PATH]: { kind: "feed", feed: "atom" },
+  [JSON_FEED_PATH]: { kind: "feed", feed: "json" },
 } as const satisfies Readonly<Record<string, Owned>>;
 export const POSTS_PREFIXES = { [POSTS_PREFIX]: post } as const satisfies Readonly<Record<string, (rest: string) => Owned | null>>;
 

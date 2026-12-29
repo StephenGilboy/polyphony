@@ -116,8 +116,14 @@ export function assetHeaders(contentType: string, hsts: boolean): Record<string,
 /** A Post's or Page's own picture (OVT-0016): asked for again each time, or a cache would go on showing its title after an unpublish; and kept by nobody where its page isn't. */
 export const pictureHeaders = (contentType: string, hsts: boolean, page: Composed, etag: string): Record<string, string> => ({ ...assetHeaders(contentType, hsts), ...unkept(page), etag });
 
-/** For that picture while its page is a 503. */
-export const pictureUnavailableHeaders = (hsts: boolean, retrySecs: number): Record<string, string> => ({ ...errorHeaders(hsts), "retry-after": String(retrySecs) });
+/** A feed's headers (FUG-0010): it asks again each time, as a page does, and `etag` makes that cheap. */
+export const feedHeaders = (contentType: string, hsts: boolean, etag: string): Record<string, string> => ({ ...assetHeaders(`${contentType}; charset=utf-8`, hsts), etag });
+
+/** For a feed or a picture that can't be shown now: nothing in the answer may be taken for one, or kept. */
+export const unavailableHeaders = (hsts: boolean, retrySecs: number): Record<string, string> => ({ ...errorHeaders(hsts), "retry-after": String(retrySecs) });
+
+/** Whether If-None-Match names `etag`. The comparison is the weak one (RFC 9110, 13.1.2): an edge that compresses a file marks its tag weak. */
+export const namesTag = (ifNoneMatch: string | null, etag: string): boolean => ifNoneMatch !== null && (ifNoneMatch.trim() === "*" || ifNoneMatch.split(",").some((t) => t.trim().replace(/^W\//, "") === etag));
 
 export function errorHeaders(hsts: boolean): Record<string, string> {
   return { ...securityHeaders(hsts), "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" };

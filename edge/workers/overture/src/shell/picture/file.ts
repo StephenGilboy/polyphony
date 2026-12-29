@@ -5,6 +5,7 @@
 // often it is asked for, and whoever asks here must already know that its
 // words may show.
 import { PICTURE } from "../../domain/head.ts";
+import { namesTag } from "../../domain/headers.ts";
 import { LOOK, draw, stylesOf } from "../../domain/picture/draw.ts";
 import type { PictureLayout } from "../../domain/picture/layout.ts";
 import { png } from "../../domain/picture/png.ts";
@@ -48,7 +49,7 @@ export interface SentPicture {
 
 export async function sendPicture(picture: DrawnPicture, { ifNoneMatch, head }: PictureAsk, store: PictureStore): Promise<SentPicture> {
   const etag = `"${picture.version}"`;
-  const status = ifNoneMatch?.includes(etag) === true ? 304 : 200;
+  const status = namesTag(ifNoneMatch, etag) ? 304 : 200;
   if (status === 304 || head) return { status, etag, file: null, how: "unsent" };
   return { status, etag, ...(await fileOf(picture, store)) };
 }

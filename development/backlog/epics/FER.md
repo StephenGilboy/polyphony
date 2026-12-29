@@ -18,3 +18,4 @@ The authorization server (D-08). All stories written (FER-0001..0006 on 2026-12-
 - FER-0017 On the consent page the Owner can give an app exactly his agents' Scopes (2026-12-23, from REP-0008; picks up FU-326; D-449). After FER-0014.
 - FER-0025 The Owner's agents can also read the Owner's profile and blog (2026-12-26; amends D-345's Agent Grant, D-461). After FER-0017.
 - FER-0026 One short screen connects the Owner's apps, and claude.ai may write drafts (2026-12-26; D-464). After FUG-0018, FUG-0019 and FER-0025; replaces FER-0017's question.
+- FER-0027 The Owner is mailed when the public blog changes (2026-12-29; from FU-715; D-467). After FUG-0018; FER-0026 doesn't wait for it.

@@ -1,5 +1,5 @@
-// /robots.txt (FU-909, D-119): what crawlers are asked. Pure, and fixed text:
-// it needs no config and no binding, so it can't fail with either.
+// /robots.txt (FU-909, D-119): what crawlers are asked. Pure. The rules are
+// fixed text: they need no config and no binding, so they can't fail with either.
 //
 // Everyone may read the site, for search and for answers, not for training
 // (the Content Signals). The crawlers named below collect pages for training;
@@ -19,3 +19,6 @@ Allow: /
 
 ${TRAINING_CRAWLERS.map((name) => `User-agent: ${name}\n`).join("")}Disallow: /
 `;
+
+/** The rules, and where the newest Posts are listed (FUG-0010, D-440): the Atom feed's address, or null while no feed is offered or the site's origin isn't known. */
+export const robotsText = (sitemap: string | null): string => (sitemap === null ? ROBOTS_TEXT : `${ROBOTS_TEXT}\nSitemap: ${sitemap}\n`);

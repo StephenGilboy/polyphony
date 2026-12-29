@@ -226,12 +226,19 @@ describe("given the reading pages' addresses", () => {
     expect(open("/posts", "GET", "http:")).toEqual({ kind: "redirect", location: "https://example.com/posts" });
   });
 
-  it.each(["/posts/", "/Posts", "/posts.html", "/posts.md.md", "/posts.MD", "/posts/.md", "/posts/A", "/posts/a.html", "/posts/a.md.md", "/posts/a/b", "/posts/%61", "/posts/a/", "/Posts/a", "/posts//a", "/posts/a_b", "/postsa"])("security: then %s names none, whatever the method", (path) => {
+  it("then /feed.xml and /feed.json are the feeds, with no twin", () => {
+    expect(open("/feed.xml")).toEqual({ kind: "feed", feed: "atom" });
+    expect(open("/feed.json?x=1", "HEAD")).toEqual({ kind: "feed", feed: "json" });
+    expect(open("/feed.xml", "POST")).toEqual({ kind: "method-not-allowed" });
+    expect(open("/feed.json", "GET", "http:")).toEqual({ kind: "redirect", location: "https://example.com/feed.json" });
+  });
+
+  it.each(["/feed", "/feed/", "/feed.xml/", "/feed.xml.md", "/feed.md", "/Feed.xml", "/feed.XML", "/feed%2Exml", "/feeds.json", "/feed.jsonx", "/posts/", "/Posts", "/posts.html", "/posts.md.md", "/posts.MD", "/posts/.md", "/posts/A", "/posts/a.html", "/posts/a.md.md", "/posts/a/b", "/posts/%61", "/posts/a/", "/Posts/a", "/posts//a", "/posts/a_b", "/postsa"])("security: then %s names none, whatever the method", (path) => {
     for (const m of ["GET", "POST"]) expect(open(path, m), m).toEqual({ kind: "not-found" });
     expect(open(path, "GET", "http:")).toEqual({ kind: "not-found" });
   });
 
   it("security: then as deployed none of it is a route, so none has a row yet (PR 4)", () => {
-    for (const path of ["/posts", "/posts.md", "/posts/a-first-post", "/posts/a-first-post.md"]) for (const m of ["GET", "POST"]) expect(at(path, m), m).toEqual({ kind: "not-found" });
+    for (const path of ["/posts", "/posts.md", "/posts/a-first-post", "/posts/a-first-post.md", "/feed.xml", "/feed.json"]) for (const m of ["GET", "POST"]) expect(at(path, m), m).toEqual({ kind: "not-found" });
   });
 });
