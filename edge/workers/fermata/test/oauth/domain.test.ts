@@ -107,10 +107,10 @@ describe("decideAuthorization", () => {
   });
 });
 
-describe("security: the agents' Scopes, whole or not at all (FER-0017, FER-0025)", () => {
-  const AGENTS = ["fugue:read", "repertoire:propose", "repertoire:read", "repertoire:shelf", "tonic:read"];
+describe("security: the agents' Scopes, whole or not at all (FER-0017, FER-0026)", () => {
+  const AGENTS = ["fugue:read", "fugue:read_private", "fugue:write", "repertoire:propose", "repertoire:read", "repertoire:shelf", "tonic:read"];
 
-  it("are exactly the five for the Owner, and null for a Visitor, also one whose Subject says it is the Owner", () => {
+  it("are exactly the seven for the Owner, and null for a Visitor, also one whose Subject says it is the Owner", () => {
     expect(agentsScopes(ownerSubject, owner, ALL_LIVE)).toEqual(AGENTS);
     expect(agentsScopes(visitor, owner, ALL_LIVE)).toBeNull();
     expect(agentsScopes({ ...visitor, kind: "Owner" }, owner, ALL_LIVE)).toBeNull();
@@ -127,7 +127,7 @@ describe("security: the agents' Scopes, whole or not at all (FER-0017, FER-0025)
     expect(decideAuthorization(visitor, AGENTS.join(" "), owner, ALL_LIVE)).toEqual({ kind: "Complete", scopes: ["fugue:read", "repertoire:read", "tonic:read"] });
   });
 
-  it("answers a token the Grant's Scopes only when the Grant is exactly the five", () => {
+  it("answers a token the Grant's Scopes only when the Grant is exactly the seven", () => {
     expect(tokenScopes(AGENTS.join(" "))).toEqual(AGENTS);
     for (const other of ["", "repertoire:read", "repertoire:propose repertoire:read repertoire:shelf", `${AGENTS.join(" ")} repertoire:curate`, "fugue:read", "repertoire:*"]) expect(tokenScopes(other), other).toBeNull();
   });

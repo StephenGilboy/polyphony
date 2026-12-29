@@ -39,7 +39,7 @@ const ALL = [
   }),
   // FER-0026: the Owner's screen, as it opens and as it comes back; FER-0007: how a code can't go on.
   ownerScreen(),
-  ownerScreen({ problem: "refused", typed: "12", waits: 600 }),
+  ownerScreen({ problem: "refused", typed: "12", waits: 600, request: "ab".repeat(32) }),
   ownerScreen({ kind: "plain", scopes: ["echo:read"] }),
   renderOwnerWaiting({ ...shell, lifetime: 600 }),
   renderOwnerEnded({ ...shell, reason: "denied" }),

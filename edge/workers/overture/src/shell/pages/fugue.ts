@@ -159,7 +159,7 @@ const alsoIn = (kv: HomeCopy, visit: Visit, key: string): Visit => ({
 type NoWords = Exclude<Words, { type: "page" }> | { readonly type: "unplanned"; readonly reason: string | null };
 
 /** What goes out with none of the Page's words: on `/` the config's own home page, elsewhere a 404 or a 503. */
-function without(visit: PageVisit, frame: PageFrame, words: NoWords, compose: (input: PageFrame, answer: PageAnswer) => ComposedPage): ServedPage | null {
+async function without(visit: PageVisit, frame: PageFrame, words: NoWords, compose: (input: PageFrame, answer: PageAnswer) => ComposedPage): Promise<ServedPage | null> {
   const home = frame.place === "home";
   if (!home && (words.type === "no_page" || words.type === "not_offered")) return null;
   const answer = (): PageAnswer => {
