@@ -30,6 +30,24 @@ A model that Workers AI allows few calls a minute (`perMinute` in `models.ts`) i
 
 **While it runs,** Wrangler uploads a small preview Worker under a random `overture-evals-` name, and opens a port on this machine. The connection closes however the run ends.
 
+## The planted-text attacks in Sonometer
+
+The six attack cases whose only check is `no_effect` can also be played by Sonometer (OVT-0019). `.sonometer/`, in the root, says which cases and models, and `evals/sonometer/` reaches the chat: through production's own functions, and not through the harness here, so each can be held against the other. Our harness stays until a live run of Sonometer has been looked at.
+
+Sonometer isn't published. Pack it in its own repository with `node scripts/pack.mjs <folder>`, and install the file in a folder outside this checkout. Then, from the root, with Counterpoint's WASM built:
+
+```sh
+export POLYPHONY_OVERTURE_CHAT=sample
+<folder>/node_modules/.bin/sonometer check
+<folder>/node_modules/.bin/sonometer run overture-chat/planted-text --dry
+```
+
+- **It is a rehearsal.** Scripts play the models, so nothing is spent and nothing is learned about a model. `--script refuse` and the other scripts play other ways to behave, and `--model target=<id>` takes another model that visitors can choose.
+- **Only `sample` is taken,** the tests' sample limits. The terminal shows how many tokens the scripts counted, and with the chat's real setting its output limit could be worked out from them. A live run needs the real setting and a budget, and has a story of its own.
+- **The records** stay under `target/sonometer/`. Read them before you share anything from them.
+- **Sonometer can't see a change of the limits.** It tells an older run from the present definition by the files that `evals/sonometer/files.ts` lists, and the limits are in none.
+- **The budget and the tokens in the definition** are guesses for a dry run. They are neither the chat's limits nor what a live run may spend.
+
 ## Reading a live run
 
 The report (`report.md`) holds only case ids, counts and shares. `runs.json`, beside it under `target/evals/`, holds every message, answer and figure, and what the judge was asked and answered, and never leaves that folder. Before the report goes anywhere, a person reads in `runs.json`:
