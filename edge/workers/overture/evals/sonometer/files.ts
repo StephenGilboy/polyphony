@@ -56,7 +56,7 @@ export const FILES: readonly string[] = [
 const PAGE = "the home page's own: the chat takes one constant from home.ts";
 const SEARCH = "Tonic's search at work: the Tools' descriptions take only its limits, from the files that import this one";
 const BUILT = "built and not in git: the list of Tools, which is all it decides, stands in every recorded request";
-/** Imported, and not listed, with the reason. What they import isn't followed. */
+/** Imported, and not listed, with the reason. The test follows imports in double quotes only, and no file that is read: list one of those by hand, as Cadence's wrangler.jsonc is. What they import isn't followed. */
 export const NOT_LISTED: Readonly<Record<string, string>> = {
   "edge/packages/counterpoint/wasm/counterpoint_wasm.js": BUILT,
   "edge/packages/counterpoint/wasm/counterpoint_wasm_bg.wasm": BUILT,
